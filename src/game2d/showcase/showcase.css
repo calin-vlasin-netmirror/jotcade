@@ -1,0 +1,19 @@
+.world-player[data-showcase] .demo-poster {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+.world-player[data-showcase] { --mission:#66f1fc; --mission-edge:#22abcb; }
+.world-player[data-showcase="petal-post"] { --mission:#aaf2a4; --mission-edge:#5da872; }
+.world-player[data-showcase] .demo-goal { color:#aeafc3; font-size:.85em; font-weight:600; }
+.world-player[data-showcase] .run-vitals span:first-child svg { color:var(--mission); }
+.world-player[data-showcase] .world-key.key-16 {
+  color:#11242f;
+  background:linear-gradient(#fff8,transparent 65%),var(--mission);
+  box-shadow:inset 0 -4px var(--mission-edge);
+}
+.world-player[data-showcase] .world-key.key-16:active {
+  background:var(--mission);
+  box-shadow:inset 0 2px var(--mission-edge);
+}

@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "format": "3d",
+  "title": "Cloud Circuit",
+  "objective": "Charge rain with A, spend 2 charge on B to freeze the bridge for 5 seconds, then hold Up for 1 second on the ice to cross and win.",
+  "memory": "Rain charge freezes a bridge; one-second Up hold crosses after thaw timer.",
+  "scenes": [],
+  "scripts": [
+    {
+      "id": "init",
+      "source": "s.charge=0;\ns.iceUntil=0;\ns.pulseAt=-999;\ns.flash=0;\ns.won=0;\ns.startX=-4;\ns.bridgeX=0;\ns.goalX=4;"
+    },
+    {
+      "id": "update",
+      "source": "// @jotcade-composition-v1 {\"systems\":[{\"id\":\"rainpulse\",\"label\":\"Add one charge with each rain pulse\",\"dependsOn\":[]},{\"id\":\"freezebridge\",\"label\":\"Spend two charges to freeze the bridge\",\"dependsOn\":[]},{\"id\":\"crossbridge\",\"label\":\"Hold Up on frozen ice to cross\",\"dependsOn\":[\"freezebridge\"]},{\"id\":\"fader\",\"label\":\"Fade pulse and frost glow\",\"dependsOn\":[\"rainpulse\",\"freezebridge\"]}],\"tests\":[{\"actions\":\"a\",\"field\":\"s.charge\",\"op\":\"eq\",\"value\":1},{\"actions\":\"b\",\"field\":\"s.iceUntil\",\"op\":\"eq\",\"value\":0},{\"actions\":\"a;wait;a;b;up 30\",\"field\":\"won\",\"op\":\"eq\",\"value\":1}]}\nstep_rainpulse();\nstep_freezebridge();\nstep_crossbridge();\nstep_fader();"
+    },
+    {
+      "id": "draw",
+      "source": "sky('#0a1630','#7c93ab');\ncamera(-5,8,8,0,0,0,55);\nbox(0,-0.55,0,14,0.2,10,'#20344d');\nbox(0,-0.2,0,6,0.3,1.8,s.iceUntil>tick?'#e8fbff':'#78c8ff');\nbox(0,-0.45,0,6.2,0.06,2.0,s.iceUntil>tick?'#ffffff':'#4b8fc2');\nbox(-4,-0.05,0,1.2,0.9,1.2,'#3a4658');\nbox(4,-0.05,0,1.2,0.9,1.2,'#3a4658');\nmodel('robot',s.won?4.05:-4.1,0.05,0,1.1,'#d7e1ea');\nfor(let k=0;k<8;k++){line(-5+k*1.2,2.4,0,-4.9+k*1.2,2.0,0,'#9ad7ff',1);}\nfor(let k=0;k<8;k++){let x=-1.5+k*0.4;let h=0.25+((tick+k)%4)*0.08;box(x,0.35+h*0.5,0,0.06,h,0.06,'#cfefff');}\ncircle(0,1.2,0.12,s.flash>0?'#ffffff':'#8fdfff');\ntext('Cloud Circuit',480,32,28,'#f4fbff','center');\ntext('A rain +1  |  B spend 2 to freeze 5s  |  Hold Up 1s on ice',480,510,18,'#e8f2ff','center');\ntext('Charge: '+s.charge,100,72,22,'#ffffff','left');\ntext(s.iceUntil>tick?'Ice bridge active':'River flooded',860,72,22,s.iceUntil>tick?'#c9f7ff':'#9fc4ff','right');\ntext('Press A for rain',92,500,18,'#dcecff','left');\ntext('Press B at 2 charge',868,500,18,'#dcecff','right');"
+    },
+    {
+      "id": "rainpulse",
+      "source": "function step_rainpulse(){\nif(i.pressA&&(true)){\ns.charge+=1;\ns.pulseAt=tick;\ns.flash=18;\n}\n}"
+    },
+    {
+      "id": "freezebridge",
+      "source": "function step_freezebridge(){\nif(i.pressB&&(s.charge>=2)){\ns.charge-=2;\ns.iceUntil=tick+150;\ns.flash=18;\n}\n}"
+    },
+    {
+      "id": "crossbridge",
+      "source": "function step_crossbridge(){\nif(i.up&&(tick<s.iceUntil&&s.won===0)){\ns.held_crossbridge=min(30+1,(s.held_crossbridge||0)+1);\nif(s.held_crossbridge===30){\nscore(100);\ns.won=1;\nwin();\n}\n}else{s.held_crossbridge=0;}\n}"
+    },
+    {
+      "id": "fader",
+      "source": "function step_fader(){\nif((s.flash>0)){\ns.flash-=1;\n}\n}"
+    }
+  ],
+  "environments": [
+    {
+      "id": "world",
+      "environment": {
+        "theme": "ruins",
+        "lighting": "moonlight",
+        "material": "stone",
+        "vegetation": "moss",
+        "density": 1,
+        "weather": "rain",
+        "intensity": 2,
+        "mist": 1,
+        "decor": [
+          "ruins",
+          "lights",
+          "cables"
+        ],
+        "accent": "#8fd8ff"
+      }
+    }
+  ]
+}

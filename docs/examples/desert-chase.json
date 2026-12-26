@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "format": "2d",
+  "title": "Iepure pe Role în Deșert",
+  "objective": "Evită obstacolele și scapă de haită.",
+  "memory": "",
+  "scenes": [],
+  "scripts": [
+    {
+      "id": "init",
+      "source": "s.tuneSpeed=7; s.tuneFinish=3780; s.tuneHits=3;\ns.lanes=[252,330,408]; s.lane=1; s.jump=0; s.lift=0; s.distance=0;\ns.gap=132; s.hits=0; s.flash=0; s.trailY=330; s.next=0;\ns.blocks=[{\"lane\":1,\"sprite\":\"rock\",\"x\":378},{\"lane\":0,\"sprite\":\"tree\",\"x\":896},{\"lane\":2,\"sprite\":\"coral\",\"x\":1414},{\"lane\":1,\"sprite\":\"mushroom\",\"x\":1932},{\"lane\":0,\"sprite\":\"chest\",\"x\":2450},{\"lane\":2,\"sprite\":\"enemy\",\"x\":2968},{\"lane\":1,\"sprite\":\"robot\",\"x\":3486}];"
+    },
+    {
+      "id": "update",
+      "source": "// @jotcade-composition-v1 {\"systems\":[{\"id\":\"steer\",\"label\":\"Lane changes and jump arc\",\"dependsOn\":[]},{\"id\":\"pursuit\",\"label\":\"Travel, collisions and pursuit\",\"dependsOn\":[\"steer\"]},{\"id\":\"finish\",\"label\":\"Capture or reach the destination\",\"dependsOn\":[\"pursuit\"]}],\"tests\":[{\"actions\":\"wait 540\",\"field\":\"lost\",\"op\":\"eq\",\"value\":1},{\"actions\":\"wait 38;right;wait 147;left;wait 73;left;wait 73;right;wait 147;left;wait 57\",\"field\":\"won\",\"op\":\"eq\",\"value\":1},{\"actions\":\"wait 43;a;wait 221;a;wait 221;a;wait 52\",\"field\":\"won\",\"op\":\"eq\",\"value\":1},{\"actions\":\"left 3;right 3;wait;right\",\"field\":\"s.lane\",\"op\":\"eq\",\"value\":2}]}\nstep_steer();\nstep_pursuit();\nstep_finish();"
+    },
+    {
+      "id": "draw",
+      "source": "backdrop('dunes');\nlet px=266;let py=s.lanes[s.lane];let end=px+s.tuneFinish-s.distance;\nrect(0,199,960,264,\"#241a2e\");\nrect(0,204,960,252,'#272936');rect(0,291,960,78,'#353848');\nfor(let n=0;n<13;n++){\n let x=84*n-s.distance%84;\n rect(x,201,44,5,'#ffd797');rect(x,453,44,5,'#ffd797');\n rect(x,289,42,3,\"#fff3d672\");rect(x,367,42,3,\"#fff3d672\");\n rect(x,276,19,2,\"#08091440\");rect(x+26,429,24,2,\"#08091440\");\n}\nif(end<1040){\n circle(end,183,77,\"#57dacf\");circle(end,176,55,\"#38a8b2\");\n for(let p=0;p<2;p++){let x=end+120*p-60;line(x,208,x+6,130,\"#995336\",10);\n for(let k=0;k<5;k++){let dx=(k-2)*23;triangle(x+6,130,x+dx,100+abs(dx),x+dx*0.6,130,\"#21865d\");}}\n for(let j=0;j<12;j++){rect(end-10,211+20*j,20,20,j%2===0?\"#fff6df\":\"#1b2134\");rect(end+10,211+20*j,20,20,j%2===0?\"#1b2134\":\"#fff6df\");}\n rect(end-87,148,174,42,\"#102634\",9);\n text(\"Oază\",end,169,19,'#86ffcb','center');\n}\nfor(let k=s.next;k<s.blocks.length;k++){let b=s.blocks[k];let x=px+b.x-s.distance;\n if(x<1000){let y=s.lanes[b.lane];circle(x,y+12,17,\"#130f2888\");sprite(b.sprite,x,y,52,\"#cc8067\");}}\nfor(let j=3;j>=0;j--){\n let x=px-s.gap-32*j;let y=s.trailY+sin(time*9+j*2)*4+(j%2===0?1:-1)*j*10;\n circle(x,y+17,15,\"#130f2850\");\n sprite('wolf',x,y,63,'#dc7865',sin(time*10+j)*0.05);\n}\ncircle(px,py+18,17-s.lift/10,\"#130f2888\");\nsprite('rabbit',px,py-s.lift,73,'#f1f9ff',-s.lift/460);\nif(s.flash>0){rect(0,201,960,5,\"#ff5932\");rect(0,453,960,5,\"#ff5932\");}\nrect(22,17,916,58,\"#101428e6\",15);\nmeter(48,41,410,s.distance,s.tuneFinish,\"#66f2ca\");\ntext(round(s.distance*100/s.tuneFinish)+\"%\",516,46,20,\"#fff4d8\",\"center\");\ntext(\"Haită\"+\" · \"+round(s.gap),912,46,20,s.hits>0?'#ffbc7b':'#fff4d8','right');\nrect(136,474,688,48,\"#101428e6\",14);\ntext(s.flash>0?\"Haita se apropie!\":\"← / → Bandă · Space Salt\",480,498,20,s.flash>0?'#ffbd95':'#ffffff','center');\nif(s.gap<=0||s.distance>=s.tuneFinish){rect(172,92,616,54,\"#101428ec\",14);\n text(s.gap<=0?\"Te-au prins lupii!\":\"Ai ajuns la oază!\",480,119,24,'#fff4d8','center');}\n// @jotcade-light-v1 sunset"
+    },
+    {
+      "id": "steer",
+      "source": "function step_steer(){\nif(i.pressLeft&&s.lane>0){s.lane--;sound(\"step\");}\nelse if(i.pressRight&&s.lane<2){s.lane++;sound(\"step\");}\nif(s.jump>0)s.jump--;\nif(i.pressA&&s.jump===0){s.jump=21;sound(\"jump\");}\ns.lift=74*sin(PI*s.jump/22);\n}"
+    },
+    {
+      "id": "pursuit",
+      "source": "function step_pursuit(){\ns.distance+=s.tuneSpeed; s.flash=max(0,s.flash-1);\ns.trailY+=(s.lanes[s.lane]-s.trailY)*0.095;\nif(s.next<s.blocks.length){\n let block=s.blocks[s.next];\n if(s.distance>=block.x){\n  s.next++;\n  if(s.lane===block.lane&&s.lift<32){\n   s.hits++;s.gap=max(0,132*(1-s.hits/s.tuneHits));s.flash=26;sound(\"alarm\");\n  }\n }\n}\n}"
+    },
+    {
+      "id": "finish",
+      "source": "function step_finish(){\nif(s.gap<=0){lose();}else if(s.distance>=s.tuneFinish){sound(\"win\");win();}\n}"
+    }
+  ]
+}

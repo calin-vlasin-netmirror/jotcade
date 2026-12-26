@@ -1,0 +1,42 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "jotcade-staging",
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "main": "server/staging/site.ts",
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  // Keep the private bucket bound across deployments. Earlier SQLite images remain readable.
+  "r2_buckets": [{ "binding": "ART_BUCKET", "bucket_name": "jotcade-art-staging" }],
+  "preview_urls": false,
+  "triggers": { "crons": ["17 */6 * * *"] },
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "vars": { "EMAIL_FROM": "accounts@notify.jotcade.com", "STAGING_TEST_MODE": "open" },
+  "send_email": [
+    { "name": "EMAIL", "allowed_sender_addresses": ["accounts@notify.jotcade.com"] }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "STUDIO", "class_name": "StudioStore" },
+      { "name": "ARENA", "class_name": "ArenaRoom" },
+      { "name": "DUO", "class_name": "DuoRoom" }
+    ]
+  },
+  "migrations": [
+    { "tag": "studio-v1", "new_sqlite_classes": ["StudioStore"] },
+    { "tag": "arena-v1", "new_sqlite_classes": ["ArenaRoom"] },
+    { "tag": "duo-v1", "new_sqlite_classes": ["DuoRoom"] }
+  ],
+  "routes": [{ "pattern": "staging.jotcade.com", "zone_name": "jotcade.com", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist-staging",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none"
+  },
+  // Match the dashboard's explicit default environment on the private staging service.
+  "services": [
+    { "binding": "GENERATOR", "service": "jotcade-ai-staging", "environment": "production" },
+    { "binding": "BLENDER", "service": "jotcade-blender-staging", "environment": "production" }
+  ]
+}

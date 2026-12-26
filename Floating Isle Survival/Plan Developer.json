@@ -1,0 +1,55 @@
+{
+  "version": 9,
+  "revision": 9,
+  "brief": "Creează un joc 3D de supraviețuire pe o insulă plutitoare. Vreau resurse colectabile, crafting, construcții defensive, inventar, inamici care atacă în valuri și un boss. Împarte implementarea în pași și testează fiecare mecanică.",
+  "steps": [
+    {
+      "prompt": "Creează baza jucabilă: insulă plutitoare 3D cu cameră mobilă, jucător, mișcare, săritură, gravitație, coliziuni, HUD minim și starea inițială de supraviețuire; adaugă colectarea primelor resurse pe hartă și inventar simplu pentru stocare",
+      "test": "draw",
+      "version": 1,
+      "evidence": "Tick 1 · running · score 0 · 390 draw calls"
+    },
+    {
+      "prompt": "Adaugă crafting cu rețete deterministe pentru unelte și materiale, plus construcții defensive plasabile pe insulă care consumă resurse din inventar și rămân persistente în sesiune. E (pressB) transformă un lemn în kit de turelă, Q (pressC) consumă kitul și plasează turela, contor s.towersBuilt. O a doua rețetă cu minereu și cristal îmbunătățește arma. Arată rețetele și inventarul. Păstrează pozițiile resurselor și mișcarea. Fără muzică sau efecte sonore, elimină toate apelurile music și sound.",
+      "test": "idle 24, up+right 30, b 1, c 1: state.towersBuilt >= 1",
+      "version": 2,
+      "evidence": "Tick 56 · running · score 2 · state.towersBuilt = 1"
+    },
+    {
+      "prompt": "Introdu 3 valuri de inamici. Primul val apare după 180 tick-uri (s.wave=1), al doilea și al treilea după eliminarea valului anterior și o pauză de 4 secunde. Creează inamici 3D roșii la margini care se apropie de jucător și îi scad viața la contact cu pauză între lovituri. Ținând click (i.click), jucătorul trage automat la 0.4s în cel mai apropiat inamic, blade crește daunele. Fiecare eliminare aduce 10 puncte. Afișează valul și viața. Păstrează săritura, resursele, kiturile și plasarea turelelor. Atacurile asupra bazei și tirul turelelor sunt în pasul următor. Fără audio.",
+      "test": "idle 190: state.wave == 1",
+      "version": 3,
+      "evidence": "Tick 190 · running · score 0 · state.wave = 1"
+    },
+    {
+      "prompt": "Activează apărarea bazei. Inamicii la peste 4 metri de jucător atacă baza centrală s.baseHp la contact, altfel urmăresc jucătorul. Dacă baza este distrusă pierzi. Afișează viața bazei. Turelele deja plasate cu Q trag automat la 0.8s în cel mai apropiat inamic aflat la sub 8 metri cu feedback vizual. Fiecare lovitură scade 1 HP și fiecare eliminare se contorizează la fel ca pentru click. Păstrează rețetele, mișcarea și cele trei valuri. Fără sunet.",
+      "test": "right 15, right+up 5, up 29, left 20, b 1, idle 9, b 1, idle 9, c 1, idle 208: state.killCount >= 1",
+      "version": 4,
+      "evidence": "Tick 298 · running · score 33 · state.killCount = 3"
+    },
+    {
+      "prompt": "Ultimul pas din planul inițial. După eliminarea celor 15 inamici ai celor 3 valuri, apare o singură dată bossul. Viață inițială și maximă s.bossMax=32. Mișcare și atacuri distincte (atac de contact și proiectil periodic). Afișează viața bossului. Poate fi învins atât cu focul jucătorului (click ținut) cât și al turelelor. La moartea bossului cheamă win() și adaugă 100 puncte. Păstrează rețetele, plasarea și primele trei valuri. Fără sunet.",
+      "test": "state.bossMax == 32",
+      "version": 5,
+      "evidence": "Tick 1 · running · score 0 · state.bossMax = 32"
+    },
+    {
+      "prompt": "Repară doar update. Atacul bazei e imposibil: d0>4 și d0<0.65 simultan! Când d0>4, verifică separat distanța inamic-bază sqrt(e.x*e.x+e.z*e.z)<0.85 și la contact scade baseHp periodic, lose() la zero. Proiectilele bossului (src==2) acum îl lovesc pe el! Acestea verifică NUMAI coliziunea cu jucătorul, fac 1 damage la contact și dispar. Proiectilele aliate lovesc doar inamici, o singură țintă, sincronizează s.bossHp cu max(0,e.hp) la fiecare lovitură în boss. Păstrează tot restul. Fără audio.",
+      "test": "right 66, idle 230: state.baseHp == 12",
+      "version": 6,
+      "evidence": "Tick 296 · running · score 1 · state.baseHp = 12"
+    },
+    {
+      "prompt": "Modifică DOAR draw.js. Folosește obligatoriu model('hero',s.p.x,s.p.y+0.6,s.p.z,1.5,'#ffb731') în loc de sfere pentru erou, cu sfera de selecție sub el. Elimină streamWorld și apa. Sky, norii sub insulă, stânci, alte insule suspendate cu arbori în depărtare. Cameră (0,20,16) țintă (0,0,0), fov 58. Terenul corespunde platformelor existente. Păstrează resursele, inamicii, turnurile, bossul și proiectilele vizibile. Panouri HUD închise, text alb, HP, bază, wave, inventar, taste, E=wood to kit or ore+crystal to blade, Q=place. Bara bossului doar activ. Fără sunet.",
+      "test": "up+right 10: visible hero",
+      "version": 7,
+      "evidence": "Tick 10 · running · score 0 · 1 matching draw calls"
+    },
+    {
+      "prompt": "Update.js only. Replace shot collisions with a small helper in modules/projectiles. If b.src==2, test only the player at horizontal distance below 0.65, damage s.hp then remove the shot. Else target all alive enemies including boss. On hit subtract 1+s.inv.blade, sync s.bossHp, resolve kills and win at zero boss hp. Keep the rest exactly as is, draw: [], init: [], no audio.",
+      "test": "idle 180, click 95: state.killCount >= 1",
+      "version": 8,
+      "evidence": "Tick 275 · running · score 20 · state.killCount = 2"
+    }
+  ]
+}

@@ -1,0 +1,202 @@
+[
+  {
+    "profile": "Desktop",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "input": "keyboard",
+    "seed": 42,
+    "events": [
+      {
+        "type": "start",
+        "source": "test",
+        "tick": 0,
+        "score": 0,
+        "game": "rooftop-rush"
+      },
+      {
+        "type": "win",
+        "source": "test",
+        "tick": 3600,
+        "score": 1780,
+        "game": "rooftop-rush"
+      }
+    ],
+    "observedTicksAfterInput": [
+      163,
+      315,
+      439,
+      614,
+      757,
+      911,
+      1085,
+      1235,
+      1371,
+      1502,
+      1625,
+      1793,
+      1935,
+      2094,
+      2239,
+      2385,
+      2542,
+      2673,
+      2810,
+      2983,
+      3137,
+      3267,
+      3437
+    ]
+  },
+  {
+    "profile": "Phone",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "input": "touch",
+    "seed": 42,
+    "events": [
+      {
+        "type": "start",
+        "source": "test",
+        "tick": 0,
+        "score": 0,
+        "game": "rooftop-rush"
+      },
+      {
+        "type": "win",
+        "source": "test",
+        "tick": 3600,
+        "score": 1780,
+        "game": "rooftop-rush"
+      }
+    ],
+    "observedTicksAfterInput": [
+      165,
+      318,
+      440,
+      611,
+      757,
+      911,
+      1087,
+      1235,
+      1375,
+      1505,
+      1627,
+      1793,
+      1936,
+      2094,
+      2240,
+      2385,
+      2542,
+      2675,
+      2810,
+      2984,
+      3139,
+      3270,
+      3441
+    ]
+  },
+  {
+    "profile": "Tablet",
+    "viewport": {
+      "width": 820,
+      "height": 1180
+    },
+    "input": "touch",
+    "seed": 42,
+    "events": [
+      {
+        "type": "start",
+        "source": "test",
+        "tick": 0,
+        "score": 0,
+        "game": "rooftop-rush"
+      },
+      {
+        "type": "win",
+        "source": "test",
+        "tick": 3600,
+        "score": 1780,
+        "game": "rooftop-rush"
+      }
+    ],
+    "observedTicksAfterInput": [
+      165,
+      319,
+      442,
+      611,
+      759,
+      913,
+      1087,
+      1236,
+      1373,
+      1502,
+      1627,
+      1793,
+      1938,
+      2098,
+      2241,
+      2386,
+      2544,
+      2683,
+      2813,
+      2988,
+      3144,
+      3268,
+      3439
+    ]
+  },
+  {
+    "profile": "Firefox",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "input": "keyboard",
+    "seed": 42,
+    "events": [
+      {
+        "type": "start",
+        "source": "test",
+        "tick": 0,
+        "score": 0,
+        "game": "rooftop-rush"
+      },
+      {
+        "type": "win",
+        "source": "test",
+        "tick": 3600,
+        "score": 1780,
+        "game": "rooftop-rush"
+      }
+    ],
+    "observedTicksAfterInput": [
+      166,
+      324,
+      441,
+      611,
+      762,
+      911,
+      1088,
+      1237,
+      1372,
+      1501,
+      1625,
+      1792,
+      1934,
+      2094,
+      2239,
+      2385,
+      2541,
+      2673,
+      2810,
+      2983,
+      3137,
+      3266,
+      3437
+    ]
+  }
+]

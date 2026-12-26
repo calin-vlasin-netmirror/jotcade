@@ -1,0 +1,1526 @@
+{
+  "version": "0.1.68",
+  "reference": "0.1.67",
+  "environment": "staging.jotcade.com",
+  "device": "RTX 3060 Laptop 6GB, Ryzen 9 5900HX, Windows",
+  "maps": [
+    "Frostveil",
+    "Ember Crown 38"
+  ],
+  "scale": {
+    "Local v0.1.67": {
+      "target": "legacy",
+      "at": "2026-12-25T15:51:33.163Z",
+      "sampleMs": 20023,
+      "all": {
+        "rooms": 8,
+        "players": 80,
+        "frames": 15600,
+        "deltas": 15600,
+        "packed": 0,
+        "minHz": 9.74,
+        "gaps": 0,
+        "payloadKiBPerSecond": 998.75,
+        "payloadKiBPerPlayerPerSecond": 12.48,
+        "moving": 80,
+        "responsive": 80,
+        "commands": 3840,
+        "moveOrders": 3520,
+        "unconfirmed": 18,
+        "joinMs": {
+          "n": 80,
+          "p50": 83.6,
+          "p95": 100.7,
+          "p99": 133.8
+        },
+        "pingMs": {
+          "n": 768,
+          "p50": 2.2,
+          "p95": 6.2,
+          "p99": 8.6
+        },
+        "inputToGoalMs": {
+          "n": 3502,
+          "p50": 56.7,
+          "p95": 103.4,
+          "p99": 108
+        },
+        "tickIntervalMs": {
+          "n": 15600,
+          "p50": 102.4,
+          "p95": 104.8,
+          "p99": 107.3
+        },
+        "decodeMs": {
+          "n": 15600,
+          "p50": 0.1,
+          "p95": 0.2,
+          "p99": 0.2
+        }
+      },
+      "games": {
+        "Frostveil": {
+          "rooms": 4,
+          "players": 40,
+          "frames": 7800,
+          "deltas": 7800,
+          "packed": 0,
+          "minHz": 9.74,
+          "gaps": 0,
+          "payloadKiBPerSecond": 528.25,
+          "payloadKiBPerPlayerPerSecond": 13.21,
+          "moving": 40,
+          "responsive": 40,
+          "commands": 1920,
+          "moveOrders": 1760,
+          "unconfirmed": 7,
+          "joinMs": {
+            "n": 40,
+            "p50": 83.6,
+            "p95": 100.5,
+            "p99": 133.5
+          },
+          "pingMs": {
+            "n": 384,
+            "p50": 2.2,
+            "p95": 6.2,
+            "p99": 8.6
+          },
+          "inputToGoalMs": {
+            "n": 1753,
+            "p50": 55.9,
+            "p95": 103.2,
+            "p99": 106.6
+          },
+          "tickIntervalMs": {
+            "n": 7800,
+            "p50": 102.5,
+            "p95": 104.6,
+            "p99": 107.3
+          },
+          "decodeMs": {
+            "n": 7800,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2
+          }
+        },
+        "Ember Crown": {
+          "rooms": 4,
+          "players": 40,
+          "frames": 7800,
+          "deltas": 7800,
+          "packed": 0,
+          "minHz": 9.74,
+          "gaps": 0,
+          "payloadKiBPerSecond": 470.5,
+          "payloadKiBPerPlayerPerSecond": 11.76,
+          "moving": 40,
+          "responsive": 40,
+          "commands": 1920,
+          "moveOrders": 1760,
+          "unconfirmed": 11,
+          "joinMs": {
+            "n": 40,
+            "p50": 81.8,
+            "p95": 100.7,
+            "p99": 133.8
+          },
+          "pingMs": {
+            "n": 384,
+            "p50": 2.2,
+            "p95": 6.2,
+            "p99": 8.6
+          },
+          "inputToGoalMs": {
+            "n": 1749,
+            "p50": 57.1,
+            "p95": 103.9,
+            "p99": 108.7
+          },
+          "tickIntervalMs": {
+            "n": 7800,
+            "p50": 102.4,
+            "p95": 105,
+            "p99": 107.2
+          },
+          "decodeMs": {
+            "n": 7800,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2
+          }
+        }
+      }
+    },
+    "Local v0.1.68": {
+      "target": "local",
+      "at": "2026-12-25T15:57:49.499Z",
+      "sampleMs": 20012.4,
+      "all": {
+        "rooms": 8,
+        "players": 80,
+        "frames": 15626,
+        "deltas": 15626,
+        "packed": 15626,
+        "minHz": 9.74,
+        "gaps": 0,
+        "payloadKiBPerSecond": 623.77,
+        "payloadKiBPerPlayerPerSecond": 7.8,
+        "moving": 80,
+        "responsive": 80,
+        "commands": 3840,
+        "moveOrders": 3520,
+        "unconfirmed": 20,
+        "joinMs": {
+          "n": 80,
+          "p50": 80.9,
+          "p95": 96.4,
+          "p99": 128.3
+        },
+        "pingMs": {
+          "n": 768,
+          "p50": 2,
+          "p95": 6.2,
+          "p99": 7.4
+        },
+        "inputToGoalMs": {
+          "n": 3500,
+          "p50": 56.5,
+          "p95": 102,
+          "p99": 106.2
+        },
+        "tickIntervalMs": {
+          "n": 15626,
+          "p50": 102.1,
+          "p95": 104,
+          "p99": 105.8
+        },
+        "decodeMs": {
+          "n": 15626,
+          "p50": 0.1,
+          "p95": 0.2,
+          "p99": 0.2
+        }
+      },
+      "games": {
+        "Frostveil": {
+          "rooms": 4,
+          "players": 40,
+          "frames": 7816,
+          "deltas": 7816,
+          "packed": 7816,
+          "minHz": 9.74,
+          "gaps": 0,
+          "payloadKiBPerSecond": 329.22,
+          "payloadKiBPerPlayerPerSecond": 8.23,
+          "moving": 40,
+          "responsive": 40,
+          "commands": 1920,
+          "moveOrders": 1760,
+          "unconfirmed": 8,
+          "joinMs": {
+            "n": 40,
+            "p50": 80.4,
+            "p95": 96.2,
+            "p99": 128.3
+          },
+          "pingMs": {
+            "n": 384,
+            "p50": 2,
+            "p95": 6.1,
+            "p99": 7.4
+          },
+          "inputToGoalMs": {
+            "n": 1752,
+            "p50": 56.8,
+            "p95": 101.9,
+            "p99": 105.2
+          },
+          "tickIntervalMs": {
+            "n": 7816,
+            "p50": 102.1,
+            "p95": 103.9,
+            "p99": 105.4
+          },
+          "decodeMs": {
+            "n": 7816,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2
+          }
+        },
+        "Ember Crown": {
+          "rooms": 4,
+          "players": 40,
+          "frames": 7810,
+          "deltas": 7810,
+          "packed": 7810,
+          "minHz": 9.74,
+          "gaps": 0,
+          "payloadKiBPerSecond": 294.55,
+          "payloadKiBPerPlayerPerSecond": 7.36,
+          "moving": 40,
+          "responsive": 40,
+          "commands": 1920,
+          "moveOrders": 1760,
+          "unconfirmed": 12,
+          "joinMs": {
+            "n": 40,
+            "p50": 80.9,
+            "p95": 96.4,
+            "p99": 118.5
+          },
+          "pingMs": {
+            "n": 384,
+            "p50": 2,
+            "p95": 6.2,
+            "p99": 7.4
+          },
+          "inputToGoalMs": {
+            "n": 1748,
+            "p50": 56.4,
+            "p95": 102.2,
+            "p99": 106.7
+          },
+          "tickIntervalMs": {
+            "n": 7810,
+            "p50": 102,
+            "p95": 104.2,
+            "p99": 106.2
+          },
+          "decodeMs": {
+            "n": 7810,
+            "p50": 0.1,
+            "p95": 0.1,
+            "p99": 0.2
+          }
+        }
+      }
+    },
+    "Staging v0.1.67 A": {
+      "target": "staging-legacy",
+      "at": "2026-12-25T15:53:28.769Z",
+      "sampleMs": 20007.7,
+      "all": {
+        "rooms": 6,
+        "players": 60,
+        "frames": 11987,
+        "deltas": 11987,
+        "packed": 0,
+        "minHz": 9.8,
+        "gaps": 0,
+        "payloadKiBPerSecond": 777.11,
+        "payloadKiBPerPlayerPerSecond": 12.95,
+        "moving": 60,
+        "responsive": 60,
+        "commands": 2880,
+        "moveOrders": 2640,
+        "unconfirmed": 233,
+        "joinMs": {
+          "n": 60,
+          "p50": 369.4,
+          "p95": 573.9,
+          "p99": 656.1
+        },
+        "pingMs": {
+          "n": 576,
+          "p50": 34.3,
+          "p95": 821.2,
+          "p99": 1259.5
+        },
+        "inputToGoalMs": {
+          "n": 2407,
+          "p50": 93.3,
+          "p95": 345.2,
+          "p99": 1245.3
+        },
+        "tickIntervalMs": {
+          "n": 11987,
+          "p50": 99.6,
+          "p95": 136.4,
+          "p99": 220.5
+        },
+        "decodeMs": {
+          "n": 11987,
+          "p50": 0,
+          "p95": 0.1,
+          "p99": 0.2
+        }
+      },
+      "games": {
+        "Frostveil": {
+          "rooms": 3,
+          "players": 30,
+          "frames": 6000,
+          "deltas": 6000,
+          "packed": 0,
+          "minHz": 10,
+          "gaps": 0,
+          "payloadKiBPerSecond": 411.41,
+          "payloadKiBPerPlayerPerSecond": 13.71,
+          "moving": 30,
+          "responsive": 30,
+          "commands": 1440,
+          "moveOrders": 1320,
+          "unconfirmed": 118,
+          "joinMs": {
+            "n": 30,
+            "p50": 353.9,
+            "p95": 617.7,
+            "p99": 656.1
+          },
+          "pingMs": {
+            "n": 288,
+            "p50": 32.2,
+            "p95": 821.2,
+            "p99": 1259.5
+          },
+          "inputToGoalMs": {
+            "n": 1202,
+            "p50": 90.7,
+            "p95": 345,
+            "p99": 1243.8
+          },
+          "tickIntervalMs": {
+            "n": 6000,
+            "p50": 99.7,
+            "p95": 136.4,
+            "p99": 209.1
+          },
+          "decodeMs": {
+            "n": 6000,
+            "p50": 0,
+            "p95": 0.1,
+            "p99": 0.2
+          }
+        },
+        "Ember Crown": {
+          "rooms": 3,
+          "players": 30,
+          "frames": 5987,
+          "deltas": 5987,
+          "packed": 0,
+          "minHz": 9.8,
+          "gaps": 0,
+          "payloadKiBPerSecond": 365.7,
+          "payloadKiBPerPlayerPerSecond": 12.19,
+          "moving": 30,
+          "responsive": 30,
+          "commands": 1440,
+          "moveOrders": 1320,
+          "unconfirmed": 115,
+          "joinMs": {
+            "n": 30,
+            "p50": 369.4,
+            "p95": 573.9,
+            "p99": 626
+          },
+          "pingMs": {
+            "n": 288,
+            "p50": 36.6,
+            "p95": 819.7,
+            "p99": 1259.5
+          },
+          "inputToGoalMs": {
+            "n": 1205,
+            "p50": 95.2,
+            "p95": 345.2,
+            "p99": 1245.3
+          },
+          "tickIntervalMs": {
+            "n": 5987,
+            "p50": 99.5,
+            "p95": 136.3,
+            "p99": 237.9
+          },
+          "decodeMs": {
+            "n": 5987,
+            "p50": 0,
+            "p95": 0.1,
+            "p99": 0.2
+          }
+        }
+      }
+    },
+    "Staging v0.1.67 B": {
+      "target": "staging-legacy",
+      "at": "2026-12-25T15:55:18.094Z",
+      "sampleMs": 20002.4,
+      "all": {
+        "rooms": 6,
+        "players": 60,
+        "frames": 12000,
+        "deltas": 12000,
+        "packed": 0,
+        "minHz": 10,
+        "gaps": 0,
+        "payloadKiBPerSecond": 777.07,
+        "payloadKiBPerPlayerPerSecond": 12.95,
+        "moving": 60,
+        "responsive": 60,
+        "commands": 2880,
+        "moveOrders": 2640,
+        "unconfirmed": 13,
+        "joinMs": {
+          "n": 60,
+          "p50": 372.9,
+          "p95": 507.2,
+          "p99": 667.8
+        },
+        "pingMs": {
+          "n": 576,
+          "p50": 27.5,
+          "p95": 50.3,
+          "p99": 72.2
+        },
+        "inputToGoalMs": {
+          "n": 2627,
+          "p50": 81.8,
+          "p95": 128.4,
+          "p99": 147.6
+        },
+        "tickIntervalMs": {
+          "n": 12000,
+          "p50": 99.7,
+          "p95": 107.1,
+          "p99": 120.1
+        },
+        "decodeMs": {
+          "n": 12000,
+          "p50": 0,
+          "p95": 0.1,
+          "p99": 0.2
+        }
+      },
+      "games": {
+        "Frostveil": {
+          "rooms": 3,
+          "players": 30,
+          "frames": 6000,
+          "deltas": 6000,
+          "packed": 0,
+          "minHz": 10,
+          "gaps": 0,
+          "payloadKiBPerSecond": 413.03,
+          "payloadKiBPerPlayerPerSecond": 13.77,
+          "moving": 30,
+          "responsive": 30,
+          "commands": 1440,
+          "moveOrders": 1320,
+          "unconfirmed": 9,
+          "joinMs": {
+            "n": 30,
+            "p50": 436.1,
+            "p95": 542.9,
+            "p99": 667.8
+          },
+          "pingMs": {
+            "n": 288,
+            "p50": 35,
+            "p95": 53.6,
+            "p99": 82
+          },
+          "inputToGoalMs": {
+            "n": 1311,
+            "p50": 87.4,
+            "p95": 133.6,
+            "p99": 148.8
+          },
+          "tickIntervalMs": {
+            "n": 6000,
+            "p50": 99.8,
+            "p95": 107.7,
+            "p99": 115.6
+          },
+          "decodeMs": {
+            "n": 6000,
+            "p50": 0,
+            "p95": 0.1,
+            "p99": 0.2
+          }
+        },
+        "Ember Crown": {
+          "rooms": 3,
+          "players": 30,
+          "frames": 6000,
+          "deltas": 6000,
+          "packed": 0,
+          "minHz": 10,
+          "gaps": 0,
+          "payloadKiBPerSecond": 364.04,
+          "payloadKiBPerPlayerPerSecond": 12.13,
+          "moving": 30,
+          "responsive": 30,
+          "commands": 1440,
+          "moveOrders": 1320,
+          "unconfirmed": 4,
+          "joinMs": {
+            "n": 30,
+            "p50": 307.5,
+            "p95": 460.2,
+            "p99": 567.8
+          },
+          "pingMs": {
+            "n": 288,
+            "p50": 24.9,
+            "p95": 41,
+            "p99": 70.7
+          },
+          "inputToGoalMs": {
+            "n": 1316,
+            "p50": 77.3,
+            "p95": 122.8,
+            "p99": 140.6
+          },
+          "tickIntervalMs": {
+            "n": 6000,
+            "p50": 99.7,
+            "p95": 106.6,
+            "p99": 123.2
+          },
+          "decodeMs": {
+            "n": 6000,
+            "p50": 0,
+            "p95": 0.1,
+            "p99": 0.2
+          }
+        }
+      }
+    },
+    "Staging v0.1.68 A": {
+      "target": "staging",
+      "at": "2026-12-25T16:00:58.477Z",
+      "sampleMs": 20000.3,
+      "all": {
+        "rooms": 6,
+        "players": 60,
+        "frames": 11997,
+        "deltas": 11997,
+        "packed": 11997,
+        "minHz": 9.95,
+        "gaps": 0,
+        "payloadKiBPerSecond": 482.92,
+        "payloadKiBPerPlayerPerSecond": 8.05,
+        "moving": 60,
+        "responsive": 60,
+        "commands": 2880,
+        "moveOrders": 2640,
+        "unconfirmed": 14,
+        "joinMs": {
+          "n": 60,
+          "p50": 386.4,
+          "p95": 592.3,
+          "p99": 838.5
+        },
+        "pingMs": {
+          "n": 576,
+          "p50": 26.4,
+          "p95": 47.8,
+          "p99": 69.4
+        },
+        "inputToGoalMs": {
+          "n": 2626,
+          "p50": 79.9,
+          "p95": 126.2,
+          "p99": 139.5
+        },
+        "tickIntervalMs": {
+          "n": 11997,
+          "p50": 99.6,
+          "p95": 106.2,
+          "p99": 122.9
+        },
+        "decodeMs": {
+          "n": 11997,
+          "p50": 0.1,
+          "p95": 0.1,
+          "p99": 0.2
+        }
+      },
+      "games": {
+        "Frostveil": {
+          "rooms": 3,
+          "players": 30,
+          "frames": 6000,
+          "deltas": 6000,
+          "packed": 6000,
+          "minHz": 10,
+          "gaps": 0,
+          "payloadKiBPerSecond": 256.25,
+          "payloadKiBPerPlayerPerSecond": 8.54,
+          "moving": 30,
+          "responsive": 30,
+          "commands": 1440,
+          "moveOrders": 1320,
+          "unconfirmed": 8,
+          "joinMs": {
+            "n": 30,
+            "p50": 449.7,
+            "p95": 675.5,
+            "p99": 838.5
+          },
+          "pingMs": {
+            "n": 288,
+            "p50": 27.3,
+            "p95": 52.2,
+            "p99": 70.5
+          },
+          "inputToGoalMs": {
+            "n": 1312,
+            "p50": 81.7,
+            "p95": 128.8,
+            "p99": 145.4
+          },
+          "tickIntervalMs": {
+            "n": 6000,
+            "p50": 99.7,
+            "p95": 105.7,
+            "p99": 124.7
+          },
+          "decodeMs": {
+            "n": 6000,
+            "p50": 0.1,
+            "p95": 0.1,
+            "p99": 0.2
+          }
+        },
+        "Ember Crown": {
+          "rooms": 3,
+          "players": 30,
+          "frames": 5997,
+          "deltas": 5997,
+          "packed": 5997,
+          "minHz": 9.95,
+          "gaps": 0,
+          "payloadKiBPerSecond": 226.67,
+          "payloadKiBPerPlayerPerSecond": 7.56,
+          "moving": 30,
+          "responsive": 30,
+          "commands": 1440,
+          "moveOrders": 1320,
+          "unconfirmed": 6,
+          "joinMs": {
+            "n": 30,
+            "p50": 348.9,
+            "p95": 563.4,
+            "p99": 592.3
+          },
+          "pingMs": {
+            "n": 288,
+            "p50": 25.6,
+            "p95": 42.5,
+            "p99": 69.4
+          },
+          "inputToGoalMs": {
+            "n": 1314,
+            "p50": 77.2,
+            "p95": 122.4,
+            "p99": 133.2
+          },
+          "tickIntervalMs": {
+            "n": 5997,
+            "p50": 99.6,
+            "p95": 106.4,
+            "p99": 122.1
+          },
+          "decodeMs": {
+            "n": 5997,
+            "p50": 0,
+            "p95": 0.1,
+            "p99": 0.2
+          }
+        }
+      }
+    },
+    "Staging v0.1.68 B": {
+      "target": "staging",
+      "at": "2026-12-25T16:02:43.903Z",
+      "sampleMs": 20024.2,
+      "all": {
+        "rooms": 6,
+        "players": 60,
+        "frames": 12000,
+        "deltas": 12000,
+        "packed": 12000,
+        "minHz": 9.99,
+        "gaps": 0,
+        "payloadKiBPerSecond": 483.92,
+        "payloadKiBPerPlayerPerSecond": 8.07,
+        "moving": 60,
+        "responsive": 60,
+        "commands": 2880,
+        "moveOrders": 2640,
+        "unconfirmed": 16,
+        "joinMs": {
+          "n": 60,
+          "p50": 341.2,
+          "p95": 522.7,
+          "p99": 677.5
+        },
+        "pingMs": {
+          "n": 576,
+          "p50": 24.7,
+          "p95": 36.7,
+          "p99": 64.9
+        },
+        "inputToGoalMs": {
+          "n": 2624,
+          "p50": 76,
+          "p95": 122.3,
+          "p99": 131.4
+        },
+        "tickIntervalMs": {
+          "n": 12000,
+          "p50": 99.7,
+          "p95": 105.2,
+          "p99": 120.7
+        },
+        "decodeMs": {
+          "n": 12000,
+          "p50": 0.1,
+          "p95": 0.1,
+          "p99": 0.2
+        }
+      },
+      "games": {
+        "Frostveil": {
+          "rooms": 3,
+          "players": 30,
+          "frames": 6000,
+          "deltas": 6000,
+          "packed": 6000,
+          "minHz": 9.99,
+          "gaps": 0,
+          "payloadKiBPerSecond": 256.03,
+          "payloadKiBPerPlayerPerSecond": 8.53,
+          "moving": 30,
+          "responsive": 30,
+          "commands": 1440,
+          "moveOrders": 1320,
+          "unconfirmed": 10,
+          "joinMs": {
+            "n": 30,
+            "p50": 364.7,
+            "p95": 662.1,
+            "p99": 677.5
+          },
+          "pingMs": {
+            "n": 288,
+            "p50": 24.4,
+            "p95": 36.3,
+            "p99": 66.1
+          },
+          "inputToGoalMs": {
+            "n": 1310,
+            "p50": 75.6,
+            "p95": 123,
+            "p99": 131.9
+          },
+          "tickIntervalMs": {
+            "n": 6000,
+            "p50": 99.7,
+            "p95": 105.4,
+            "p99": 121.7
+          },
+          "decodeMs": {
+            "n": 6000,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2
+          }
+        },
+        "Ember Crown": {
+          "rooms": 3,
+          "players": 30,
+          "frames": 6000,
+          "deltas": 6000,
+          "packed": 6000,
+          "minHz": 9.99,
+          "gaps": 0,
+          "payloadKiBPerSecond": 227.9,
+          "payloadKiBPerPlayerPerSecond": 7.6,
+          "moving": 30,
+          "responsive": 30,
+          "commands": 1440,
+          "moveOrders": 1320,
+          "unconfirmed": 6,
+          "joinMs": {
+            "n": 30,
+            "p50": 339.6,
+            "p95": 522.7,
+            "p99": 610.3
+          },
+          "pingMs": {
+            "n": 288,
+            "p50": 24.8,
+            "p95": 36.7,
+            "p99": 64.9
+          },
+          "inputToGoalMs": {
+            "n": 1314,
+            "p50": 76.1,
+            "p95": 121.4,
+            "p99": 130.9
+          },
+          "tickIntervalMs": {
+            "n": 6000,
+            "p50": 99.6,
+            "p95": 105.1,
+            "p99": 119.7
+          },
+          "decodeMs": {
+            "n": 6000,
+            "p50": 0,
+            "p95": 0.1,
+            "p99": 0.2
+          }
+        }
+      }
+    }
+  },
+  "isolatedWebGL": {
+    "before": [
+      {
+        "game": "Frostveil",
+        "quality": "High",
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "chrome": "159.0.8154.113",
+        "width": 1920,
+        "height": 894,
+        "ticks": 80,
+        "fps": 59.07,
+        "frameMs": {
+          "n": 473,
+          "avg": 16.93,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8
+        },
+        "cpuSubmitMs": {
+          "n": 474,
+          "avg": 2.02,
+          "p50": 1.8,
+          "p95": 3.5,
+          "p99": 5
+        },
+        "gpuMs": {
+          "n": 473,
+          "avg": 2,
+          "p50": 1.26,
+          "p95": 3.31,
+          "p99": 3.94
+        },
+        "disjoint": 0,
+        "draw": {
+          "n": 474,
+          "avg": 57.57,
+          "p50": 59,
+          "p95": 67,
+          "p99": 67
+        },
+        "triangles": {
+          "n": 474,
+          "avg": 251718.77,
+          "p50": 252510,
+          "p95": 265745,
+          "p99": 265745
+        },
+        "minScale": 1,
+        "maxScale": 1
+      },
+      {
+        "game": "Ember Crown",
+        "quality": "High",
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "chrome": "159.0.8154.113",
+        "width": 1920,
+        "height": 894,
+        "ticks": 80,
+        "fps": 59.95,
+        "frameMs": {
+          "n": 480,
+          "avg": 16.68,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8
+        },
+        "cpuSubmitMs": {
+          "n": 481,
+          "avg": 1.94,
+          "p50": 1.8,
+          "p95": 2.9,
+          "p99": 4.1
+        },
+        "gpuMs": {
+          "n": 480,
+          "avg": 2.28,
+          "p50": 1.87,
+          "p95": 3.71,
+          "p99": 4.25
+        },
+        "disjoint": 0,
+        "draw": {
+          "n": 481,
+          "avg": 60.97,
+          "p50": 59,
+          "p95": 71,
+          "p99": 71
+        },
+        "triangles": {
+          "n": 481,
+          "avg": 294145.33,
+          "p50": 293416,
+          "p95": 303443,
+          "p99": 303443
+        },
+        "minScale": 1,
+        "maxScale": 1
+      },
+      {
+        "game": "Frostveil",
+        "quality": "Medium",
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "chrome": "159.0.8154.113",
+        "width": 1280,
+        "height": 534,
+        "ticks": 80,
+        "fps": 59.95,
+        "frameMs": {
+          "n": 480,
+          "avg": 16.68,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8
+        },
+        "cpuSubmitMs": {
+          "n": 481,
+          "avg": 1.93,
+          "p50": 1.7,
+          "p95": 3.2,
+          "p99": 4
+        },
+        "gpuMs": {
+          "n": 480,
+          "avg": 1.41,
+          "p50": 0.78,
+          "p95": 4.01,
+          "p99": 4.14
+        },
+        "disjoint": 0,
+        "draw": {
+          "n": 481,
+          "avg": 55.09,
+          "p50": 56,
+          "p95": 65,
+          "p99": 65
+        },
+        "triangles": {
+          "n": 481,
+          "avg": 199649.1,
+          "p50": 197758,
+          "p95": 214622,
+          "p99": 214622
+        },
+        "minScale": 1,
+        "maxScale": 1
+      },
+      {
+        "game": "Ember Crown",
+        "quality": "Medium",
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "chrome": "159.0.8154.113",
+        "width": 1280,
+        "height": 534,
+        "ticks": 80,
+        "fps": 59.95,
+        "frameMs": {
+          "n": 479,
+          "avg": 16.68,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.9
+        },
+        "cpuSubmitMs": {
+          "n": 480,
+          "avg": 1.97,
+          "p50": 1.8,
+          "p95": 3.2,
+          "p99": 4.8
+        },
+        "gpuMs": {
+          "n": 479,
+          "avg": 1.13,
+          "p50": 0.74,
+          "p95": 2.67,
+          "p99": 4.07
+        },
+        "disjoint": 0,
+        "draw": {
+          "n": 480,
+          "avg": 59.22,
+          "p50": 57,
+          "p95": 69,
+          "p99": 69
+        },
+        "triangles": {
+          "n": 480,
+          "avg": 241677.88,
+          "p50": 239839,
+          "p95": 250148,
+          "p99": 253881
+        },
+        "minScale": 1,
+        "maxScale": 1
+      }
+    ],
+    "after": [
+      {
+        "game": "Frostveil",
+        "quality": "High",
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "chrome": "159.0.8154.113",
+        "width": 1920,
+        "height": 894,
+        "ticks": 80,
+        "fps": 59.31,
+        "frameMs": {
+          "n": 475,
+          "avg": 16.86,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.9
+        },
+        "cpuSubmitMs": {
+          "n": 476,
+          "avg": 1.95,
+          "p50": 1.8,
+          "p95": 2.8,
+          "p99": 4.1
+        },
+        "gpuMs": {
+          "n": 475,
+          "avg": 1.68,
+          "p50": 1.24,
+          "p95": 3.16,
+          "p99": 3.67
+        },
+        "disjoint": 0,
+        "draw": {
+          "n": 476,
+          "avg": 53.17,
+          "p50": 52,
+          "p95": 62,
+          "p99": 62
+        },
+        "triangles": {
+          "n": 476,
+          "avg": 113849.71,
+          "p50": 113696,
+          "p95": 126918,
+          "p99": 126918
+        },
+        "minScale": 1,
+        "maxScale": 1
+      },
+      {
+        "game": "Ember Crown",
+        "quality": "High",
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "chrome": "159.0.8154.113",
+        "width": 1920,
+        "height": 894,
+        "ticks": 80,
+        "fps": 59.95,
+        "frameMs": {
+          "n": 480,
+          "avg": 16.68,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8
+        },
+        "cpuSubmitMs": {
+          "n": 481,
+          "avg": 1.99,
+          "p50": 1.9,
+          "p95": 2.8,
+          "p99": 3.7
+        },
+        "gpuMs": {
+          "n": 480,
+          "avg": 2.16,
+          "p50": 1.78,
+          "p95": 3.61,
+          "p99": 4.11
+        },
+        "disjoint": 0,
+        "draw": {
+          "n": 481,
+          "avg": 55.29,
+          "p50": 55,
+          "p95": 61,
+          "p99": 61
+        },
+        "triangles": {
+          "n": 481,
+          "avg": 116340.05,
+          "p50": 115791,
+          "p95": 126765,
+          "p99": 126765
+        },
+        "minScale": 1,
+        "maxScale": 1
+      },
+      {
+        "game": "Frostveil",
+        "quality": "Medium",
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "chrome": "159.0.8154.113",
+        "width": 1280,
+        "height": 534,
+        "ticks": 80,
+        "fps": 59.95,
+        "frameMs": {
+          "n": 480,
+          "avg": 16.68,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8
+        },
+        "cpuSubmitMs": {
+          "n": 481,
+          "avg": 1.97,
+          "p50": 1.8,
+          "p95": 3,
+          "p99": 5.6
+        },
+        "gpuMs": {
+          "n": 480,
+          "avg": 1.04,
+          "p50": 0.69,
+          "p95": 2.48,
+          "p99": 3.39
+        },
+        "disjoint": 0,
+        "draw": {
+          "n": 481,
+          "avg": 51.05,
+          "p50": 53,
+          "p95": 58,
+          "p99": 58
+        },
+        "triangles": {
+          "n": 481,
+          "avg": 98795.06,
+          "p50": 97351,
+          "p95": 113595,
+          "p99": 113595
+        },
+        "minScale": 1,
+        "maxScale": 1
+      },
+      {
+        "game": "Ember Crown",
+        "quality": "Medium",
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "chrome": "159.0.8154.113",
+        "width": 1280,
+        "height": 534,
+        "ticks": 80,
+        "fps": 59.95,
+        "frameMs": {
+          "n": 480,
+          "avg": 16.68,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8
+        },
+        "cpuSubmitMs": {
+          "n": 481,
+          "avg": 1.81,
+          "p50": 1.7,
+          "p95": 2.6,
+          "p99": 4.2
+        },
+        "gpuMs": {
+          "n": 480,
+          "avg": 1.12,
+          "p50": 0.8,
+          "p95": 3.11,
+          "p99": 4.13
+        },
+        "disjoint": 0,
+        "draw": {
+          "n": 481,
+          "avg": 54.16,
+          "p50": 54,
+          "p95": 60,
+          "p99": 60
+        },
+        "triangles": {
+          "n": 481,
+          "avg": 102064.89,
+          "p50": 100698,
+          "p95": 119095,
+          "p99": 122828
+        },
+        "minScale": 1,
+        "maxScale": 1
+      }
+    ]
+  },
+  "renderedClients": {
+    "local": {
+      "pair": {
+        "Frostveil": {
+          "desktop": {
+            "ticks": 59,
+            "receiveToRenderMs": {
+              "n": 59,
+              "avg": 10.59,
+              "p50": 10.4,
+              "p95": 17.2,
+              "p99": 17.8
+            },
+            "unpainted": 0,
+            "frameMs": {
+              "n": 360,
+              "avg": 16.68,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 16.8
+            },
+            "fps": 60,
+            "rendererFPS": 60,
+            "minScale": 0.86
+          },
+          "phoneViewport": {
+            "ticks": 59,
+            "receiveToRenderMs": {
+              "n": 59,
+              "avg": 11.43,
+              "p50": 10.7,
+              "p95": 17.2,
+              "p99": 60.1
+            },
+            "unpainted": 0,
+            "frameMs": {
+              "n": 358,
+              "avg": 16.77,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 16.8
+            },
+            "fps": 59.6,
+            "rendererFPS": 59.9,
+            "minScale": 0.86
+          },
+          "inventoryMs": 52
+        },
+        "Ember Crown": {
+          "desktop": {
+            "ticks": 59,
+            "receiveToRenderMs": {
+              "n": 59,
+              "avg": 11.27,
+              "p50": 11.3,
+              "p95": 17.6,
+              "p99": 22
+            },
+            "unpainted": 0,
+            "frameMs": {
+              "n": 360,
+              "avg": 16.68,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 16.8
+            },
+            "fps": 60,
+            "rendererFPS": 60,
+            "minScale": 1
+          },
+          "phoneViewport": {
+            "ticks": 59,
+            "receiveToRenderMs": {
+              "n": 59,
+              "avg": 10.96,
+              "p50": 11.3,
+              "p95": 17.4,
+              "p99": 17.9
+            },
+            "unpainted": 0,
+            "frameMs": {
+              "n": 360,
+              "avg": 16.68,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 16.8
+            },
+            "fps": 60,
+            "rendererFPS": 60,
+            "minScale": 1
+          },
+          "inventoryMs": 36.4
+        }
+      },
+      "ten": {
+        "Frostveil": {
+          "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "clients": 10,
+          "fps": {
+            "n": 10,
+            "avg": 49.55,
+            "p50": 49.7,
+            "p95": 50.2,
+            "p99": 50.2
+          },
+          "minScale": 0.55,
+          "worstP95": 39.6,
+          "minTicks": 58,
+          "unpainted": 0
+        },
+        "Ember Crown": {
+          "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "clients": 10,
+          "fps": {
+            "n": 10,
+            "avg": 44.23,
+            "p50": 44.1,
+            "p95": 45.3,
+            "p99": 45.3
+          },
+          "minScale": 0.55,
+          "worstP95": 38.4,
+          "minTicks": 58,
+          "unpainted": 0
+        }
+      }
+    },
+    "staging": {
+      "pair": {
+        "Frostveil": {
+          "desktop": {
+            "ticks": 60,
+            "receiveToRenderMs": {
+              "n": 60,
+              "avg": 11.1,
+              "p50": 10.5,
+              "p95": 17.8,
+              "p99": 18.1
+            },
+            "unpainted": 0,
+            "frameMs": {
+              "n": 360,
+              "avg": 16.68,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 16.8
+            },
+            "fps": 60,
+            "rendererFPS": 60,
+            "minScale": 1
+          },
+          "phoneViewport": {
+            "ticks": 60,
+            "receiveToRenderMs": {
+              "n": 60,
+              "avg": 11.3,
+              "p50": 10.9,
+              "p95": 17.7,
+              "p99": 18.2
+            },
+            "unpainted": 0,
+            "frameMs": {
+              "n": 360,
+              "avg": 16.68,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 16.8
+            },
+            "fps": 60,
+            "rendererFPS": 60,
+            "minScale": 1
+          },
+          "inventoryMs": 48.5
+        },
+        "Ember Crown": {
+          "desktop": {
+            "ticks": 60,
+            "receiveToRenderMs": {
+              "n": 60,
+              "avg": 12.23,
+              "p50": 9.8,
+              "p95": 17.5,
+              "p99": 71.9
+            },
+            "unpainted": 0,
+            "frameMs": {
+              "n": 353,
+              "avg": 17.01,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 16.8
+            },
+            "fps": 58.8,
+            "rendererFPS": 60,
+            "minScale": 1
+          },
+          "phoneViewport": {
+            "ticks": 60,
+            "receiveToRenderMs": {
+              "n": 60,
+              "avg": 11.31,
+              "p50": 9.2,
+              "p95": 18.1,
+              "p99": 67
+            },
+            "unpainted": 0,
+            "frameMs": {
+              "n": 353,
+              "avg": 17.01,
+              "p50": 16.7,
+              "p95": 16.8,
+              "p99": 16.8
+            },
+            "fps": 58.8,
+            "rendererFPS": 60,
+            "minScale": 1
+          },
+          "inventoryMs": 107.4
+        }
+      },
+      "ten": {
+        "Frostveil": {
+          "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "clients": 10,
+          "fps": {
+            "n": 10,
+            "avg": 51.97,
+            "p50": 51.8,
+            "p95": 52.8,
+            "p99": 52.8
+          },
+          "minScale": 0.55,
+          "worstP95": 25.5,
+          "minTicks": 60,
+          "unpainted": 0
+        },
+        "Ember Crown": {
+          "device": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002520) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "clients": 10,
+          "fps": {
+            "n": 10,
+            "avg": 48.63,
+            "p50": 48.6,
+            "p95": 48.8,
+            "p99": 48.8
+          },
+          "minScale": 0.55,
+          "worstP95": 38.4,
+          "minTicks": 60,
+          "unpainted": 0
+        }
+      }
+    }
+  }
+}

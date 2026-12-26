@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "jotcade-production",
+  "main": "server/production/site.ts",
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [],
+  "define": { "__JOTCADE_PRODUCTION__": "true" },
+  "vars": {
+    "JOTCADE_ENV": "production",
+    "AI_DAILY_MICROS": "2000000",
+    "AI_MONTHLY_MICROS": "30000000",
+    "AI_USER_DAILY_MICROS": "1000000"
+  },
+  "assets": {
+    "directory": "./.tmp/dist-production",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none"
+  },
+  "services": [{ "binding": "GENERATOR", "service": "jotcade-ai-production" }],
+  "r2_buckets": [{ "binding": "ART_BUCKET", "bucket_name": "jotcade-art-production" }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "STUDIO", "class_name": "ProductionStudio" },
+      { "name": "ARENA", "class_name": "ProductionArena" },
+      { "name": "DUO", "class_name": "ProductionDuo" }
+    ]
+  },
+  "migrations": [
+    { "tag": "production-v1", "new_sqlite_classes": ["ProductionStudio", "ProductionArena", "ProductionDuo"] }
+  ]
+}

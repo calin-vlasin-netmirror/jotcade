@@ -1,0 +1,34 @@
+{
+  "format": 1,
+  "description": "One ordered lifecycle for Rooftop Rush. Each expected summary is [visible rating count, mean to one decimal or null, visible written review count]. A null summary means no public data may be returned.",
+  "initial": {
+    "visibility": "public",
+    "release": 1,
+    "owner": "creator",
+    "signedInPlayersWithPublicRound": ["alex", "nico", "sam"],
+    "moderator": "admin",
+    "reviews": []
+  },
+  "steps": [
+    { "id": "RV01", "actor": "guest", "action": "read", "result": "ok", "summary": [0, null, 0] },
+    { "id": "RV02", "actor": "guest", "action": "post", "stars": 4, "result": "sign_in", "summary": [0, null, 0] },
+    { "id": "RV03", "actor": "creator", "action": "post", "stars": 5, "result": "denied", "summary": [0, null, 0] },
+    { "id": "RV04", "actor": "alex", "action": "post", "stars": 0, "result": "invalid", "summary": [0, null, 0] },
+    { "id": "RV05", "actor": "alex", "action": "post", "stars": 4, "text": "Love the double jump! The last gap is tricky.", "request": "A1", "result": "created", "summary": [1, 4.0, 1] },
+    { "id": "RV06", "actor": "alex", "action": "post", "stars": 4, "text": "Love the double jump! The last gap is tricky.", "request": "A1", "result": "replayed", "summary": [1, 4.0, 1] },
+    { "id": "RV07", "actor": "nico", "action": "post", "stars": 5, "text": "That sunset looks amazing.", "result": "created", "summary": [2, 4.5, 2] },
+    { "id": "RV08", "actor": "alex", "action": "edit", "target": "alex", "stars": 3, "text": "Please shorten the last gap.", "result": "updated", "summary": [2, 4.0, 2] },
+    { "id": "RV09", "actor": "sam", "action": "post", "stars": 2, "result": "created", "summary": [3, 3.3, 2] },
+    { "id": "RV10", "actor": "creator", "action": "delete", "target": "sam", "result": "denied", "summary": [3, 3.3, 2] },
+    { "id": "RV11", "actor": "creator", "action": "update_game", "release": 2, "result": "updated", "summary": [3, 3.3, 2] },
+    { "id": "RV12", "actor": "nico", "action": "report", "target": "alex", "result": "reported", "summary": [3, 3.3, 2] },
+    { "id": "RV13", "actor": "admin", "action": "hide", "target": "alex", "reason": "Simulated moderation action", "result": "hidden", "summary": [2, 3.5, 1] },
+    { "id": "RV14", "actor": "creator", "action": "unlist", "result": "unlisted", "summary": null },
+    { "id": "RV15", "actor": "nico", "action": "edit", "target": "nico", "stars": 1, "result": "unavailable", "summary": null },
+    { "id": "RV16", "actor": "creator", "action": "relist", "result": "public", "summary": [2, 3.5, 1] },
+    { "id": "RV17", "actor": "admin", "action": "restore", "target": "alex", "reason": "Review cleared", "result": "restored", "summary": [3, 3.3, 2] },
+    { "id": "RV18", "actor": "alex", "action": "delete", "target": "alex", "result": "deleted", "summary": [2, 3.5, 1] },
+    { "id": "RV19", "actor": "creator", "action": "withdraw", "result": "withdrawn", "summary": null },
+    { "id": "RV20", "actor": "guest", "action": "read", "result": "unavailable", "summary": null }
+  ]
+}

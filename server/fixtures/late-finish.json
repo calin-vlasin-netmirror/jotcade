@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "format": "2d",
+  "title": "Lantern Courier",
+  "objective": "Ține apăsată săgeata dreapta ca să mergi prin grădina nocturnă și să aprinzi automat 3 felinare; fiecare dă 25 puncte, iar la al treilea câștigi cu 75.",
+  "memory": "Endless-feel garden lane, but current build is a short 3-lantern progression. Holding right auto-triggers lanterns in order; keep HUD progress clear and celebratory.",
+  "scenes": [],
+  "scripts": [
+    {
+      "id": "init",
+      "source": "s.x=90;\ns.y=340;\ns.vx=0;\ns.phase=0;\ns.points=0;\ns.flash=0;\ns.done=0;\ns.gems=[];\ns.lamps=[{x:260,y:320,on:0},{x:540,y:280,on:0},{x:820,y:340,on:0}];\ns.pulse=0;\ns.spark=0;\ns.msg=0;\ns.stars=[];\nfor(let k=0;k<40;k++){s.stars.push({x:rand()*W,y:rand()*220,r:1+rand()*2,s:0.3+rand()*0.9});}"
+    },
+    {
+      "id": "update",
+      "source": "if(i.pressA){s.x=90;s.y=340;s.vx=0;s.phase=0;s.points=0;s.flash=0;s.done=0;for(let k=0;k<3;k++){s.lamps[k].on=0;}score(0);return;}\nlet move=i.right?1:0;\ns.vx=move?4.6:0;\ns.x=clamp(s.x+s.vx,60,850);\nif(move && s.done===0){s.pulse+=dt*3.4;}else{s.pulse*=0.92;}\nif(s.phase<3 && s.x>=s.lamps[s.phase].x-24){s.lamps[s.phase].on=1;s.phase++;s.points+=25;score(s.points);sound('coin');s.flash=0.3;s.spark=0.6;if(s.phase===3){s.done=1;s.msg=1;score(75);sound('win');win();}}\nif(move && s.done===0){s.y=340+sin(time*8)*2.5;}else{s.y=340;}\nif(s.flash>0){s.flash-=dt;}\nif(s.spark>0){s.spark-=dt;}"
+    },
+    {
+      "id": "draw",
+      "source": "gradient('#08111f','#19324a');\nfor(let k=0;k<s.stars.length;k++){let st=s.stars[k];let tw=st.r+st.s*(0.6+0.4*sin(time*2+k));circle(st.x,st.y,tw,'#dbe9ff');}\nrect(0,390,W,150,'#0f261a');\nfor(let k=0;k<14;k++){let gx=20+k*72+((k%2)*18);let gy=420+((k%3)*10);circle(gx,gy,28,'#13311f');circle(gx+14,gy+6,18,'#1f4b2c');}\nfor(let k=0;k<8;k++){let m=60+k*120;line(m,390,m+30,360,'#2b5a3d',5);line(m+12,390,m+42,356,'#2b5a3d',3);}\nfor(let k=0;k<3;k++){let lamp=s.lamps[k];circle(lamp.x,lamp.y-50,18,lamp.on?'#ffe28a':'#3a3a52');rect(lamp.x-5,lamp.y-42,10,56,'#5d4a2d');rect(lamp.x-18,lamp.y-72,36,18,lamp.on?'#fff0b0':'#304055',4);line(lamp.x-10,lamp.y-22,lamp.x+10,lamp.y-22,lamp.on?'#ffe28a':'#5c6a7c',3);if(lamp.on){for(let j=0;j<6;j++){let a=time*3+j*1.05;line(lamp.x,lamp.y-72,lamp.x+cos(a)*28,lamp.y-72+sin(a)*28,'#ffd77a',2);}}}\ncircle(s.x,s.y-14,16,'#ffd2a1');\nrect(s.x-10,s.y-10,20,34,'#5fd0b0',6);\nrect(s.x-16,s.y+14,12,22,'#2f5d4f',4);\nrect(s.x+4,s.y+14,12,22,'#2f5d4f',4);\nline(s.x-14,s.y+4,s.x-28,s.y+16,'#c0f3e0',3);\nline(s.x+14,s.y+4,s.x+28,s.y+16,'#c0f3e0',3);\nif(s.flash>0){circle(s.x+22,s.y-20,18,'#fff1a8');}\nif(s.spark>0){for(let j=0;j<8;j++){let a=time*8+j*0.8;line(s.x+24,s.y-18,s.x+24+cos(a)*26,s.y-18+sin(a)*26,'#ffe08a',2);}}\nrect(22,18,286,62,'#0e1d2d',10);\nrect(26,22,278,54,'#163048',8);\ntext('Lantern Courier',166,42,24,'#ffffff','center');\ntext('Ține DREAPTA. Aprinzi 3 felinare în ordine.',166,64,14,'#d8ecff','center');\ntext('Puncte: '+s.points,76,100,20,'#fff3b0','left');\ntext('Progres: '+s.phase+'/3',76,126,20,'#d8ecff','left');\nfor(let k=0;k<3;k++){let bx=640+k*92;rect(bx,28,72,22,k<s.phase?'#ffd45a':'#2a3f57',6);rect(bx+6,34,60,10,k<s.phase?'#fff0a8':'#56708a',4);}\nif(s.done){rect(342,190,276,88,'#102a1d',12);rect(348,196,264,76,'#1d5638',10);text('AI REUȘIT!',480,224,30,'#fff3b0','center');text('75 puncte și grădina se luminează.',480,254,18,'#dfffe9','center');}"
+    }
+  ]
+}

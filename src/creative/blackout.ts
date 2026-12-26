@@ -1,0 +1,87 @@
+import type {CreativeProject,Entity} from './types'
+const cyan='#66F9FC', gold='#FFBB34', green='#91FA71', red='#FF5368'
+const object=(id:string,kind:Entity['kind'],x:number,z:number,color:string,label:string,opts:Partial<Entity>={}):Entity=>({
+  id,kind,x,z,y:0,color,label,hp:2,yaw:180,speed:0,radius:.52,width:.48,depth:.42,height:.75,...opts,
+})
+export const blackout:CreativeProject={
+  version:1,title:'Iron Bunker • Blackout',
+  objective:'Recover the fuse. Use the generator to power the lift. On the lower deck, break the glass, rescue the engineer and escape before lockdown.',
+  memory:'Two decks. Keep the glass destructible. The evacuation countdown starts only after the engineer is freed.',
+  scenes:[{
+    id:'power',name:'01  /  Power station',texture:'metal',sky:'#102948',floor:'#24415A',wall:'#546E89',
+    spawn:{x:5.5,z:10.5,yaw:0},
+    map:[
+      '###########',
+      '#...#.#...#',
+      '#...#.#...#',
+      '#...#.#...#',
+      '#####.#####',
+      '#.........#',
+      '#.##...##.#',
+      '#.........#',
+      '#..#...#..#',
+      '#.........#',
+      '#.........#',
+      '###########',
+    ],
+    entities:[
+      object('fuse','item',5.5,8.5,gold,'Power cell',{height:.55,y:.16}),
+      object('generator','switch',4.65,6.2,red,'Start generator',{height:1.25,width:.73}),
+      object('lock','door',5.5,4.5,red,'Blast door',{height:2.8,width:1,depth:.28}),
+      object('lift','exit',5.5,1.55,cyan,'Lift',{height:1.8}),
+      object('signal','light',5.5,5.1,red,'Lock indicator',{y:1.7}),
+      object('reserve','item',1.5,5.5,cyan,'Shield charge'),
+      object('crate1','crate',3.15,9.45,gold,'Supply',{width:1.35,height:1.23,depth:1.12}),
+      object('crate2','crate',7.65,7.5,cyan,'Supply',{width:.96,height:.89,depth:.9}),
+      object('drone','guard',9.4,5.6,red,'Patrol',{speed:.8,height:1.12,yaw:-90}),
+    ],
+  },{
+    id:'lab',name:'02  /  Cryo lab',texture:'ice',sky:'#162449',floor:'#446590',wall:'#6A8FBE',
+    spawn:{x:5.5,z:10.5,yaw:0},
+    map:[
+      '###########',
+      '#.........#',
+      '#.........#',
+      '#..##.##..#',
+      '#...#.#...#',
+      '#####.#####',
+      '#.........#',
+      '#..#...#..#',
+      '#.........#',
+      '#..#...#..#',
+      '#.........#',
+      '###########',
+    ],
+    entities:[
+      object('shield','glass',5.5,8.45,cyan,'Cryo shield',{width:8.92,height:2.7,depth:.15}),
+      object('engineer','npc',5.5,6.55,gold,'Free engineer',{height:1.33}),
+      object('gate','door',5.5,5.5,red,'Escape hatch',{width:1,depth:.18,height:2.8}),
+      object('beacon','light',5.5,6.1,cyan,'Safety light',{y:1.85}),
+      object('sentinel','guard',5.5,3.5,red,'Security',{height:1.2,hp:3,speed:1.5}),
+      object('extraction','exit',5.5,1.5,green,'Extract',{height:1.7}),
+    ],
+  }],
+  scripts:[
+    {id:'power',source:[
+      'on start -> message Pick up the gold fuse, then use the red generator.',
+      'on touch fuse -> set cell 1; hide fuse; sound coin; message Fuse recovered. Press Use at the red generator.',
+      'on use generator if cell == 0 -> message Missing power cell',
+      'on use generator if cell == 1 -> set powered 1; color signal #8FFF75; color generator #8FFF75; open lock; sound power; message Lift online. Go through the green light.',
+      'on touch reserve -> heal 40; hide reserve; sound coin',
+      'on touch lift if powered == 1 -> goto lab',
+    ].join('\n')},
+    {id:'rescue',source:[
+      'on enter lab -> message Shoot the glass twice. Get close to free the engineer.',
+      'on use engineer -> hide engineer; open gate; set rescued 1; set timer 31; color beacon #FF5555; sound alarm; alert sentinel; message Lockdown in 30 seconds. Clear the guard and escape!',
+      'on second if rescued == 1 -> sub timer 1',
+      'on second if rescued == 1 and timer == 10 -> sound alarm; message Ten seconds left!',
+      'on second if rescued == 1 and timer <= 0 -> lose',
+      'on touch extraction if rescued == 1 -> win',
+    ].join('\n')},
+    {id:'machinery',source:[
+      '// @model generator box 0 0 0 16 16 16 #1E3452',
+      '// @model generator box 2 8 1 14 14 16 tint glow',
+      '// @model generator box 2 2 1 14 4 16 #FAAB32',
+    ].join('\n')},
+  ],
+}

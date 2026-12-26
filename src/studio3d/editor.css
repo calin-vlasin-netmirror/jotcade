@@ -1,0 +1,143 @@
+dialog.j3-editor {
+  --line:#303542;--plate:#181b23;--quiet:#aab1c5;--j-green:#ccff53;--j-accent:#c3b1ff;
+  margin:0;inset:0;padding:0;border:0;border-radius:0;width:100%;height:100dvh;max-width:none;max-height:none;
+  background:#101117;color:#f5f6fb;box-shadow:none;overflow:hidden;font-size:14px;line-height:1.45;
+}
+dialog.j3-editor[open]{display:flex;flex-direction:column}
+.j3-editor [hidden]{display:none!important}
+.j3-editor :is(button,input,select){font:inherit;min-width:0}
+.j3-editor button {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:6px 10px;
+  color:#e3e5f1;border-radius:9px;font-weight:580;cursor:pointer;background:transparent;border:1px solid transparent}
+.j3-editor button:not(:disabled):hover{background:#303442;color:white}
+.j3-editor button:disabled{opacity:.45;cursor:default}
+.j3-editor button:focus-visible,.j3-editor input:focus-visible,.j3-editor select:focus-visible{outline:2px solid var(--j-accent);outline-offset:1px}
+.j3-editor button[aria-pressed=true]{background:#37354c;color:#dacfff}
+.j3-editor :is(button,.j3-heading,.j3-prompt) svg{width:17px;height:17px;flex-shrink:0}
+.j3-editor .j3-primary,.j3-editor .j3-primary:not(:disabled):hover{color:#16230b;background:var(--j-green);font-weight:700}
+.j3-top,.j3-mobile,.j3-heading,.j3-history,.j3-toolbar,.j3-prompt>div,.j3-name,.j3-status,.j3-color,.j3-swatches,.j3-toast{display:flex;align-items:center;gap:8px}
+.j3-top{min-height:64px;padding:9px 18px;border-bottom:1px solid var(--line);background:#12141c}
+.j3-top .j3-logo{color:var(--j-green);width:25px;height:25px;flex:none}
+.j3-top h2,.j3-menu h3{font-size:1.2rem;letter-spacing:-.03em;font-weight:680;margin:0;white-space:nowrap}
+.j3-title{padding-left:20px;margin-left:14px;border-left:1px solid var(--line);font-weight:520;color:var(--quiet)}
+.j3-title,.j3-tree span,.j3-prompt strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.j3-history{margin-left:auto;gap:1px}
+.j3-top button.j3-play{border-color:#414756;background:#212530;margin:0 3px}
+.j3-main{flex:1;min-height:0;display:grid;grid-template-columns:clamp(195px,17vw,280px) 1fr clamp(264px,21vw,330px);padding:0;margin:0;max-width:none;width:100%}
+.j3-main aside{min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#43485b transparent;background:var(--plate)}
+.j3-layers{display:flex;flex-direction:column;border-right:1px solid var(--line)}
+.j3-heading{font-weight:650;padding:18px 16px 14px;letter-spacing:-.01em}
+.j3-heading>svg{color:var(--j-accent)}
+.j3-heading span,.j3-prompt small,.j3-status span{margin-left:auto;color:var(--quiet);font-size:12px;letter-spacing:0;font-weight:500}
+.j3-layers button.j3-add{background:#2b303e;border:1px solid #404556;margin:0 12px;min-height:40px}
+.j3-layers .j3-tree{padding:12px 10px;flex:1;min-height:145px;overflow:auto;scrollbar-width:thin}
+.j3-tree button{font-size:13px;display:flex;width:100%;justify-content:flex-start}
+.j3-fields p,.j3-tree p,.j3-menu p,.j3-library small{color:var(--quiet);font-size:13px;line-height:1.55}
+.j3-tree p{padding:10px}
+.j3-library{border-top:1px solid var(--line);padding:12px;display:grid;gap:8px}
+.j3-library>button{justify-content:flex-start}
+.j3-stage{display:flex;min-width:0;min-height:0;flex-direction:column}
+.j3-board{min-height:0;flex:1;isolation:isolate;position:relative;overflow:hidden}
+.j3-board canvas{position:absolute;display:block;width:100%;height:100%;inset:0;touch-action:none;outline:none}
+.j3-toolbar,.j3-status{position:absolute;left:50%;transform:translateX(-50%);gap:3px;max-width:98%}
+.j3-toolbar{top:14px;padding:5px;border:1px solid #ffffff2e;border-radius:14px;background:#131721eb;box-shadow:0 6px 20px #07091b3d}
+.j3-toolbar i{border-left:1px solid #424759;height:20px;margin:0 2px}
+.j3-toolbar button,.j3-status button{padding:6px 9px;font-size:13px;white-space:nowrap}
+.j3-toolbar button[aria-pressed=true]{color:var(--j-green);background:#344131}
+.j3-status{bottom:10px;width:calc(100% - 22px);gap:6px}
+.j3-status span,.j3-status button{border:1px solid #ffffff22;background:#121522dc;color:#f1f1ff}
+.j3-status span{padding:7px 10px;border-radius:10px}
+.j3-status button.j3-new,.j3-mobile{display:none}
+.j3-prompt{padding:13px 18px 16px;border-top:1px solid var(--line);background:#14161d}
+.j3-prompt>div:first-child{margin-bottom:8px;font-size:13px;color:var(--j-accent)}
+.j3-prompt>div:last-child{border-radius:12px;border:1px solid #404354;background:#20232e;padding:6px}
+.j3-prompt>div:focus-within{border-color:var(--j-accent)}
+.j3-prompt input,.j3-prompt input:focus-visible{flex:1;padding:4px 7px;background:transparent;border:0;outline:none;color:white;width:auto}
+.j3-inspector{border-left:1px solid var(--line)}
+.j3-inspector fieldset{padding:0;margin:0;border:0;min-width:0}
+.j3-section{border-top:1px solid var(--line)}
+.j3-section button.j3-section-title{display:flex;width:100%;justify-content:space-between;border-radius:0;padding:12px 16px}
+.j3-section-title[aria-expanded=false] svg{transform:rotate(-90deg)}
+.j3-fields{display:grid;gap:10px;padding:0 15px 16px}
+.j3-fields label,.j3-axis{display:flex;align-items:center;gap:6px;justify-content:space-between;text-transform:capitalize;color:#c3c9d7;font-size:13px}
+.j3-fields :is(input,select){background:#101219;border:1px solid #343946;border-radius:7px;min-height:32px;color:#f3f3ff;padding:5px 8px;width:54%}
+.j3-fields input[type=color]{width:44px;cursor:pointer;padding:3px}
+.j3-fields input[type=range]{accent-color:var(--j-green);padding:0}
+.j3-name{gap:1px}
+.j3-name input{flex:1;margin-right:5px}
+.j3-name button{padding-inline:6px}
+.j3-axis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.j3-axis>span{grid-column:1/-1;font-size:12px}
+.j3-axis label{position:relative;min-width:0}
+.j3-axis label span{position:absolute;font-size:10px;padding:0 0 0 6px;pointer-events:none;color:#ff999b}
+.j3-axis label:nth-child(3) span{color:#80e0b0}
+.j3-axis label:nth-child(4) span{color:#8dcaff}
+.j3-axis label input{padding:4px 2px 4px 18px;width:100%;font-size:12px;appearance:textfield}
+.j3-axis input::-webkit-inner-spin-button{appearance:none}
+.j3-swatches{gap:6px}
+.j3-swatches button{flex:1;padding:0;min-height:25px;border-radius:7px}
+.j3-fade{position:absolute;inset:0;background:#050612a1;backdrop-filter:blur(5px);z-index:3;display:grid;place-items:center}
+.j3-menu{background:var(--plate);border-radius:20px;border:1px solid #404555;box-shadow:0 28px 64px #06070e80;padding:24px;width:min(440px,94vw);max-height:90dvh;overflow:auto}
+.j3-menu>button:first-child{float:right;margin:-5px -8px 0 0}
+.j3-menu section,.j3-menu p,.j3-menu>button:not(:first-child),.j3-menu>div{margin-top:16px}
+.j3-menu h4{font-size:13px;color:var(--quiet);margin-bottom:7px}
+.j3-menu section>div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.j3-menu section button{background:#262a36;border-color:#393e50;padding:12px 5px;font-size:13px}
+.j3-menu section svg,.j3-menu>button:not(:first-child){color:var(--j-accent)}
+.j3-toast,.j3-gpu{position:absolute;z-index:2;bottom:116px;left:50%;transform:translateX(-50%);max-width:90%;padding:8px 12px 8px 16px;background:#252837;border:1px solid #4d536a;box-shadow:0 4px 30px #05061159;border-radius:12px}
+.j3-toast[role=alert]{color:#ffc998}
+@media(max-width:1170px){
+  .j3-toolbar span,.j3-status .j3-wide{display:none}
+}
+@media(max-width:900px){
+  .j3-top{min-height:52px;padding:6px 8px;gap:3px}
+  .j3-top button{padding:6px 8px}
+  .j3-main{display:flex}
+  .j3-main>*{flex:1}
+  .j3-top .j3-title,.j3-top .j3-wide,.j3-play span{display:none}
+  .j3-mobile{display:flex;padding:5px 10px;background:var(--plate)}
+  .j3-mobile button{flex:1;font-size:13px}
+  .j3-status button.j3-new{display:flex;background:var(--j-green);color:#171f0e}
+  .j3-toast{width:92%}
+  .j3-prompt{padding:10px}
+  .j3-prompt input{font-size:16px}
+  .j3-tree button,.j3-fields :is(input,select),.j3-layers button{min-height:42px}
+  .j3-layers,.j3-inspector{padding-bottom:20px}
+}
+@media(max-width:500px){
+  .j3-top h2,.j3-top .j3-primary svg{display:none}
+  .j3-top button,.j3-toolbar button,.j3-status button{padding-inline:7px}
+  .j3-menu{padding:17px}
+  .j3-menu section button{gap:4px;font-size:12px}
+}
+.j3-poses>div{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+.j3-poses button{font-size:12px;text-align:left}
+.j3-fields>button.j3-play{background:#303443}
+.j3-model{display:grid;gap:10px}
+.j3-model textarea,.j3-model select{width:100%;min-width:0;color:white;background:#11131d;border:1px solid var(--line);padding:12px;border-radius:9px;font:inherit;resize:vertical}
+.j3-model button:not(.j3-primary){justify-content:flex-start;background:#202332;text-align:left;overflow-wrap:anywhere}
+.j3-model p{margin:0}
+.j3-model [role=alert]{color:#ffbc83}
+.j3-mode{display:flex;gap:2px;margin:12px;padding:3px;background:#101219;border-radius:12px;border:1px solid var(--line)}
+.j3-mode button{flex:1;font-size:13px;min-width:0;padding:5px}
+.j3-map-info strong{display:flex;align-items:center;gap:8px;color:var(--j-green)}
+.j3-map-info svg{width:17px;height:17px}
+.j3-map-info p{margin:0}
+.j3-map-info form,.j3-quick{display:grid;gap:8px;padding:14px 0;border-block:1px solid var(--line)}
+.j3-map-info .j3-quick,.j3-features section>div{grid-template-columns:repeat(2,minmax(0,1fr))}
+.j3-map-info .j3-quick button{font-size:13px;background:#262b36;padding:6px}
+.j3-editor .j3-find{padding:8px 10px;margin:12px 12px 0;background:#101219;border:1px solid #353948;border-radius:8px;color:white;font-size:13px}
+.j3-editor .j3-map-list{padding-top:6px}
+.j3-map-list svg{color:#bbadff}
+.j3-map-list .j3-feature-tree svg{color:#86d6b0}
+.j3-map-list .j3-feature-tower svg,.j3-map-list .j3-feature-core svg{color:#93dcff}
+.j3-map-list .j3-feature-camp svg,.j3-map-list .j3-feature-shop svg{color:#ffc782}
+.j3-editor .j3-switch{color:#ccff53}
+.j3-menu .j3-features>div{grid-template-columns:repeat(2,1fr)}
+.j3-features h4:last-child{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+@media(max-width:500px){
+  .j3-toolbar:has(.j3-switch){gap:0}
+  .j3-toolbar:has(.j3-switch) button{padding-inline:5px}
+  .j3-toolbar:has(.j3-switch) .j3-switch svg{display:none}
+  .j3-editor .j3-find{font-size:16px}
+}
+

@@ -1,0 +1,13 @@
+.lab-highlight {
+  display:flex; align-items:center; flex-wrap:wrap; gap:.35rem .7rem; padding:.55rem;
+  border-top:1px solid #373d51; background:#171a29; font-variant-numeric:tabular-nums;
+}
+.lab .lab-highlight button,.lab-highlight a { color:var(--lime) }
+.lab-highlight a { margin-left:auto; padding:.52rem .3rem; font-size:.9rem; text-decoration:underline }
+.lab-highlight progress { flex:1; min-width:2rem; max-width:100%; width:auto; height:.6rem; accent-color:var(--lime) }
+.lab-highlight small[role=alert] { color:#ffcf99; flex-basis:100% }
+@media(max-width:450px){
+  .lab-highlight { gap:.3rem .45rem }
+  .lab-highlight small { font-size:.74rem }
+  .lab-highlight progress { flex-basis:100% }
+}

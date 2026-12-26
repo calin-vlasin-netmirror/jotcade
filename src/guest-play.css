@@ -1,0 +1,12 @@
+/* Play and continue stay ahead of the secondary actions in reading order. */
+.player .guest-links { display:flex;flex-wrap:wrap;gap:.35rem 1.2rem;align-items:center }
+.player .guest-links:empty { display:none }
+.player .guest-links + .save-info:has(> .sync-invite:only-child) { margin-top:-.7rem }
+.player .guest-links .remake-demo { display:inline-flex;align-items:center;gap:.45rem;min-height:44px;font-weight:650;color:var(--lime) }
+.player .guest-links .remake-demo svg { width:1.05rem }
+.player .guest-links .remake-demo:hover { text-decoration:underline }
+.player:not(.active) > .top + .play-page:has(.guest-links) { margin-top:clamp(1.2rem,2.5vw,2.5rem) }
+.player:not(.active) > .top + .play-page:has(.guest-links) > .details { gap:.82rem }
+@media (max-width:940px) and (orientation:portrait),(max-width:750px) {
+  .player:not(.active) > .top + .play-page:has(.guest-links) { margin-top:.62rem }
+}

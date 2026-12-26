@@ -1,0 +1,624 @@
+import {baseConfig} from '../../src/game/engine'
+import {arenaWorld} from '../../src/arena/project'
+import {mazeAdventure} from '../../src/game3d/adventure'
+import {nativeDimension,nativeGate} from '../../src/director/engines'
+import {buildSync} from 'esbuild'
+import {Miniflare,convertV4MiniflareOptions} from 'miniflare'
+import {beforeAll,afterAll,expect,test} from 'vitest'
+import type {BuildRecord,BuildHistory} from '../../src/director/jobs'
+import type {GameDesign} from '../../src/director/types'
+import {creativeWorld} from '../../src/creative/project'
+import {applyProgram} from '../creativeProgram'
+import type {Candidate,CloudTask} from './cloudTasks'
+
+// Each fixture runs in a new SQLite Durable Object. Only the service binding
+// is simulated. Use real ownership, versioning, quota and checkpoint code.
+let mf:Miniflare
+beforeAll(async()=>{
+  const script=buildSync({bundle:true,write:false,platform:'browser',format:'esm',external:['node:crypto'],
+    stdin:{resolveDir:process.cwd(),contents:`
+      import {StudioStore} from './server/staging/accounts'
+      import {buildAction,advanceBuild,advanceQueue,nextBuild} from './server/staging/cloudBuilds'
+      import {games} from './server/staging/games'
+      export class Store extends StudioStore{
+        constructor(ctx,env){
+          super(ctx,env)
+          this.storage=ctx.storage
+          this.storage.sql.exec("INSERT OR IGNORE INTO accounts(username,salt,verifier) VALUES('fox','',''),('owl','','')")
+        }
+        async fetch(req){
+          const {owner,action,body,output,interrupt}=await req.json()
+          const storage=this.storage,db=storage.sql
+          const run=(data)=>storage.transactionSync(()=>buildAction(db,owner,data,Date.now()))
+          if(action==='stats')return Response.json({
+            ledger:db.exec('SELECT username,finished,success,cost,held FROM ai_usage').toArray(),
+            projects:db.exec('SELECT id,version,visibility FROM projects').toArray(),
+            revisions:db.exec('SELECT version,contents FROM revisions ORDER BY version').toArray(),
+            memory:db.exec('SELECT version,data FROM design_memory').toArray(),
+            due:nextBuild(db),
+          })
+          if(action==='queue'){
+            const prompts=[]
+            await advanceQueue(storage,{STAGING_TEST_MODE:'open',GENERATOR:{fetch:async request=>{
+              prompts.push((await request.json()).prompt)
+              return Response.json(output,{headers:{'X-Jotcade-Metering':JSON.stringify({inputTokens:1000,cachedTokens:0,outputTokens:100})}})
+            }}},async()=>{})
+            return Response.json(prompts)
+          }
+          if(action==='game')return storage.transactionSync(()=>games(db,body.method||'GET','/api/games/'+body.id+(body.path||''),body.data,owner))
+          if(action!=='advance')return run({action,...body})
+          let calls=0,schedules=0,task,key
+          const env={STAGING_TEST_MODE:'open',GENERATOR:{fetch:async request=>{
+            if(++calls>1)throw Error('Unexpected repeat')
+            task=await request.json()
+            key=request.headers.get('Idempotency-Key')
+            if(interrupt==='cancel'||interrupt==='pause')run({action:interrupt,id:body.id})
+            if(interrupt==='change'){
+              const row=db.exec('SELECT project,version,contents FROM revisions ORDER BY version DESC LIMIT 1').one()
+              const draft={...JSON.parse(row.contents),title:'Edited during review'}
+              const changed=storage.transactionSync(()=>games(db,'POST','/api/games/'+row.project,{version:row.version,draft},owner))
+              if(!changed.ok)throw Error('Could not simulate another editor')
+            }
+            if(interrupt==='expire'){
+              db.exec('UPDATE cloud_builds SET due=0 WHERE id=?',body.id)
+              await advanceBuild(storage,env,async()=>{schedules++})
+            }
+            if(interrupt==='disconnect')throw Error('Unknown metering')
+            return Response.json(output,{status:output?.error?422:200,headers:{'X-Jotcade-Metering':
+              interrupt==='free'?JSON.stringify({inputTokens:0,cachedTokens:0,outputTokens:0}):interrupt==='unmetered'?'unknown':JSON.stringify({inputTokens:1000,cachedTokens:0,outputTokens:100})}})
+          }}}
+          await advanceBuild(storage,env,async()=>{schedules++})
+          return Response.json({task,key,calls,schedules})
+        }
+      }
+      export default {fetch:(req,env)=>env.DB.getByName(new URL(req.url).pathname).fetch(req)}
+    `}}).outputFiles[0].text
+  mf=new Miniflare(convertV4MiniflareOptions({
+    cf:false,modules:true,script,compatibilityDate:'2026-03-01',compatibilityFlags:['nodejs_compat'],
+    durableObjects:{DB:{className:'Store',useSQLite:true,unsafeUniqueKey:'cloud-build-tests'}},
+  }))
+  await mf.ready
+},30000)
+afterAll(async()=>{await mf?.dispose()})
+
+const design:GameDesign={
+  title:'Curier',format:'2d',concept:'Livrare',goal:'Livrează coletul',controls:'Space',art:'Luna',audio:'Liniște',
+  constraints:['100 de puncte'],roles:[{role:'gameplay',brief:'Livrare'},{role:'qa',brief:'Verifică scorul'}],
+  steps:[{title:'Delivery',prompt:'Livrează',acceptance:'Space acordă 100 de puncte.',roles:['gameplay','qa'],check:'win'}],
+}
+const candidate=(color:string):Candidate=>({
+  config:creativeWorld(applyProgram({
+    result:'project',format:'2d',title:'Curier',objective:'Press Space to deliver',memory:'',
+    init:['s.reward=100;'],draw:["circle(500,200,80,'"+color+"');"],update:[],modules:[],
+    composition:{systems:[{id:'finish',label:'Delivery',dependsOn:[],update:['if(i.pressA){score(s.reward);win();}']}],
+      tests:[{actions:['a'],field:'won',op:'eq',value:1}],remove:[]},
+  },'2d')),
+  repaired:false,
+  playtest:{status:'passed',runs:2,ticks:90,checks:[],repaired:false,won:true},
+  memory:{title:'Curier',format:'2d',objective:'Livrare',mechanics:['Delivery'],decisions:['Color '+color],verified:['Win']},
+})
+const original=candidate('#ffcc00'),repaired=candidate('#11ccff')
+const receipt={renderer:'canvas2d',input:'Right + Space',ticks:[1,12,32],width:960,height:540}
+const passed={visual:{status:'passed',summary:'Clear objective',frames:3,issues:[],browser:receipt}}
+const rejected={visual:{status:'repair',summary:'Obstacle hidden',frames:2,issues:['Adjust contrast']}}
+const start={mode:'autonomous',format:'auto',prompt:'Un curier livrează la apăsarea Space.'}
+type Stats={
+  ledger:{username:string;finished:number|null;success:number|null;cost:number;held:number}[]
+  projects:{id:string;version:number;visibility:string|null}[]
+  revisions:{version:number;contents:string}[]
+  memory:{version:number;data:string}[]
+  due:number|null
+}
+function fixture(){
+  const url='https://fixture.invalid/'+crypto.randomUUID()
+  const call=async<T>(action:string,body:object={},status=200,owner='fox',output?:object,interrupt?:string)=>{
+    const response=await mf.dispatchFetch(url,{method:'POST',body:JSON.stringify({action,body,owner,output,interrupt})})
+    const data=await response.text()
+    expect(response.status,action+' '+data.slice(0,220)).toBe(status)
+    return JSON.parse(data) as T
+  }
+  const job=async(action:string,body:object)=>(await call<{build:BuildRecord}>(action,body)).build
+  const advance=(output:object={},id?:string,interrupt?:string)=>
+    call<{task?:CloudTask;key?:string;calls:number;schedules:number}>('advance',{id},200,'fox',output,interrupt)
+  const stats=()=>call<Stats>('stats')
+  return {call,job,advance,stats}
+}
+
+const examples={arena:arenaWorld(),runner:baseConfig,fps:mazeAdventure()}
+const evidence:Candidate['playtest']['checks']=[
+  {origin:'specialist',requirement:'Specialist · qa',status:'matched',evidence:'Native fixture passed'},
+  {origin:'proof',requirement:'Movement',status:'matched',evidence:'Measured control change'},
+]
+test.each(['arena','runner','fps'] as const)('protects native %s engine, config and checkpoint through review, reopening and recovery',async engine=>{
+  const {job,call,advance,stats}=fixture()
+  const prompt='Test game. '.repeat(500)
+  const format=nativeDimension(engine),check=nativeGate(engine)
+  const plan={...design,format,steps:[{...design.steps[0],check}]}
+  const config=examples[engine]
+  const art=engine==='runner'?2:undefined
+  const good:Candidate={...original,config,art,memory:{...original.memory,format},
+    playtest:{...original.playtest,won:engine!=='arena',checks:evidence}}
+  const {id}=await job('start',{...start,engine,prompt})
+  expect((await advance({design:plan})).task).toMatchObject({engine,format})
+  await advance({candidate:good})
+  expect((await stats()).revisions).toHaveLength(1)
+  expect(await job('status',{id})).toMatchObject({playableVersion:1,index:0,phase:'review'})
+  const browser={...receipt,renderer:engine==='runner'?'canvas2d':'webgl2'}
+  expect((await advance({visual:{...passed.visual,browser}})).task).toMatchObject({engine,kind:'review',base:config})
+  const saved=await job('status',{id})
+  expect(saved).toMatchObject({engine,verifiedVersion:1,status:'complete'})
+  const draft=JSON.parse((await stats()).revisions[0].contents)
+  expect(draft.config).toEqual(config)
+  expect(draft.art).toEqual(art)
+  expect(draft.prompt).toBe(prompt.trim())
+  const project={projectId:saved.projectId,version:1}
+  await call('start',{...start,...project,engine:'creative'},409)
+  const next=await job('start',{...start,...project})
+  expect(next.engine).toBe(engine)
+  const {task}=await advance({design:plan})
+  expect(task?.base).toEqual(config)
+  expect(task?.art).toEqual(art)
+  await advance({error:'Rejected change',rebuild:true})
+  const retry=await advance({candidate:{...good,playtest:{...good.playtest,checks:evidence.slice(1)}}})
+  expect(retry.task).toMatchObject({engine,base:config,recovery:expect.stringContaining('Rejected change')})
+  expect((await job('status',{id:next.id}))).toMatchObject({status:'stopped',verifiedVersion:1})
+  expect((await stats()).revisions).toHaveLength(1)
+})
+
+test('rejects cross-engine output, forged checks and incorrect engine choices',async()=>{
+  const {call,job,advance,stats}=fixture()
+  await call('start',{...start,engine:'runner',format:'3d'},400)
+  await call('start',{...start,engine:'invalid'},400)
+  const {id}=await job('start',{...start,prompt:'Runner on rooftops'})
+  await advance({design})
+  await advance({candidate:{...original,playtest:{...original.playtest,checks:evidence}}})
+  expect(await job('status',{id})).toMatchObject({engine:'runner',status:'stopped'})
+  expect((await stats()).revisions).toHaveLength(0)
+  const other=await job('start',{...start,prompt:'FPS maze'})
+  await advance({design:{...design,format:'3d',steps:[{...design.steps[0],check:'play'}]}})
+  expect(await job('status',{id:other.id})).toMatchObject({engine:'fps',status:'stopped'})
+})
+
+test('autonomous planning pauses conflicting requirements before further spending and resumes with a revised contract',async()=>{
+  const {job,advance,call,stats}=fixture()
+  const {id}=await job('start',start)
+  const map={actors:'Courier',layout:'Two docks',progression:'No stages',economy:'Tokens',
+    systems:[{name:'Deliver',input:'Space',output:'100 points'}],conflicts:[{problem:'Timed and untimed',resolution:'No timer'}]}
+  await advance({design:{...design,architecture:map}})
+  const paused=await job('status',{id})
+  expect(paused).toMatchObject({status:'ready',calls:1,design:{architecture:map}})
+  await call('run',{id,seq:paused.seq,all:true},409)
+  expect((await stats()).projects).toHaveLength(0)
+  await job('revise',{id,seq:paused.seq,revision:'No timer'})
+  const revised={...design,architecture:{...map,conflicts:[]}}
+  expect((await advance({design:revised})).task).toMatchObject({kind:'design',revision:'No timer'})
+  const approved=await job('status',{id})
+  await job('run',{id,seq:approved.seq})
+  expect((await advance({candidate:original})).task?.design).toEqual(revised)
+})
+
+test('owner-only design builds, saves the first draft, then appends a changed repair only after visual approval',async()=>{
+  const {job,call,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await call('status',{id},404,'owl')
+  await call('cancel',{id},404,'owl')
+  await call('start',start,409)
+  expect((await advance({design})).task).toMatchObject({kind:'design',prompt:start.prompt})
+  const first=await advance({candidate:original})
+  expect(first).toMatchObject({calls:1,schedules:1,task:{kind:'build',index:0,design}})
+  expect(first.task).not.toHaveProperty('owner')
+  expect(first.key).toMatch(/^[a-f0-9-]{36}$/)
+  expect(await job('status',{id})).not.toHaveProperty('draft')
+  expect((await advance(rejected)).task?.base).toEqual(original.config)
+  const repair=await advance({candidate:{...repaired,repaired:true}})
+  expect(repair.key).not.toBe(first.key)
+  expect(repair.task).toMatchObject({kind:'repair',index:0,base:original.config,repair:'Obstacle hidden\nAdjust contrast'})
+  expect(await stats()).toMatchObject({projects:[{version:1}],memory:[],revisions:[{version:1}]})
+  expect(JSON.parse((await stats()).revisions[0].contents).config).toEqual(original.config)
+  expect((await advance(passed)).task?.base).toEqual(repaired.config)
+  const done=await job('status',{id})
+  expect(done).toMatchObject({status:'complete',version:2,index:1,costMicros:6000,calls:5,unknown:0,repairs:1,
+    milestones:[{version:2,title:'Delivery',repaired:true,won:true,frames:3}],memory:repaired.memory})
+  const {ledger,projects,revisions,memory}=await stats()
+  expect(ledger).toHaveLength(5)
+  expect(ledger.every(e=>e.username==='fox'&&e.held===0&&e.cost===1200&&e.success===1)).toBe(true)
+  expect(projects).toHaveLength(1)
+  expect(projects[0].visibility).not.toBe('public')
+  expect(revisions).toHaveLength(2)
+  expect(JSON.parse(revisions[0].contents).config).toEqual(original.config)
+  expect(JSON.parse(revisions[1].contents).config).toEqual(repaired.config)
+  expect(JSON.parse(memory[0].data)).toEqual(repaired.memory)
+  const target={projectId:done.projectId,version:2}
+  await call('history',target,404,'owl')
+  await call('forget',target,404,'owl')
+  await call('start',{...start,...target},404,'owl')
+  expect((await call<BuildHistory>('history',target)).memory).toEqual(repaired.memory)
+  expect((await advance()).calls).toBe(0)
+  const edit=await job('start',{...start,...target})
+  expect((await advance({design})).task).toMatchObject({base:repaired.config,memory:repaired.memory})
+  await job('cancel',{id:edit.id})
+  await call('forget',target)
+  expect(await stats()).toMatchObject({memory:[],due:null})
+  expect((await stats()).projects[0].version).toBe(2)
+})
+
+test('a missing hazard proof saves a controllable first draft, then requires a separate verified repair',async()=>{
+  const {job,call,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:{...design,steps:[{...design.steps[0],proofs:[{control:'any',effect:'survive',label:'Escape'}]}]}})
+  const won={step:0,proof:1,actions:'a'}
+  const pending={...original,needsChallengeRepair:true,witnesses:[won],playtest:{...original.playtest,status:'partial',
+    checks:[{origin:'proof',status:'unverified',requirement:'Escape',evidence:'Pending'}]}}
+  await advance({candidate:pending})
+  const initial=await job('status',{id})
+  expect(initial).toMatchObject({phase:'repair',status:'running',playableVersion:1,index:0})
+  expect(await call('game',{id:initial.projectId})).toMatchObject({game:{version:1,reviewPending:true}})
+  const repair=await advance({candidate:pending})
+  expect(repair.task).toMatchObject({kind:'repair',runtimeRepair:true,base:original.config})
+  const stopped=await job('status',{id})
+  expect(stopped).toMatchObject({status:'stopped',playableVersion:1,index:0})
+  expect(stopped.verifiedVersion).toBeUndefined()
+  await job('retry',{id,seq:stopped.seq})
+  await advance({candidate:{...repaired,witnesses:[won,{...won,proof:0}]}})
+  expect(await stats()).toMatchObject({memory:[],projects:[{version:1}]})
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'complete',verifiedVersion:2,index:1})
+})
+
+test('the owner can play a private simulation immediately, with release and verification gated independently of the queue',async()=>{
+  const {job,call,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  const early=await job('status',{id})
+  expect(early).toMatchObject({phase:'review',status:'running',currentVersion:1,version:1,playableVersion:1,index:0,milestones:[]})
+  expect(early.verifiedVersion).toBeUndefined()
+  const game={id:early.projectId}
+  await call('game',game,404,'owl')
+  expect(await call('game',game)).toMatchObject({game:{version:1,reviewPending:true,live:null,config:original.config}})
+  const publish={...game,method:'POST',path:'/publish',data:{version:1,visibility:'unlisted'}}
+  await call('game',publish,409)
+  expect((await stats()).memory).toEqual([])
+  await advance(passed)
+  const done=await job('status',{id})
+  expect(done).toMatchObject({status:'complete',index:1,verifiedVersion:1,version:1})
+  expect(done.playableVersion).toBeUndefined()
+  expect((await stats()).revisions).toHaveLength(1)
+  expect(await call('game',publish)).toMatchObject({game:{verifiedVersion:1,live:{version:1}}})
+  const edit=await job('start',{...start,projectId:early.projectId,version:1})
+  await advance({design})
+  await advance({candidate:repaired})
+  await advance({visual:{status:'unverified',frames:0,summary:'No frames'}})
+  const stopped=await job('status',{id:edit.id})
+  expect(stopped).toMatchObject({status:'stopped',playableVersion:2,verifiedVersion:1})
+  await call('forget',{projectId:early.projectId,version:2})
+  expect(await call('game',game)).toMatchObject({game:{version:2,reviewPending:true,verifiedVersion:1,live:{version:1}}})
+  await call('game',{...publish,data:{version:2,visibility:'public'}},409)
+})
+
+test('retries one confirmed pre-model browser interruption without rebuilding or duplicating the private game',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  const failed={visual:{providerAttempted:false,status:'unverified',reason:'capture',frames:0,summary:'The test browser could not complete the game session.'}}
+  await advance(failed,id,'free')
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'review',playableVersion:1})
+  expect((await advance(failed,id,'free')).task).toMatchObject({kind:'review',sampleAgain:true,base:original.config})
+  const paused=await job('status',{id})
+  expect(paused).toMatchObject({status:'stopped',index:0,playableVersion:1})
+  expect((await advance()).calls).toBe(0)
+  await job('retry',{id,seq:paused.seq})
+  expect((await advance(passed)).task?.kind).toBe('review')
+  expect(await job('status',{id})).toMatchObject({status:'complete',version:1,verifiedVersion:1,costMicros:3600})
+  expect((await stats()).revisions).toHaveLength(1)
+})
+
+test.each(['charged','unmetered','busy'])('does not blindly retry a %s capture',async cause=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  await advance({visual:{providerAttempted:false,status:'unverified',reason:'capture',frames:0,
+    summary:cause==='busy'?'All test browsers are busy.':'Interrupted'}},id,cause==='busy'?'free':cause)
+  expect(await job('status',{id})).toMatchObject({status:'stopped',index:0,playableVersion:1})
+  expect((await advance()).calls).toBe(0)
+})
+
+test('a late repaired game cannot replace a manual edit of the first playable version',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  await advance(rejected)
+  await advance({candidate:repaired})
+  await advance(passed,id,'change')
+  expect(await job('status',{id})).toMatchObject({status:'stopped',version:1,currentVersion:2,index:0})
+  const rows=await stats()
+  expect(rows.memory).toEqual([])
+  expect(rows.revisions).toHaveLength(2)
+  expect(JSON.parse(rows.revisions[1].contents)).toMatchObject({title:'Edited during review',config:original.config})
+})
+
+test('an uncertain frame triggers one different sample and retains honest history metrics',async()=>{
+  const {job,call,advance}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  const unsure={visual:{status:'unverified',frames:2,reason:'uncertain',summary:'Not enough motion.'}}
+  await advance(unsure)
+  expect((await advance(unsure)).task?.sampleAgain).toBe(true)
+  const stopped=await job('status',{id})
+  expect(stopped.status).toBe('stopped')
+  expect((await advance()).calls).toBe(0)
+  expect((await call<BuildHistory>('history')).quality).toMatchObject({completed:0,stopped:1,frames:0})
+  await job('retry',{id,seq:stopped.seq})
+  await advance(passed)
+  expect((await call<BuildHistory>('history')).quality).toMatchObject({
+    completed:1,stopped:0,frames:3,simulations:2,wins:1,checkpoints:1,costMicros:6000,
+  })
+  expect((await call<BuildHistory>('history',{},200,'owl')).quality?.checkpoints).toBe(0)
+})
+
+const twoSteps={...design,steps:[...design.steps,{...design.steps[0],title:'Blue delivery'}]}
+const mismatch={error:'Step 2 lost the delivery reward.',rebuild:true}
+
+test('autonomous recovery rebuilds only the failed step from the last passing draft, then rechecks before commit',async()=>{
+  const {job,advance,stats,call}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:twoSteps})
+  await advance({candidate:original})
+  await advance(passed)
+  const first=await job('status',{id})
+  expect(first).toMatchObject({verifiedVersion:1,index:1,status:'running'})
+  const failed=await advance(mismatch)
+  const pending=await job('status',{id})
+  expect(pending).toMatchObject({phase:'build',status:'running',version:1,recovery:{attempt:1,limit:1,reason:mismatch.error}})
+  expect((await stats()).revisions).toHaveLength(1)
+  const next=await advance({candidate:repaired})
+  expect(next.task).toMatchObject({kind:'build',base:original.config,index:1,design:twoSteps})
+  expect(next.task?.recovery).toContain(mismatch.error)
+  expect(next.task?.recovery).toContain(design.steps[0].acceptance)
+  expect(next.key).not.toBe(failed.key)
+  expect((await stats()).revisions).toHaveLength(2)
+  expect(await job('status',{id})).toMatchObject({version:2,verifiedVersion:1,playableVersion:2,index:1})
+  await advance(passed)
+  const done=await job('status',{id})
+  expect(done).toMatchObject({status:'complete',verifiedVersion:2,calls:6,repairs:1})
+  expect(done.recovery).toBeUndefined()
+  expect(done.milestones[1]).toMatchObject({version:2,rebuilds:1,repaired:true})
+  const target={projectId:done.projectId,version:2}
+  expect((await call<BuildHistory>('history',target)).verifiedVersion).toBe(2)
+  const {ledger,revisions}=await stats()
+  expect(ledger.filter(row=>row.success===0)).toHaveLength(1)
+  expect(ledger.every(row=>row.held===0)).toBe(true)
+  expect(revisions).toHaveLength(2)
+  expect(JSON.stringify(revisions)).not.toContain(mismatch.error)
+})
+
+test('stops at the retry limit, accepts a private hint and preserves the first-step contract',async()=>{
+  const {job,advance,stats,call}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance(mismatch)
+  const rerun=await advance(mismatch)
+  expect(rerun.task?.base).toBeUndefined()
+  expect(rerun.task?.recovery).toContain(mismatch.error)
+  expect((await advance()).calls).toBe(0)
+  expect((await stats()).projects).toEqual([])
+  const stopped=await job('status',{id})
+  expect(stopped.status).toBe('stopped')
+  const body={id,seq:stopped.seq,guidance:'Check the courier on Space.'}
+  await call('retry',{...body,guidance:'x'.repeat(601)},400)
+  await call('retry',body,404,'owl')
+  const retry=await job('retry',body)
+  expect(retry).not.toHaveProperty('guidance')
+  await call('retry',body,409)
+  const resumed=await advance({candidate:original})
+  expect(resumed.task?.recovery).toContain(body.guidance)
+  expect(resumed.task?.design).toEqual(design)
+  await advance(passed)
+  expect((await job('status',{id})).status).toBe('complete')
+  expect(JSON.stringify((await stats()).revisions)).not.toContain(body.guidance)
+})
+
+test.each(['manual','unmetered','no-flag'])('does not automatically retry %s rejections',async kind=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',{...start,mode:kind==='manual'?'professional':'autonomous'})
+  await advance({design})
+  if(kind==='manual')await job('run',{id,seq:(await job('status',{id})).seq})
+  await advance(kind==='no-flag'?{error:mismatch.error}:mismatch,id,kind)
+  expect((await job('status',{id})).status).toBe('stopped')
+  expect((await advance()).calls).toBe(0)
+})
+
+test('pausing a paid task preserves its lease, saves a passing checkpoint and resumes only at the next step',async()=>{
+  const {job,advance,stats,call}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:twoSteps})
+  await call('pause',{id},404,'owl')
+  await advance({candidate:original},id,'pause')
+  expect(await job('status',{id})).toMatchObject({phase:'review',pauseRequested:true})
+  await advance(passed)
+  const paused=await job('status',{id})
+  expect(paused).toMatchObject({index:1,version:1,status:'ready',verifiedVersion:1,calls:3})
+  expect((await advance()).calls).toBe(0)
+  await job('run',{id,seq:paused.seq,all:true})
+  const second=await advance({candidate:repaired})
+  expect(second.task).toMatchObject({index:1,base:original.config})
+  await advance(passed)
+  expect((await job('status',{id})).status).toBe('complete')
+  expect((await stats()).ledger).toHaveLength(5)
+})
+
+test('pausing after planning prevents generation and a silent resume',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  expect(await job('pause',{id})).toMatchObject({status:'ready',calls:1})
+  expect((await advance()).calls).toBe(0)
+})
+
+test('a missing win, a zero-tick simulation or absent visual measurements cannot mark a checkpoint',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  for(const values of [{won:false},{ticks:0}]){
+    await advance({candidate:{...original,playtest:{...original.playtest,...values}}})
+    const failed=await job('status',{id})
+    expect(failed.status).toBe('stopped')
+    expect((await stats()).projects).toEqual([])
+    await job('retry',{id,seq:failed.seq})
+  }
+  await advance({candidate:original})
+  await advance({visual:{status:'passed',summary:'Looks fine',issues:[]}})
+  expect((await job('status',{id})).status).toBe('stopped')
+  expect(await stats()).toMatchObject({projects:[{version:1}],memory:[]})
+})
+
+test('one queue pass advances distinct creators exactly once',async()=>{
+  const {job,call,stats}=fixture()
+  const first=await job('start',start)
+  const other=await call<{build:BuildRecord}>('start',{...start,prompt:'Courier'},200,'owl')
+  const prompts=await call<string[]>('queue',{},200,'fox',{design})
+  expect(prompts.sort()).toEqual(['Courier',start.prompt])
+  expect((await job('status',{id:first.id})).phase).toBe('build')
+  expect((await call<{build:BuildRecord}>('status',{id:other.build.id},200,'owl')).build.phase).toBe('build')
+  expect((await stats()).ledger).toHaveLength(2)
+})
+
+test('professional mode pauses for review, uses sequence checks and stops after each playable checkpoint',async()=>{
+  const {job,call,advance,stats}=fixture()
+  const {id}=await job('start',{...start,mode:'professional'})
+  await advance({design})
+  const ready=await job('status',{id})
+  expect(ready.status).toBe('ready')
+  expect((await advance()).calls).toBe(0)
+  await call('edit',{id,seq:ready.seq,design:{...design,format:'3d'}},400)
+  const two={...design,steps:[...design.steps,{...design.steps[0],title:'Sky'}]}
+  const edited=await job('edit',{id,seq:ready.seq,design:two})
+  await call('run',{id,seq:ready.seq},409)
+  await job('revise',{id,seq:edited.seq,revision:'Mai mult albastru'})
+  expect((await advance({design:two})).task).toMatchObject({kind:'design',revision:'Mai mult albastru',design:two})
+  const revised=await job('status',{id})
+  await job('run',{id,seq:revised.seq})
+  await advance({candidate:original})
+  await advance(passed)
+  const milestone=await job('status',{id})
+  expect(milestone).toMatchObject({index:1,version:1,status:'ready'})
+  await job('run',{id,seq:milestone.seq,all:true})
+  expect((await advance({candidate:repaired})).task).toMatchObject({index:1,base:original.config,memory:original.memory})
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'complete',version:2})
+  expect((await stats()).revisions.map(r=>r.version)).toEqual([1,2])
+})
+
+test.each([undefined,{...receipt,ticks:[1,1,3]},{...receipt,renderer:'software'},{...receipt,ticks:[0,1]}])('no stale, schematic or incomplete pass can promote a draft',async browser=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  await advance({visual:{...passed.visual,browser}})
+  expect(await job('status',{id})).toMatchObject({status:'stopped',phase:'review'})
+  expect(await stats()).toMatchObject({projects:[{version:1}],memory:[]})
+  expect((await job('status',{id})).verifiedVersion).toBeUndefined()
+})
+
+test('a concurrent manual edit during review cannot be overwritten by the late result',async()=>{
+  const {job,call,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  await advance(passed)
+  const target={projectId:(await job('status',{id})).projectId,version:1}
+  const second=await job('start',{...start,...target})
+  await advance({design})
+  await advance({candidate:repaired})
+  await advance(passed,second.id,'change')
+  expect(await job('status',{id:second.id})).toMatchObject({status:'stopped',error:expect.stringMatching(/changed/)})
+  const row=await stats()
+  expect(row.revisions).toHaveLength(3)
+  expect(JSON.parse(row.revisions[2].contents).title).toBe('Edited during review')
+  expect(row.memory[0].version).toBe(1)
+  await call('start',{...start,...target},409)
+})
+
+test('cancellation while waiting for AI settles the receipt without saving the late result',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  await advance(passed,id,'cancel')
+  expect(await job('status',{id})).toMatchObject({status:'cancelled',calls:3,costMicros:3600,version:1,playableVersion:1,index:0})
+  expect((await advance()).calls).toBe(0)
+  expect(await stats()).toMatchObject({projects:[{version:1}],memory:[]})
+})
+
+test.each(['expire','disconnect'])('an uncertain %s never resubmits a paid call automatically',async interrupt=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  expect((await advance({design},id,interrupt)).calls).toBe(1)
+  expect(await job('status',{id})).toMatchObject({status:'stopped',unknown:1,calls:1})
+  expect((await advance()).calls).toBe(0)
+  const {ledger}=await stats()
+  expect(ledger).toHaveLength(1)
+  expect(ledger[0].held).toBeGreaterThan(0)
+  expect(ledger[0].finished).toBeTruthy()
+})
+
+test('missing visual evidence and a repeat rejection preserve the prior draft and stop automatic retries',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  await advance({visual:{status:'unverified',frames:0,summary:'No frames'}})
+  const stopped=await job('status',{id})
+  expect(stopped).toMatchObject({phase:'review',status:'stopped',error:'No frames'})
+  await job('retry',{id,seq:stopped.seq})
+  expect((await advance(rejected)).task?.kind).toBe('review')
+  await advance({candidate:repaired})
+  await advance(rejected)
+  expect(await job('status',{id})).toMatchObject({phase:'review',status:'stopped',version:1,playableVersion:1})
+  expect((await advance()).calls).toBe(0)
+  expect(await stats()).toMatchObject({projects:[{version:1}],memory:[]})
+})
+
+test('the queue requires replay evidence before review and never exposes witness data or private notes in history',async()=>{
+  const {job,call,advance,stats}=fixture()
+  const staged:GameDesign={...design,steps:[
+    {...design.steps[0],proofs:[{label:'Winning delivery',control:'a',effect:'won'}]},
+    {...design.steps[0],title:'Second courier',check:'play',proofs:[{label:'Color contrast',control:'any',effect:'manual'}]},
+  ]}
+  const prompt=start.prompt.padEnd(5995,'a')+' Luna'
+  await call('start',{...start,prompt:prompt+'!'},400)
+  const {id}=await job('start',{...start,prompt})
+  expect((await advance({design:staged})).task?.prompt).toBe(prompt)
+  await advance({candidate:original})
+  const stopped=await job('status',{id})
+  expect(stopped.status).toBe('stopped')
+  expect(stopped.error).toContain('replay evidence')
+  expect((await stats()).projects).toEqual([])
+  await job('retry',{id,seq:stopped.seq})
+  const witnesses=[{step:0,proof:0,actions:'a'}]
+  const checked={...original,witnesses,playtest:{...original.playtest,
+    checks:[{origin:'proof',requirement:'Requirement 1.1 · Winning delivery',status:'matched',evidence:'Won vs idle'},
+      {requirement:'Specialist · qa',status:'matched',evidence:'Untrusted name'}]}}
+  await advance({candidate:checked})
+  await advance(passed)
+  const saved=await job('status',{id})
+  expect(saved).toMatchObject({index:1,version:1,status:'running'})
+  expect(saved.milestones[0].evidence).toEqual([{role:'Requirement 1.1 · Winning delivery',passed:true,note:'Won vs idle'}])
+  expect(saved).not.toHaveProperty('witnesses')
+  expect((await advance({candidate:checked})).task).toMatchObject({index:1,witnesses})
+  await advance(rejected)
+  expect((await advance({candidate:{...repaired,witnesses}})).task).toMatchObject({kind:'repair',witnesses})
+  await advance(passed)
+  const done=await job('status',{id})
+  expect(done.status).toBe('complete')
+  const {revisions}=await stats()
+  expect(JSON.parse(revisions[1].contents).prompt).toBe(prompt)
+  expect(revisions[1].contents).not.toContain('witnesses')
+  const history=await call<BuildHistory>('history')
+  expect(JSON.stringify(history)).not.toContain(prompt)
+  expect(history.quality?.checkpoints).toBe(2)
+})

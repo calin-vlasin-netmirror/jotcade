@@ -1,0 +1,1411 @@
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import type { WorldSpec } from './game2d/rules'
+import { PromptBuilder, PromptEditor, StudioGuide } from './StudioGuide'
+import {dedicatedEngine,nativeSuggestion,nativeDimension} from './director/engines'
+import {planningHints} from './director/architecture'
+import {MAX_BUILD_STEPS,MAX_CLOUD_BRIEF} from './director/types'
+import {conversationBrief,needsChoiceReview,studioIntent,needsPlan,seeds,freeAlternative,repairHint} from './studioFlow'
+import type {BuildRecord} from './director/jobs'
+import {BuildNotice,useBuildNotices,playableDraft,openBuild,buildLabel as cloudLabel} from './director/BuildNotice'
+import './studio-workbench.css'
+import {workspaceTools,workspaceCommand,type WorkspaceTool} from './creative/studioTools'
+import {audioEdit} from './creative/audioDesign'
+import {tideFoundry} from './creative/free/tideFoundry'
+import {lightingEdit} from './graphicsDirector'
+import {expeditionDrive} from './creative/free/expeditionDrive'
+import { readComposer, saveComposer } from './studioJourney'
+import {captureMetrics,captureFrame} from './production'
+import {directorChecks,applyVisualFix} from './gameDirector'
+import {lastCheck} from './arena/visualCheck'
+const PinnedChecks=lazy(()=>import('./creative/ReleaseChecks').then(m=>({default:m.PinnedChecks})))
+const GameDirectorPanel=lazy(()=>import('./GameDirectorPanel'))
+const DeveloperPanel=lazy(()=>import('./development/DeveloperPanel'))
+import {authorChecks} from './creative/authorChecks'
+import {ControlsError,planSummary,suggestStudioEngine,resumeOffer,restoredBuild,promptForDraft} from './studioChat'
+import {neonRift} from './creative/free/neonRift'
+import {skyforge} from './creative/free/skyforge'
+import {pearlbound} from './creative/free/pearlbound'
+import pearlCover from './featured/pearlbound.webp'
+import northlightCover from './creative/free/northlight-cover.webp'
+import {lighthouse} from './creative/free/lighthouse'
+import {beaconRush} from './creative/duo/beaconRush'
+import './production.css'
+const CloudStudio=lazy(()=>import('./director/CloudStudio'))
+const CanvasDirector=lazy(()=>import('./creative/free/CanvasDirector'))
+const AudioStudio=lazy(()=>import('./creative/AudioStudio'))
+const Checkup=lazy(()=>import('./creative/Checkup'))
+const Improve=lazy(()=>import('./creative/Improve'))
+const Production=lazy(()=>import('./TeamReview'))
+import {readScene,supportsStudio} from './studio3d/scene'
+const VisualStudio=lazy(()=>import('./studio3d/Editor'))
+const SceneEditor=lazy(()=>import('./creative/SceneEditor'))
+import {arenaIdeas,arenaWorld,arenaPrompt,simulationCount} from './arena/project'
+import {ArenaCover} from './arena/ArenaCover'
+import frostCover from './arena/frostveil/art/cover.png'
+const Director=lazy(()=>import('./arena/studio/Director'))
+import {
+  ArrowUpRight, Box, Check, ChevronDown, ChevronRight, CircleHelp, FolderOpen, Gamepad2, LoaderCircle, LockKeyhole,
+  MousePointer2, AudioLines, Gauge, ChartNoAxesColumn, Undo2, Users, WandSparkles, Maximize2, PencilLine, CircleAlert,
+  ClipboardList, Layers, Globe, MessageCircle, Palette, Plus, Send, SlidersHorizontal, Sparkles, Trees,
+} from 'lucide-react'
+import { api, type Draft, type Project } from './projects'
+import { Brand, Modal, SceneArt } from './ui'
+import {pinKey} from './creative/pins'
+import { StudioPreview } from './StudioPreview'
+import { ArtStudio, artChanges } from './ArtStudio'
+import { EnvironmentStudio } from './EnvironmentStudio'
+import { environmentChanges, resetEnvironment, spatialChanges, spatialScopes } from './game3d/environmentUi'
+import { artSlots, isModelSlot, retainedArtwork } from './artwork'
+import { galleryGames, worldGame } from './catalog'
+import {TemplateStudio} from './ArtDirection'
+import {activeKit,carryKit,templateDraft} from './artKits'
+import { withStyle, type ArtStyle } from './game2d/appearance'
+import { differences } from './StudioAI'
+import { campaignSummary, EncounterSummary, RuleChanges } from './game2d/WorldSettings'
+import { WorldArt } from './game2d/WorldArt'
+import { puzzleSample, spaceSample } from './game2d/samples'
+import { appendSuggestion, initialIdea, newThread, passPlaytest, postTurn, researchRecommendation, takePlaytest, type Action, type Balance, type CreativeFormat, type Dimension, type History, type Message } from './studioChat'
+import { requestsResearch } from './studioIdeas'
+import { StudioReply } from './StudioReply'
+import type { PlaytestReport } from './creative/playtest'
+import { mazeAdventure, moonlitAdventure } from './game3d/adventure'
+import { suggestsMaze3D } from './game3d/intent'
+import { ProjectPanel } from './creative/ProjectPanel'
+import { ProjectImport } from './creative/ProjectTools'
+import { creativeWorld } from './creative/project'
+import { blackout } from './creative/blackout'
+import { orbit, rally } from './creative/free/examples'
+import { relay } from './creative/free/relay'
+import { tide } from './creative/free/tide'
+import { worldDemo } from './creative/free/worldDemo'
+import { physicsDemo } from './creative/free/physicsDemo'
+import type { CreativeProject } from './creative/types'
+import './studio.css'
+import './chat-studio.css'
+import './studio-journey.css'
+import './studio-flow.css'
+
+const linkedIdeas = [
+  {name:'Dawn Archive', hint:'2D · Spend light to unlock a lift', text:'Make a 2D puzzle called Dawn Archive. Combine light collection and a locked lift in a glass library. A gathers one light, B spends two lights on a key, C rides the lift to win. Show light and key status. Block B without enough light and C without the key.'},
+  {name:'Cloud Circuit', hint:'3D · Charge, freeze and cross', text:'Make a 3D puzzle called Cloud Circuit. Combine rain collection with a temporary bridge. A stores one rain charge. B spends two charges to freeze the bridge for five seconds. Hold Up for one second on the ice to cross and win. Show charge and ice time. No crossing after the ice melts.'},
+  {name:'Night Orchard', hint:'2D · Harvest fruit to grow shields', text:'Build a 2D turn-based orchard at midnight. Combine farming with defence. Each turn, A grows one fruit or B spends two fruit to grow a shield. A storm hits every third turn. Lose one heart unless a shield absorbs the hit. Start with two hearts. Survive nine turns to win. Show fruit, shields, hearts and the next storm.'},
+]
+const ideas = [
+  {name:'Star collector', hint:'Dodge rocks and find five stars', text:'Pilot a tiny ship with the arrow keys. Collect five stars and dodge drifting rocks.', spec:spaceSample},
+  {name:'Garden puzzle', hint:'Push a crate to unlock the gate', text:'Move a little gardener around a grid. Push the crate onto a switch to open the garden gate.', spec:puzzleSample},
+  {name:'Sunset sprint', hint:'Jump over crates before sunset', text:'Run through a sunset city. Tap to jump over crates and collect ten coins before time runs out.'},
+]
+
+const modes = {auto:'Auto','2d':'2D Game','3d':'3D Game',creative:'Creative'} as const
+const modeDescriptions={
+  auto:'Let Studio choose from your idea',
+  '2d':'Side views and top-down games',
+  '3d':'Platform adventures and mazes',
+  creative:'Mix mechanics, plan a game and edit its rules',
+}
+const demo3d = moonlitAdventure()
+const bunker = mazeAdventure()
+const bunkerPrompt = 'Build Iron Bunker Maze, a first-person 3D FPS in a metallic bunker with branching corridors, 3 locked doors, 3 matching keycards, 4 guards, ammunition and an exit.'
+const patrolPrompt = 'Build Iron Bunker Maze with 3 keycards and 4 guards that patrol the corridors, spot me and chase me through unlocked doors.'
+const threeIdeas = [
+  {name:'Moonlit rescue', text:'Create an original 3D fantasy platformer called Giovanni’s Moonlit Rescue with 15 stages, 3 worlds, moving ledges, a boss per world, boomerang, double jump, dash, shop and AI guides.'},
+  {name:'Bunker FPS prompt', text:bunkerPrompt},
+  {name:'Bunker patrols', text:patrolPrompt},
+  {name:'Orbital crossing', text:'Build a sci-fi 3D platform adventure in space with metal platforms, a robot and a blaster. Give me 3 levels with patrols and a final boss.'},
+  {name:'Sunset temple', text:'Build one easy 3D cartoon level. A red scout follows a straight trail of floating islands towards a temple at sunset. Include double jump and coins.'},
+]
+const formats = {auto:'Auto','2d':'2D','3d':'3D',fps:'FPS',arena:'MOBA'} as const
+const formatHints = {
+  arena:'Describe your 3D arena, teams, lanes and heroes. Try a dragon with a fire spell, a rainy forest at dusk or a duel under neon lights.',
+  auto:'Describe how your rules work together. Include what the player does, what changes and how to win.',
+  '2d':'Describe the look, controls and rules. Choose Build to play your first draft.',
+  '3d':'Describe the camera, movement and goal. Choose Build to play your first draft.',
+  fps:'Describe the rooms, characters and rules. Choose Build to explore your level.',
+}
+const starters = {
+  '2d':{name:'Orbit',spec:creativeWorld(orbit),project:orbit},
+  '3d':{name:'Rally',spec:creativeWorld(rally),project:rally},
+  fps:{name:'Blackout',spec:creativeWorld(blackout),project:blackout},
+}
+const twoPrompts = [
+  {name:'Prism garden',text:'Build a 2D turn-based puzzle. Move a cursor over a 5×5 garden with the arrows. Action A toggles the flower under the cursor and its neighbours. Start with three cross patterns switched off. Light all flowers in six moves.'},
+  {name:'Tidal defence',text:'Build a top-down 2D tower defence game on a coast. Move a cursor to place cannons with Action A, earn pearls from each wave and use B to upgrade. Survive five waves of crabs.'},
+  {name:'Neon rally',text:'Make a 2D table tennis game against an AI paddle. Hit the ball with the edge of your paddle to curve a shot. First to 7 wins. Show a neon trail and a rally counter.'},
+]
+const threePrompts = [
+  {name:'Skyline circuit',text:'Make a 3D racing game with a chase camera. Steer a red car around a city circuit, pass glowing checkpoints in order and beat a rival over two laps. Show the speed and lap time.'},
+  {name:'Marble run',text:'Build a 3D physics puzzle viewed from above. Tilt a board with the arrows, roll a marble around holes and collect three gems to open the goal. Losing a marble costs one of three lives.'},
+  {name:'Cloud harbour',text:'Make an isometric 3D trading game. Pilot an airship between floating islands. Buy wind crystals at one port and sell at another. Track fuel, cargo and gold. Earn 100 gold before running out of fuel.'},
+]
+const fpsPrompts = [
+  {name:'Iron Bunker blackout',text:'Build a first-person game called Iron Bunker Maze. In a metal bunker with guards, find a fuse, then use it at the generator to power up the exit. Make the light by the exit turn green. Show a hint if I arrive before restoring power.'},
+  {name:'Ice station rescue',text:'Build a first-person rescue mission in an abandoned ice station. Find two stranded researchers. Have each of them give me a clue. When both are safe, unlock a shortcut to the evacuation dock.'},
+  {name:'The crystal vault',text:'Build a first-person puzzle in a stone ruin. Make three glowing orbs activate in order, blue, gold, then red. Give a hint on a mistake and reset the sequence. Open the vault when the sequence is right.'},
+]
+const creativeIdeas = {auto:[twoPrompts[0],threePrompts[0],fpsPrompts[0]],'2d':twoPrompts,'3d':threePrompts,fps:fpsPrompts,arena:arenaIdeas}
+const powerPrompt='Add a backup generator to this bunker. Find a fuse and use it to repair the generator. Switch the exit light to green when it has power. Block victory until I restore power. Keep the existing map and guards.'
+
+function CreativeProgress({action,search}:{action:Action|'save';search:boolean}) {
+  const [seconds,setSeconds]=useState(0)
+  useEffect(()=>{
+    const start=Date.now()
+    const timer=setInterval(()=>setSeconds(Math.floor((Date.now()-start)/1000)),1000)
+    return ()=>clearInterval(timer)
+  },[])
+  const label={discuss:search?'Searching the web…':'Thinking…',plan:'Preparing a plan…',build:'Building and playtesting…',save:'Saving private draft…'}[action]
+  return <div className="creative-progress">
+    <p className="chat-progress"><LoaderCircle aria-hidden="true" className="chat-spin"/>{label}<small aria-hidden="true">{seconds}s</small></p>
+    {action==='build' && <p>Studio simulates player input and checks your prompt. If it finds a problem, it can try a fix and test again. Keep this tab open.</p>}
+  </div>
+}
+
+type IntroProps={
+  game?:Project
+  dimension:Dimension
+  format:CreativeFormat
+  choose:(text:string)=>void
+  disabled:boolean
+  browse?:()=>void
+}
+const modeHelp = {
+  auto:import.meta.env.MODE==='staging'?'Describe the player, goal and challenge. Review the brief before AI Game Developer starts.':'Describe the player, goal and challenge. Studio picks the format for you.',
+  '2d':'Design a side view or top-down game. Describe what moves and how to win.',
+  '3d':'Make a platform adventure or a first-person maze. Describe the world and its goal.',
+}
+const editIdeas=[
+  {name:'Tune difficulty',text:'How could I make the first 30 seconds friendlier without making the rest too easy?'},
+  {name:'Clarify the goal',text:'Help players understand their goal in the first few seconds. Show a short, clear hint.'},
+  {name:'Refresh the look',text:'Suggest three visual directions for this game. Keep the controls and rules unchanged.'},
+]
+function Intro({game,choose,dimension,format,disabled,browse}:IntroProps) {
+  const maze=game && 'scene3d' in game.config ? game.config.scene3d?.maze : undefined
+  const creative=dimension==='creative'
+  const [mix,pickMix]=useState(false)
+  const quick=!game && dimension==='auto'
+  const [seed,nextSeed]=useState(()=>Math.floor(Math.random()*seeds.length))
+  const presets=quick && mix ? linkedIdeas : game?editIdeas:creative?creativeIdeas[format]:dimension==='3d'?threeIdeas:ideas
+  return <div className="chat-intro">
+    <h2>{game?'What would you like to change?':creative&&format==='arena'?'Design a battle arena':
+      creative&&format==='fps'?'Build a first-person world':'What do you want to make?'}</h2>
+    <p>{game?'Ask for ideas or describe an edit. You can try changes before you save them.':
+      creative?formatHints[format]:modeHelp[dimension]}</p>
+    <div className="idea-heading">
+      {quick ? <div className="idea-kind" role="group" aria-label="Prompt ideas">
+        <button aria-pressed={!mix} onClick={()=>pickMix(false)}>Quick ideas</button>
+        <button aria-pressed={mix} onClick={()=>pickMix(true)}>Linked rules</button>
+      </div> : <span>{game?'Try an edit':'Try a prompt'}</span>}
+      {browse && <button onClick={browse} aria-label="Browse examples" disabled={disabled}>Examples<ChevronRight aria-hidden="true"/></button>}
+    </div>
+    <div className="idea-list" role="group" aria-label="Example prompts">
+      {maze && <button disabled={disabled} onClick={()=>choose(maze.behavior
+        ?'Switch the guards back to stationary sentries. Keep the map and guard count.'
+        :'Add guards that patrol the corridors, detect me and chase me through the maze. Keep the map.')}>
+        <Sparkles aria-hidden="true"/>{maze.behavior?'Switch to stationary guards':'Add patrols and pursuit'}<ArrowUpRight aria-hidden="true"/>
+      </button>}
+      {presets.map(({name,text},i)=>
+        <button key={name} title={text} aria-label={name} disabled={disabled} onClick={()=>choose(text)}>
+          {dimension!=='3d'&&!game&&!creative&&!(quick&&mix)?<span className="idea-thumb">{ideas[i].spec?<WorldArt spec={ideas[i].spec}/>:<SceneArt/>}</span>:
+            <Sparkles aria-hidden="true"/>}
+          <span><bdi>{name}</bdi>{quick && <small>{(mix?linkedIdeas:ideas)[i].hint}</small>}</span>
+          <ArrowUpRight aria-hidden="true"/>
+        </button>)}
+    </div>
+    {quick&&<div className="flow-inspire"><button type="button" disabled={disabled} onClick={()=>{
+        choose(seeds[seed]);nextSeed((seed+1)%seeds.length)
+      }}><Sparkles aria-hidden="true"/>Surprise me</button>
+      <button disabled={disabled} type="button" onClick={()=>choose('Suggest three original game ideas with very different controls, goals and art styles.')}><MessageCircle aria-hidden="true"/>Give me ideas</button></div>}
+    {game?.prompt && <details><summary>Original idea</summary><p dir="auto">{game.prompt}</p></details>}
+  </div>
+}
+
+type GalleryProps=Pick<IntroProps,'dimension'|'format'|'disabled'>&{
+  sample:(config:WorldSpec,prompt:string)=>void
+  startKit:(slug:string)=>void
+  createProject:(project:CreativeProject)=>void
+  arenaSample:()=>void
+}
+const moreStarters=([
+  [expeditionDrive,'3D · Drive & defend'],[neonRift,'3D · Canyon racing'],[skyforge,'2D · Craft & defend'],[beaconRush,'3D · Custom Duo'],
+  [tideFoundry,'2D · Colony strategy'],[relay,'2D · Co-op'],[tide,'2D · Physics'],[worldDemo,'3D · Open world'],[physicsDemo,'3D · Physics'],
+] as const).map(([project,label])=>({project,label,spec:creativeWorld(project)}))
+function StarterGallery({dimension,format,disabled,sample,startKit,createProject,arenaSample}:GalleryProps) {
+  const creative=dimension==='creative'
+  return <section className="studio-examples" tabIndex={-1} aria-label="Free examples">
+    <div className="creative-examples">
+      <h3>Start from a game</h3>
+      {creative && format!=='arena' && <ProjectImport disabled={disabled} save={createProject}/>}
+    </div>
+    <p>Choose a game to save a private, editable copy. No credits needed.</p>
+    <div className="creative-starters">
+      {dimension!=='2d'&&(!creative||format==='3d'||format==='auto')&&
+        <button aria-label="Try Northlight Keeper" onClick={()=>createProject(lighthouse)} disabled={disabled}>
+          <img className="kit-starter" src={northlightCover} alt="" loading="lazy"/>
+          <span>Northlight Keeper<small>3D · Sky rescue</small></span>
+        </button>}
+      {dimension!=='3d'&&(!creative||format==='2d'||format==='auto')&&
+        <button aria-label="Try Pearlbound" onClick={()=>createProject(pearlbound)} disabled={disabled}>
+          <img className="kit-starter" src={pearlCover} alt="" loading="lazy"/>
+          <span>Pearlbound<small>2D · Reef dive</small></span>
+        </button>}
+      {!creative&&dimension!=='2d'&&<button aria-label="Try Duskline Outpost" disabled={disabled} onClick={()=>createProject(expeditionDrive)}>
+        <WorldArt spec={moreStarters[0].spec}/><span>Duskline Outpost<small>3D · Drive & defend</small></span></button>}
+      {!creative&&dimension!=='3d'&&<button aria-label="Try Tide Foundry" disabled={disabled} onClick={()=>createProject(tideFoundry)}>
+        <WorldArt spec={moreStarters[4].spec}/><span>Tide Foundry<small>2D · Colony strategy</small></span></button>}
+      {creative?<>{(format==='auto'||format==='arena') && <button aria-label="Try Riftbound" onClick={arenaSample} disabled={disabled}>
+        <ArenaCover spec={arenaWorld().arena}/><span>Riftbound<small>MOBA</small></span>
+      </button>}
+        {format==='arena'&&<button aria-label="Try Frostveil" disabled={disabled}
+          onClick={async()=>{const {frostSpec}=await import('./arena/frostveil/spec');sample(arenaWorld(frostSpec,'Frostveil'),'')}}>
+          <img className="kit-starter" src={frostCover} alt="" loading="lazy"/><span>Frostveil<small>3D · 5v5 MOBA</small></span>
+        </button>}
+        {format!=='arena'&&(format==='auto'?Object.values(starters):[starters[format]]).map(({name,project,spec})=>
+          <button key={name} aria-label={'Try '+name} onClick={()=>createProject(project)} disabled={disabled}>
+            <WorldArt spec={spec}/><span>{name}<small>{formats[project.format??'fps']}</small></span>
+          </button>)}
+        {moreStarters.filter(({project})=>format==='auto'||format===project.format).map(({project,label,spec})=>
+          <button key={project.title} aria-label={'Try '+project.title} onClick={()=>createProject(project)} disabled={disabled}>
+            <WorldArt spec={spec}/><span>{project.title}<small>{label}</small></span>
+          </button>)}
+      </>:<>
+        {dimension!=='2d' && <><button aria-label="Try Iron Bunker Maze" onClick={()=>sample(bunker,bunkerPrompt)} disabled={disabled}>
+          <WorldArt spec={bunker}/><span>Iron Bunker Maze<small>3D · Shooter</small></span>
+        </button>
+        <button aria-label="Try Giovanni 3D" onClick={()=>sample(demo3d,threeIdeas[0].text)} disabled={disabled}>
+          <WorldArt spec={demo3d}/><span>Giovanni 3D<small>3D · Platformer</small></span>
+        </button></>}
+        {dimension!=='3d' && galleryGames.filter(g=>!(worldGame(g.config)&&g.config.creative)).map(({slug,title})=><button key={slug} aria-label={'Try '+title}
+          onClick={()=>startKit(slug)} disabled={disabled}>
+          <img alt="" className="kit-starter" loading="lazy" src={'/brand/'+slug+'-hd.webp'}/>
+          <span>{title}<small>HD · {slug==='pulse-patrol'?'Arcade':slug==='petal-post'?'Puzzle':'Runner'}</small></span>
+        </button>)}
+      </>}
+    </div>
+  </section>
+}
+
+function BlankPreview({building,failed,dimension,idea,format,phone,planned,goToChat,writing,review,asking,direct,job,openJob}:{
+  review:boolean;asking:boolean;direct:boolean;job?:BuildRecord;openJob:()=>void
+  building:boolean;failed:boolean;dimension:Dimension;idea:string;format:CreativeFormat;phone:boolean;planned:boolean;writing:boolean;goToChat:()=>void
+}) {
+  const cover=format==='auto' ? suggestsMaze3D(idea) ? 'fps' : /\b3[ -]?d\b/i.test(idea) ? '3d' : '2d' : format
+  const action=dimension==='creative'?'Build':'Generate game'
+  const status=!writing&&!failed&&!building?job:undefined
+  const playable=status&&playableDraft(status)
+  return <section className="studio-screen studio-welcome">
+    <div className="screen-tools"><h2><Gamepad2 aria-hidden="true"/>Preview</h2>
+      <span>{modes[dimension]}{dimension==='creative' && ' · '+formats[format]}</span>
+    </div>
+    <div className="empty-screen" data-format={dimension==='creative'?cover:undefined} aria-busy={building}>
+      <div>{building?<LoaderCircle className="chat-spin" aria-hidden="true"/>:<span><LockKeyhole aria-hidden="true"/>Private draft</span>}
+        <h3>{status?cloudLabel(status):direct&&!failed?'Ready to build?':building?'Building your game…':failed?'Let’s try again':review?'Ready to review?':asking?'Let’s explore your idea':planned?'Ready to build?':writing?'Ready for a playtest?':'Your first playtest'}</h3>
+        <p>{playable?`Your private draft v${playable.version} is ready to play. Browser checks are still pending.`:
+          status?status.status==='running'?'AI Developer is building and testing your game in the background.':
+            status.verifiedVersion?'Your tested version is available in build details.':'Open build details to see what happened and choose your next step.':
+          direct&&!failed?'Choose Build game to start. AI Developer builds, tests and repairs your game in the background.':
+          building?'Studio is preparing your first playable draft. Keep this tab open.':
+          failed?'Check the message in Chat before trying again. Your idea is still there.':
+          review?'Review the full brief and estimated usage before starting a background build.':
+          asking?'Send your question for ideas. You decide when to turn the discussion into a game.':
+          planned?'Choose '+action+' to turn the conversation into a playable game.':
+          writing?'Choose '+action+' to make a private draft. You can play it here and request changes.':
+          'Describe your game in Chat or start with a game below. You choose when to publish.'}</p>
+        {playable&&<a className="primary" href={playable.href} onClick={openBuild}>Play draft</a>}
+        {status&&<button className="recover-message" onClick={openJob}>View build<ArrowUpRight aria-hidden="true"/></button>}
+        {failed&&!phone&&<button className="recover-message" onClick={goToChat}>Return to Chat<ArrowUpRight aria-hidden="true"/></button>}
+      </div>
+    </div>
+    {phone&&!building&&<button className="outline back-to-composer" onClick={goToChat}><MessageCircle aria-hidden="true"/>Back to Chat</button>}
+  </section>
+}
+
+export function NewStudio({owner}:{owner:string}) {
+  const template=new URLSearchParams(location.search).get('template')
+  if(template)return <TemplateStudio slug={template}/>
+  return <div className="page studio chat-workspace fresh">
+    <header className="studio-nav">
+      <Brand/><a href="/my-games"><FolderOpen aria-hidden="true"/>My Games</a><h1>New game</h1>
+      <a className="outline" href="/studio"><Plus aria-hidden="true"/>New chat</a>
+    </header>
+    <ChatStudio owner={owner}/>
+  </div>
+}
+
+type Props = {
+  owner?:string; game?:Project; hidden?:boolean; suspended?:boolean; busy?:boolean
+  settings?:()=>void; lock?:(blocked:boolean)=>void; save?:(draft:Draft,chatCursor?:number)=>Promise<Project|false>
+}
+
+type Tab = 'chat'|'preview'
+const tabs = ['chat','preview'] as const
+const phoneQuery = '(max-width: 760px)'
+const errorText = (error:unknown)=>error instanceof Error ? error.message : 'Could not connect. Please try again.'
+
+import {optimizationKey,readOptimization} from './optimization'
+export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock, save}:Props) {
+  const [thread] = useState(()=>game?.id ?? newThread())
+  const [mode,setMode] = useState<Dimension>(()=>{
+    try {
+      const saved=new URLSearchParams(location.search).get('mode')??sessionStorage.getItem('jotcade.mode.'+thread)
+      if(saved==='2d'||saved==='3d'||saved==='creative')return saved
+    } catch { /* optional tab preference */ }
+    return 'auto'
+  })
+  const [format,setFormat] = useState<CreativeFormat>(()=>{
+    try {
+      const saved=new URLSearchParams(location.search).get('format')??sessionStorage.getItem('jotcade.format.'+thread)
+      if(saved==='2d'||saved==='3d'||saved==='fps'||saved==='arena')return saved
+    } catch { /* optional tab preference */ }
+    return 'auto'
+  })
+  const current=game && worldGame(game.config) ? game.config : undefined
+  const maze=!!current?.scene3d?.maze
+  const landscapes=current?.scene3d && !maze && !current.creative ? current.stages : undefined
+  const spatial=useMemo(()=>spatialScopes(current),[current])
+  const hasEnvironment=!!(landscapes?.length || spatial.length)
+  const supportsModels=useMemo(()=>current && artSlots(current).some(isModelSlot),[current])
+  const dimension = current?.creative || current?.arena ? 'creative' : game && !maze ? 'auto' : mode
+  const creative=dimension==='creative'
+  const promptLimit=creative ? 2400 : 500
+  const savedEngine=game&&dedicatedEngine(game.config)
+  const cloudEligible=import.meta.env.MODE==='staging'&&(!game||!!current?.creative?.format&&!current.creative.studio||!!savedEngine&&!(maze&&creative))
+  const maximum=cloudEligible?MAX_CLOUD_BRIEF:game?promptLimit:2400
+  const [tab,setTab] = useState<Tab>(location.hash==='#preview' ? 'preview':'chat')
+  const [phone,setPhone] = useState(()=>matchMedia(phoneQuery).matches)
+  const [messages,setMessages] = useState<Message[]>([])
+  const [cursor,setCursor] = useState(0)
+  const [balance,setBalance] = useState<Balance>()
+  const [prompt,setPrompt] = useState(()=>game ? readOptimization(game.id) : initialIdea())
+  useEffect(()=>{if(game)try{sessionStorage.removeItem(optimizationKey(game.id))}catch{}},[game?.id])
+  const [searchOverride,setSearchOverride] = useState<boolean>()
+  const [loading,setLoading] = useState(true)
+  const [refresh,setRefresh] = useState(0)
+  const [resume,setResume]=useState<ReturnType<typeof resumeOffer>>()
+  const [catchUp,setCatchUp]=useState(false)
+  const [restoring,setRestoring]=useState(false)
+  // Keep the originating position with the proposal. A later history fetch
+  // must not make this tab's older preview look like the newest build.
+  const [buildOrigin,setBuildOrigin]=useState<{position:number;recoverable:boolean}>()
+  const [restored,setRestored]=useState(false)
+  const [unavailable,setUnavailable] = useState('')
+  const [help,setHelp]=useState<'guide'|'prompt'|'editor'|'type'|'tools'>()
+  const [brief,setBrief]=useState<string[]>()
+  const [recovered,setRecovered]=useState(false)
+  const composerReady=useRef(false)
+  const [replaced,setReplaced]=useState<string>()
+  const [error,setError] = useState<string|ControlsError>('')
+  const [notice,setNotice] = useState('')
+  const [working,setWorking] = useState<Action|'save'>()
+  const [sending,setSending] = useState('')
+  const [candidate,setCandidate] = useState<Draft>()
+  const [previewReport,setPreviewReport]=useState<PlaytestReport>()
+  const [savedReport,setSavedReport]=useState<{id:string;version:number;report:PlaytestReport}>()
+  const [localPreview,setLocalPreview]=useState(false)
+  const [artOpen,setArtOpen]=useState(false)
+  const [cloudOpen,setCloudOpen]=useState<'guided'|'advanced'|'status'>()
+  const [quickBuild,setQuickBuild]=useState(false)
+  const [startingCloud,setStartingCloud]=useState(false)
+  const {cloudJob,cloudActive,setCloudActive,setCloudJob,track,leaveCloud}=useBuildNotices(owner,thread,game?.id,cloudEligible)
+  function trackCloud(next:BuildRecord|undefined,submitted=false){
+    track(next,submitted)
+    if(submitted){
+      setQuickBuild(false)
+      setPrompt('');setError('');setBrief(undefined);setReplaced(undefined);setRecovered(false)
+      setSearchOverride(undefined)
+    }
+  }
+  const [directorOpen,setDirectorOpen]=useState(false)
+  const [developer,setDeveloper]=useState(false)
+  const [visualOpen,setVisualOpen]=useState(false)
+  const [scenePreview,setScenePreview]=useState(false)
+  const [sceneOpen,setSceneOpen]=useState(false)
+  const [reviewFrame,showTeam]=useState<{metrics:string;image:string}>()
+  const [directorFrame,showDirector]=useState<string>()
+  const [candidateIntent,setCandidateIntent]=useState('')
+  const [simulations,runSimulations]=useState(0)
+  const [environmentOpen,setEnvironmentOpen]=useState(false)
+  const [selectedStage,setSelectedStage]=useState(0)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const log = useRef<HTMLDivElement>(null)
+  const previewPane = useRef<HTMLElement>(null)
+  const pending = useRef(false)
+  const leaving = useRef(false)
+  const [desk,setDesk]=useState<WorkspaceTool>()
+  const blocked = startingCloud || !!desk || !!cloudOpen || restoring || visualOpen || developer || !!working || !!candidate || artOpen || environmentOpen || directorOpen || sceneOpen || reviewFrame!==undefined || directorFrame!==undefined
+  const regression=useMemo(()=>game&&candidate&&directorChecks(game.config,candidate.config,candidateIntent,previewReport),
+    [game,candidate,candidateIntent,previewReport])
+  const last = messages.at(-1)
+  const text = prompt.trim()
+  const idea=text||messages.findLast(m=>m.role==='user' && m.text!=='Make an implementation plan for the idea we just discussed.')?.text||''
+  const combinedBrief=useMemo(()=>conversationBrief(messages,text,game?.version,MAX_CLOUD_BRIEF),[messages,text,game?.version])
+  const authorPlan=!game?authorChecks(idea):undefined
+  const recommended=!game&&(suggestStudioEngine(idea,dimension,format)||
+    (combinedBrief.previous>0&&suggestStudioEngine(combinedBrief.text,dimension,format)))
+  const retry=error instanceof ControlsError && error.after===cursor && error.version===game?.version?error:undefined
+  const fallback=retry&&!game&&freeAlternative(idea+' '+(text?'':last?.text??''),retry.format)
+  const retryStarter=fallback==='race'?neonRift:fallback==='rescue'?expeditionDrive:fallback==='dive'?pearlbound:fallback==='forge'?skyforge:undefined
+  const search = searchOverride ?? requestsResearch(text)
+  const searchAction=creative?'Search & build':'Search & generate'
+  const planned = !cloudJob && (last?.action==='discuss'||(creative && last?.action==='plan')) && !text &&
+    (!creative || last.version===game?.version)
+  const unavailableAI = busy || loading || !!unavailable || !balance?.enabled ||
+    (!balance.unlimited && (!balance.remaining || cursor>=200))
+  const canOpenEnvironment=hasEnvironment && !busy && !loading && !unavailable && !working && !candidate && !artOpen
+  const canGenerateEnvironment=!unavailableAI && !!(balance?.unlimited || balance?.personalRemaining)
+  const quickLimit=recommended?2400:promptLimit
+  const cloudType=current?.creative?.format??(dimension==='2d'||dimension==='3d'?dimension:creative&&format!=='auto'?format:
+    recommended?recommended.format:'auto')
+  const briefChecks=!game?authorChecks(combinedBrief.text):undefined
+  const suggestedNative=!briefChecks?.format&&(!creative||format==='auto')?nativeSuggestion(combinedBrief.text):undefined
+  const native=game?savedEngine:cloudType==='arena'||cloudType==='fps'?cloudType:
+    suggestedNative&&(cloudType==='auto'||cloudType===nativeDimension(suggestedNative))?suggestedNative:undefined
+  const overQuick=prompt.length>quickLimit
+  const intent=studioIntent(text,!!planned)
+  const reviewable=cloudEligible&&!(current?.arena&&simulationCount(text))&&!retry&&!search&&!authorPlan?.error&&!!combinedBrief.text
+  const unresolvedChoice=cloudEligible&&needsChoiceReview(messages,text,game?.version)
+  // Use the whole conversation even for short replies in Creative. Explicit
+  // questions, local commands, web research and Quick keep their own routes.
+  const offerDeveloper=reviewable&&(overQuick||needsPlan(text)||intent!=='chat'&&(!!text||planned))
+  const preferDeveloper=offerDeveloper&&(overQuick||!quickBuild)
+  const localLight=useMemo(()=>current?.creative?.format&&text&&!search&&!retry&&!overQuick&&!needsPlan(text)?
+    lightingEdit(current.creative,text):undefined,[current,text,search,retry,overQuick])
+  const locked = unavailableAI || blocked || overQuick
+  const canSend = !locked && !!text
+  const canPlan = creative && !search && !locked && (!!text || (planned && last.action==='discuss'))
+  const instant=useMemo(()=>localLight??(current?.creative?.format&&text&&!search&&!retry&&!overQuick&&!needsPlan(text)?
+    audioEdit(current.creative,text):undefined),[localLight,current,text,search,retry,overQuick])
+  const shortcut=current?.creative?.format&&!search&&!retry&&!overQuick?workspaceCommand(text,!!game?.live):undefined
+  const guided=preferDeveloper&&!instant&&!shortcut
+  const directBuild=guided&&!game&&!error&&!!balance?.unlimited&&!recovered&&!overQuick&&!combinedBrief.omitted&&
+    !unresolvedChoice&&!briefChecks?.format&&!briefChecks?.error&&!needsPlan(combinedBrief.text)&&
+    !planningHints(combinedBrief.text).length&&cloudJob?.status!=='running'&&!!owner
+  const canReview=guided&&!unresolvedChoice&&!blocked&&!loading&&!busy&&!unavailable&&!unavailableAI
+  const askFirst=!guided&&!retry&&intent==='chat'&&!!text&&!instant&&!shortcut
+  const canBuild = instant||shortcut ? !blocked&&!busy&&!loading&&!suspended : !unresolvedChoice&&!locked && (!!text || (planned && !search)) &&
+    (balance?.unlimited || (!!balance?.personalRemaining && (!search || (balance.remaining>=2 && cursor<=196))))
+  const showing = candidate ?? game
+  const project = showing && worldGame(showing.config) ? showing.config.creative : undefined
+  const arena=showing && worldGame(showing.config) ? showing.config.arena : undefined
+  const playtest=(project||arena) && working!=='build' && (candidate || !error)
+    ? candidate ? previewReport : game && savedReport?.id===game.id && savedReport.version===game.version ? savedReport.report : undefined
+    : undefined
+  const audioChanged = game && candidate && worldGame(game.config) && worldGame(candidate.config)
+    && game.config.audio!==candidate.config.audio
+  const stagesChanged = game && candidate && worldGame(game.config) && worldGame(candidate.config)
+    && JSON.stringify(game.config.stages)!==JSON.stringify(candidate.config.stages)
+  const mobilePreview = phone && tab==='preview'
+
+  function compareStyle(style:ArtStyle) {
+    if (busy || working || !game || !showing || !worldGame(game.config) || !worldGame(showing.config)
+        || style===(showing.config.style??'pixel')) return
+    setError('')
+    setNotice('')
+    if (!scenePreview && localPreview && !audioChanged && !stagesChanged && style===(game.config.style??'pixel')) {
+      setCandidate(undefined)
+      setBuildOrigin(undefined)
+      setLocalPreview(false)
+      return
+    }
+    if (!candidate) setLocalPreview(true)
+    setCandidate({...showing,config:withStyle(showing.config,style)})
+  }
+
+  useEffect(()=>{
+    if (!game) window.history.replaceState(null,'',location.pathname+'#thread='+thread)
+    else if (location.hash==='#preview') {
+      const report=takePlaytest(game)
+      if(report)setSavedReport({id:game.id,version:game.version,report})
+      window.history.replaceState(null,'',location.pathname)
+    }
+    const query = matchMedia(phoneQuery)
+    function resize(){
+      const pane=previewPane.current
+      if(query.matches&&pane&&(pane.contains(document.activeElement)||pane.querySelector('dialog[open],.free-player')))
+        setTab('preview')
+      setPhone(query.matches)
+    }
+    query.addEventListener('change',resize)
+    return ()=>query.removeEventListener('change',resize)
+  },[thread,game])
+
+  useEffect(()=>{
+    if(!game||maze)try {sessionStorage.setItem('jotcade.mode.'+thread,dimension)} catch { /* optional */ }
+  },[game,maze,dimension,thread])
+  useEffect(()=>{
+    if(!game && creative)try {sessionStorage.setItem('jotcade.format.'+thread,format)} catch { /* optional */ }
+  },[game,creative,format,thread])
+
+  useEffect(()=>{
+    if (hidden) return
+    let active=true
+    setLoading(true)
+    setUnavailable('')
+    Promise.all([api<History>('/api/studio-chat/'+thread),api<Balance>('/api/preview')])
+      .then(([history,quota])=>{
+        if (!active) return
+        setMessages(history.messages)
+        const offer=resumeOffer(history,thread,game)
+        setResume(offer)
+        if(offer?.position){setCatchUp(false);setError('')}
+        setCursor(history.cursor??history.messages.length)
+        setBalance(quota)
+      }).catch(reason=>{ if (active) setUnavailable(errorText(reason)) })
+      .finally(()=>{ if (active) setLoading(false) })
+    return ()=>{active=false}
+  },[thread,refresh,hidden,game?.version])
+
+  useEffect(()=>{
+    if(!resume?.expires)return
+    const timeout=window.setTimeout(()=>setResume(undefined),Math.max(0,resume.expires-Date.now()))
+    return ()=>clearTimeout(timeout)
+  },[resume])
+
+  useEffect(()=>{
+    // Wait for the server cursor. A successful turn may have completed during a refresh.
+    if (!owner || loading || hidden || unavailable) return
+    const scope={owner,thread,version:game?.version,cursor}
+    if (!composerReady.current) {
+      composerReady.current=true
+      const draft=readComposer(scope,maximum)
+      if(draft&&game&&prompt&&prompt!==draft.text)setReplaced(draft.text)
+      if (!prompt&&draft) {
+        setPrompt(draft.text)
+        setSearchOverride(draft.search)
+        setRecovered(true)
+        return
+      }
+    }
+    saveComposer(scope,{text:prompt,search:searchOverride})
+  },[owner,thread,game?.version,cursor,hidden,loading,unavailable,maximum,prompt,searchOverride])
+
+  useEffect(()=>{
+    lock?.(blocked)
+    if (!blocked) return
+    const guard=(e:BeforeUnloadEvent)=>{
+      if (!leaving.current) { e.preventDefault(); e.returnValue=true }
+    }
+    window.addEventListener('beforeunload',guard)
+    return ()=>window.removeEventListener('beforeunload',guard)
+  },[blocked,lock])
+
+  useEffect(()=>{
+    if (log.current) log.current.scrollTop=messages.length || sending || candidate || notice || error ? log.current.scrollHeight : 0
+  },[messages,sending,candidate,mobilePreview,hidden,notice,dimension,error])
+  useEffect(()=>{
+    if((candidate || previewReport) && previewPane.current)previewPane.current.scrollTop=0
+  },[candidate,previewReport])
+
+  async function saveNew(draft:Draft, example=false, report?:PlaytestReport, chatCursor?:number) {
+    setWorking('save')
+    setError('')
+    try {
+      const result=await api<{game:Project}>('/api/games',{draft,chatThread:example?undefined:thread,chatCursor})
+      try {
+        if(!example || !retry) {
+          sessionStorage.removeItem('jotcade.mode.'+thread)
+          sessionStorage.removeItem('jotcade.format.'+thread)
+        }
+      } catch { /* optional */ }
+      if(report)passPlaytest(result.game,report)
+      leaving.current=true
+      const next='/studio/'+result.game.id+'#preview'
+      // A starter is a separate draft. Leave the failed plan in browser history.
+      if(example && retry)location.assign(next)
+      else location.replace(next)
+    } catch (reason) {
+      setError(errorText(reason))
+      setTab('chat')
+      setWorking(undefined)
+    }
+  }
+
+  async function dismiss(position:number) {
+    const reply=await api<{discarded:true}>('/api/studio-chat/'+thread,{dismiss:position})
+    if(!reply.discarded)throw new Error('Could not discard this backup. Check your connection.')
+    setBuildOrigin(undefined)
+    setResume(undefined)
+  }
+
+  async function resumePreview(position:number,restore:boolean) {
+    if(blocked||busy||loading||pending.current||position!==cursor)return
+    pending.current=true
+    setRestoring(true)
+    setError('')
+    try{
+      if(!restore){
+        await dismiss(position)
+        setNotice('Backup removed. Your saved games are unchanged.')
+        return
+      }
+      const history=await api<History>('/api/studio-chat/'+thread)
+      const {draft,intent,report}=restoredBuild(history,thread,position,game)
+      const next=game?.kit?carryKit({...draft,kit:game.kit}):draft
+      setCandidate(game?.artwork?{...next,artwork:retainedArtwork(draft.config,game.artwork)}:next)
+      setBuildOrigin({position,recoverable:true})
+      setRestored(true)
+      setResume(undefined)
+      setCandidateIntent(intent)
+      setPreviewReport(report)
+      setLocalPreview(false)
+      setNotice('Preview restored. No new generation used.')
+      setTab('preview')
+    }catch(reason){
+      setError(errorText(reason))
+      setCatchUp(true)
+    }finally{pending.current=false;setRestoring(false)}
+  }
+
+  async function send(action:Action,environmentRequest?:string,teamBrief?:string) {
+    if (pending.current) return
+    if(!game&&authorPlan&&(authorPlan.error||authorPlan.format)){
+      const incompatible=creative&&(format==='arena'||format==='fps')
+      if(authorPlan.error||incompatible){
+        setError(authorPlan.error||'Choose Creative 2D or 3D for play checks.')
+        setTab('chat')
+        return
+      }
+    }
+    if(current?.arena && !blocked && action!=='plan' && !search && simulationCount(text)){
+      runSimulations(simulationCount(text))
+      setDirectorOpen(true)
+      setPrompt('')
+      setNotice('Running a local bot simulation. No OpenAI credits used.')
+      return
+    }
+    if(teamBrief){
+      if(!canGenerateEnvironment||action!=='build'||!reviewFrame||!game||teamBrief.length>promptLimit||!teamBrief.trim())return
+      showTeam(undefined)
+      setPrompt(teamBrief)
+      setSearchOverride(false)
+    }else if (environmentRequest) {
+      if (!canOpenEnvironment || !environmentOpen || action!=='build' || environmentRequest.length>500) return
+      if (!canGenerateEnvironment && !environmentRequest.endsWith(']: '+resetEnvironment)) return
+      setEnvironmentOpen(false)
+      setPrompt(environmentRequest)
+      setSearchOverride(false)
+    } else if (action==='build' ? !canBuild : action==='plan' ? !canPlan : !canSend) return
+    if(shortcut&&action==='build'&&!environmentRequest&&!teamBrief){
+      setPrompt('');setDesk(shortcut);setError('');setNotice('');return
+    }
+    if(instant&&game&&current&&action==='build'&&!environmentRequest&&!teamBrief){
+      setCandidate({...game,config:{...current,creative:instant}})
+      setCandidateIntent(text);setLocalPreview(true);setPreviewReport(undefined);setError('')
+      setPrompt('');setTab('preview');setNotice(localLight?'Lighting preview ready. Your game rules are unchanged. No credits used.':'Audio preview ready. Your game rules are unchanged. No credits used.')
+      return
+    }
+    if(action==='build')leaveCloud()
+    const request = teamBrief || environmentRequest || text || (action==='plan' ? 'Make an implementation plan for the idea we just discussed.' :
+      game ? 'Apply the changes we just discussed.' : 'Build the game we just planned.')
+    setRecovered(false)
+    const repair=action==='build' && !environmentRequest && !teamBrief ? retry : undefined
+    const combined=action==='build' && !repair && search && !environmentRequest && !teamBrief
+    pending.current=true
+    setReplaced(undefined)
+    setWorking(combined?'discuss':action)
+    setCatchUp(false)
+    setSending(request)
+    setError('')
+    setNotice('')
+    try {
+      // Editing an existing maze's scenery never converts it into a Creative project.
+      const engine=maze && environmentRequest?'auto':recommended?'creative':dimension
+      const pick=recommended?recommended.format:format
+      const autoArena=!game && !recommended && format==='auto' && (dimension==='auto'||dimension==='creative') &&
+        (arenaPrompt(request) || (planned && messages.some(m=>m.role==='user' && arenaPrompt(m.text))))
+      let result=await postTurn(thread,cursor,combined?'discuss':action,request,game,repair||autoArena?'creative':engine,
+        repair?.format??(autoArena?'arena':pick),environmentRequest||teamBrief?false:search ? true : searchOverride,repair)
+      setSearchOverride(undefined)
+      setResume(undefined)
+      if (combined) {
+        setMessages(result.messages)
+        setCursor(result.cursor)
+        setBalance(result.balance)
+        const recommendation=researchRecommendation(result,request,game?.version)
+        // A web suggestion may change the description, but never replace a
+        // creator's explicit controls or introduce its own play checks.
+        const checkLine=/^\s*play check [23]d\s*:/i
+        const pinnedLines=request.split('\n').filter(s=>checkLine.test(s))
+        const idea=recommendation?.split('\n').filter(s=>!checkLine.test(s)).concat(pinnedLines).join('\n').trim()
+        if(idea&&idea.length>quickLimit){
+          setPrompt(request)
+          setSearchOverride(false)
+          setNotice('Review the search reply. Your play checks are preserved in your original prompt.')
+          return
+        }
+        if (!idea || !input.current?.isConnected || leaving.current) {
+          setPrompt('')
+          setNotice('Generation paused after search. Review the reply and choose what to build.')
+          return
+        }
+        // Keep the full recommendation editable if the build fails. The
+        // original request and cited answer are already saved in the thread.
+        setPrompt(idea)
+        setSending(idea)
+        setWorking('build')
+        result=await postTurn(thread,result.cursor,'build',idea,game,autoArena?'creative':engine,autoArena?'arena':pick)
+      }
+      setMessages(result.messages)
+      setCursor(result.cursor)
+      setBalance(result.balance)
+      setPrompt('')
+      setBrief(undefined)
+      setSending('')
+      if (action!=='build' && !phone) requestAnimationFrame(()=>input.current?.focus({preventScroll:true}))
+      if (result.draft) {
+        const draft = planned && !game
+          ? {...result.draft,prompt:promptForDraft(result.draft.config,messages.find(m=>m.role==='user')?.text??request)} : result.draft
+        // AI game edits replace the rules. Keep custom artwork for all slots the new rules still use.
+        if(current && hasEnvironment && worldGame(draft.config)) {
+          const affected=landscapes && draft.config.stages ? environmentChanges(landscapes,draft.config.stages)
+            : spatialChanges(current,draft.config)
+          setSelectedStage(affected[0]?.first ?? 0)
+          if(previewPane.current)previewPane.current.scrollTop=0
+        }
+        const next=game?.kit?carryKit({...draft,kit:game.kit}):draft
+        setCandidateIntent(planned?messages.findLast(m=>m.role==='user')?.text||request:request)
+        setCandidate(game?.artwork ? {...next,artwork:retainedArtwork(draft.config,game.artwork)}:next)
+        setPreviewReport(result.playtest)
+        setBuildOrigin({position:result.cursor,recoverable:result.recoverable})
+        setLocalPreview(!!game && result.local)
+        setTab('preview')
+        if (!game) await saveNew(draft,false,result.playtest,result.cursor)
+      }
+    } catch (reason) {
+      setError(reason instanceof ControlsError ? reason : errorText(reason))
+      if(reason instanceof ControlsError)setSearchOverride(false)
+      else if(action==='build'&&/Connection lost|confirm the reply|timed out/i.test(errorText(reason)))setCatchUp(true)
+      setTab('chat')
+      setRefresh(value=>value+1)
+    } finally {
+      pending.current=false
+      setSending('')
+      if (!leaving.current) setWorking(undefined)
+    }
+  }
+
+  async function decide(apply:boolean) {
+    if (!candidate || busy || pending.current || working) return
+    pending.current=true
+    setError('')
+    try {
+      if (apply && !game) return await saveNew(candidate,false,previewReport,buildOrigin?.position)
+      if (apply && save) {
+        const saved=await save(candidate,buildOrigin?.position)
+        if(!saved)return
+        setSavedReport(previewReport ? {id:saved.id,version:saved.version,report:previewReport} : undefined)
+      }
+      if(!apply && buildOrigin?.recoverable){
+        setRestoring(true)
+        try{await dismiss(buildOrigin.position)}
+        catch(reason){
+          // An expired backup has already been removed. Never dismiss a newer one.
+          if((reason as {status?:number})?.status!==409){
+            setError('Could not discard your backup. Check your connection and try again.')
+            return
+          }
+        }finally{setRestoring(false)}
+      }
+      if(!apply&&localPreview&&candidateIntent&&candidateIntent===candidateIntent.trim()&&
+        current?.creative&&(lightingEdit(current.creative,candidateIntent)||audioEdit(current.creative,candidateIntent)))setPrompt(candidateIntent)
+      setBuildOrigin(undefined)
+      setRestored(false)
+      setCandidate(undefined)
+      setScenePreview(false)
+      setPreviewReport(undefined)
+      setCandidateIntent('')
+      setLocalPreview(false)
+      setNotice(apply ? 'Changes saved to your private draft.' : 'Preview discarded. Your draft is unchanged.')
+    } finally { pending.current=false }
+  }
+
+  function switchTab(next:Tab) {
+    setTab(next)
+    if (phone) document.getElementById('tab-'+next)?.focus()
+  }
+
+  function selectType(next:Dimension,pick:CreativeFormat='auto') {
+    setHelp(undefined)
+    setFormat(pick)
+    chooseMode(next)
+  }
+
+  function useCreative() {
+    selectType('creative',dimension==='2d'||dimension==='3d'?dimension:'auto')
+    requestAnimationFrame(()=>input.current?.focus({preventScroll:true}))
+  }
+
+  function chooseMode(next:Dimension) {
+    setMode(next)
+    setQuickBuild(false)
+    setError('')
+    setNotice('')
+    if (log.current) log.current.scrollTop=messages.length ? log.current.scrollHeight : 0
+  }
+
+  function choosePrompt(idea:string) {
+    setRecovered(false)
+    if (prompt && prompt!==idea) setReplaced(prompt)
+    setSearchOverride(undefined)
+    setPrompt(idea)
+    setError('')
+    if (help) requestAnimationFrame(()=>input.current?.focus({preventScroll:true}))
+    else input.current?.focus({preventScroll:true})
+  }
+
+  function addSuggestion(idea:string) {
+    if (blocked || busy || pending.current) return
+    const next=appendSuggestion(prompt,idea,maximum)
+    if (next===undefined) {
+      setError('Shorten your message to fit this suggestion. Your text is unchanged.')
+      return
+    }
+    if (prompt) setReplaced(prompt)
+    setPrompt(next)
+    setError('')
+    setNotice('')
+    input.current?.focus({preventScroll:true})
+    requestAnimationFrame(()=>{
+      const box=input.current
+      if (box) {
+        box.setSelectionRange(next.length,next.length)
+        box.scrollTop=box.scrollHeight
+      }
+    })
+  }
+
+  function createProject(source:CreativeProject) {
+    if(pending.current || blocked)return
+    pending.current=true
+    const config=creativeWorld(source)
+    void saveNew({config,title:config.title,description:config.description,prompt:retry?idea:''},true)
+      .finally(()=>{pending.current=false})
+  }
+
+  function previewScene(config:WorldSpec){
+    if(!game)return
+    setCandidate({...game,config});setScenePreview(true)
+    setVisualOpen(false);setCandidateIntent('Studio scene edit')
+    setPreviewReport(undefined);setLocalPreview(false);setTab('preview')
+    setNotice(config.arena?'Battlefield preview ready. Apply changes to save a new version.':'3D scene preview · '+(readScene(config)?.nodes.length??0)+' objects.');setError('')
+  }
+  function previewProject(next:CreativeProject){
+    if(!game)return
+    const config=creativeWorld(next)
+    const supported=artSlots(config)
+    setCandidate({...game,config,...(game.artwork?{artwork:Object.fromEntries(Object.entries(game.artwork).filter(([key])=>supported.some(k=>k===key)))}:{})})
+    setPreviewReport(undefined);setLocalPreview(true);setTab('preview');setSceneOpen(false);showTeam(undefined)
+    setNotice('Preview ready. Apply to create a new version.');setError('')
+  }
+  function discussChange(request:string){
+    setSceneOpen(false);showTeam(undefined);setTab('chat');choosePrompt(request)
+  }
+  if (hidden) return null
+  const reason = unavailable || (loading ? '' : !balance?.enabled ? 'AI is unavailable right now.' :
+    balance.unlimited ? '' : cursor>=200 ? 'This conversation has reached its limit of 100 requests.' :
+    !balance.remaining ? 'The shared request limit resets at 00:00 UTC.' :
+    !balance.personalRemaining ? 'You can still chat. Generation credits reset at 00:00 UTC.' : '')
+  const changes = game && candidate ? differences(game,{...candidate,version:game.version}) : []
+  const environmentEdits=landscapes && candidate && worldGame(candidate.config) && candidate.config.stages
+    ? environmentChanges(landscapes,candidate.config.stages) : []
+  const spatialEdits=current && candidate && worldGame(candidate.config) ? spatialChanges(current,candidate.config) : []
+  const environmentCount=environmentEdits.reduce((count,e)=>count+e.last-e.first+1,0)
+  const artworkChanges = game && candidate ? artChanges(game.artwork,candidate.artwork) : []
+  const pinScope=pinKey(owner,game?.id)
+  const review = candidate && !working && <div className="chat-review">
+    <strong>{game ? 'Review your preview' : restored?'Recovered preview':'Draft not saved'}</strong>
+    {pinScope&&project?.format&&<Suspense fallback={null}>
+      <PinnedChecks project={project} pinScope={pinScope}/>
+    </Suspense>}
+    {!!regression?.warnings.length&&<p className="director-warning">Check {regression.warnings.length} potential regression{regression.warnings.length===1?'':'s'} in the summary before applying.</p>}
+    {game && activeKit(game) && !activeKit(candidate) && <p>{candidate.kit?
+      'Custom artwork takes priority. Remove it to use the HD kit again.':
+      'The new objects or map need standard art. This version will drop the HD kit.'}</p>}
+    <p>{localPreview&&project&&regression?.kept?'Try the preview. Your game rules are unchanged.':scenePreview?'Test your 3D scene. Apply changes saves it as a new version.':spatialEdits.length ?
+      (maze?'Maze scenery updated.':project?.format==='3d'?'3D world scenery updated.':
+        spatialEdits.length===1?'Map '+(spatialEdits[0].first+1)+' scenery updated.':spatialEdits.length+' maps updated.')+
+        ' Play the preview to see the effects in motion.' :
+      environmentCount ?
+      (environmentCount===1?'Stage '+(environmentEdits[0].first+1)+' has a new environment.':environmentCount+' stages have new environments.')+
+        ' Play the preview to see the effects in motion.' :
+      artworkChanges.length && game?.config===candidate.config ?
+      'Play the preview to check your artwork. Apply to save a new version.' :
+      project && game ? (maze ?
+      'Apply to save this Creative version. Your original maze stays in Versions.' :
+      'Play the preview and inspect the project files. Apply to save a new version.') :
+      stagesChanged && worldGame(candidate.config) ? (candidate.config.stages
+      ? (candidate.config.stages[0].world ? campaignSummary(candidate.config.stages)+'. Pick a world to test a stage, or start at stage 1 for the full run.'
+        : 'Start at stage 1 for the full run or test a later stage on its own.')
+      : 'Apply to save the single-stage game as a new version.') :
+      audioChanged && worldGame(candidate.config) ? (candidate.config.audio
+      ? 'Select Play preview to hear the new audio.' : 'This preview has audio turned off.') :
+      localPreview ? 'Private preview. Apply to save a new version.' :
+      game ? 'Apply to save as a new version.' : 'Save this draft without another generation.'}</p>
+    <div className="chat-buttons">
+      <button className="outline" disabled={busy||restoring} onClick={()=>void decide(false)}>Discard</button>
+      <button className="primary" disabled={busy||restoring} onClick={()=>void decide(true)}><Check aria-hidden="true"/>
+        {game?'Apply changes':restored?'Save draft':'Retry save'}</button>
+    </div>
+  </div>
+
+  const gallery = !game && !messages.length && !blocked && !sending && !retry &&
+    <StarterGallery dimension={dimension} format={format} disabled={!!busy || loading} createProject={createProject}
+      arenaSample={()=>saveExample(arenaWorld(),'')} sample={saveExample} startKit={slug=>{
+        const draft=templateDraft(slug)
+        if(!draft||pending.current||blocked||busy||loading)return
+        pending.current=true
+        void saveNew(draft,true).finally(()=>{pending.current=false})
+      }}/>
+
+  function saveExample(config:WorldSpec,prompt:string) {
+    if (pending.current || blocked || busy || loading) return
+    pending.current=true
+    const {title,description}=config
+    void saveNew({title,description,prompt,config},true).finally(()=>{pending.current=false})
+  }
+  const typeLabel=creative&&format!=='auto'?'Creative · '+formats[format]:modes[dimension]
+  const buildLabel=creative?'Build':game?'Generate changes':'Generate game'
+  const discussLabel=creative?'Discuss':'Send'
+  const openCloud=(kind:'guided'|'advanced'|'status')=>setCloudOpen(kind)
+  async function startDeveloper(){
+    if(!directBuild||!canReview||pending.current)return
+    pending.current=true
+    setStartingCloud(true);setError('');setNotice('')
+    try{
+      const {build}=await api<{build:BuildRecord}>('/api/builds',{
+        action:'start',mode:'autonomous',prompt:combinedBrief.text,
+        format:native?nativeDimension(native):cloudType,engine:native??'creative',
+      })
+      if(!leaving.current){trackCloud(build,true);openCloud('status')}
+    }catch(reason){
+      // A lost response may still have started a paid job. Never POST again automatically.
+      if(!leaving.current){setError(errorText(reason)+' Check My builds before trying again.');setCloudActive(true);setTab('chat')}
+    }finally{pending.current=false;setStartingCloud(false)}
+  }
+  function primary(){
+    if(guided){
+      if(canReview){
+        if(directBuild)void startDeveloper()
+        else openCloud('guided')
+      }
+      return
+    }
+    if(askFirst)void send('discuss')
+    else void send('build')
+  }
+  const showBuildHint=text && !guided && !authorPlan?.format && !search && !working && !error && !recovered
+  return <main className="chat-layout">
+    <div className="studio-tabs" role="tablist" aria-label="Studio">
+      {tabs.map(t=><button key={t} role="tab" id={'tab-'+t} aria-controls={'pane-'+t}
+        aria-selected={tab===t} tabIndex={tab===t?0:-1} onClick={()=>switchTab(t)}
+        onKeyDown={e=>{
+          if (['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+            e.preventDefault()
+            switchTab(e.key==='Home'?'chat':e.key==='End'||t==='chat'?'preview':'chat')
+          }
+        }}>
+        {t==='chat'?<><MessageCircle aria-hidden="true"/>Chat</>:<><Gamepad2 aria-hidden="true"/>Preview</>}
+        {candidate && !working && tab!==t && <span className="tab-ready" aria-hidden="true"/>}
+      </button>)}
+    </div>
+    <section id="pane-chat" className="studio-conversation" hidden={mobilePreview}
+      role={phone?'tabpanel':undefined} aria-label="Studio chat">
+      <div className="chat-heading">
+        <span><Sparkles aria-hidden="true"/></span>
+        <h2>Jotcade AI</h2>
+        <small><LockKeyhole aria-hidden="true"/>Private</small>
+        {game && current && supportsStudio(current)&&<button className="type-trigger" data-testid="studio3d-open"
+          aria-haspopup="dialog" disabled={busy||blocked||loading||suspended} onClick={()=>setVisualOpen(true)}>
+          <Box aria-hidden="true"/>3D Studio</button>}
+        {!game && <button className="type-trigger" data-testid="game-type" data-mode={dimension}
+          data-format={format} aria-haspopup="dialog" disabled={blocked} aria-label={'Game type, '+typeLabel}
+          onClick={()=>setHelp('type')}>{typeLabel}<ChevronDown aria-hidden="true"/></button>}
+        <button aria-label="Studio guide" title="How to use Studio" className="icon" aria-haspopup="dialog"
+          onClick={()=>setHelp('guide')}><CircleHelp aria-hidden="true"/></button>
+        {settings && <button aria-label="Game settings" title="Game settings" className="icon"
+          disabled={busy||blocked} onClick={settings}><SlidersHorizontal aria-hidden="true"/></button>}
+      </div>
+      {maze && <div className="game-modes maze-modes" role="group" aria-label="Editing engine">
+        <button disabled={blocked} aria-pressed={!creative} onClick={()=>chooseMode('auto')}>Classic</button>
+        <button disabled={blocked} aria-pressed={creative} onClick={()=>chooseMode('creative')}>Creative</button>
+      </div>}
+      <div className="chat-feed" ref={log} role="log" aria-label="Conversation" aria-live="polite">
+        {resume?.thread&&!loading&&!blocked&&!messages.length&&!prompt&&<div className="studio-resume" role="status">
+          <strong>There’s an unsaved preview in another chat.</strong>
+          <button className="outline" onClick={()=>location.assign('/studio?resume=1#thread='+resume.thread)}>Open previous chat</button>
+        </div>}
+        {!messages.length && !sending && !working && !retry && <Intro key={dimension+format} game={game} dimension={dimension}
+          format={current?.arena?'arena':format} choose={choosePrompt} disabled={!!busy || blocked}
+          browse={phone && gallery?()=>{
+            switchTab('preview')
+            requestAnimationFrame(()=>{
+              const examples=previewPane.current?.querySelector<HTMLElement>('.studio-examples')
+              examples?.focus({preventScroll:true})
+              examples?.scrollIntoView({block:'start'})
+            })
+          }:undefined}/>}
+        {phone && !mobilePreview && creative && gallery}
+        {messages.map((message,i)=><div key={i} className={'turn '+message.role+(message.action==='plan'?' plan':'')}>
+          {message.role==='assistant' && <strong>{message.action==='plan' ? <><ClipboardList aria-hidden="true"/>Implementation plan</> :
+            <><Sparkles aria-hidden="true"/>Jotcade AI</>}</strong>}
+          {message.role==='assistant' ? message.action==='plan' ?
+            <details className="plan-details">
+              <summary><span dir="auto">{planSummary(message.text)}</span>
+                <b><span>View full plan</span><span>Hide full plan</span><ChevronDown aria-hidden="true"/></b>
+              </summary>
+              <StudioReply message={message} disabled={blocked || !!busy || loading} onChoose={addSuggestion}/>
+            </details> : <StudioReply message={message} disabled={blocked || !!busy || loading} onChoose={addSuggestion}/>
+            : <p dir="auto">{message.text}</p>}
+          {message.role==='user' && message.action==='build' && <small>Generation request{message.version && ' · from v'+message.version}</small>}
+        </div>)}
+        {creative && maze && !blocked && last?.action!=='plan' && <div className="maze-conversion">
+          <p>Build starts from your maze layout. Review the new rules before saving a Creative version.</p>
+          {!text && !planned && <button onClick={()=>choosePrompt(powerPrompt)}><Sparkles aria-hidden="true"/>Add a backup generator</button>}
+        </div>}
+        {sending && <div className="turn user"><p dir="auto">{sending}</p></div>}
+        {working && (working==='build' && sending.startsWith('Environment [') ?
+          <p className="chat-progress"><LoaderCircle aria-hidden="true" className="chat-spin"/>Preparing the environment preview…</p> :
+          creative || recommended ? <CreativeProgress key={working} action={working} search={search}/> :
+          <p className="chat-progress"><LoaderCircle aria-hidden="true" className="chat-spin"/>
+            {working==='save'?'Saving private draft…':working==='discuss'?(search?'Searching the web…':'Thinking…'):'Building and checking your preview…'}</p>)}
+        {candidate && game && <div className="change-summary" data-testid={environmentCount||spatialEdits.length?'environment-changes':undefined}>
+          {changes.concat(artworkChanges).map(({label,from,to},i)=><p key={i}><b>{label}</b> {from} → {to}</p>)}
+          {regression&&<div data-testid="director-checks">
+            <p><b>Director checks</b> · {regression.kept?'Same gameplay signature':'Gameplay signature changed'}</p>
+            {regression.warnings.map((line,i)=><p className="director-warning" key={i}>⚠ {line}</p>)}
+          </div>}
+          {current?.arena && arena?<p><b>Arena modules</b> {Object.keys({...current.arena,...arena}).filter(key=>
+            JSON.stringify(current.arena?.[key as keyof typeof arena])!==JSON.stringify(arena[key as keyof typeof arena])).join(', ')||'Title updated'}</p>:
+          <RuleChanges before={game.config} after={candidate.config}/>} 
+        </div>}
+        {retry && <div className="playtest-help" role="alert">
+          <strong><CircleAlert aria-hidden="true"/>Build needs another pass</strong>
+          <p>{retry.message}</p>
+          <p>Fix &amp; retry uses one new generation to test the same {planned?'plan':'idea'} again.</p>
+          {planned && idea ? <button disabled={locked} onClick={()=>choosePrompt(idea)}><PencilLine aria-hidden="true"/>Edit idea</button> :
+            text && <button aria-haspopup="dialog" disabled={!!working||busy} onClick={()=>setHelp('prompt')}>
+              <WandSparkles aria-hidden="true"/>Refine prompt
+            </button>}
+          <p>{repairHint[retry.repair]}</p>
+          {cloudEligible&&<button disabled={busy||loading||blocked} onClick={()=>openCloud('guided')}>Review a step-by-step build</button>}
+          {retryStarter && <div className="starter-alternative">
+            <p>Or start from a free, editable example.</p>
+            <button disabled={busy||loading||blocked} onClick={()=>createProject(retryStarter)}>Try {retryStarter.title}<ChevronRight aria-hidden="true"/></button>
+          </div>}
+        </div>}
+        {resume?.position&&resume.position===cursor&&resume.version===game?.version&&!blocked&&!loading&&
+          <div className="studio-resume" role="status">
+            <strong>Recover your last preview</strong>
+            <p>No new generation needed. This backup expires at {new Date(resume.expires).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} or when you send another message.</p>
+            <div><button className="primary" disabled={busy} onClick={()=>void resumePreview(resume.position,true)}>Restore preview</button>
+            <button className="outline" disabled={busy} onClick={()=>void resumePreview(resume.position,false)}>Dismiss</button></div>
+          </div>}
+        {restoring&&<p className="chat-notice" role="status">Checking backup…</p>}
+        {notice && <p className="chat-notice" role="status">{notice}</p>}
+      </div>
+      <div className="chat-bottom">
+        {cloudEligible&&cloudJob&&!cloudOpen&&!retry&&<BuildNotice job={cloudJob} change={setCloudJob}
+          open={()=>openCloud('status')} dismiss={()=>trackCloud(undefined)}/>}
+        {!cloudEligible&&game&&!working&&!review&&needsPlan(text)&&<button className="flow-convert" onClick={()=>setDeveloper(true)} disabled={!!busy||blocked}>
+          <Layers aria-hidden="true"/>Extend a separate copy in Manual steps</button>}
+        {error && !retry && <p className="chat-error" role="alert">{typeof error==='string'?error:'The conversation changed. Check the latest messages before building.'}
+          {catchUp&&!unavailable&&!candidate&&<button disabled={blocked||loading} onClick={()=>setRefresh(n=>n+1)}>Check again</button>}
+        </p>}
+        {review || <div className="chat-compose" data-creative={creative}>
+          {offerDeveloper&&!instant&&!shortcut&&!working?<div className="flow-choice">
+            <span id="build-mode">{directBuild?'AI Developer · Multiple paid requests':guided?'AI Developer · Build, test & repair':'Quick build · One generation'}</span>
+            {directBuild&&<button type="button" disabled={blocked||busy} onClick={()=>openCloud('guided')}>Review build</button>}
+            {!overQuick&&<button type="button" data-testid={guided?'quick-build':'use-developer'} disabled={blocked||busy}
+              onClick={()=>setQuickBuild(guided)}>{guided?'Quick build':'Use AI Developer'}</button>}
+          </div>:
+          authorPlan?.format&&text&&!error&&!working?<p className="plan-ready">
+            {authorPlan.error||(authorPlan.tests.length+' play check'+(authorPlan.tests.length===1?'':'s')+' before saving')}
+          </p>:null}
+          <div className="compose-writing">
+          <textarea aria-label="Message Jotcade AI" placeholder={planned&&last.action==='plan'?'Describe a change to the plan…':game&&current?.creative?.format?'Describe a change or type / for tools…':game?'Ask a question or describe a change…':creative?'Describe the game, controls and goal…':'Type your game idea or ask a question…'}
+            dir="auto" rows={3} ref={input} value={prompt} maxLength={maximum} disabled={!!working||startingCloud}
+            onChange={e=>{setPrompt(e.target.value);setReplaced(undefined);setRecovered(false);setError('');if (!e.target.value) setSearchOverride(undefined)}}
+            onKeyDown={e=>{
+              if (!phone && e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                if((!text||retry)&&!e.ctrlKey&&!e.metaKey)return
+                if(e.ctrlKey||e.metaKey||instant||shortcut||(!search&&intent==='build'))primary()
+                else if(guided&&canReview)openCloud('guided')
+                else if(text)void send('discuss')
+              }
+            }}/>
+          {prompt.length>90 || prompt.includes('\n') ? <button className="expand-message" title="Edit in a larger window"
+            aria-haspopup="dialog" aria-label="Expand message" onClick={()=>setHelp('editor')} disabled={!!working || busy}>
+            <Maximize2 aria-hidden="true"/>
+          </button>:null}
+          </div>
+          {current?.creative?.format&&text.startsWith('/')&&!working&&!search&&<div className="studio-bench shortcuts" role="group" aria-label="Commands">
+            {(Object.keys(workspaceTools) as WorkspaceTool[]).filter(k=>k!=='improve'||game?.live).map(k=>
+              <button type="button" key={k} disabled={blocked||!!busy} onClick={()=>{setDesk(k);setPrompt('')}}>{workspaceTools[k]}</button>)}
+          </div>}
+          <div className="composer-tools" role="group" aria-label="Studio shortcuts">
+            <button className="search-toggle" aria-haspopup="dialog" aria-label="Tools" data-testid="studio-tools" disabled={!!working || busy}
+              onClick={()=>setHelp('tools')}><SlidersHorizontal aria-hidden="true"/>Tools</button>
+            <button className="search-toggle" data-testid="studio-search" aria-label="Search web"
+              aria-pressed={search} aria-describedby={search?'search-hint':undefined}
+              title="Search the web for game ideas and sources" disabled={!!working}
+              onClick={()=>{setError('');setSearchOverride(!search)}}>
+              <Globe aria-hidden="true"/><span>Search web</span>{search && <Check aria-hidden="true"/>}
+            </button>
+            <button className="search-toggle prompt-builder" aria-haspopup="dialog" aria-label="Prompt builder" data-tool="prompt"
+              title="Write your prompt with guided questions" disabled={!!working || busy} onClick={()=>setHelp('prompt')}>
+              <WandSparkles aria-hidden="true"/><span>Prompt builder</span>
+            </button>
+            {cloudEligible&&
+              <button className="search-toggle build-modes" aria-haspopup="dialog" aria-label="Build modes" title="AI Game Developer, build modes and recent projects" disabled={!!working||busy}
+                onClick={()=>openCloud('advanced')}><Layers aria-hidden="true"/><span>{cloudActive||cloudJob?.status==='running'?'My builds':'Developer'}</span></button>}
+            {replaced && <button className="search-toggle" aria-label="Restore previous prompt"
+              title="Restore previous prompt" onClick={()=>{setPrompt(replaced);setReplaced(undefined);setError('');input.current?.focus()}}>
+              <Undo2 aria-hidden="true"/>
+            </button>}
+            {prompt.length>=Math.min(400,promptLimit*.8) && <small>{prompt.length}/{guided?MAX_CLOUD_BRIEF:quickLimit}</small>}
+          </div>
+          {unresolvedChoice&&<p className="choice-feedback" role="status">I couldn’t match this number to one option. Replace it with the idea you want to build.</p>}
+          {recovered && text && <p className="action-hint" role="status">Unsent message restored in this tab.</p>}
+          {overQuick&&!guided&&<small>{search?'Turn off Search web to review a long brief.':
+            'Use AI Game Developer to review the full brief or shorten it for Quick Build.'}
+          </small>}
+          {search && <p id="search-hint">{discussLabel} gets ideas with sources. {searchAction} builds the first idea using one chat and one generation.</p>}
+          {showBuildHint &&
+            <p className="action-hint" id="build-hint">{shortcut?'Opens locally · No credits used':localLight?'Only lighting will change · Free preview':instant?'Only audio will change · Free preview':askFirst?'Ask for ideas without changing the game.':studioIntent(text)==='build'?
+                (phone?'': 'Enter to build · ')+(game?'Review changes before saving':'Private draft · 1 generation'):
+                'Send to discuss or choose '+buildLabel+' to try it.'}</p>}
+          {planned && !guided && !error && !working && !search && <p className="action-hint">{buildLabel} will use your conversation.
+            {cloudEligible&&!!combinedBrief.text&&<button type="button" className="keep-brief" onClick={()=>openCloud('guided')}>Review brief</button>}</p>}
+          <div className="chat-buttons" data-search={search} data-intent={askFirst?'chat':guided?'review':'build'}>
+            <button className={askFirst?'primary':'outline'} aria-describedby={showBuildHint?'build-hint':undefined}
+              title="Ask a question or discuss your idea" onClick={()=>void send('discuss')} disabled={!canSend}>
+              {creative ? <MessageCircle aria-hidden="true"/> : <Send aria-hidden="true"/>}{discussLabel}
+            </button>
+            <button className={askFirst?'outline':'primary'} onClick={()=>guided?primary():void send('build')} disabled={guided?!canReview:!canBuild}
+              title={shortcut?'Open Studio tool':instant?'Preview instantly without credits':directBuild?'Start in the background. Planning $0.05 + $0.36 per step, up to '+MAX_BUILD_STEPS+' steps. Repairs and reviews can cost extra.':guided?'Review your brief and estimated usage':game?'Try a playable change before saving':'Create a private, playable game'}
+              aria-describedby={guided?'build-mode':search?'search-hint':showBuildHint?'build-hint':undefined}>
+              <Sparkles aria-hidden="true"/>{shortcut?workspaceTools[shortcut]:localLight?'Preview lighting':instant?'Preview audio':startingCloud?'Starting…':guided?directBuild?'Build game':'Review build':retry?'Fix & retry':search ? searchAction : buildLabel}
+            </button>
+          </div>
+        </div>}
+        {reason && <div className="chat-error" role="status">{reason}
+          <button onClick={()=>setRefresh(value=>value+1)} disabled={loading||blocked}>Refresh</button>
+        </div>}
+        <div className="chat-budget">
+          {loading ? 'Checking availability…' : balance?.unlimited ? <>
+            {localPreview ? 'This preview used no OpenAI request.' : 'Test mode · No Jotcade limits · Costs tracked'}
+          </> : balance && <>
+            <span>{balance.personalRemaining} {balance.personalRemaining===1?'credit':'credits'} · {balance.remaining} shared requests left</span>
+            <p>{localPreview ? 'This preview used no requests or credits.' : creative ?
+              'Discuss and Plan use chat requests. Build uses a generation credit.' :
+              'Send uses 1 request, up to 10 chats a day. Each AI generation uses 1 request and 1 credit.'}</p>
+          </>}
+        </div>
+      </div>
+    </section>
+    <section id="pane-preview" className="studio-playpane" ref={previewPane} hidden={phone&&!mobilePreview}
+      role={phone?'tabpanel':undefined} aria-label="Studio preview">
+      {showing ? <>
+        <StudioPreview onLook={game&&project?.format&&!blocked&&!busy?previewProject:undefined} pinScope={pinScope} draft={showing} hidden={!!desk || visualOpen || !!help || reviewFrame!==undefined || directorFrame!==undefined || sceneOpen || directorOpen || artOpen || environmentOpen || suspended || (phone&&!mobilePreview)}
+          bench={game&&project?.format&&!candidate&&<div className="studio-bench" role="group" aria-label="Quick edits">
+            <button disabled={blocked||!!busy} onClick={()=>setDesk('canvas')}><MousePointer2/>Edit scene</button>
+            <button disabled={blocked||!!busy} onClick={()=>setDesk('audio')}><AudioLines/>Audio</button>
+            <button disabled={blocked||!!busy} onClick={()=>setDesk('checkup')}><Gauge/>Performance</button>
+            {game.live&&<button disabled={blocked||!!busy} onClick={()=>setDesk('improve')}><ChartNoAxesColumn/>Improve</button>}
+          </div>}
+          initialStage={hasEnvironment ? selectedStage : undefined} onStageChange={hasEnvironment ? setSelectedStage : undefined}
+          previewScenery={!!spatialEdits.length}
+          project={game && !candidate?{projectId:game.id,version:game.version}:undefined}
+          playtest={playtest}
+          onReview={game&&!candidate&&!blocked&&!busy ? message=>{
+            switchTab('chat')
+            addSuggestion(message)
+            requestAnimationFrame(()=>input.current?.focus({preventScroll:true}))
+          } : undefined}
+          onStyle={game && !scenePreview && !project && !arena ? compareStyle : undefined} busy={busy || !!working}/>
+        {mobilePreview && candidate && !working && <button className="outline review-on-phone"
+          onClick={()=>switchTab('chat')}>Review in Chat<ChevronRight aria-hidden="true"/></button>}
+        <div className="preview-metadata">
+          <span>{candidate?'Proposed changes':'Draft v'+game?.version}</span>
+          <h3>{showing.title}</h3><p>{showing.description}</p>
+          {arena && <p><b>{arena.heroes.length} heroes · {arena.lanes} {arena.lanes===1?'lane':'lanes'} · {arena.minutes} min</b> · Try 3D solo in the preview. Publish to host a 3D online match and invite friends.</p>}
+          {project && <ProjectPanel collapsed project={project} before={candidate ? current?.creative : undefined} apply={game&&!blocked&&!busy?previewProject:undefined}/>}
+          {worldGame(showing.config) && showing.config.stages && <EncounterSummary stages={showing.config.stages}/>}
+          {worldGame(showing.config) && showing.config.shop && <p><b>In-game shop</b> · Spend coins and manage inventory across stages.</p>}
+          {worldGame(showing.config) && showing.config.quests && <p><b>Quests and dialogue</b> · Talk to the guide for an optional quest in each stage.</p>}
+          {worldGame(showing.config) && showing.config.npcChat && <p><b>AI guide chat</b> · {candidate?'Apply changes to chat with a guide.':'Open Talk, then AI chat to request a different quest.'}</p>}
+          {game?.live && <a href={game.live.path} target="_blank" rel="noreferrer">View live release {game.live.number}
+            <ArrowUpRight aria-hidden="true"/></a>}
+        </div>
+      </> : <BlankPreview direct={directBuild} job={cloudJob} openJob={()=>openCloud('status')} asking={askFirst} review={!!guided} building={working==='build'} failed={!!error} dimension={dimension} format={format}
+        phone={phone} planned={!!planned && !search} writing={!!text} goToChat={()=>{
+          switchTab('chat')
+          if (!phone) input.current?.focus()
+        }}
+        idea={idea}/>}
+      {(!phone || mobilePreview) && gallery}
+    </section>
+    {cloudOpen&&<Suspense fallback={<p role="status">Loading build modes…</p>}>
+      <CloudStudio game={game} idea={combinedBrief.text} context={combinedBrief} quickLimit={quickLimit}
+        guided={cloudOpen==='guided'} initial={cloudOpen==='status'?cloudJob:undefined} track={trackCloud}
+        close={()=>setCloudOpen(undefined)} onChange={setCloudActive}
+        format={cloudType==='fps'||cloudType==='arena'?nativeDimension(cloudType):cloudType} engine={native}
+        onQuick={brief=>{setQuickBuild(true);choosePrompt(brief);setCloudOpen(undefined);input.current?.focus()}}/>
+    </Suspense>}
+    {desk&&game&&project?.format&&<Suspense fallback={<p role="status">Opening tool…</p>}>
+      {desk==='canvas'&&<CanvasDirector project={project} artwork={game.artwork} close={()=>setDesk(undefined)}
+        preview={next=>{setDesk(undefined);previewProject(next)}} discuss={request=>{setDesk(undefined);discussChange(request)}}/>}
+      {desk==='audio'&&<AudioStudio project={project} prompt={text} close={()=>setDesk(undefined)}
+        preview={next=>{setDesk(undefined);previewProject(next)}}/>}
+      {desk==='checkup'&&<Checkup project={project} artwork={game.artwork} close={()=>setDesk(undefined)}
+        discuss={request=>{setDesk(undefined);discussChange(request)}}/>}
+      {desk==='improve'&&game.live&&<Improve game={game} project={project} close={()=>setDesk(undefined)}
+        preview={next=>{setDesk(undefined);previewProject(next)}} discuss={request=>{setDesk(undefined);discussChange(request)}}/>}
+    </Suspense>}
+    {help==='type' && <Modal title="Game type" close={()=>setHelp(undefined)}>
+      <div className="type-picker" role="group" aria-label="Generation mode">
+        {(Object.keys(modes) as Dimension[]).map(mode=>
+          <button key={mode} aria-label={modes[mode]} disabled={blocked}
+            aria-pressed={dimension===mode && (mode!=='creative'||format==='auto')}
+            onClick={()=>selectType(mode)}>
+            <span>{modes[mode]}<small>{modeDescriptions[mode]}</small></span><Check aria-hidden="true"/>
+          </button>)}
+      </div>
+      <h3 className="format-title">Choose a Creative format</h3>
+      <p className="hint">Choose 2D or 3D to combine your own rules. FPS and MOBA use specialized controls and game systems.</p>
+      <div className="type-picker formats" role="group" aria-label="Creative format">
+        {(Object.keys(formats) as CreativeFormat[]).filter(value=>value!=='auto').map(value=>
+          <button key={value} disabled={blocked} aria-pressed={creative&&value===format}
+            onClick={()=>selectType('creative',value)}>{formats[value]}</button>)}
+      </div>
+    </Modal>}
+    {help==='tools' && <Modal title="Studio tools" close={()=>setHelp(undefined)}>
+      <div className="tool-picker" onClick={e=>{if((e.target as Element).closest('button'))setHelp(undefined)}}>
+        {creative && <button aria-label="Plan" title="Create a written plan to review before building" onClick={()=>void send('plan')} disabled={!canPlan}>
+          <ClipboardList aria-hidden="true"/><span>Plan<small>Use one chat request to outline the game first.</small></span>
+        </button>}
+        {cloudEligible&&<button aria-haspopup="dialog" disabled={busy||blocked||loading||suspended}
+          onClick={()=>openCloud('guided')}><Layers aria-hidden="true"/><span>AI Game Developer<small>Build in the background and save each tested step.</small></span></button>}
+        <button aria-haspopup="dialog" aria-label="Manual steps" data-testid="developer-open"
+          title="Plan, test and save each step or convert a copy" disabled={busy||blocked||loading||suspended}
+          onClick={()=>setDeveloper(true)}><WandSparkles aria-hidden="true"/><span>Manual steps<small>Write custom checks or convert a copy of your project in this tab.</small></span></button>
+        <button data-testid="team-open" disabled={busy||blocked} aria-label="AI production team"
+          onClick={()=>showTeam({metrics:captureMetrics(),image:captureFrame()})}><Users aria-hidden="true"/><span>AI team<small>Ask for feedback on design, art and gameplay.</small></span></button>
+        {game&&<button aria-label="Game Director" data-testid="game-director" aria-haspopup="dialog"
+          title="Review this game and plan your next edits" disabled={busy||blocked||loading} onClick={()=>showDirector(current?.arena?lastCheck(current.arena)?.image??'':captureFrame())}>
+          <ClipboardList aria-hidden="true"/><span>Game Director<small>Save project instructions and review the next steps.</small></span></button>}
+        {current?.arena && <button aria-label="Arena editor" data-testid="arena-director" onClick={()=>setDirectorOpen(true)} disabled={blocked||busy}>
+          <SlidersHorizontal aria-hidden="true"/><span>Arena editor<small>Tune heroes, lanes and match rules.</small></span></button>}
+        {current?.creative && !current.creative.format && <button aria-label="Scene editor" data-testid="scene-open"
+          disabled={blocked||busy} onClick={()=>setSceneOpen(true)}><Box aria-hidden="true"/><span>Scene editor<small>Adjust the layout and objects.</small></span></button>}
+        {game && <button aria-label={supportsModels?'Art Studio · 3D':'Art Studio'} className="art-open" data-testid="art-open" aria-haspopup="dialog"
+          disabled={busy || !!working} title={supportsModels?'Use your message to generate 3D models or images, or reuse artwork':'Use your message as an image prompt or reuse artwork'}
+          onClick={()=>setArtOpen(true)}>
+          {supportsModels?<Box aria-hidden="true"/>:<Palette aria-hidden="true"/>}<span>Art Studio{supportsModels && ' · 3D'}
+          <small>{supportsModels?'Create images and models or reuse your art.':'Create images or reuse your art.'}</small></span>
+        </button>}
+        {hasEnvironment && <button aria-label="Environment" className="environment-open" data-testid="environment-open"
+          aria-haspopup="dialog" title="Design scenery, lighting and weather"
+          disabled={!canOpenEnvironment} onClick={()=>setEnvironmentOpen(true)}>
+          <Trees aria-hidden="true"/><span>Environment<small>Set the scenery, lighting and weather.</small></span>
+        </button>}
+      </div>
+      {creative&&<p className="tools-help">Write your idea in Chat, then choose Plan to review it before building.</p>}
+    </Modal>}
+    {help==='guide' && <StudioGuide existing={!!game} creative={creative} close={()=>setHelp(undefined)}/>}
+    {help==='editor' && <PromptEditor prompt={prompt} maximum={maximum} close={()=>setHelp(undefined)}
+      insert={value=>{
+        setHelp(undefined)
+        if (value!==prompt) {
+          setReplaced(prompt)
+          setRecovered(false)
+          setPrompt(value)
+          setError('')
+          if (!value) setSearchOverride(undefined)
+        }
+        requestAnimationFrame(()=>input.current?.focus({preventScroll:true}))
+      }}/>}
+    {help==='prompt' && <PromptBuilder
+      testFormat={game?undefined:dimension==='creative'?format==='arena'||format==='fps'?undefined:format:dimension}
+      existing={!!game} switchForRules={!game&&(dimension==='2d'||dimension==='3d')} prompt={prompt} parts={brief} limit={promptLimit} maximum={maximum} close={()=>setHelp(undefined)}
+      insert={(value,fields,switchMode)=>{
+        setHelp(undefined)
+        setBrief(fields)
+        const chosen=!game&&authorChecks(value).format
+        if(chosen)selectType('creative',chosen)
+        else if (switchMode && !game) useCreative()
+        choosePrompt(value)
+      }}/>}
+    {visualOpen&&game&&current&&<Suspense fallback={<p role="status">Opening 3D Studio…</p>}>
+      <VisualStudio game={game} world={current} preview={previewScene}
+        close={()=>setVisualOpen(false)} refresh={()=>setRefresh(v=>v+1)}/>
+    </Suspense>}
+    {sceneOpen && project && game && <Suspense fallback={<p>Loading editor…</p>}>
+      <SceneEditor project={project} artwork={game?.artwork} close={()=>setSceneOpen(false)} preview={previewProject} discuss={discussChange}/>
+    </Suspense>}
+    {reviewFrame!==undefined&&<Suspense fallback={<p>Loading team…</p>}>
+      <Production thread={thread} cursor={cursor} metrics={reviewFrame.metrics} image={reviewFrame.image}
+        build={canGenerateEnvironment?(brief=>void send('build',undefined,brief)):undefined} game={game} project={project}
+        initial={prompt} limit={promptLimit} dimension={dimension} format={format} available={!unavailableAI}
+        close={()=>showTeam(undefined)} useBrief={discussChange} preview={previewProject} refresh={()=>setRefresh(v=>v+1)}
+        receive={r=>{setCursor(r.cursor);setBalance(r.balance);setMessages(r.messages)}}/>
+    </Suspense>}
+    {developer&&<Suspense fallback={<p>Opening Developer…</p>}>
+      <DeveloperPanel game={game} initial={combinedBrief.text||text}
+        format={creative?format:dimension==='3d'?'3d':'auto'} available={!unavailableAI}
+        useCreative={value=>{if(!text)choosePrompt(value);if(!game&&!creative)useCreative()}}
+        close={id=>{if(id){leaving.current=true
+          if(game?.id===id){window.history.replaceState(null,'',location.pathname+'#preview');location.reload()}
+          else location.replace('/studio/'+id+'#preview')}
+          else{setDeveloper(false);setRefresh(v=>v+1)}}}/>
+    </Suspense>}
+    {directorFrame!==undefined&&game&&<Suspense fallback={<p>Opening Game Director…</p>}>
+      <GameDirectorPanel game={game} initial={prompt} frame={directorFrame} available={!unavailableAI}
+        previewFix={current?.arena?fix=>{
+          const config={...current,arena:applyVisualFix(current.arena!,fix)}
+          setCandidate({...game,config})
+          setPreviewReport(undefined)
+          setLocalPreview(true)
+          showDirector(undefined)
+          setTab('preview')
+        }:undefined}
+        close={()=>showDirector(undefined)} refresh={()=>setRefresh(v=>v+1)}
+        choose={value=>{showDirector(undefined);discussChange(value)}}/>
+    </Suspense>}
+    {directorOpen && current?.arena && game && <Suspense fallback={<p>Loading editor…</p>}>
+      <Director spec={current.arena} simulations={simulations} close={()=>{runSimulations(0);setDirectorOpen(false);setNotice('')}}
+        review={frame=>{runSimulations(0);setDirectorOpen(false);showDirector(frame)}} discuss={summary=>{
+        setDirectorOpen(false)
+        runSimulations(0)
+        setNotice('')
+        setTab('chat')
+        choosePrompt(summary)
+      }} preview={next=>{
+        runSimulations(0)
+        const config=arenaWorld(next,current.title)
+        setCandidate({...game,config,artwork:game.artwork?retainedArtwork(config,game.artwork):undefined,
+          description:game.description===current.description?config.description:game.description})
+        setPreviewReport(undefined)
+        setLocalPreview(true)
+        setDirectorOpen(false)
+        setTab('preview')
+      }}/>
+    </Suspense>}
+    {environmentOpen && hasEnvironment && game && <EnvironmentStudio gameTitle={game.title} stages={landscapes} spatial={spatial}
+      selected={selectedStage<(landscapes?.length??current?.creative?.scenes.length??1)?selectedStage:0} prompt={text} unavailable={canGenerateEnvironment?'':reason}
+      onClose={()=>setEnvironmentOpen(false)} generate={request=>void send('build',request)}/>}
+    {artOpen && game && <ArtStudio game={game} prompt={text} onClose={()=>setArtOpen(false)}
+      onPreview={(artwork,assignments)=>{
+        setArtOpen(false)
+        if(current?.arena&&assignments){
+          const arena:typeof current.arena={...current.arena,modelSlots:assignments}
+          if(!Object.keys(assignments).length)delete arena.modelSlots
+          setCandidate({...game,artwork,config:{...current,arena}})
+        }else setCandidate({...game,artwork})
+        setPreviewReport(undefined)
+        setLocalPreview(false)
+        setNotice('')
+        setError('')
+        setTab('preview')
+      }}/>}
+  </main>
+}

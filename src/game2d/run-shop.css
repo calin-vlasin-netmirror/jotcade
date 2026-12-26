@@ -1,0 +1,122 @@
+.run-vitals { display:contents }
+.run-tools { display:flex; gap:.36rem }
+.world-hud .run-tools button {
+  display:flex; align-items:center; justify-content:center; min-height:44px; min-width:44px;
+  gap:.42em; padding:0 .75em; font-weight:650; font-size:.9rem; color:#eaeafa;
+  background:#22253a; border:1px solid #41455c;
+}
+.world-hud .run-tools button:first-child { color:#ffda83; background:#302838; border-color:#7f613e }
+.world-hud .run-tools button:hover { border-color:currentColor }
+.run-tools svg { width:1.33em; height:1.33em }
+.run-tools output { background:#ffda83; color:#38233b; padding:.1em .38em; border-radius:.45em; font-weight:750 }
+@container (max-width:998px) {
+  .world-player[data-shop=true] .stage-tracker { flex-basis:100%; order:-1 }
+}
+@container (max-width:585px) {
+  .world-player[data-shop=true] .world-hud { column-gap:5px }
+  .world-hud .run-tools button { padding-inline:6px; gap:.25em }
+  .run-tools b { display:none }
+}
+@container (max-width:391px) {
+  .world-player[data-shop=true] .run-vitals { display:grid; gap:2px; font-size:.8rem }
+  .world-player[data-shop=true] .world-hud { column-gap:3px }
+  .world-player[data-shop=true] .world-clock { margin-inline:auto; font-size:.83rem }
+  .world-player[data-shop=true] .world-clock svg { display:none }
+  .world-hud .run-tools button { padding-inline:4px }
+  .run-tools { gap:3px }
+}
+
+.world-player dialog.run-shop {
+  --gap:clamp(12px,3vw,24px);
+  width:min(654px,96vw); max-width:calc(100vw - 14px); max-height:calc(100dvh - 24px);
+  overscroll-behavior:contain; overflow:hidden; margin:auto; padding:0;
+  border:1px solid #464960; border-radius:20px; color:#fafaff; text-align:left;
+  background:linear-gradient(150deg,#202337 0%,#131425 44%); box-shadow:0 30px 68px #07071ca8;
+  font-size:1rem; line-height:1.35; font-weight:450;
+}
+.run-shop[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto }
+.run-shop button, .run-shop-top, .run-shop [role=tablist], .run-wallet, .run-shop-bottom, .run-shop-bottom p, .run-items button span {
+  display:flex; align-items:center; gap:.45em
+}
+.run-shop button { justify-content:center; font-weight:700; min-height:44px; border-radius:11px; transition:transform .1s }
+.run-shop button svg, .run-shop-bottom p svg, .run-wallet svg { width:1.2em; height:1.2em; flex:none }
+.run-shop-top { padding:16px var(--gap); border-bottom:1px solid #393c55 }
+.run-shop-top button.icon { flex:none; color:#c9cce4 }
+.run-shop-top button:hover { color:white; background:#303247 }
+.run-shop [role=tablist] { gap:3px }
+.run-shop [role=tab] { padding-inline:.8em; font-size:1.05em; color:#bec2de }
+.run-shop [role=tab][aria-selected=true] { background:#343d31; color:var(--lime); box-shadow:inset 0 0 0 1px #727d46 }
+.run-wallet { margin-left:auto; color:#ffda83; padding:.35em .66em; border:1px solid #735838; background:#382c36; border-radius:20px; font-weight:750 }
+.run-items {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; gap:12px;
+  overflow:auto; overscroll-behavior:contain; padding:0 var(--gap) var(--gap); min-height:0;
+}
+.run-items > p { grid-column:1/-1; padding-block:1.12em .1em; color:#c6cbe4; font-size:.95em }
+.run-items article {
+  --hue:#74e0ff;
+  display:grid; grid-template-columns:auto 1fr; align-items:start; grid-template-rows:1fr auto; gap:14px;
+  padding:16px; border:1px solid #41435d; border-radius:16px;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--hue) 6%,#1b1d32),#1b1d32 75%);
+}
+.run-items [data-item=life] { --hue:#ff96ab }
+.run-items [data-item=magnet] { --hue:#ffcd76 }
+.run-items [data-item=boots] { --hue:#c7b1ff }
+.run-emblem {
+  display:grid; place-items:center; width:48px; height:48px;
+  color:var(--hue); border-radius:14px; background:color-mix(in srgb,var(--hue) 14%,#15172d);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hue) 35%,transparent);
+}
+.run-emblem svg { width:58%; height:58%; fill:color-mix(in srgb,var(--hue) 26%,transparent); stroke-width:2.2 }
+.run-item-copy h3 { font-size:1.1em; font-weight:720; letter-spacing:-.015em }
+.run-item-copy p { margin-top:.25em; color:#c7cce4; font-size:.9em }
+.run-items article > :is(button,strong) { grid-column:1/-1; align-self:center; min-height:44px }
+.run-items button,.run-shop-bottom button {
+  color:#121420; background:var(--lime); padding:.5em .85em;
+}
+.run-shop button:enabled:not([role=tab]):not(.icon):hover { filter:brightness(1.12) }
+.run-items button { font-size:.96em }
+.run-items button:disabled,.run-items article strong {
+  display:flex; align-items:center; justify-content:center; gap:.5em; opacity:1; font-weight:650;
+  color:#c8cde6; background:#2f3248; border-radius:10px; text-align:center;
+}
+.run-items button span { color:#141623; gap:.32em }
+.run-items button:disabled span { color:#ffda83 }
+.run-items button small { font-size:.85em; font-weight:500 }
+.run-items article[data-active=true] strong { color:var(--hue); background:color-mix(in srgb,var(--hue) 10%,#191b2d) }
+.run-shop-bottom { justify-content:space-between; padding:14px var(--gap); border-top:1px solid #393c55 }
+.run-shop-bottom p { color:#c8cce4; font-size:.92em; font-weight:550 }
+.run-shop-bottom button { flex:none }
+.run-shop-bottom button svg { width:.9em; height:.9em }
+@media(max-width:595px),(max-height:565px){
+  .world-player dialog.run-shop { --gap:12px; border-radius:15px; font-size:.93rem }
+  .run-shop-top,.run-shop-bottom { padding-block:8px }
+  .run-items { gap:8px }
+  .run-items > p { padding-top:.76em }
+  .run-items article { padding:10px; gap:9px; border-radius:12px }
+  .run-emblem { width:37px; height:37px; border-radius:11px }
+  .run-items button { font-size:.93em; padding:.35em .6em }
+  .run-item-copy h3 { font-size:1.04em }
+}
+@media(max-width:595px),(max-height:450px) {
+  .run-items article { grid-template-columns:auto 1fr minmax(76px,23%); grid-template-rows:auto; align-items:center }
+  .run-items article > :is(button,strong) { grid-column:auto; font-size:.9em; flex-direction:column; gap:.15em; padding:.4em .2em }
+  .run-items button span { gap:.2em }
+}
+@media(max-width:595px) {
+  .run-items { grid-template-columns:minmax(0,1fr) }
+  .run-shop-top { gap:.3em; padding-inline:var(--gap) 4px }
+  .run-shop [role=tab] { font-size:1em; padding-inline:.55em }
+  .run-wallet { padding-inline:.55em; gap:.3em }
+}
+@media(max-width:410px) {
+  .world-player dialog.run-shop { --gap:9px }
+  .run-shop [role=tab] svg { display:none }
+  .run-items article { padding:9px 7px; gap:7px }
+  .run-emblem { width:31px; height:31px; border-radius:9px }
+  .run-shop-bottom button { font-size:.95em }
+}
+@media(max-height:450px){
+  .world-player dialog.run-shop { max-height:calc(100dvh - 8px) }
+  .run-shop-top,.run-shop-bottom { padding-block:4px }
+  .run-items article { gap:6px; padding:8px }
+}

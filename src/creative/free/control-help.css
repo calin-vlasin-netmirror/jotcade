@@ -1,0 +1,83 @@
+/* Launch and paused reference share the same control map. */
+@media (min-width:941px) and (min-height:601px) {
+  .creative-guest .play-page:has(.control-help) > .arena { grid-area:1 / 1 }
+  .creative-guest .play-page:has(.control-help) > .details { grid-area:1 / 2 / span 2 }
+  .creative-guest .play-page:has(.control-help) > .control-help { grid-area:2 / 1 }
+  .creative-guest .play-page .control-rows { grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.25rem }
+}
+.control-help .control-rows { display:grid;gap:.45rem;margin-top:.85rem }
+.control-help .control-rows > div:has(b) kbd { min-width:4.8rem }
+.control-rows > div { display:flex;align-items:center;gap:.5rem;text-align:left;min-width:0 }
+.control-rows b { font-size:.85rem;font-weight:750;line-height:1;display:grid;place-items:center;
+  width:1.72rem;height:1.72rem;border-radius:50%;color:#d0ffa0;background:#283729;border:1px solid #405747;flex:none }
+.control-rows kbd { font:650 .84rem/1.1 var(--display);flex:none;margin:0;color:#f6f8fc;
+  border:1px solid #40485e;border-radius:.48rem;text-align:center;padding:.35rem .46rem;background:#222838;white-space:nowrap }
+.control-rows span { font-size:.9rem;line-height:1.35;color:#d6dbe8;overflow-wrap:anywhere }
+.free-player > .control-rows { display:flex;align-items:center;justify-content:center;
+  flex-wrap:wrap;gap:.6rem 1.5rem;margin:.9rem auto .8rem }
+.free-player .control-rows [data-pressed=true] kbd,
+.free-player .control-rows [data-pressed=true] b {
+  background:var(--lime);border-color:var(--lime);color:var(--ink);box-shadow:0 0 0 3px #c5fe4d35 }
+.control-help p { color:#d3d9e5;line-height:1.5;margin:0;overflow-wrap:anywhere }
+.control-help .primary { margin-top:1.1rem;width:100% }
+.control-help { min-width:0 }
+.free-player .dialog-body:has(>.control-help) { max-height:90dvh;grid-template-rows:auto minmax(0,1fr) }
+.free-player .control-help { display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0 }
+.free-player .control-reference { overflow:auto;min-height:0;padding:.25rem;margin:-.25rem;overscroll-behavior:contain }
+.control-help .slide-hint { display:none;grid-column:1/-1;font-size:.875rem;color:#bcc6df }
+@media (any-pointer:coarse),(max-width:940px){.control-help .slide-hint { display:block }}
+.gamepad-help { grid-column:1/-1 }
+.gamepad-help summary { cursor:pointer;font-size:.935rem;font-weight:640;line-height:44px;color:#c6caff }
+.gamepad-help > div { display:flex;gap:.6rem;align-items:center;margin-top:.4rem }
+.gamepad-help strong { font-size:.88rem;white-space:nowrap }
+.free-player:is([data-phase=won],[data-phase=lost],[data-phase=error]) > :is(.creative-touch,.control-rows,p) { display:none }
+.creative-guest .score-actions { display:grid;gap:.75rem;justify-items:center;margin:.65rem auto }
+.creative-guest .free-player .creative-bar { min-width:0 }
+.creative-guest .free-player .creative-bar b { min-width:0 }
+.creative-guest .creative-screen .creative-overlay { justify-content:safe center }
+.creative-guest .play-page > p[role=alert] { text-align:center;color:#ffd0a1;padding:.7rem }
+@media (max-width:940px) and (orientation:portrait),(max-width:750px) {
+  .free-player > .control-rows { display:none }
+  .creative-guest .free-player .creative-bar { padding-inline:.55rem }
+  .creative-guest .free-player .creative-touch { padding-inline:.65rem }
+  .creative-guest .free-player > p,.creative-guest .free-player .free-extras { margin-inline:.8rem }
+  .creative-guest .free-player .free-extras details { flex-basis:160px }
+}
+@media (max-width:1024px) and (max-height:600px) and (orientation:landscape) {
+  .free-player > .control-rows { display:none }
+  .creative-guest .free-player.creative-player { padding-inline:144px 104px }
+  .creative-guest .free-player .creative-touch { padding-inline:4px }
+  .creative-guest .free-player.creative-player:has([data-moves=false]) { padding-inline:64px }
+  .creative-guest .free-player.creative-player .creative-screen,.creative-guest .free-player .creative-bar {
+    width:min(100%,max(120px,calc((100dvh - 56px) * 16 / 9)));margin-inline:auto }
+  .creative-guest .free-player .creative-touch { top:0;bottom:auto;height:100dvh }
+  .creative-guest .free-player .free-extras { margin-bottom:.5rem }
+  .creative-guest.active .arena:has(.free-player) { align-items:start;height:auto;min-height:100dvh }
+}
+@media (max-width:610px) and (max-height:600px) and (orientation:landscape) {
+  .creative-guest .free-player.creative-player { padding-inline:142px 56px }
+  .creative-guest .free-player .creative-bar { gap:.2rem;justify-content:space-around }
+  .creative-guest .free-player .creative-bar b { display:none }
+}
+@media (max-width:420px){
+  .creative-guest .free-player .creative-bar .icon { min-height:44px;min-width:44px }
+  .creative-guest .free-player .creative-bar { gap:.35rem }
+  .control-rows > div { gap:.37rem }
+  .control-help .control-rows > div:has(b) kbd { min-width:4.5rem }
+}
+/* Reserve thumb space outside the board, including on the inline playground.
+   A canvas cap based on screen height must not deduct both side pads again. */
+@media (orientation:landscape) and (max-width:1024px) and (max-height:520px) {
+  .try-page[data-running=true] .free-player.creative-player {
+    width:100vw;max-width:none;margin-inline:calc(50% - 50vw);padding-inline:144px 104px;
+  }
+  .try-page[data-running=true] .free-player :is(.creative-bar,.creative-screen) {
+    width:min(100%,max(120px,calc((100dvh - 66px) * 16 / 9)));margin-inline:auto;
+  }
+  .try-page[data-running=true] .free-player .creative-touch {
+    height:calc(100dvh - 12px);bottom:auto;padding-inline:4px;
+  }
+}
+@media (orientation:landscape) and (max-width:610px) and (max-height:520px) {
+  .try-page[data-running=true] .free-player.creative-player { padding-inline:142px 56px }
+}

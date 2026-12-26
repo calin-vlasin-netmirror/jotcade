@@ -1,0 +1,99 @@
+.world-player[data-scene=true] .world-board { image-rendering:auto }
+.world-player .scene-camera {
+  display:flex; align-items:center; justify-content:center; gap:.45em;
+  position:absolute; right:clamp(8px,1.8cqw,16px); top:clamp(8px,1.8cqw,16px);
+  padding:0 .9em; min-height:44px; color:white; background:#101324dd;
+  backdrop-filter:blur(10px); border-radius:13px; border:1px solid #ffffff52;
+  box-shadow:0 3px 14px #090a2360; font-size:.9rem; font-weight:650;
+}
+.scene-camera:hover { color:var(--lime); border-color:currentColor }
+.scene-camera svg { width:1.32em; height:1.32em }
+.scene-camera b { display:none }
+@container (max-width:540px) {
+  .world-player .scene-camera { gap:.28em; padding:0 .55em; font-size:.84rem }
+  .scene-camera b { display:inline }
+  .scene-camera span { display:none }
+}
+
+.scene-controls { --stick:clamp(132px,37cqw,166px); user-select:none; -webkit-user-select:none }
+.scene-touch-hint { display:none }
+@media (pointer:coarse), (max-width:940px) {
+  .scene-keys-hint { display:none }
+  .scene-touch-hint { display:inline }
+}
+.scene-controls[data-paused=true] { opacity:.55 }
+.scene-stick {
+  flex:none; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr);
+  width:var(--stick); aspect-ratio:1; border-radius:50%; touch-action:none;
+  pointer-events:auto; position:relative; -webkit-touch-callout:none;
+  background:radial-gradient(circle,#101226 24%,#1b1c30 26%,#30324b);
+  box-shadow:inset 0 0 0 1px #555872, inset 0 -4px #1b1d32;
+}
+.scene-stick i {
+  grid-area:2/2; margin:6%; border-radius:50%; background:linear-gradient(#73778f,#3c405d);
+  box-shadow:inset 0 1px 2px #9294ad,inset 0 -4px #2d304b,0 4px 8px #0a0b1d99;
+  pointer-events:none;
+}
+.scene-stick button {
+  display:grid; place-items:center; color:#eef0ff; border-radius:50%; touch-action:none;
+}
+.scene-stick button:nth-child(1) { grid-area:1/2 }
+.scene-stick button:nth-child(2) { grid-area:2/1 }
+.scene-stick button:nth-child(3) { grid-area:2/3 }
+.scene-stick button:nth-child(4) { grid-area:3/2 }
+.scene-stick button[data-pressed=true] { color:var(--lime); background:#ccff431c }
+.scene-stick svg { width:1.4rem; height:1.4rem; stroke-width:2.5 }
+.scene-actions {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; width:clamp(118px,39cqw,172px);
+}
+.scene-actions .world-key {
+  display:flex; flex-direction:column; gap:2px; width:100%; min-height:52px;
+  font-size:.85rem; font-weight:700; line-height:1;
+}
+.scene-actions .world-key.key-32 { color:#d6beff; border-color:#a380dd }
+.scene-actions .key-64 { color:#ffce7d; border-color:#d8a351 }
+.scene-actions .key-16, .scene-actions button:first-child:nth-last-child(2) {
+  flex-direction:row; gap:5px; grid-column:1/-1; font-size:1rem;
+}
+.scene-actions .world-key.key-16 { width:100%; min-height:60px }
+@media (min-height:601px) and (pointer:coarse) {
+  .world-player.active[data-scene=true] .play-page { max-width:max(336px,(100dvh - 422px) * 5 / 3) }
+  .studio-screen[data-scene=true] .world-player.active .play-page { max-width:max(336px,(100dvh - 480px) * 5 / 3) }
+  .studio-screen[data-scene=true][data-expanded=true] .world-player.active .play-page { max-width:max(336px,(100dvh - 420px) * 5 / 3) }
+}
+@media (max-height:600px) and (orientation:landscape) {
+  /* Keep the live picture between both thumbs. Vitals and tools fit above
+     and below them, leaving the center column for the route and board. */
+  .world-player.active[data-scene=true] .arena { padding-inline:144px 100px; --bar:0px }
+  .studio-screen .world-player.active[data-scene=true] .arena { --bar:72px }
+  .world-player.active[data-scene=true] .world-hud {
+    width:100%; max-width:none; padding:0; display:block;
+  }
+  .world-player.active[data-scene=true] .stage-strip { display:flex; align-items:stretch }
+  .world-player.active[data-scene=true] .stage-tracker { min-width:0; flex:1 1 0 }
+  .world-player.active[data-scene=true] .run-vitals {
+    display:flex; position:absolute; left:0; width:140px; justify-content:center; top:3px; gap:12px;
+  }
+  .world-player.active[data-scene=true] .world-clock {
+    position:absolute; top:26px; left:0; width:140px; justify-content:center;
+  }
+  .world-player.active[data-scene=true] .run-tools {
+    position:absolute; left:0; bottom:4px; width:140px; justify-content:center;
+  }
+  .world-player.active[data-scene=true] .run-tools b { display:none }
+  .world-player.active[data-scene=true] .world-hud > .icon { position:absolute; top:0; right:2px }
+  .world-player.active[data-scene=true] .world-hud > .icon:has(+.icon) { right:50px }
+  .world-player.active[data-scene=true] .ability-hud {
+    position:absolute; bottom:0; left:144px; right:100px;
+  }
+  .page.world-player.active[data-scene=true][data-campaign=true] .arena > .stage {
+    width:min(100%, (100dvh - var(--bar) - 54px - var(--ability-space,0px)) * 5 / 3);
+    margin-block:5px auto;
+  }
+  .world-player.active[data-scene=true] .scene-controls { --stick:132px; padding:0 4px }
+  .scene-actions { display:flex; flex-direction:column; width:80px; margin:45px 4px 0 0 }
+  .scene-actions .world-key, .scene-actions button:first-child:nth-last-child(2) {
+    flex-direction:column; min-height:47px; font-size:.84rem; gap:1px;
+  }
+  .scene-actions .key-16 { min-height:60px }
+}

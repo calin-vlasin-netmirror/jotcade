@@ -1,0 +1,91 @@
+/* Keep the online controls in the same draft as single-player hero selection. */
+.fv .fv-mode-pick h2{margin:1.65vh 0 2.5vh;font-size:clamp(24px,min(3.4vw,5.3vh),66px)}
+.fv .fv-mode{border-color:#96adba7a;background:#071420e8}
+.fv .fv-mode button{padding:clamp(9px,1.35vh,16px) 4px;text-transform:none;font-weight:650}
+.fv .fv-mode button.chosen{box-shadow:inset 0 0 0 1px #f1d98b91;background:linear-gradient(125deg,#563f29,#3d3022);color:#ffe8af}
+.fv .fv-online{margin-top:clamp(14px,3.55vh,44px)}
+.fo-buttons{display:flex;gap:8px;margin-bottom:clamp(10px,2.35vh,24px)}
+.fv .fo-buttons button,.fv .fo-buttons input{
+  display:flex;align-items:center;justify-content:center;flex:1;white-space:nowrap;min-width:0;
+  border:1px solid #7aacc07d;border-radius:5px;color:#cce9ef;background:#0b1f30e0;
+  font-size:clamp(12px,1.1vw,18px);min-height:clamp(42px,6vh,64px);padding:6px;
+}
+.fv .fo-buttons .fv-gold{flex:none;color:#23190b;background:linear-gradient(#fff0b9,#e8b759);padding-inline:15px}
+.fv .fo-buttons button:disabled{opacity:.57}
+.fv .fo-buttons button[aria-label=Rankings]{flex:0 0 clamp(40px,6vh,60px)}
+.fv .fo-buttons input{font:500 16px Outfit,Arial,sans-serif;letter-spacing:.035em;padding-inline:10px}
+.fv .fo-buttons input::placeholder{font-size:14px;letter-spacing:normal;color:#abbcce}
+.rf .rf-switch{font-size:14px;color:#c1cbe5}
+.rf .rf-switch .rf-btn{margin-inline:2px;min-width:60px}
+.rf.rf-winter{--lime:#f2d08b;--r-bg:#0b1c2c;--r-accent:#90dfef;--r-line:#395770}
+.rf.rf-winter .rf-card{box-shadow:0 12px 60px #0007;background:linear-gradient(130deg,#132c41,#0a1726)}
+.rf.rf-winter .rf-card h2{font:500 clamp(24px,4vw,40px) Georgia,serif;letter-spacing:-.02em}
+.rf.rf-winter .rf-btn.rf-cta{background:linear-gradient(#fff0bb,#eab967);border-color:#fada8c;color:#20170c}
+.rf.rf-winter .rf-btn.rf-cta:hover{background:#fff2b9}
+.rf.rf-connected{
+  width:100%;max-width:none;margin:0;padding:0;height:100dvh;position:fixed;inset:0;z-index:1000;
+  background:#060f19;overscroll-behavior:none;
+}
+body:has(.rf-connected){overflow:hidden}
+.rf.rf-connected .rf-match{height:100%;max-width:none;border:0;border-radius:0;gap:0;
+  background:linear-gradient(120deg,#102335,#040d18);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.rf.rf-connected .rf-top{padding-block:5px;border-bottom:1px solid #94764291}
+.rf.rf-connected .rf-field{min-height:0;height:auto;max-height:none;flex:1;aspect-ratio:auto}
+.rf.rf-connected .rf-hud{border-top:1px solid #8878519e;gap:clamp(6px,2cqw,30px);padding-block:6px}
+.rf.rf-connected .rf-top button,.rf.rf-connected .rf-tools button{border-radius:5px;background:#101f30ea;border-color:#62809680}
+.rf.rf-connected .rf-skillbar button{border-radius:6px;background:linear-gradient(145deg,color-mix(in srgb,currentColor 34%,#10273a),#041020)}
+.rf.rf-connected .rf-gold{color:#ffe29e;background:#33281a}
+.rf .rf-ping{font-size:12px;color:#90decb;margin-left:1em}
+.rf .rf-loading{display:grid;place-items:center;position:absolute;inset:0;color:#bbd6ea}
+.rf .rf-score.rf-board-toggle{min-width:0;gap:clamp(4px,1.2vw,24px);color:white;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rf .rf-board-toggle:hover{color:#ffe795}
+.rf .rf-members{display:flex;align-items:center;gap:3px}
+.rf .rf-headshot{position:relative;display:grid;place-items:center;width:clamp(26px,2.85vw,40px);height:clamp(26px,2.85vw,40px);overflow:hidden;
+  background:#182539;border:1px solid #516676;border-radius:3px;color:#9baec0}
+.rf .rf-member[data-local=true] .rf-headshot{border-color:#ffe6a0}
+.rf .rf-headshot .fv-portrait{display:block;width:100%;height:100%;background:url('../frostveil/art/portraits.png') no-repeat;background-size:500% 200%}
+.rf .rf-headshot[data-dead=true] .fv-portrait{opacity:.45;filter:grayscale(1)}
+.rf .rf-headshot i{position:absolute;bottom:0;left:0;height:3px;box-shadow:0 0 4px #040b13}
+.rf .rf-breakdown{font-size:clamp(12px,1.4cqw,15px);color:#becadf}
+.rf .rf-breakdown .rf-member{display:grid;grid-template-columns:auto minmax(0,1fr) 3.4em 3.2em 5em;align-items:center;gap:6px;border-top:1px solid #283c51;padding:3px 0}
+.rf .rf-breakdown .rf-member>span:last-child{text-align:right}
+.rf .rf-breakdown .rf-member b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rf .rf-match .rf-skillbar .fv-tile{position:absolute;inset:1px;background:url('../frostveil/art/skills.png') no-repeat;
+  background-size:400% 300%;box-shadow:inset 0 -16px 11px -5px #06101c;overflow:hidden;border-radius:5px}
+.rf .rf-skillbar span,.rf .rf-skillbar em{text-shadow:0 1px 3px #000,0 0 3px #000}
+@container(max-width:965px){.rf .rf-members{display:none}}
+@media(orientation:landscape) and (max-height:650px){
+  .fv .fv-mode-pick{width:min(46vw,78vh);top:55%}
+  .fv .fv-mode-pick h2{display:none}
+  .fv .fv-mode{margin-bottom:2.9vh}
+  .fv .fv-mode button{padding:1.15vh 2px}
+  .fv .fv-online{margin-top:2.5vh}
+  .fv .fo-buttons{gap:4px;margin-bottom:2vh}
+  .fv .fo-buttons button,.fv .fo-buttons input{min-height:8vh;padding:3px 5px;font-size:11px}
+  .fv .fo-buttons button svg{display:none}
+  .fv .fo-buttons button[aria-label=Rankings] svg{display:block}
+  .fv .fv-online .fv-foot{margin-top:1vh}
+  .rf.rf-connected .rf-top,.rf.rf-connected .rf-hud{padding-block:2px;flex-wrap:nowrap}
+  .rf.rf-connected .rf-top button{min-height:32px;height:34px;min-width:34px;padding:4px}
+  .rf.rf-connected .rf-skillbar button{width:clamp(40px,11vh,55px)}
+  .rf.rf-connected .rf-loadout{display:grid;grid-template-columns:repeat(3,1fr)}
+  .rf.rf-connected .rf-loadout button{width:24px}
+  .rf.rf-connected .rf-status{width:22%}
+}
+@media(max-width:740px) and (orientation:portrait){
+  .fv .fv-mode-pick h2{font-size:26px;margin-bottom:14px}
+  .fv .fv-online{margin-top:15px}
+  .fv .fo-buttons{gap:6px;margin-bottom:12px}
+}
+@container(max-width:720px){
+  .rf-connected .rf-top .rf-note{display:none}
+  .rf.rf-connected .rf-top{gap:3px}
+  .rf.rf-connected .rf-top button{min-width:32px;padding-inline:6px}
+  .rf.rf-connected .rf-score{gap:4px;white-space:nowrap}
+}
+@container(max-width:365px){
+  .rf.rf-connected .rf-top [data-testid=arena-projection]{display:none}
+  .rf.rf-connected .rf-top button{min-width:29px;padding-inline:4px}
+  .rf.rf-connected .rf-hud{gap:4px}
+  .rf.rf-connected .rf-loadout{grid-template-columns:repeat(3,1fr)}
+}

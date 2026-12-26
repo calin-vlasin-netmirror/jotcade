@@ -1,0 +1,445 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Blocks, Box, Check, ChevronRight, Coins, Image, Layers, Library, LoaderCircle, Mountain, Palette,
+  Pause, Play, RotateCcw, Skull, Sparkles, Trees, UserRound, X,
+} from 'lucide-react'
+import {
+  artSlots, artStyles, artUrl, generateArtwork, isModelSlot, modelStyles,
+  type ArtAsset, type ArtSlot, type Artwork,
+} from './artwork'
+import { ModelPreview, ModelThumbnail, useModelStudio } from './ModelPreview'
+import { modelTargets } from './creative/modelTargets'
+import {artworkBrief,projectDirection} from './graphicsDirector'
+import {ReferencePalette} from './graphics/ReferencePalette'
+import {defaultScene,readScene} from './studio3d/scene'
+import {getHero} from './arena/catalog'
+import type {ArenaSpec} from './arena/types'
+import type { Project } from './projects'
+import { api } from './projects'
+import {SpriteImporter} from './SpriteImporter'
+import './art-studio.css'
+import type {ModelSpec} from './modelSpec'
+import {conceptOnly,copyPack,directedPrompt,isSingleImage,lookBrief,lookExamples,supportedActions,type ArtPack} from './artPack'
+import {PromoCard} from './PromoCard'
+
+const slots = {
+  background: { name:'Background', icon:Mountain, match:/\b(background|sky|fundal|cer)\w*/, example:'Distant mountain peaks, a giant apricot sun and a valley of mist' },
+  hero: { name:'Hero', icon:UserRound, match:/\b(hero|character|player|erou|personaj|jucator)\w*/, example:'A blue fox courier with a golden scarf and a tiny leather satchel' },
+  enemy: { name:'Enemy', icon:Skull, match:/\b(enem|monster|inamic|dusman|monstru)\w*/, example:'A floating brass sentry with a single glowing red eye' },
+  pickup: { name:'Pickup', icon:Coins, match:/\b(pickup|coin|gem|moned|cristal)\w*/, example:'A gold coin with a raised four-point star and a shiny rim' },
+  platform: { name:'Platform', icon:Layers, match:/\bplatform\w*/, example:'A floating slab of dark stone with a bright mossy edge' },
+  decoration: { name:'Decoration', icon:Trees, match:/\b(decor|tree|copac|vegetat)\w*/, example:'A small cluster of violet mushrooms and glowing grass' },
+  texture: { name:'Texture', icon:Blocks, match:/\b(textur|wall|surface|peret|perete|zid)\w*/, example:'Seamless industrial steel panels with weathered edges and small rivets' },
+  modelHero: { name:'Hero 3D', icon:UserRound, match:/\b(hero|character|player|erou|personaj|jucator)\w*/, example:'A small astronaut with a round teal visor, orange boots and a jetpack' },
+  modelEnemy: { name:'Enemy 3D', icon:Skull, match:/\b(enem|monster|guard|sentry|inamic|dusman|monstru|paznic|gardian)\w*/, example:'A brass beetle guard with glowing red eyes, steel claws and two horns' },
+  modelProp: { name:'Object 3D', icon:Box, match:/\b(object|props?\b|pickup|coin|orb|gem|crate|key|obiect|moned|cristal|cutie|lada|chei|cartel)\w*/, example:'A floating amber crystal with two small gold rings and a navy base' },
+}
+
+const poses = ['Idle','Run','Jump','Attack']
+const tips: Partial<Record<ArtSlot,string>> = {
+  hero:'Four poses per image. Your game uses the poses it supports.',
+  enemy:'Changes regular enemies. Bosses keep their own artwork.',
+  pickup:'Remove the image to restore the original collectibles.',
+  decoration:'Decorations have no effect on movement or collisions.',
+  texture:'Describe a seamless material that repeats across surfaces.',
+}
+// Mirror the renderer's sky precedence without loading Three.js in the editor.
+// A hidden image can still be useful in a collection or after a scene edit.
+function visibilityNote(slot:ArtSlot,config:Project['config']){
+  if((slot!=='background'&&slot!=='texture')||!('kind' in config)||config.kind!=='world')return
+  const sky=slot==='background'&&readScene(config)?.sky
+  const original=defaultScene().sky
+  const world=config.atmosphere||config.creative?.format==='3d'&&config.creative.environments?.length
+  const partial=config.scene3d&&config.stages?.some(stage=>stage.environment)?'stages':
+    !config.creative?.format&&config.creative?.environments?.length?'maps':undefined
+  if(sky&&sky.toLowerCase()!==original){
+    const instruction='In 3D Studio → World lighting, set Sky to '+original+', then preview and apply.'
+    return 'The custom sky hides this background. '+instruction+
+      (world?' Also choose Environment → Reset to default.':
+       partial?' On '+partial+' with custom environments, also choose Environment → Reset to default.':'')
+  }
+  if(world)return 'The custom environment hides this '+slot+'. Choose Environment → Reset to default to show it.'
+  if(partial)return 'Custom environments hide this '+slot+' on the affected '+partial+'. Choose Environment → Reset to default for those '+partial+' to show it.'
+}
+function artworkTip(slot:ArtSlot,config:Project['config']) {
+  if (!isModelSlot(slot) || !('kind' in config) || config.kind!=='world') return tips[slot]
+  if(config.arena)return slot==='modelProp'?'Use a self-contained character file or a generated figurine for this slot.':'This hero will use the custom model in 3D battles. Stats, attacks and collisions stay the same. Remove it to restore the original outfit and visible upgrades.'
+  if (config.creative) {
+    const target=modelTargets(config.creative)[slot]
+    if (target) return 'Replaces every '+(target==='npc'?'NPC':target)+' model. Game rules and collisions stay the same.'
+  }
+  if (slot==='modelHero') return 'Replaces the player in third-person view. Switch views with C or the camera button.'
+  if (slot==='modelEnemy') return config.scene3d?.maze ? 'Replaces all maze guards.' : 'Replaces enemies and bosses across all stages.'
+  return config.scene3d?.maze ? 'Replaces the keycards you collect to unlock doors.' : 'Replaces collectible coins across all stages.'
+}
+const price = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:6})
+type Form = { prompt:string; style:string }
+type Props = {
+  game:Project
+  prompt:string
+  onClose:()=>void
+  onPreview:(artwork:Artwork,assignments?:ArenaSpec['modelSlots'])=>void
+}
+
+export function artChanges(before:Artwork={},after:Artwork={}) {
+  return (Object.keys(slots) as ArtSlot[]).filter(slot=>before[slot]!==after[slot]).map(slot=>({
+    label:slots[slot].name+(isModelSlot(slot)?' model':' art'),
+    from:before[slot]?'Custom':'Default',
+    to:after[slot] ? (before[slot]?(isModelSlot(slot)?'New model':'New artwork'):'Custom') : 'Default',
+  }))
+}
+
+function Swatch({id,slot}:{id:string;slot:ArtSlot}) {
+  const [pose,setPose]=useState(0)
+  const [playing,setPlaying]=useState(false)
+  const [failed,setFailed]=useState(false)
+  useEffect(()=>{
+    if (!playing) return
+    const timer=setInterval(()=>setPose(value=>(value+1)%poses.length),480)
+    return ()=>clearInterval(timer)
+  },[playing])
+  const hero=slot==='hero'
+  if (failed) return <p role="alert">Couldn’t load this image. Reopen Art Studio to try again.</p>
+  return <>
+    <div className="art-swatch" data-slot={slot}>
+      <div>
+        <img data-testid="art-preview" data-pose={hero?pose:0} alt={hero ? 'Hero · '+poses[pose] : slots[slot].name}
+          src={artUrl(id)} onError={()=>{setPlaying(false);setFailed(true)}}
+          style={hero ? {transform:'translate('+(pose%2*-50)+'%,'+Math.floor(pose/2)*-50+'%)'}:undefined}/>
+      </div>
+    </div>
+    {hero && <div className="art-poses" role="group" aria-label="Hero poses">
+      <button aria-label={playing?'Pause poses':'Play poses'} onClick={()=>setPlaying(!playing)}>
+        {playing?<Pause/>:<Play/>}
+      </button>
+      {poses.map((name,i)=><button key={name} aria-pressed={pose===i}
+        onClick={()=>{setPlaying(false);setPose(i)}}>{name}</button>)}
+    </div>}
+  </>
+}
+
+export function ArtStudio({game,prompt,onClose,onPreview}:Props) {
+  const dialog=useRef<HTMLDialogElement>(null)
+  const preview=useRef<HTMLDivElement>(null)
+  const capture=useRef<(()=>HTMLCanvasElement)|null>(null)
+  const pending=useRef(false)
+  const studio=useModelStudio()
+  const options=useMemo(()=>artSlots(game.config),[game.config])
+  const [initial]=useState(()=>{
+    const text=prompt.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'')
+    return options.find(key=>slots[key].match.test(text)) ?? options[0]
+  })
+  const [slot,setSlot]=useState(initial)
+  const [forms,setForms]=useState<Partial<Record<ArtSlot,Form>>>({})
+  const [chosen,setChosen]=useState<Artwork>(game.artwork ?? {})
+  const arena='kind' in game.config&&game.config.kind==='world'?game.config.arena:undefined
+  const [assign,setAssign]=useState<NonNullable<ArenaSpec['modelSlots']>>(arena?.modelSlots??{})
+  const [assets,setAssets]=useState<ArtAsset[]>([])
+  const [packs,setPacks]=useState<ArtPack[]>([])
+  const projectLook=projectDirection('kind' in game.config&&game.config.kind==='world'?game.config.creative:undefined)
+  const [direction,setDirection]=useState(()=>projectLook?artworkBrief(projectLook):'')
+  const [collectionName,setCollectionName]=useState(game.title.slice(0,60))
+  const [mirror,setMirror]=useState(true)
+  const [packMessage,setPackMessage]=useState('')
+  const [packError,setPackError]=useState('')
+  const saved=packs.find(p=>p.project===game.id)
+  const [loading,setLoading]=useState(true)
+  const [libraryError,setLibraryError]=useState('')
+  const [working,setWorking]=useState(false)
+  const [error,setError]=useState('')
+  const [result,setResult]=useState('')
+  useEffect(()=>{
+    if (result) preview.current?.scrollIntoView({block:'nearest'})
+  },[result])
+  useEffect(()=>{
+    const panel=dialog.current!
+    panel.showModal()
+    let active=true
+    api<{assets:ArtAsset[];packs?:ArtPack[]}>('/api/artwork').then(({assets:items,packs=[]})=>{
+      if(!active)return
+      setAssets(current=>[...current,...items.filter(item=>!current.some(a=>a.id===item.id))])
+      setPacks(packs)
+      const pack=packs.find(p=>p.project===game.id)
+      if(pack){
+        setDirection(pack.direction)
+        setCollectionName(pack.name)
+      }
+    }).catch(reason=>{
+      if(active) setLibraryError(reason instanceof Error?reason.message:'Couldn’t load your library.')
+    }).finally(()=>{if(active) setLoading(false)})
+    return ()=>{active=false;panel.close()}
+  },[game.id])
+
+  const id=chosen[slot]
+  const model=isModelSlot(slot)
+  const styles=model?modelStyles:artStyles
+  const kind=model?'3D model':'image'
+  const name=slots[slot].name.replace(' 3D','').toLowerCase()
+  const tip=useMemo(()=>artworkTip(slot,game.config),[game.config,slot])
+  const visibility=visibilityNote(slot,game.config)
+  const tipInEditor=model || slot==='texture' || slot==='background'
+  const library=assets.filter(item=>item.slot===slot)
+  const selected=library.find(asset=>asset.id===id)
+  const form=forms[slot] ?? {
+    prompt:(slot===initial && prompt) || conceptOnly(selected?.prompt??''),
+    style:selected?.style ?? (slot==='texture' ? 'Realistic materials' : styles[0]),
+  }
+  const generation=directedPrompt(form.prompt,direction)
+  const valid=form.prompt.trim().length>0 && generation.length<=800
+  const active:NonNullable<ArenaSpec['modelSlots']>={}
+  if(arena)for(const key of options){
+    if(chosen[key]&&isModelSlot(key)&&assign[key])active[key]=assign[key]
+  }
+  const changes=artChanges(game.artwork,chosen).length
+  const count=changes||Number(!!arena&&options.some(key=>isModelSlot(key)&&active[key]!==arena.modelSlots?.[key]))
+  const needsHero=arena&&options.some(key=>isModelSlot(key)&&chosen[key]&&!active[key])
+  function update(change:Partial<Form>) {
+    setForms({...forms,[slot]:{...form,...change}})
+    setError('')
+  }
+  function choose(asset?:ArtAsset) {
+    const next={...chosen}
+    if (asset) {
+      next[slot]=asset.id
+      update({prompt:conceptOnly(asset.prompt),style:asset.style})
+    } else {
+      delete next[slot]
+      update(form)
+    }
+    setChosen(next)
+    setPackMessage('')
+    setResult('')
+  }
+  async function savePack(){
+    if(pending.current||loading||!collectionName.trim())return
+    pending.current=true;setWorking(true);setPackError('');setPackMessage('')
+    try{
+      const {pack}=await api<{pack:ArtPack}>('/api/artwork',{savePack:{
+        project:game.id,revision:saved?.revision??0,name:collectionName.trim(),direction:direction.trim(),artwork:chosen,
+      }})
+      setPacks([pack,...packs.filter(p=>p.project!==game.id)])
+      setPackMessage('Collection saved privately. The visual brief will load next time.')
+    }catch(error){setPackError((error as Error).message)}
+    finally{pending.current=false;setWorking(false)}
+  }
+  function applyPack(pack:ArtPack){
+    const next=copyPack(chosen,pack.artwork,options)
+    const copied=options.filter(key=>pack.artwork[key])
+    setDirection(pack.direction);setChosen(next)
+    setPackMessage('Loaded the brief and '+copied.length+' compatible assets. Preview and apply to update the game.')
+    setPackError('');setError('');setResult('')
+    const nextForms={...forms}
+    for(const key of copied){
+      const asset=assets.find(a=>a.id===next[key])
+      if(asset)nextForms[key]={prompt:conceptOnly(asset.prompt),style:asset.style}
+    }
+    setForms(nextForms)
+  }
+  async function importImage(file:File){
+    if(pending.current||!isSingleImage(slot))return
+    pending.current=true;setWorking(true);setError('');setResult('')
+    try{
+      const importImage=await (await import('./importImage')).importStill(slot,file,mirror)
+      const {asset}=await api<{asset:ArtAsset}>('/api/artwork',{slot,importImage})
+      setAssets(current=>[asset,...current]);choose(asset)
+      setResult('Image saved to your library. No OpenAI credits used.')
+    }catch(error){setError(error instanceof Error&&error.name==='Error'?error.message:'Choose a valid still image.')}
+    finally{pending.current=false;setWorking(false)}
+  }
+  async function importMesh(file:File|ModelSpec){
+    if(pending.current||!isModelSlot(slot))return
+    pending.current=true;setWorking(true);setError('');setResult('')
+    try{
+      if('size'in file&&file.size>4194304)throw Error('The file must be 4 MB or smaller.')
+      const mesh='parts'in file?file:['image/png','image/jpeg','image/webp'].includes(file.type)
+        ? await (await import('./imageModel')).spriteRelief(file)
+        : await (await import('./importMesh')).readTexturedMesh(new Uint8Array(await file.arrayBuffer()))
+      const {asset}=await api<{asset:ArtAsset}>('/api/artwork',{slot,importMesh:mesh})
+      setAssets(a=>[asset,...a.filter(x=>x.id!==asset.id)])
+      choose(asset);setResult('Imported into your library. No OpenAI credits used.')
+    }catch(e){setError(e instanceof Error&&e.name==='Error'?e.message:'Open a self-contained glTF 2.0 model.')}
+    finally{pending.current=false;setWorking(false)}
+  }
+  async function importHero(importSheet:string){
+    if(slot!=='hero'||pending.current)return
+    pending.current=true;setWorking(true);setError('');setResult('')
+    try{
+      const {asset}=await api<{asset:ArtAsset}>('/api/artwork',{slot,importSheet})
+      setAssets(items=>[asset,...items.filter(item=>item.id!==asset.id)])
+      choose(asset)
+      setResult('Four poses saved. Preview in your game to check the animation. No credits used.')
+    }catch(e){setError(e instanceof Error?e.message:'Could not save the sprite sheet.')}
+    finally{pending.current=false;setWorking(false)}
+  }
+  async function generate() {
+    if (!valid || pending.current) return
+    pending.current=true
+    setWorking(true)
+    setError('')
+    setResult('')
+    try {
+      const {asset,costMicros}=await generateArtwork({slot,prompt:generation,style:form.style})
+      setAssets(items=>[asset,...items.filter(item=>item.id!==asset.id)])
+      choose(asset)
+      setResult('Saved to your library.'+(costMicros!=null?' Estimated cost '+price.format(costMicros/1e6)+'.':''))
+    } catch (reason) {
+      setError(reason instanceof Error && reason.name==='Error' ? reason.message :
+        'No '+kind+' response received. Check your library before retrying.')
+    } finally {
+      pending.current=false
+      setWorking(false)
+    }
+  }
+
+  return <dialog ref={dialog} data-testid="art-studio" className="art-studio" aria-labelledby="art-title" onCancel={onClose}>
+    <header className="art-header">
+      <Palette aria-hidden="true"/>
+      <div><h2 id="art-title">AI Art Studio</h2><p>{game.title}</p></div>
+      <button className="icon" aria-label="Close Art Studio" onClick={onClose}><X/></button>
+    </header>
+    <div className="art-body">
+      <details className="art-collection">
+        <summary>Visual brief &amp; collections <small>{direction.trim()?'Brief active':packs.length+' saved'}</small></summary>
+        <p>Save one private look per game. The brief guides new images and models. Loading a collection only replaces compatible slots in this preview.</p>
+        <div className="art-recipe">
+          <label>Collection name<input value={collectionName} maxLength={60} disabled={working||loading}
+            onChange={e=>{setCollectionName(e.target.value);setPackMessage('')}}/></label>
+          <label>Visual brief<input value={direction} maxLength={240} disabled={working||loading}
+            placeholder="Copper armor, teal fabric, warm rim light"
+            onChange={e=>{setDirection(e.target.value);setPackMessage('')}}/></label>
+          <button className="outline" disabled={working||loading||!!libraryError||!collectionName.trim()}
+            onClick={()=>void savePack()}>{saved?'Update collection':'Save collection'}</button>
+        </div>
+        <ReferencePalette disabled={working||loading} label="Use in visual brief" apply={look=>{
+          setDirection(artworkBrief(look))
+          setPackMessage('Reference colors loaded. Save this brief with the collection to reuse it.')
+        }}/>
+        <div className="art-presets art-looks" role="group" aria-label="Visual brief examples">
+          <small>Try a palette</small>
+          {projectLook&&<button type="button" className="outline" disabled={working||loading}
+            aria-pressed={direction===artworkBrief(projectLook)}
+            onClick={()=>{setDirection(artworkBrief(projectLook));setPackMessage('Project lighting loaded. You can edit the brief before generating.')}}>
+            <span aria-hidden>{[projectLook.shadow,projectLook.light,projectLook.goal].map((color,i)=><i key={i} style={{background:color}}/>)}</span>
+            Match project
+          </button>}
+          {lookExamples.map(look=><button key={look.name} className="outline" disabled={working||loading}
+            title={lookBrief(look)} aria-pressed={direction===lookBrief(look)}
+            onClick={()=>{setDirection(lookBrief(look));setPackMessage('Example loaded. Edit the brief above or save the collection.')}}>
+            <span aria-hidden="true">{look.colors.map(color=><i key={color} style={{background:color}}/>)}</span>{look.name}
+          </button>)}
+        </div>
+        {!!packs.length&&<div className="art-presets">{packs.map(pack=>
+          <button key={pack.project} disabled={working} onClick={()=>applyPack(pack)} className="outline">
+            {pack.name} · {options.filter(key=>pack.artwork[key]).length} compatible
+          </button>)}</div>}
+        {packMessage&&<p role="status">{packMessage}</p>}
+        {packError&&<p role="alert">{packError}</p>}
+      </details>
+      <div className="art-slots" role="group" aria-label="Artwork type">
+        {options.map(key=>{
+          const Icon=slots[key].icon
+          return <button key={key} data-art-slot={key} disabled={working} aria-pressed={slot===key}
+            onClick={()=>{setSlot(key);setResult('');setError('')}}>
+            <Icon aria-hidden="true"/>{slots[key].name}
+            {chosen[key] && <Check aria-label="Custom artwork"/>}
+          </button>
+        })}
+      </div>
+      <div className="art-editor">
+        <div className="art-controls">
+          {arena&&isModelSlot(slot)&&<label>Use this model for
+            <select data-testid="arena-model-target" value={assign[slot]??''} disabled={working}
+              onChange={e=>setAssign({...assign,[slot]:e.target.value})}>
+              <option value="">Choose a hero</option>
+              {arena.heroes.map(id=><option key={id} value={id}
+                disabled={Object.entries(active).some(([key,value])=>key!==slot&&value===id)}>
+                {getHero(arena,id)!.name}
+              </option>)}
+            </select>
+          </label>}
+          <label>{model?'Model style':'Art style'}
+            <select data-testid="art-style" value={form.style} disabled={working} onChange={e=>update({style:e.target.value})}>
+              {styles.map(style=><option key={style}>{style}</option>)}
+            </select>
+          </label>
+          {tipInEditor && tip && !visibility && <p>{tip}</p>}
+          {slot==='hero'&&<SpriteImporter busy={working} save={sheet=>void importHero(sheet)}/>}
+          {isSingleImage(slot)&&<details className="mesh-control" key={slot}>
+            <summary>Import your own {name}</summary>
+            <p>Use a PNG or JPEG you can publish, up to 8 MB and 4096 × 4096. {slot==='texture'||slot==='background'?'Use an opaque image. Edges are cropped to fit.':'Use a transparent PNG for cutouts.'}</p>
+            {slot==='texture'&&<label className="art-mirror"><input type="checkbox" checked={mirror} disabled={working}
+              onChange={e=>setMirror(e.target.checked)}/>Mirror edges for seamless tiling</label>}
+            <input type="file" aria-label={'Import '+name} accept="image/png,image/jpeg" disabled={working}
+              onChange={e=>{const file=e.target.files?.[0];if(file)void importImage(file);e.target.value=''}}/>
+          </details>}
+          {model&&<details className="mesh-control">
+            <summary>Import GLB / glTF or a sprite</summary>
+            <p>Choose your own self-contained file up to 4 MB. Import a skinned character with up to six clips and eight facial morphs. Embedded base color, metal/roughness and normal maps share a 128 px atlas. Use up to four textured materials.</p>
+            <p>PNG, WebP or JPEG creates a 3D pixel relief. A square sprite with transparent edges works best.</p>
+            <input type="file" aria-label="Import GLB or glTF" accept=".glb,.gltf,.png,.webp,.jpg,.jpeg" disabled={working}
+              onChange={e=>{const file=e.target.files?.[0];if(file)void importMesh(file);e.target.value=''}}/>
+          </details>}
+          <label>
+            <span>Describe your {model?'3D ':''}{name} <small>{generation.length}/800</small></span>
+            <textarea data-testid="art-prompt" value={form.prompt} maxLength={800} disabled={working} dir="auto"
+              rows={4} placeholder={slots[slot].example} onChange={e=>update({prompt:e.target.value})}/>
+          </label>
+          {!!direction.trim()&&<p>Includes your visual brief · {direction}</p>}
+          {generation.length>800 && <p role="alert">Shorten your description and visual brief to 800 characters combined.</p>}
+          {prompt && prompt!==form.prompt &&
+            <button className="art-copy" disabled={working} onClick={()=>update({prompt})}>Use message from chat</button>}
+          {visibility&&<p id="art-visibility" role="note" aria-live="polite">{visibility}</p>}
+          <button className="outline art-generate" data-testid="art-generate" disabled={working||loading||!valid}
+            aria-describedby={visibility?'art-visibility art-charge':'art-charge'} onClick={()=>void generate()}>
+            {working?<><LoaderCircle aria-hidden="true"/>Working…</>:<><Sparkles aria-hidden="true"/>{id?'Regenerate':'Generate'} {kind}</>}
+          </button>
+          <p id="art-charge">{model ? 'Each model uses one paid AI request. Reusing models is free.' :
+            'Each generation uses one paid OpenAI image request. Reusing artwork is free.'}</p>
+          {error && <p role="alert">{error}</p>}
+          <p role="status">{working?'You can close this window. Finished '+kind+'s stay in your library.':result}</p>
+        </div>
+        <div className="art-display" ref={preview}>
+          <div className="art-display-title">
+            <b>{slots[slot].name} preview</b>
+            {id && <button data-testid="art-remove" disabled={working} onClick={()=>choose()}>
+              <RotateCcw aria-hidden="true"/>Remove
+            </button>}
+          </div>
+          {id ? model ?
+            <ModelPreview key={id} id={id} studio={studio} capture={capture} name={slots[slot].name} character={!!arena||slot!=='modelProp'}
+              actions={supportedActions(game.config,slot)} save={working?undefined:mesh=>void importMesh(mesh)}/> :
+            <Swatch key={id} id={id} slot={slot}/> :
+            <div className="art-empty">
+              {model?<Box aria-hidden="true"/>:<Image aria-hidden="true"/>}<b>Game default</b>
+              <p>Generate {model?'a 3D model':'an image'} or choose one from your library.</p>
+            </div>}
+          {!tipInEditor && tip && <p>{tip}</p>}
+          {id&&<PromoCard key={id+'-'+chosen.background} title={game.title} slot={slot} preview={preview} capture={capture} background={chosen.background}/>}
+        </div>
+      </div>
+      <section className="art-library">
+        <h3><Library aria-hidden="true"/>My library <small>All games · {slots[slot].name}</small></h3>
+        {libraryError && <p role="alert">{libraryError}</p>}
+        {loading && <p>Loading artwork…</p>}
+        {!loading && !libraryError && !library.length && <p>Your first {model?'3D ':''}{name} {model?'model':'image'} will appear here.</p>}
+        <div className="art-gallery" data-testid="art-library">
+          {library.map(asset=><button key={asset.id} disabled={working} data-art-id={asset.id}
+            title={asset.prompt} aria-label={'Use '+asset.style+' · '+asset.prompt} aria-pressed={id===asset.id}
+            onClick={()=>choose(asset)}>
+            {model ? <ModelThumbnail id={asset.id} studio={studio}/> :
+              <img alt="" src={artUrl(asset.id)} loading="lazy"/>}
+            <span>{asset.style}</span>
+            {id===asset.id && <Check aria-hidden="true"/>}
+          </button>)}
+        </div>
+      </section>
+    </div>
+    <footer className="art-footer">
+      <p>{count>0 && <b>{count} {count===1?'change':'changes'} · </b>}Your game stays unchanged until you apply the preview.</p>
+      {needsHero&&<p role="status">Choose a different hero for each model before previewing.</p>}
+      <button className="primary" data-testid="art-try" disabled={!count || working || needsHero || new Set(Object.values(active)).size!==Object.keys(active).length} onClick={()=>onPreview(chosen,arena?active:undefined)}>
+        Preview changes<ChevronRight aria-hidden="true"/>
+      </button>
+    </footer>
+  </dialog>
+}

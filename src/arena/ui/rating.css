@@ -1,0 +1,39 @@
+.rf .rf-queue,.rf .rf-settlement{
+  display:grid;gap:12px;padding:clamp(10px,2.2cqw,18px);border:1px solid #3c506b;border-radius:14px;
+  background:linear-gradient(115deg,#162743,#18213a);font-variant-numeric:tabular-nums
+}
+.rf .rf-qline,.rf .rf-change{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rf .rf-qline span,.rf .rf-rating{display:inline-flex;gap:5px;align-items:center;font-weight:650;font-size:clamp(12px,1.65cqw,16px)}
+.rf .rf-queue progress{width:100%;height:7px;accent-color:#62e5ef;border:0;border-radius:6px;overflow:hidden}
+.rf .rf-queue progress::-webkit-progress-bar{background:#314461}
+.rf .rf-queue progress::-webkit-progress-value{background:linear-gradient(90deg,#4bbee9,#6cebcf)}
+.rf .rf-rating{width:fit-content;border-radius:8px;color:#b1d5ff;background:#344c6f70;padding:5px 8px}
+.rf .rf-rating[data-rated=true]{color:#ffdf91;background:#62482570}
+.rf .rf-line.rf-settlement{display:flex}
+.rf .rf-line.rf-settlement strong{font-size:1.25rem}
+.rf .rf-queue-info{font-size:13px;color:#b5c5df}
+.rf .rf-qcolumns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.rf .rf-qcolumns>div{display:flex;flex-direction:column;justify-content:space-between;padding-left:12px;border-left:1px solid #456385}
+.rf .rf-qcolumns>div:first-child{padding-left:0;border:0}
+.rf .rf-qcolumns small{letter-spacing:.04em;font-size:clamp(10px,1.5cqw,12px);color:#aec4de}
+.rf .rf-qcolumns b{color:#f3f7ff;font-size:clamp(20px,3.1cqw,31px);font-weight:700}
+.rf .rf-queue p svg{color:#7de4ef;margin-right:6px}
+.rf .rf-change b{font-size:clamp(18px,2.4cqw,24px)}
+.rf .rf-change strong{color:#bdfb7e}
+.rf .rf-change strong[data-loss=true]{color:#ff9ea1}
+.rf .rf-match-status{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 8px 6px;font-size:13px;color:#b9cae1}
+.rf .rf-match-status code{font-size:12px}
+@container(max-width:610px){
+  .rf .rf-lobby .rf-teams{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .rf .rf-lobby .rf-teams>div{padding:8px}
+  .rf .rf-lobby .rf-teams .rf-row{font-size:12px;gap:4px;min-height:48px}
+  .rf .rf-lobby .rf-teams .rf-row canvas{width:26px;height:26px}
+  .rf .rf-lobby .rf-teams .rf-row svg{width:14px}
+  .rf .rf-qcolumns>div{padding-left:6px}
+  .rf .rf-qline{column-gap:5px}
+  .rf .rf-qline .rf-rating{flex-basis:100%;padding-left:0;background:none}
+  .rf .rf-match-status{gap:5px}
+}
+@media (orientation:landscape) and (max-height:550px){
+  .rf .rf-match:has(.rf-match-status) .rf-field{height:calc(100dvh - 171px)}
+}

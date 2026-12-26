@@ -1,0 +1,50 @@
+name: Jotcade checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run check
+      - run: node --test scripts/release-areas.test.mjs scripts/release-deploy.test.mjs
+      - run: npm run test:email
+      - run: npm run staging:test
+      - run: npm run test:portable
+      - run: npm run test:launch
+      - run: node scripts/director-live.mjs
+      - run: node scripts/director-improve.mjs
+      - run: node scripts/marketplace-local.mjs
+      - run: npm run test:art:studio
+      - run: npm run check:production
+      - run: npm run test:manage
+      - run: npm run test:npc
+      - run: npm run test:chains
+      - run: npm run test:3d
+      - run: npm run test:maze
+      - run: npm run test:patrol
+      - run: npm run test:creative
+      - run: npm run test:free
+      - run: npm run test:inspiration
+      - run: npm run test:free:performance
+      - run: npm run test:creative:performance
+      - run: npm run test:patrol:simulation
+      - run: npm run test:performance:3d
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore

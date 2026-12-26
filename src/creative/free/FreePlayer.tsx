@@ -1,0 +1,167 @@
+import {useEffect,useId,useMemo,useRef,useState} from 'react'
+import {flushSync} from 'react-dom'
+import type {LoadedArtwork} from '../../loadArtwork'
+import {Gamepad2,Play,Pause,RotateCcw,Volume2,VolumeX,Star} from 'lucide-react'
+import type {CreativeProject} from '../types'
+import type {Callbacks} from '../session'
+import {freeSession} from './session'
+import {HZ} from '../tape'
+import {AdaptiveResolution} from '../../game3d/AdaptiveResolution'
+import {badges,copy,earned,label,languages,localeKey,preference,rewardKey,type Locale} from './rewards'
+import {awardSession,type AwardAccount} from './achievementSync'
+import type {FreeFrame} from './api'
+import '../creative-player.css'
+import './play.css'
+import {Modal} from '../../ui'
+import {ControlRows,howTo} from './ControlHelp'
+import {controlGuide,pointer,type ControlGuide} from './controlGuide'
+import {TouchControls} from './TouchControls'
+
+type Props=Callbacks&{onRecording?:(clip?:import('../recording').Recording)=>void;project:CreativeProject;guide?:ControlGuide;account?:AwardAccount;artwork?:LoadedArtwork;autoPlay?:boolean;resume?:string;onRestart?:()=>void;onExit?:()=>void}
+type Phase='loading'|'running'|'paused'|'won'|'lost'|'error'
+export default function FreePlayer(props:Props){
+  const {project,artwork,resume,onExit,guide}=props
+  const controls=useMemo(()=>guide??controlGuide(project),[guide,project])
+  const objectiveId=useId()
+  const [pressed,setPressed]=useState(0)
+  const [help,showHelp]=useState(false)
+  const listeners=useRef(props)
+  listeners.current=props
+  const canvas=useRef<HTMLCanvasElement>(null)
+  const controller=useRef<ReturnType<typeof freeSession>>(undefined)
+  const [score,setScore]=useState(0)
+  const [dialogue,caption]=useState('')
+  const [phase,setPhase]=useState<Phase>('loading')
+  const [error,setError]=useState('')
+  const [muted,setMuted]=useState(()=>{try{return localStorage.getItem('jotcade.muted')==='true'}catch{return false}})
+  const [run,setRun]=useState(0)
+  const [locale,choose]=useState<Locale>(preference)
+  const [awards,updateAwards]=useState(0)
+  const [synced,setSynced]=useState(false)
+  const tracker=useRef<ReturnType<typeof awardSession>>(undefined)
+  const [recent,announce]=useState(0)
+  const localized=copy[locale]
+  useEffect(()=>{
+    const session=awardSession(rewardKey(project),props.account,(mask,cloud)=>{updateAwards(mask);setSynced(cloud)})
+    tracker.current=session
+    return ()=>{tracker.current=undefined;session.close()}
+  },[project,props.account?.slug,props.account?.release,props.account?.playerId])
+  function language(value:Locale){
+    choose(value)
+    controller.current?.language(value)
+    try{localStorage.setItem(localeKey,value)}catch{/* optional preference */}
+  }
+  useEffect(()=>{
+    if(!recent)return
+    const timer=setTimeout(()=>announce(0),5000)
+    return ()=>clearTimeout(timer)
+  },[recent])
+  useEffect(()=>{
+    if(!dialogue)return
+    const timer=setTimeout(()=>caption(''),6500)
+    return ()=>clearTimeout(timer)
+  },[dialogue])
+  useEffect(()=>{
+    caption('')
+    setPhase('loading')
+    setPressed(0)
+    showHelp(false)
+    let previous:FreeFrame|undefined
+    announce(0)
+    try{
+      const control=freeSession(project,canvas.current!,run?'':resume??'',muted,{
+        onInput:setPressed,onDialogue:caption,
+        onStarted(){setPhase('running');listeners.current.onStarted?.()},
+        phase(paused){setPhase(paused?'paused':'running')},
+        frame(frame){
+          setScore(frame.score)
+          const next=tracker.current?.earn(earned(previous,frame))
+          previous=frame
+          if(next)announce(next)
+        },
+        fail(message){setPhase('error');setError(message)},
+        onSave(tape,state){listeners.current.onSave?.(tape,state)},
+        onFinish(points,won){setPhase(won?'won':'lost');listeners.current.onFinish?.(points,won)}
+      },artwork)
+      controller.current=control
+      return ()=>{
+        controller.current=undefined
+        listeners.current.onRecording?.(control.recording(20*HZ))
+        control.dispose()
+      }
+    }catch{
+      setPhase('error');setError(project.format==='3d'?'This game needs WebGL 2. Check hardware acceleration.':'The game could not load.')
+    }
+  },[project,artwork,run,resume])
+  function toggle(){
+    setMuted(!muted)
+    controller.current?.mute(!muted)
+    try{localStorage.setItem('jotcade.muted',String(!muted))}catch{/* optional */}
+  }
+  const running=phase==='running',paused=phase==='paused'
+  return <div className="creative-player free-player" data-phase={phase}>
+    <div className="creative-bar">
+      <b>{project.title}</b>
+      <span data-testid="free-score"><Star fill="currentColor"/>{score}</span>
+      {guide&&(paused||running)&&<button className="icon" aria-label={howTo[locale]} title={howTo[locale]} aria-haspopup="dialog"
+        onClick={()=>{controller.current?.pause();showHelp(true)}}><Gamepad2/></button>}
+      {project.audio!=='silent'&&<button className="icon" onClick={e=>{
+        toggle()
+        if(e.detail&&running)canvas.current?.focus({preventScroll:true})
+      }} aria-label={muted?localized.unmute:localized.mute}>{muted?<VolumeX/>:<Volume2/>}</button>}
+      <button className="icon" aria-label={paused?localized.continue:localized.pause} aria-keyshortcuts="P" disabled={!paused&&!running}
+        onClick={()=>paused?controller.current?.resume():controller.current?.pause()}>{paused?<Play/>:<Pause/>}</button>
+    </div>
+    <div className="creative-screen">
+      <canvas key={project.format+'-'+run} ref={canvas} tabIndex={0} className="creative-board" role="img"
+        aria-label={project.title} aria-describedby={objectiveId} data-pointer={!!(controls.mask&pointer)} data-testid="free-play"/>
+      {!running&&<div className="creative-overlay" role="status">
+        <strong>{phase==='error'?error:paused?localized.paused:phase==='won'?localized.won:phase==='lost'?localized.lost:localized.loading}</strong>
+        {(phase==='won'||phase==='lost')&&<>{localized.score} {score}</>}
+        {phase!=='loading'&&<div>
+          {paused&&<button className="primary" onClick={()=>controller.current?.resume()}><Play/>{localized.resume}</button>}
+          <button className={paused?'outline':'primary'} onClick={props.onRestart??(()=>setRun(v=>v+1))}><RotateCcw/>{paused?localized.restart:localized.again}</button>
+          {onExit&&<button className="outline" onClick={onExit}>{paused?localized.save:localized.exit}</button>}
+        </div>}
+      </div>}
+    </div>
+    {paused&&project.format==='3d'&&<AdaptiveResolution locale={locale}/>}
+    {guide&&help&&paused&&<Modal title={howTo[locale]} close={()=>showHelp(false)}>
+      <div className="control-help" lang={locale}>
+        <div className="control-reference">
+          <p>{label(project.objective,locale)}</p>
+          <ControlRows guide={guide} locale={locale}/>
+        </div>
+        <button className="primary" onClick={()=>{
+          // Close the native modal first. Until it unmounts the board is
+          // inert and closing the dialog would restore focus to Help.
+          flushSync(()=>showHelp(false))
+          controller.current?.resume()
+        }}><Play/>{localized.resume}</button>
+      </div>
+    </Modal>}
+    {dialogue&&<p role="status" lang={locale} style={{overflowWrap:'anywhere'}}>{dialogue}</p>}
+    <TouchControls guide={controls} locale={locale} running={running} pressed={pressed}
+      press={(key,bits)=>controller.current?.press(key,bits)}/>
+    <p lang={locale} id={objectiveId}>{label(project.objective,locale)}</p>
+    {guide?<ControlRows guide={guide} locale={locale} pressed={pressed} compact/>:<small lang={locale}>{localized.controls}</small>}
+    <div className="free-extras" lang={locale}>
+      <details>
+        <summary><Star aria-hidden/>{localized.awards} · {badges.filter(b=>awards&b.bit).length}/3</summary>
+        <div className="free-badges">
+          {badges.map(b=><div key={b.bit} data-unlocked={!!(awards&b.bit)}>
+            <strong>{awards&b.bit?'✓ ':''}{b[locale][0]}</strong>
+            <span>{b[locale][1]}</span>
+          </div>)}
+          <small>{synced?localized.cloud:localized.saved}</small>
+          <small>{localized.intro}</small>
+        </div>
+      </details>
+      <div role="group" aria-label="Language">
+        {(Object.keys(languages) as Locale[]).map(l=><button type="button" key={l} lang={l} aria-pressed={locale===l}
+          aria-label={languages[l]} onClick={()=>language(l)}>{l.toUpperCase()}</button>)}
+      </div>
+    </div>
+    <small className="free-award" aria-live="polite">{recent!==0&&localized.unlocked+' · '+badges.filter(b=>recent&b.bit).map(b=>b[locale][0]).join(' · ')}</small>
+  </div>
+}

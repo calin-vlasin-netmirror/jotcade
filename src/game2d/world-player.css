@@ -1,0 +1,168 @@
+.player.world-player .stage { aspect-ratio: 5/3 }
+.world-player[data-campaign=true] .arena { container-type:inline-size }
+.world-board { width: 100%; height: 100%; image-rendering: pixelated; vertical-align: top }
+.world-player .details .keys { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .35em; color: #cccfe3; font-size: .84rem; margin-top: -.5em }
+.world-player .details kbd { margin: 0 0 0 .25em }
+.world-player .details .how { padding-bottom: .5rem; display: block }
+.world-player.active .play-page { margin: .5rem auto; width: min(100%, 1080px, max(470px, (100dvh - 324px) * 5 / 3)) }
+.world-player.active .details { padding-top: .8em; gap: 1em }
+.world-hud { display: flex; align-items: center; gap: clamp(8px, 2.2cqw, 18px); padding: 4px 2px 10px; font-size: clamp(.9rem, 3cqw, 1.19rem); font-weight: 720; font-variant-numeric: tabular-nums; flex-wrap: wrap }
+.world-hud span { display: inline-flex; align-items: center; gap: .35em; overflow-wrap: anywhere }
+.world-hud span svg { color: var(--lime); width: 1.08em; height: 1.08em }
+.world-hud span .world-lives { color: #ff8197 }
+.world-clock { margin-left: auto; color: #d1d4e8; font-weight: 600 }
+.world-hud .world-clock svg { color: inherit }
+.world-hud button { border-radius: .6em; background: #25273d; font-size: 1rem }
+.stage-tracker {
+  display:flex; align-items:center; justify-content:space-between; gap:.75em; min-width:0; flex:1;
+  font-size:clamp(.9rem,2.35cqw,1rem); color:white; padding:.44em .75em; border-radius:.7em;
+  background:#22253a; box-shadow:inset 0 0 0 1px #41455c;
+}
+.stage-tracker-title, .stage-target { display:flex; align-items:center; gap:.7em; white-space:nowrap }
+.stage-tracker-title { min-width:0 }
+.stage-tracker-title strong { font-weight:580; text-overflow:ellipsis; overflow:hidden }
+.stage-tracker-title b, .stage-result { color:var(--lime); font-weight:700 }
+.stage-target { gap:.35em; color:#ffda72 }
+.stage-target svg { width:1.1em; height:1.1em }
+.stage-target[data-open=true] { color:var(--lime) }
+.stage-tracker[data-region] { position:relative; padding-bottom:.7em; --region-color:#95efd2 }
+.stage-tracker[data-region="2"] { --region-color:#74d9fb }
+.stage-tracker[data-region="3"] { --region-color:#cdb6ff }
+.stage-tracker-title span { color:var(--region-color); font-weight:680 }
+.stage-tracker-title strong[data-checkpoint=true] { color:var(--lime) }
+.stage-progress { position:absolute; inset:auto .75em 2px; height:3px; background:#4b5067; border-radius:4px }
+.stage-progress div { height:100%; background:var(--region-color); border-radius:4px; transform-origin:left }
+.stage-progress i {
+  position:absolute; left:calc(100% / 3); top:50%; transform:translate(-50%,-50%);
+  width:7px; height:7px; background:#26283e; border:1px solid #969cb9; border-radius:50%;
+}
+.stage-progress i+i { left:calc(200% / 3) }
+.stage-progress i[data-reached=true] { background:var(--lime); border-color:var(--lime) }
+.world-player[data-boss=true] { --boss-space:22px }
+.world-player[data-abilities=true] { --ability-space:32px }
+.world-player[data-abilities=true] .world-hud { row-gap:6px }
+.ability-hud {
+  display:flex; flex:1 0 100%; align-items:center; justify-content:center; gap:clamp(3px,1cqw,9px);
+  font-size:clamp(.78rem,2.5cqw,.88rem); line-height:1.25; white-space:nowrap;
+}
+.ability-hud span {
+  --accent:var(--lime);
+  background:color-mix(in srgb,var(--accent) 10%,#141627);
+  color:var(--accent); padding:.28em .6em; border-radius:.6em;
+  justify-content:center; box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent);
+}
+.ability-hud span b { font-weight:650 }
+.ability-hud span svg { color:inherit }
+.ability-hud [data-ability=weapon] { --accent:#ffce7d }
+.ability-hud [data-ability=dash] { --accent:#ccb1ff; min-width:5.1em }
+.ability-hud [data-ability=shield] { --accent:#7be5ff }
+.ability-hud [data-ability=magnet] { --accent:#ff9fc6; min-width:6.2em }
+.ability-hud [data-ready=false] {
+  color:#afb4cd; background:#1c1e32; box-shadow:inset 0 0 0 1px #393c54;
+}
+@container (max-width:425px) {
+  .ability-hud span { padding:.4em .32em }
+  .ability-hud span svg { display:none }
+  .ability-hud [data-ability=magnet][data-ready=true] svg { display:block }
+  .ability-hud [data-ability=dash] { min-width:3.15em }
+  .ability-hud [data-ability=magnet] { min-width:4.35em }
+}
+.world-player[data-boss=true] .stage-tracker { flex-wrap:wrap; row-gap:.23em }
+.world-player[data-boss=true] .stage-tracker-title { flex:1 }
+.boss-tracker {
+  display:flex; align-items:center; gap:.5em; min-width:0; flex-basis:100%; color:#ffd480;
+  font-size:.9em; line-height:1.2; white-space:nowrap;
+}
+.boss-tracker strong { overflow:hidden; text-overflow:ellipsis; font-weight:650 }
+.boss-tracker svg { flex:none; width:1.1em; height:1.1em }
+.boss-tracker b { margin-left:auto; font-weight:650 }
+.boss-tracker[role=meter] { color:#ffadb3 }
+.boss-tracker[data-defeated=true] { color:var(--lime) }
+.boss-segments { flex:1; display:flex; gap:3px; min-width:42px }
+.boss-segments i { flex:1; height:7px; background:#4e4359; border-radius:3px }
+.boss-segments i[data-lit=true] { background:linear-gradient(#ffa389,#fa577c) }
+.boss-tracker[data-hit=true] .boss-segments i[data-lit=true] { background:#ffedc8 }
+@keyframes stage-arrival {
+  from { background:#475a30; box-shadow:inset 0 0 0 1px var(--lime),0 0 18px #bdff6730 }
+  to { background:#22253a; box-shadow:inset 0 0 0 1px #41455c }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .stage-tracker { animation:stage-arrival 1.25s ease-out }
+  .stage-progress div { transition:transform .13s linear }
+}
+@container (max-width:645px) {
+  .world-player .stage-tracker { flex-basis:100%; order:-1 }
+}
+@container (max-width: 400px) {
+  .world-player .world-hud { gap: 6px; font-size: .88rem }
+  .world-player .world-clock svg { display: none }
+}
+@container (max-width:440px) or (645px < width < 820px) {
+  .stage-tracker[data-region] .stage-tracker-title { display:grid; grid-template-columns:auto 1fr; row-gap:0 }
+  .stage-tracker[data-region] .stage-tracker-title strong { grid-column:1/-1; font-size:.9em }
+}
+.world-controls, .world-move, .world-actions { display: flex; justify-content: space-between; gap: 8px; align-items: center }
+.world-controls { padding: 14px 0 0; --key: clamp(44px, 13cqw, 54px) }
+.world-key { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 780; width: var(--key); height: var(--key);
+  background: #24263a; color: white; box-shadow: inset 0 -3px #17192a; border: 1px solid #545773; border-radius: 14px }
+.world-key svg { width: 1.55em; height: 1.55em; stroke-width: 2.5 }
+.world-key:active { background: #43465c }
+.world-key.key-16 { color: var(--ink); background: var(--lime); border-color: transparent;
+  box-shadow: inset 0 -3px #93c32c; width: clamp(75px, 23cqw, 130px); font-size: 1.05rem }
+.world-key.key-16:active { background: #b0eb31 }
+.world-key.key-32 { color: var(--lime); border-color: var(--lime) }
+.world-player[data-abilities=true] .world-actions .world-key {
+  flex-direction:column; gap:1px; font-size:.8rem; line-height:1.1; font-weight:700;
+  width:clamp(46px,15cqw,70px); border-radius:12px;
+}
+.world-player[data-abilities=true] .world-actions .key-16 { width:clamp(64px,21cqw,94px) }
+.world-player[data-abilities=true] .world-actions .key-8 { color:#ffce7d; border-color:#d8a351 }
+.world-player[data-abilities=true] .world-actions .key-32 { color:#d6beff; border-color:#a380dd }
+@container (max-width:365px) {
+  .world-player[data-abilities=true] :is(.world-controls,.world-actions,.world-move) { gap:5px }
+  .world-player[data-abilities=true] .world-controls { padding-inline:0 }
+}
+.world-move.dpad { display: grid; grid-template-areas: '. up .' 'left . right' '. down .';
+  grid-template-columns: repeat(3,var(--key)); grid-template-rows: repeat(3,calc(var(--key) * .85)); gap: 0; padding-block: 5px }
+.world-key.key-1 { grid-area: left }
+.world-key.key-2 { grid-area: right }
+.world-key.key-4 { grid-area: up }
+.world-key.key-8 { grid-area: down }
+@media (pointer:fine) and (min-width:941px) {
+  .world-player.active .play-page { width: min(98%, 1080px, max(480px, (100dvh - 256px) * 5 / 3)) }
+  .world-controls { display: none }
+}
+@media (max-width:940px) {
+  .world-hud { padding: 0 3cqw 8px }
+  .world-controls { padding-inline: 3cqw }
+}
+@media (pointer:coarse), (max-width:750px) {
+  .world-player .details .keys { display: none }
+}
+@media (max-width:350px) {
+  .world-player .veil .primary, .world-player .veil .outline { padding-inline: .55em }
+  .world-controls { gap: 4px }
+  .world-actions { gap: 5px }
+}
+@media (max-height:600px) and (orientation:landscape) {
+  .world-player.active .play-page { width: 100%; margin: 0 }
+  .world-player.active .arena { grid-template-rows: auto 1fr; align-content: center; height: 100dvh;
+    grid-template-columns: minmax(0,1fr); padding: 0 80px; box-sizing: border-box }
+  .world-player.active .arena:has(.dpad) { padding-left: 146px }
+  .world-player.active .stage { width: min(100%, (100dvh - 52px) * 5 / 3); margin: auto; aspect-ratio: 5/3 }
+  .world-player.active .world-hud { width: min(100%, (100dvh - 52px) * 5 / 3); margin: auto; padding: 2px 0; font-size: .95rem }
+  .world-player.active[data-campaign=true] .stage { width:min(100%, (100dvh - 94px - var(--boss-space,0px) - var(--ability-space,0px)) * 5 / 3) }
+  .world-player.active[data-campaign=true] .world-hud { width:100%; max-width:680px; gap:4px 8px }
+  .world-player.active .stage-tracker { flex-basis:100%; order:-1; padding-block:.24em; font-size:.85rem }
+  .world-player.active .stage-tracker[data-region] { padding-bottom:.6em }
+  .world-player.active .stage-tracker[data-region] .stage-tracker-title { display:flex }
+  .world-controls { padding: 0 4px; pointer-events: none; position: absolute; inset: 0; --key: 44px }
+  .world-controls button { pointer-events: auto }
+  .world-move, .world-actions { flex-direction: column }
+  .world-actions button.key-16 { width: 70px; font-size: .95rem; min-height: 56px }
+  .world-player[data-abilities=true] .world-actions .world-key { width:70px }
+  .world-player .veil { font-size: .92rem; gap: .25rem }
+  .world-player .veil button { min-height: 38px; padding-inline: .55em }
+  .world-player .veil h2 { font-size: 1.45rem }
+}

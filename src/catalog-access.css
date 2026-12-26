@@ -1,0 +1,30 @@
+.landing .catalog-skip {
+  position:fixed; top:.5rem; left:.5rem; z-index:10; display:inline-flex; align-items:center;
+  border-radius:.7rem; font-weight:700; padding:.5rem 1rem; color:var(--ink);
+  background:var(--lime); transform:translateY(calc(-100% - 1rem)); transition:none;
+}
+.landing .catalog-skip:focus { transform:none }
+.landing #main-content:focus-visible { outline:2px solid var(--violet); outline-offset:-2px }
+.landing .composer:has(textarea:focus-visible),.landing .browse-search:has(input:focus-visible) {
+  outline:2px solid var(--violet); outline-offset:2px;
+}
+.landing .browse-search { padding-block:0 }
+.landing .browse-search input,.landing .browse-search button { min-block-size:44px }
+.landing .browse-search button { margin-block:0; flex-shrink:0 }
+.landing .feed-cards:focus-visible,.landing .feed-cards :is(a,iframe):focus-visible {
+  outline:3px solid var(--violet); outline-offset:-4px;
+}
+.landing .feed-steps { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:.35em }
+.landing .feed-steps button { min-height:44px; font-size:1rem }
+.landing .feed-steps button[aria-disabled=true] { color:var(--muted); cursor:default }
+@media (max-width:390px) {
+  .landing .feed-steps button { padding:.55em; font-size:.9rem }
+  .landing .feed-steps [role=status] { font-size:.9rem }
+}
+@media (prefers-reduced-motion:reduce) {
+  .landing button:active:not(:disabled),.landing :is(.primary,.outline):active { transform:none }
+}
+@media (forced-colors:active) {
+  .landing :is(.composer,.home-format,.browse-search):focus-within { outline:2px solid Highlight; outline-offset:2px }
+  .landing :is(.browse-toggle[aria-expanded=true],.browse [aria-pressed=true]) { border:2px solid Highlight }
+}

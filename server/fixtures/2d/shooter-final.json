@@ -1,0 +1,57 @@
+{
+  "kind": "world",
+  "schema": 1,
+  "title": "Driftfire Dock",
+  "description": "Pilot a ship along the bottom, shoot the drone three times, and win.",
+  "instructions": "Left and Right move. Hold Action to fire upward. Score 3 hits to win.",
+  "background": "#08111F",
+  "theme": "space",
+  "objects": [
+    {
+      "id": "ship",
+      "shape": "ship",
+      "color": "#6EE7FF",
+      "x": 400,
+      "y": 430,
+      "w": 44,
+      "h": 24,
+      "vx": 0,
+      "vy": 0,
+      "start": true
+    },
+    {
+      "id": "drone",
+      "shape": "drone",
+      "color": "#FF6B6B",
+      "x": 120,
+      "y": 90,
+      "w": 40,
+      "h": 24,
+      "vx": 3,
+      "vy": 0,
+      "start": true
+    },
+    {
+      "id": "shot",
+      "shape": "bolt",
+      "color": "#FFE66D",
+      "x": 0,
+      "y": 0,
+      "w": 8,
+      "h": 18,
+      "vx": 0,
+      "vy": -16,
+      "start": false
+    }
+  ],
+  "variables": [],
+  "rules": [
+    "ship => add x (right-left)*7; set y 430; clamp",
+    "ship if action && tick%10==0 => spawn shot x,y-18,0,-16",
+    "shot touch drone => add score 1; destroy",
+    "shot if y<-20 => destroy",
+    "drone if x<40 => set vx 3",
+    "drone if x>760 => set vx -3",
+    "ship if score>=3 => win"
+  ]
+}

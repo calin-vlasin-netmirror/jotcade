@@ -1,0 +1,47 @@
+.chat-layout .builder-body:has(.play-through) { grid-template-columns:minmax(0,1fr); scroll-padding-block:.4rem }
+.chat-layout .builder-body .play-through { min-width:0; scroll-margin-top:.25rem }
+.play-through button,.play-through select,.play-through input {
+  border:1px solid var(--edge,#454958); background:#11141c; color:inherit; min-width:0;
+  border-radius:.55rem; min-height:44px; padding:.45rem .55rem;
+}
+.play-through input,.play-through select { width:100%; font-size:1rem }
+.play-through button {
+  display:flex; align-items:center; gap:.22rem; justify-content:center; font-weight:600;
+  font-size:.91rem; line-height:1.2; text-align:center; white-space:normal;
+}
+.play-through button:enabled:hover,.play-through button[aria-pressed="true"] {
+  color:#cfd0ff; background:#292a42; border-color:var(--iris,#b1a2ff);
+}
+.play-through button:disabled { opacity:.55 }
+.play-through svg { flex:none; width:1.08em; height:1.08em }
+.play-through .pt-format,.play-through .pt-tabs,.play-through .pt-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.42rem }
+.play-through :is(.pt-format,.pt-tabs) button { flex:1; white-space:nowrap }
+.play-through .pt-format strong { margin-right:.35rem }
+.play-through .pt-tabs .pt-remove { flex:0 0 44px; color:#ffc5cc }
+.play-through .pt-manual button { margin-top:.4rem }
+.play-through .pt-keys { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.35rem; margin-top:.45rem }
+.play-through .pt-keys button { padding-inline:.15rem }
+.play-through .pt-keys svg { width:1.32rem; height:1.32rem }
+.play-through .pt-time { display:grid; grid-template-columns:minmax(0,.65fr) minmax(105px,1.1fr) minmax(118px,1.5fr); gap:.35rem; margin-top:.45rem }
+.play-through .pt-actions { justify-content:space-between; margin-top:.4rem }
+.play-through .pt-actions button { background:none; border:0; padding:.25rem .1rem; color:var(--muted) }
+.play-through button.pt-confirm { background:var(--lime); color:#10120e; border-color:transparent }
+.play-through button.pt-confirm:enabled:hover { background:#d3ff81; color:#10120e; border-color:#d3ff81 }
+.play-through .pt-outcome { display:grid; grid-template-columns:minmax(0,1fr); gap:.5rem }
+.play-through .pt-outcome:has(input) { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) }
+.play-through .pt-route { display:flex; flex-wrap:wrap; list-style:none; gap:.4rem; padding:0; margin:0 }
+.play-through .pt-route button { font-size:.84rem; line-height:1.35; overflow-wrap:anywhere }
+.play-through .pt-route span { color:var(--iris) }
+.chat-layout .builder-body .play-through .pt-hint { margin:.28rem 0 0; font-size:.84rem }
+.chat-layout .builder-body .play-through .pt-error { margin:.28rem 0 0; font-size:.87rem; color:#ffc89f }
+@media(max-width:450px){
+  .chat-layout .builder-body .play-through { padding-inline:.6rem }
+  .play-through .pt-time { grid-template-columns:minmax(0,1fr) minmax(108px,1fr) }
+  .play-through .pt-confirm { grid-column:1/-1 }
+  .play-through .pt-actions button { font-size:.86rem }
+}
+@media(max-width:370px){
+  .play-through .pt-outcome:has(input) { grid-template-columns:minmax(0,1fr) }
+  .play-through .pt-tabs button { padding-inline:.25rem; font-size:.85rem }
+  .play-through .pt-keys button { font-size:.83rem }
+}

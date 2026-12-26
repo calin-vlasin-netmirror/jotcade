@@ -1,0 +1,13 @@
+**
+!scripts/
+scripts/**
+!scripts/blender-worker.mjs
+!scripts/field-job.mjs
+!src/
+src/**
+!src/studio3d/
+src/studio3d/**
+!src/studio3d/blender/
+src/studio3d/blender/**
+!src/studio3d/blender/build_scene.py
+!src/studio3d/blender/build_field.py

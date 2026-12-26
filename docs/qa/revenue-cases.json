@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "currency": "USD",
+  "periodDays": 30,
+  "defaults": {
+    "players": 100000,
+    "roundsPerPlayer": 3,
+    "impressionsPerRound": 1,
+    "netRatePerThousand": 2,
+    "creatorPercent": 80,
+    "costs": 50
+  },
+  "cases": [
+    {
+      "id": "R01",
+      "change": {},
+      "expect": { "impressions": 300000, "receipts": 600, "creator": 480, "platform": 120, "contribution": 70 }
+    },
+    {
+      "id": "R02",
+      "change": { "impressionsPerRound": 0 },
+      "expect": { "impressions": 0, "receipts": 0, "creator": 0, "platform": 0, "contribution": -50 }
+    },
+    {
+      "id": "R03",
+      "change": { "netRatePerThousand": 0.5 },
+      "expect": { "impressions": 300000, "receipts": 150, "creator": 120, "platform": 30, "contribution": -20 }
+    },
+    {
+      "id": "R04",
+      "change": { "netRatePerThousand": 5 },
+      "expect": { "impressions": 300000, "receipts": 1500, "creator": 1200, "platform": 300, "contribution": 250 }
+    },
+    {
+      "id": "R05",
+      "change": { "players": 50000, "roundsPerPlayer": 1.5 },
+      "expect": { "impressions": 75000, "receipts": 150, "creator": 120, "platform": 30, "contribution": -20 }
+    },
+    {
+      "id": "R06",
+      "change": { "players": 125000, "roundsPerPlayer": 1 },
+      "expect": { "impressions": 125000, "receipts": 250, "creator": 200, "platform": 50, "contribution": 0 }
+    },
+    {
+      "id": "R07",
+      "change": { "players": 5, "roundsPerPlayer": 1, "costs": 0 },
+      "expect": { "impressions": 5, "receipts": 0.01, "creator": 0.01, "platform": 0, "contribution": 0 }
+    },
+    {
+      "id": "R08",
+      "change": { "creatorPercent": 70 },
+      "expect": { "impressions": 300000, "receipts": 600, "creator": 420, "platform": 180, "contribution": 130 }
+    }
+  ]
+}

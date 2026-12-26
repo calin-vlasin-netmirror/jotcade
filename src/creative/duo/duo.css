@@ -1,0 +1,44 @@
+.duo-mode{--duo-accent:#ceff4e;max-width:1100px;margin:0 auto;padding:20px;color:#f8f8fb;text-align:center}
+.duo-mode>header,.duo-line,.duo-options,.duo-card form,.duo-pad,.duo-cheers{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.duo-mode>header{border-bottom:1px solid #2b3046;padding:0 0 14px;margin:0 0 16px}
+.duo-mode>header strong{font-size:1.12rem;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.duo-mode>header>span,.duo-hud strong{color:var(--duo-accent);font-size:.93rem}
+.duo-card{background:linear-gradient(145deg,#22273c,#111424);border:1px solid #424961;border-radius:20px;padding:clamp(16px,4vw,36px);max-width:620px;margin:7vh auto 24px;box-shadow:0 25px 65px #0004;text-align:left}
+.duo-card h2{font:inherit;font-size:clamp(24px,4vw,35px);font-weight:800;margin:0}
+.duo-mode p,.duo-mode .duo-options span{color:#c1c8dc;line-height:1.45}
+.duo-mode [role=alert]{color:#ffb47d}
+.duo-mode button{display:inline-flex;gap:7px;justify-content:center;align-items:center;min-height:40px;font-weight:650;cursor:pointer}
+.duo-mode button:disabled{cursor:default;opacity:.48}
+.duo-options{align-items:stretch;margin:24px auto}
+.duo-options button{align-items:flex-start;text-align:left;justify-content:flex-start;flex-direction:column;flex:1 1 160px;background:#20253b;border:1px solid #484e69;border-radius:14px;padding:18px;color:#fff}
+.duo-options button:hover,.duo-options button:focus-visible{border-color:var(--duo-accent);background:#292e43}
+.duo-options .duo-custom{flex-basis:100%;background:linear-gradient(115deg,#253433,#20253b);border-color:#86a66d}
+.duo-actions{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}
+.duo-options svg{color:var(--duo-accent)}
+.duo-options button:nth-child(2) svg{color:#c39aff}
+.duo-options strong{font-size:1.1rem}
+.duo-options span{font-size:.91rem;font-weight:400}
+.duo-mode input{min-width:0;flex:1 1 170px;min-height:46px;padding:9px 12px;background:#101322;border:1px solid #404961;border-radius:11px;color:white;font-size:1rem}
+.duo-mode .duo-link{width:100%;font-size:.9rem}
+.duo-mode code{color:var(--duo-accent);letter-spacing:2px;font-size:1.1rem}
+.duo-line{margin:13px 0}
+.duo-line span{display:inline-flex;align-items:center;gap:7px}
+.duo-hud{justify-content:center;margin:8px auto}
+.duo-hud button{padding:8px}
+.duo-view{position:relative;width:min(100%,125vh);margin:auto;border-radius:14px;overflow:hidden;aspect-ratio:16/9;background:#090c16}
+.duo-view canvas{display:block;outline:none;width:100%;height:100%;touch-action:none}
+.duo-overlay{position:absolute;inset:0;display:flex;gap:10px;align-items:center;justify-content:center;flex-direction:column;background:#080a18cc}
+.duo-overlay strong{font-size:clamp(18px,4vw,34px)}
+.duo-view output{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:#0d1023e0;padding:8px 13px;border-radius:40px;color:var(--duo-accent);pointer-events:none}
+.duo-reticle{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:white;font-size:24px;pointer-events:none;text-shadow:0 1px 4px black}
+.duo-pad,.duo-cheers{justify-content:center;gap:6px;margin-top:12px}
+.duo-pad button{min-width:42px;min-height:44px;touch-action:none;user-select:none;padding:7px}
+.duo-cheers button{font-size:.82rem;padding:7px 12px;min-height:34px;border-radius:25px}
+.duo-pad button:active{background:var(--duo-accent);color:#101322}
+.duo-chat{max-width:550px;margin:12px auto}
+.duo-chat form{display:flex;gap:8px}
+.duo-chat p{text-align:left;overflow-wrap:anywhere;margin:6px auto;font-size:.93rem}
+#root:has(.duo-active)>.app-version{display:none}
+.duo-hud>span{background:#1e2335;border-radius:9px;padding:5px 9px}
+.duo-chat input{font-size:16px}
+@media(max-width:620px){.duo-mode{padding:12px}.duo-card{margin-top:4vh}.duo-card form button{flex:1}.duo-hud{gap:6px;font-size:.85rem}.duo-pad{gap:4px}.duo-pad button{min-width:38px;font-size:.92rem}.duo-mode>header>span{display:none}.duo-active>header{margin-bottom:4px;padding-bottom:5px}.duo-mode p{font-size:.92rem}}

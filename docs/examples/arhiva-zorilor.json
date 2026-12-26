@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "format": "2d",
+  "title": "Arhiva zorilor",
+  "objective": "Apasă A ca să strângi lumină, B ca să cheltui 2 lumină pe cheia liftului, apoi C ca să urci și să câștigi. Scorul devine 100 doar la victorie.",
+  "memory": "Puzzle de lumină și lift într-o bibliotecă de sticlă. Fără mișcare, doar resurse și activare în lanț.",
+  "scenes": [],
+  "scripts": [
+    {
+      "id": "init",
+      "source": "s.light=0;\ns.key=0;\ns.lift=0;\ns.flash=0;\ns.last=0;\ns.sparked=0;\ns.used=0;\ns.points=0;"
+    },
+    {
+      "id": "update",
+      "source": "// @jotcade-composition-v1 {\"systems\":[{\"id\":\"gain\",\"label\":\"Prinde o scânteie\",\"dependsOn\":[]},{\"id\":\"craft\",\"label\":\"Creează cheia liftului\",\"dependsOn\":[\"gain\"]},{\"id\":\"ride\",\"label\":\"Folosește liftul activat\",\"dependsOn\":[\"craft\"]}],\"tests\":[{\"actions\":\"b\",\"field\":\"score\",\"op\":\"eq\",\"value\":0},{\"actions\":\"a;a;b\",\"field\":\"stage\",\"op\":\"gte\",\"value\":1},{\"actions\":\"a;a;b;c\",\"field\":\"score\",\"op\":\"eq\",\"value\":100},{\"actions\":\"c\",\"field\":\"score\",\"op\":\"eq\",\"value\":0}]}\nstep_gain();\nstep_craft();\nstep_ride();"
+    },
+    {
+      "id": "draw",
+      "source": "gradient('#0d1b2a','#1f3b57');\nrect(90,52,780,400,'#10263a');\nrect(120,82,120,320,'#16354f');\nrect(720,82,120,320,'#16354f');\nline(210,82,210,402,'#87b7d9',2);\nline(750,82,750,402,'#87b7d9',2);\nrect(436,130,88,240,'#2a4c67');\nrect(444,140,72,220,'#6c86a6');\nrect(456,148,48,44,'#cfeaff');\nrect(456,214,48,44,'#cfeaff');\nrect(456,280,48,44,'#cfeaff');\ncircle(480,390,38,'#d8efff');\ncircle(480,390,22,'#7bc7ff');\ncircle(480,390,12,'#f8f0a6');\ncircle(650,186,14,'#ffd86b');\ncircle(700,168,12,'#ffd86b');\ncircle(744,190,10,'#ffd86b');\ncircle(246,186,8,'#ffffff');\ncircle(280,162,6,'#ffffff');\ncircle(320,196,9,'#ffffff');\ncircle(356,156,7,'#ffffff');\ncircle(394,204,8,'#ffffff');\nrect(154,308,72,18,'#5b6e82');\nrect(146,294,88,14,'#31475d');\nrect(158,282,64,12,'#d9f1ff');\ncircle(190,274,16,'#ffd86b');\ncircle(190,274,8,'#fff5bf');\ntext('Lumina: '+s.light,480,34,24,'#ffffff','center');\ntext('Cheia: '+s.key,480,62,24,'#ffffff','center');\ntext('Lift: '+(s.lift? 'activ':'oprit'),480,90,24,'#ffffff','center');\ntext('A = scânteie  B = cheie  C = lift',480,508,22,'#ffffff','center');\ntext('Scor: '+score(),480,476,24,'#ffffff','center');"
+    },
+    {
+      "id": "gain",
+      "source": "function step_gain(){\nif(i.pressA&&(true)){\ns.light+=1;\ns.flash=12;\ns.last=1;\n}\n}"
+    },
+    {
+      "id": "craft",
+      "source": "function step_craft(){\nif(i.pressB&&(s.light>=2)){\ns.light-=2;\ns.key=1;\ns.lift=1;\ns.last=2;\n}\n}"
+    },
+    {
+      "id": "ride",
+      "source": "function step_ride(){\nif(i.pressC&&(s.lift==1)){\ns.used=1;\nscore(100);\nwin();\n}\n}"
+    }
+  ]
+}

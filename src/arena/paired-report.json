@@ -1,0 +1,167 @@
+{
+  "summary": {
+    "first": 1,
+    "pairs": 100,
+    "games": 200,
+    "sideWins": [
+      100,
+      100
+    ],
+    "bothBlue": 19,
+    "bothRed": 19,
+    "bothSameDraft": 62,
+    "firstKill": [
+      104,
+      96
+    ],
+    "timeout": 39,
+    "meanSeconds": 375,
+    "kills": [
+      4269,
+      4159
+    ]
+  },
+  "hero": {
+    "flint": {
+      "games": 104,
+      "wins": 63,
+      "kills": 355,
+      "deaths": 350,
+      "levels": 1590
+    },
+    "sable": {
+      "games": 110,
+      "wins": 65,
+      "kills": 802,
+      "deaths": 284,
+      "levels": 1833
+    },
+    "lumen": {
+      "games": 108,
+      "wins": 51,
+      "kills": 453,
+      "deaths": 264,
+      "levels": 1685
+    },
+    "vireo": {
+      "games": 108,
+      "wins": 55,
+      "kills": 236,
+      "deaths": 442,
+      "levels": 1651
+    },
+    "razorfin": {
+      "games": 114,
+      "wins": 32,
+      "kills": 307,
+      "deaths": 1001,
+      "levels": 1429
+    },
+    "silica": {
+      "games": 92,
+      "wins": 47,
+      "kills": 320,
+      "deaths": 366,
+      "levels": 1417
+    },
+    "pip": {
+      "games": 88,
+      "wins": 52,
+      "kills": 555,
+      "deaths": 474,
+      "levels": 1391
+    },
+    "rime": {
+      "games": 90,
+      "wins": 49,
+      "kills": 367,
+      "deaths": 473,
+      "levels": 1466
+    },
+    "dawn": {
+      "games": 104,
+      "wins": 47,
+      "kills": 241,
+      "deaths": 449,
+      "levels": 1605
+    },
+    "umbra": {
+      "games": 110,
+      "wins": 49,
+      "kills": 456,
+      "deaths": 302,
+      "levels": 1639
+    },
+    "briar": {
+      "games": 108,
+      "wins": 58,
+      "kills": 269,
+      "deaths": 376,
+      "levels": 1583
+    },
+    "kestrel": {
+      "games": 104,
+      "wins": 50,
+      "kills": 520,
+      "deaths": 613,
+      "levels": 1582
+    },
+    "vega": {
+      "games": 88,
+      "wins": 39,
+      "kills": 257,
+      "deaths": 202,
+      "levels": 1373
+    },
+    "fen": {
+      "games": 86,
+      "wins": 50,
+      "kills": 318,
+      "deaths": 351,
+      "levels": 1267
+    },
+    "cinder": {
+      "games": 114,
+      "wins": 52,
+      "kills": 557,
+      "deaths": 833,
+      "levels": 1693
+    },
+    "tide": {
+      "games": 96,
+      "wins": 49,
+      "kills": 291,
+      "deaths": 380,
+      "levels": 1466
+    },
+    "reed": {
+      "games": 88,
+      "wins": 52,
+      "kills": 465,
+      "deaths": 236,
+      "levels": 1407
+    },
+    "quartz": {
+      "games": 86,
+      "wins": 36,
+      "kills": 277,
+      "deaths": 467,
+      "levels": 1300
+    },
+    "wisp": {
+      "games": 94,
+      "wins": 53,
+      "kills": 220,
+      "deaths": 132,
+      "levels": 1497
+    },
+    "silk": {
+      "games": 108,
+      "wins": 51,
+      "kills": 437,
+      "deaths": 434,
+      "levels": 1592
+    }
+  },
+  "digest": "65475ffcfddb71ba00535c25eea9f9e4169d04e87a5626cd157b4bcced1fa698"
+}

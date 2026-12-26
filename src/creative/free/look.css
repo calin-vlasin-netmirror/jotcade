@@ -1,0 +1,68 @@
+dialog:has(.look-editor) { width:min(64rem,calc(100vw - 1.1rem)); max-width:100%; text-align:left }
+dialog:has(.look-editor) .dialog-body { padding:clamp(.9rem,3vw,1.6rem); display:grid; grid-template-columns:minmax(0,1fr); gap:1rem }
+.look-editor { color:#f3f5ff; font-size:.94rem; line-height:1.4; text-align:left }
+.look-layout { display:grid; grid-template-columns:minmax(0,1.75fr) minmax(19rem,1fr); gap:1.3rem; align-items:start }
+.look-layout section { position:sticky; top:0; min-width:0; background:#151724; z-index:1; border-radius:.75rem }
+.look-layout section canvas { display:block; width:100%; height:auto; aspect-ratio:16/9; background:#0b0d17; border:1px solid #373c54; border-radius:.75rem }
+.look-editor p,.look-editor small,.look-caption { font-size:.86rem; color:#c1cce0; margin:0; overflow-wrap:anywhere }
+.look-editor p[role=alert] { color:#ffcc91; padding-top:.75rem }
+.look-caption,.look-object,.look-editor footer { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; justify-content:space-between }
+.look-caption { padding:.2rem .35rem }
+.look-caption button { padding:.4rem; min-height:40px; color:var(--lime); font-weight:630 }
+.look-caption button[aria-pressed=true] { background:#adf53422; border-radius:.55rem }
+.look-pane { display:grid; gap:1rem; min-width:0 }
+.look-camera { border:1px solid #3c4258; border-radius:.75rem; background:#151927; min-width:0 }
+.look-camera summary,.look-camera label span,.camera-actions,.camera-actions button { display:flex; align-items:center; gap:.45rem }
+.look-camera summary { cursor:pointer; min-height:44px; padding:.6rem .75rem; font-weight:650; list-style:none }
+.look-camera summary::-webkit-details-marker { display:none }
+.look-camera summary small { font-weight:500; margin-left:auto }
+.look-camera svg { width:1.08rem; height:1.08rem; color:var(--lime); flex:none }
+.look-camera[open] summary svg:last-child { transform:rotate(180deg) }
+.look-camera > div { padding:.25rem .8rem .85rem }
+.look-camera label { display:block; font-size:.9rem }
+.look-camera label span { justify-content:space-between }
+.look-camera label b { font-variant-numeric:tabular-nums; color:var(--lime) }
+.look-camera input[type=range] { width:100%; display:block; padding:0; margin:0; height:2.25rem; min-height:0; cursor:pointer; accent-color:var(--lime) }
+.camera-actions { justify-content:space-between; flex-wrap:wrap; margin-bottom:.4rem }
+.camera-actions button { min-height:40px; font-size:.85rem; color:var(--lime); font-weight:650 }
+.camera-actions button:last-child { margin-left:auto }
+.look-camera :focus-visible { outline:2px solid var(--lime); outline-offset:2px; border-radius:.4rem }
+@media(pointer:coarse) {
+  .look-camera input[type=range],.camera-actions button { min-height:44px }
+}
+.look-editor fieldset { border:none; min-width:0; padding:0; margin:0 }
+.look-editor legend { font-size:1rem; font-weight:700; margin:0 0 .42rem; padding:0 }
+.look-skies { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.36rem }
+.look-skies button,.look-swatches button { border:1px solid #393f58; background:#1b1f30; color:#dde4f7; padding:3px; font-weight:600; font-size:.84rem; border-radius:.62rem; overflow:hidden }
+.look-skies button[aria-pressed=true],.look-swatches button[aria-pressed=true],.look-skies button:hover,.look-swatches button:hover { color:var(--lime); border-color:var(--lime); background:#bbff4222 }
+.look-skies span { display:grid; place-content:center; height:2.4rem; border-radius:.42rem; margin-bottom:.18rem }
+.look-skies span svg { color:white; background:#0b0f22ce; width:1.42rem; height:1.42rem; padding:3px; border-radius:100% }
+.look-skies span { background:url(./sky-swatches.webp) 0% 0% / 300% 200%; height:auto; aspect-ratio:16/9 }
+.look-skies [data-kind=grove] { background-position:50% 0% }
+.look-skies [data-kind=reef] { background-position:100% 0% }
+.look-skies [data-kind=dunes] { background-position:0% 100% }
+.look-skies [data-kind=orbit] { background-position:50% 100% }
+.look-skies [data-kind=skyline] { background-position:100% 100% }
+.look-swatches { display:flex; flex-wrap:wrap; gap:.3rem; max-height:5.9rem; overflow:auto; padding:.2rem }
+.look-swatches button { height:2.4rem; width:2.4rem; border-radius:50%; padding:.21rem }
+.look-swatches span { display:block; height:100%; border-radius:50% }
+.look-object { margin:.5rem 0 }
+.look-pane .locate-swatch { display:inline-flex; align-items:center; gap:.35rem; color:var(--lime); font-size:.88rem; min-height:38px }
+.look-pane .locate-swatch[aria-pressed=true] { color:#ff88e0 }
+.locate-swatch svg { width:1.15em; height:1.15em }
+.look-object label { display:flex; align-items:center; gap:.5rem; flex:1; overflow-wrap:anywhere; min-width:0 }
+.look-object small { display:block; font-variant-numeric:tabular-nums }
+.look-object input[type=color],.look-object select { width:44px; min-width:44px; border:1px solid #525873; padding:.25rem; height:44px; background:#171929; border-radius:.6rem; color:inherit; cursor:pointer }
+.look-object select { width:auto; font-size:1rem }
+.look-editor footer { border-top:1px solid #34384f; padding-top:1rem; margin-top:1rem }
+.look-editor footer small { margin-right:auto }
+.look-editor footer button { padding:.55rem .8rem; min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:.36rem; font-size:.94rem; white-space:normal }
+.look-editor footer svg { width:1rem;height:1rem }
+@media(max-width:790px) {
+  .look-layout { grid-template-columns:minmax(0,1fr); gap:.55rem }
+  .look-layout section { max-width:100%; width:min(100%,58vh); justify-self:center }
+  .look-editor footer small { flex-basis:100% }
+  .look-editor footer button { flex:1; padding:.55rem .3rem }
+  .look-editor footer .primary { flex:1.7 }
+}
+@media(max-height:540px) { .look-layout section { position:static } }

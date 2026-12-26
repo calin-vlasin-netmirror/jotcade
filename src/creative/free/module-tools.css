@@ -1,0 +1,26 @@
+.module-tools{margin:.35rem 0;min-width:0;border:1px solid var(--edge);border-radius:.75rem;background:#101322}
+.project-browser .module-tools summary{padding:.75rem;gap:.45rem;font-size:.92rem}
+.project-browser .module-tools summary svg{width:1.1rem}
+.project-browser .module-tools[open] summary>svg:last-child{transform:rotate(180deg)}
+.module-area,.module-area label{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem}
+.module-area{padding:0 .75rem .8rem;font-size:.88rem}
+.module-area label{gap:.2rem;font-weight:600}
+.module-budget{display:grid;grid-template-columns:1fr auto;gap:.25rem .5rem;color:var(--muted);font-size:.82rem}
+.module-budget progress{grid-column:1/-1;width:100%;height:.35rem;accent-color:var(--lime)}
+.module-file,.module-templates{display:flex;align-items:center;gap:.3rem}
+.module-file{justify-content:space-between;border-bottom:1px solid var(--edge)}
+.module-area code{overflow-wrap:anywhere;color:#bfd6ff}
+.module-templates{flex-wrap:wrap;padding:.2rem;background:#20243a;border-radius:.65rem}
+.module-templates button{flex:1;min-height:40px;padding:.2rem .55rem;font-weight:600}
+.module-templates button[aria-pressed=true]{border-radius:.45rem;color:#101322;background:var(--lime)}
+.project-browser .module-area textarea,.project-browser .module-area input{padding:.6rem .65rem;width:100%;font-size:1rem;border-radius:.55rem;border:1px solid var(--edge);color:var(--white);background:#090c18;margin:0}
+.project-browser .module-area textarea{font:.84rem/1.5 ui-monospace,monospace;resize:vertical;min-height:8rem}
+.project-browser .module-area small{margin:0}
+.project-browser .module-area [role=alert]{color:#ffbe8d;overflow-wrap:anywhere}
+.module-purchase{display:grid;gap:.45rem;min-width:0;overflow-wrap:anywhere;padding:.65rem;border:1px solid var(--edge);border-radius:.65rem}
+.module-purchase p{margin:0;color:var(--muted)}
+.module-file code{margin-right:auto}
+.module-io{display:flex;flex-wrap:wrap;gap:.4rem}
+.module-io input[hidden]{display:none}
+.module-review{grid-template-columns:minmax(0,1fr);border-color:var(--lime)}
+.module-review pre{white-space:pre-wrap;overflow:auto;max-height:14rem;font:.8rem/1.45 ui-monospace,monospace;background:#0a0c19;padding:.6rem}

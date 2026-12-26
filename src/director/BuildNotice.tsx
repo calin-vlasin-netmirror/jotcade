@@ -1,0 +1,157 @@
+import {useCallback,useEffect,useMemo,useRef,useState,type MouseEvent} from 'react'
+import {Cloud,Play,X} from 'lucide-react'
+import type {BuildRecord} from './jobs'
+import {api} from '../projects'
+
+type Props={job:BuildRecord;change:(job:BuildRecord)=>void;open:()=>void;dismiss:()=>void}
+const phases={design:'Planning',build:'Building & testing',review:'Checking visuals',repair:'Repairing'}
+const status={complete:'Draft ready',ready:'Plan ready',stopped:'Needs attention',cancelled:'Stopped'}
+
+type NoticeState={job?:BuildRecord;active:boolean}
+const activeBuild=(job:BuildRecord)=>job.status==='running'||job.status==='ready'||job.status==='stopped'
+
+// Session handles belong to one conversation. The account's last handle can
+// indicate work in My builds, but cannot identify an untitled conversation.
+export function noticeHandles(owner:string,thread:string,projectId?:string){
+  const user=encodeURIComponent(owner)
+  const key='jotcade.background.v1.'+user+'.'+thread
+  const lastKey='jotcade.developer.v1.'+user
+  function save(id:string,submitted=false){
+    try{sessionStorage.setItem(key,id)}catch{/* Optional tab recovery. */}
+    if(submitted)try{localStorage.setItem(lastKey,id)}catch{/* Optional cross-tab indicator. */}
+  }
+  async function restore(read:(id:string)=>Promise<BuildRecord>):Promise<NoticeState|undefined>{
+    let scoped:string|null=null,last:string|null=null
+    try{scoped=sessionStorage.getItem(key)}catch{/* Storage can be disabled. */}
+    if(!scoped)try{last=localStorage.getItem(lastKey)}catch{/* Optional. */}
+    const id=scoped||last
+    if(!id)return
+    const build=await read(id)
+    if(build.id!==id||build.status==='cancelled'||projectId&&build.projectId!==projectId)return
+    // An empty session value explicitly dismissed this notice. It must
+    // survive a reload without erasing a running job in another tab.
+    const attach=!!scoped||scoped===null&&!!projectId
+    return {job:attach?build:undefined,active:activeBuild(build)}
+  }
+  return {key,save,restore}
+}
+
+export function useBuildNotices(owner:string|undefined,thread:string,projectId:string|undefined,eligible:boolean){
+  const handles=useMemo(()=>owner&&eligible?noticeHandles(owner,thread,projectId):undefined,
+    [owner,thread,projectId,eligible])
+  const scope=handles?.key??''
+  const [state,setState]=useState<NoticeState&{scope:string}>({scope,active:false})
+  const generation=useRef(0)
+  useEffect(()=>{
+    const token=++generation.current
+    setState({scope,active:false})
+    if(!handles)return
+    void handles.restore(async id=>
+      (await api<{build:BuildRecord}>('/api/builds',{action:'status',id})).build
+    ).then(result=>{
+      if(result&&token===generation.current)setState({...result,scope})
+    }).catch(()=>{/* The creator can still open My builds. */})
+    return ()=>{generation.current++}
+  },[scope,handles])
+  const cloudJob=scope&&state.scope===scope?state.job:undefined
+  const setCloudActive=useCallback((active:boolean)=>{
+    setState(prev=>prev.scope===scope&&prev.active!==active?{...prev,active}:prev)
+  },[scope])
+  const setCloudJob=useCallback((next:BuildRecord)=>{
+    setState(prev=>prev.scope===scope&&prev.job?.id===next.id&&next.seq>=prev.job.seq?
+      {scope,job:next,active:activeBuild(next)}:prev)
+  },[scope])
+  function track(next:BuildRecord|undefined,submitted=false){
+    if(!handles)return
+    // Browsing a past record in My builds is not a new submission.
+    if(next&&!submitted&&next.id!==cloudJob?.id&&(!projectId||projectId!==next.projectId))return
+    generation.current++
+    handles.save(next?.id??'',submitted)
+    setState(prev=>({scope,job:next,active:next?activeBuild(next):prev.scope===scope&&prev.active}))
+  }
+  return {cloudJob,cloudActive:state.scope===scope&&state.active,setCloudActive,setCloudJob,track,
+    leaveCloud:()=>track(undefined)}
+}
+
+// The preview URL always opens the project's latest version, never an
+// arbitrary revision. Do not label somebody's later edit as this simulation.
+export function playableDraft(job:BuildRecord){
+  const version=job.playableVersion
+  if(!job.projectId||!version||version!==job.version||version!==(job.currentVersion??job.version)||
+    version===job.verifiedVersion)return
+  return {version,href:'/studio/'+job.projectId+'#preview'}
+}
+
+export function buildLabel(job:BuildRecord){
+  if(job.currentVersion!==undefined&&job.currentVersion!==job.version)return 'Draft changed'
+  if(playableDraft(job)&&(job.phase==='repair'||job.phase==='review')){
+    if(job.status==='stopped')return job.phase==='repair'?'Repair paused':'Review paused'
+    if(job.status==='running')return job.phase==='repair'?'Repairing in background':'Testing in background'
+  }
+  if(job.status==='ready'&&job.index>0)return 'Paused'
+  if(job.status!=='running')return status[job.status]
+  if(job.phase==='build'&&job.recovery)return 'Rebuilding'
+  return phases[job.phase]
+}
+
+// Only poll a read. A dropped response must never trigger a second paid action.
+export function useBuildStatus(job:BuildRecord|undefined,change:(job:BuildRecord)=>void,interval:number){
+  const [problem,setProblem]=useState('')
+  useEffect(()=>{
+    setProblem('')
+    if(!job||job.status!=='running')return
+    let active=true,timeout:number
+    const poll=async()=>{
+      if(!active)return
+      if(document.hidden){timeout=window.setTimeout(poll,4500);return}
+      try{
+        const {build}=await api<{build:BuildRecord}>('/api/builds',{action:'status',id:job.id})
+        if(!active)return
+        if(build.id!==job.id||build.seq<job.seq){timeout=window.setTimeout(poll,interval);return}
+        setProblem('')
+        if(build.seq>job.seq||build.status!==job.status||build.currentVersion!==job.currentVersion||
+          build.verifiedVersion!==job.verifiedVersion||build.playableVersion!==job.playableVersion)change(build)
+        else timeout=window.setTimeout(poll,interval)
+      }catch(error){
+        if(!active)return
+        if(error instanceof Error&&'status' in error&&[401,403,404].includes(Number(error.status))){
+          setProblem(error.message)
+          return
+        }
+        setProblem('Reconnecting…')
+        timeout=window.setTimeout(poll,5000)
+      }
+    }
+    timeout=window.setTimeout(poll,interval)
+    return ()=>{active=false;window.clearTimeout(timeout)}
+  },[job,change,interval])
+  return problem
+}
+
+// A fragment-only navigation would keep the pre-build version in Studio.
+export function openBuild(event:MouseEvent<HTMLAnchorElement>){
+  if(event.button!==0||event.metaKey||event.altKey||event.ctrlKey||event.shiftKey||event.defaultPrevented)return
+  const link=event.currentTarget
+  if(link.pathname!==location.pathname)return
+  event.preventDefault()
+  window.history.replaceState(null,'',link.href)
+  location.reload()
+}
+
+export function BuildNotice({job,change,open,dismiss}:Props){
+  const problem=useBuildStatus(job,change,3200)
+  const playable=playableDraft(job)
+  const stale=job.currentVersion!==undefined&&job.version!==job.currentVersion
+  const label=!stale&&job.status==='running'&&job.pauseRequested?'Pausing after this step':buildLabel(job)
+  const count=job.design&&job.index+'/'+job.design.steps.length+' verified'
+  return <div className="flow-background" data-playable={!!playable}>
+    <button onClick={open}><Cloud aria-hidden="true"/><span role="status">{problem||label}
+      {playable?<small>v{playable.version} saved{count&&' · '+count}</small>:!problem&&!stale&&count?' · '+count:''}</span></button>
+    {playable&&<a className="play-build" onClick={openBuild} href={playable.href}><Play aria-hidden="true"/>Play draft</a>}
+    {job.projectId&&job.verifiedVersion&&job.verifiedVersion!==(job.currentVersion??job.version)?
+      <a onClick={openBuild} href={'/studio/'+job.projectId+'#versions'}>Tested v{job.verifiedVersion}</a>:
+      !playable&&job.projectId&&(stale||job.index>0||job.verifiedVersion)&&
+        <a onClick={openBuild} href={'/studio/'+job.projectId+'#preview'}>{stale?'Open latest draft':'Open draft'}</a>}
+    <button aria-label="Hide build status" title="Hide status. Any running build continues." onClick={dismiss}><X aria-hidden="true"/></button>
+  </div>
+}

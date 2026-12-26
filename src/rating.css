@@ -1,0 +1,27 @@
+.game-rating {
+  display: inline-flex; align-items: center; gap: 6px; color: #b9bcd4;
+  font-size: .94rem; font-weight: 500; line-height: 1.45;
+}
+.game-rating svg { width: 17px; height: 17px; color: #ffce54 }
+.game-rating strong { color: #fff; font-weight: 700 }
+.card .game-rating { margin-top: 8px }
+.review-card-link {
+  display: flex; width: fit-content; align-items: center; flex-wrap: wrap;
+  gap: 4px 12px; min-height: 44px; margin-top: 5px;
+  color: var(--lime); font-weight: 600; font-size: .94rem;
+}
+.review-card-link:hover { text-decoration: underline }
+.game-issue { display: flex; justify-content: center; padding: 12px 0 20px }
+.game-issue .text-action { display: inline-flex; gap: 8px; align-items: center; font-size: .94rem; min-height: 44px; color: #b9bcd4 }
+.game-issue .text-action:hover { color: white }
+.game-issue-form { display: grid; gap: 14px; text-align: left }
+.game-issue-form label { display: grid; gap: 8px; font-weight: 600 }
+.game-issue-form select, .game-issue-form textarea {
+  width: 100%; padding: 12px; font-family: inherit;
+  font-size: 16px; font-weight: 400; line-height: 1.45; color: white; resize: vertical;
+  border-radius: 12px; background: var(--ink); border: 1px solid #525573;
+}
+.game-issue-form select { min-width: 0; text-overflow: ellipsis; cursor: pointer }
+.game-issue-form label { min-width: 0 }
+.game-issue-form small { color: #b9bcd4; justify-self: end; margin-top: -10px }
+.game-issue-form [role=alert] { color: #ffa8ae }

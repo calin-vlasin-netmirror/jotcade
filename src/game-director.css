@@ -1,0 +1,11 @@
+.jc-director,.jc-director-report,.jc-director-step{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;overflow-wrap:anywhere}
+.jc-director .jc-director-step{padding:1rem;border:1px solid #393d56;background:#13162a;border-radius:.85rem}
+.jc-director .jc-director-step button{justify-self:start}
+.jc-director .jc-facts,.jc-director .jc-director-actions{display:flex;flex-wrap:wrap;gap:.4rem}
+.jc-facts span{border-radius:7px;padding:.3rem .5rem;font-size:.85rem;background:#282c40;color:#c6cbdf}
+.jc-facts b,.jc-director strong svg{color:#d9ff75}
+.jc-director strong svg{width:1.2em;vertical-align:middle}
+.jc-director-report{padding-top:1rem;border-top:1px solid #444961}
+.jc-director-report p,.jc-director-step p{font-size:.94rem}
+.jc-director img{width:100%}
+.jc-director label,.jc-director button{min-width:0;white-space:normal}

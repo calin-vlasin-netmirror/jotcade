@@ -1,0 +1,111 @@
+import {expect,it,vi} from 'vitest'
+import type {Page} from '@cloudflare/puppeteer'
+import {baseConfig} from '../../src/game/engine'
+import {mazeAdventure} from '../../src/game3d/adventure'
+import {arenaWorld} from '../../src/arena/project'
+import {capturePlayer,playInBrowser,resource,type PlayerRun} from './browser'
+import {reviewVisuals} from './index'
+
+const device=vi.hoisted(()=>({launch:vi.fn()}))
+vi.mock('@cloudflare/puppeteer',()=>device)
+function setup(config:PlayerRun['game']['config']=baseConfig){
+  const fetch=vi.fn(async()=>new Response('buffer',{headers:{'Content-Type':'text/javascript'}}))
+  const run:PlayerRun={game:{title:'Test',description:'Local',config},binding:{} as PlayerRun['binding'],assets:{fetch}}
+  const jpeg=new Uint8Array(1800)
+  jpeg.set([255,216]);jpeg.set([255,217],1798)
+  const states=[1,6,14].map((tick,i)=>({tick,ready:true,renderer:'kind' in config?'webgl2':'canvas2d',status:'running',x:0,y:20,
+    width:960,height:540,jumps:i?1:0,heroX:100+i,z:10-i}))
+  const keyboard={down:vi.fn(),press:vi.fn(),up:vi.fn()}
+  let index=0
+  const shot=vi.fn(async()=>jpeg)
+  const page={on:vi.fn(),setDefaultTimeout:vi.fn(),setViewport:vi.fn(),setRequestInterception:vi.fn(),goto:vi.fn(),keyboard,
+    evaluate:vi.fn(async(expr:unknown)=>expr==='window.jotcadeFrame()'?states[index++]:true),
+    waitForFunction:vi.fn(),screenshot:shot} as unknown as Page
+  const close=vi.fn(async()=>{})
+  device.launch.mockResolvedValue({newPage:async()=>page,close})
+  return {run,page,fetch,keyboard,shot,states,close,jpeg}
+}
+
+it('never forwards credentials, other artwork or arbitrary URLs to the private player assets',async()=>{
+  const {run,fetch}=setup()
+  const base='https://game.invalid'
+  for(const url of ['https://example.org/assets/x.js',base+'/api/session',base+'/assets/x.js?key=foo',base+'/assets/../api/session',base+'/api/artwork/other']){
+    expect(await resource(url,'GET',run)).toBeUndefined()
+  }
+  expect(await resource(base+'/assets/a.js','POST',run)).toBeUndefined()
+  run.game.artwork={background:'private'}
+  run.files={private:btoa('picture'),other:btoa('private file')}
+  expect(await resource(base+'/api/artwork/other','GET',run)).toBeUndefined()
+  expect((await resource(base+'/api/artwork/private','GET',run))?.body.toString()).toBe('picture')
+  expect(fetch).not.toHaveBeenCalled()
+  expect((await resource(base+'/assets/a.js','GET',run))?.contentType).toBe('text/javascript')
+  expect(fetch).toHaveBeenCalledOnce()
+})
+
+it.each([['runner',baseConfig,'ArrowUp'],['fps',mazeAdventure(),'KeyW'],['arena',arenaWorld(),'KeyA']] as const)(
+  'presses and releases real keys and samples the game rectangle for %s',async(_,config,key)=>{
+    const {run,page,keyboard,shot}=setup(config)
+    const review=await playInBrowser(page,run)
+    expect(keyboard.down).toHaveBeenCalledWith(key)
+    expect(keyboard.up).toHaveBeenCalledWith(key)
+    expect(review.browser.ticks).toEqual([1,6,14])
+    expect(shot).toHaveBeenCalledWith(expect.objectContaining({clip:{x:0,y:20,width:960,height:540}}))
+    expect(review.images).toHaveLength(3)
+  })
+
+it('rejects a game that ignores the controls, a damaged capture and a wrong renderer',async()=>{
+  const {run,page,states}=setup()
+  states.forEach(s=>s.jumps=0)
+  await expect(playInBrowser(page,run)).rejects.toThrow('jump')
+  const broken=setup()
+  broken.jpeg[0]=0
+  await expect(playInBrowser(broken.page,broken.run)).rejects.toThrow('incomplete')
+  const fallback=setup(mazeAdventure())
+  fallback.states[0].renderer='canvas2d'
+  await expect(playInBrowser(fallback.page,fallback.run)).rejects.toThrow('webgl2')
+})
+
+it('sends actual individual frames for vision, stores only the review, and closes the session',async()=>{
+  const {run,close}=setup(mazeAdventure())
+  run.files={unused:'never-send-these-bytes'}
+  const send=vi.fn(async(_url:RequestInfo|URL,_init?:RequestInit)=>Response.json({
+    status:'completed',usage:{input_tokens:123,output_tokens:10,input_tokens_details:{cached_tokens:0}},
+    output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({status:'repair',
+      issues:[{frame:2,code:'clipping',observation:'The HUD clips the health gauge.'}],summary:'Gauge clipped.'})}]}],
+  }))
+  const output=await reviewVisuals({player:run,native:{engine:'fps',config:run.game.config},key:'no-leak',send,intent:'Explore'})
+  expect(close).toHaveBeenCalledOnce()
+  expect(device.launch).toHaveBeenCalledWith(run.binding,{lab:true,recording:false,guardrails:{allowedDomains:[]}})
+  expect(output).toMatchObject({frames:3,status:'repair',browser:{renderer:'webgl2',ticks:[1,6,14]}})
+  expect(output.issues[0]).toContain('Tick 6.')
+  const body=String(send.mock.calls[0][1]?.body)
+  expect(body).not.toMatch(/never-send-these-bytes|no-leak/)
+  expect(JSON.parse(body).input[0].content.slice(1)).toEqual(Array(3).fill(expect.objectContaining({
+    type:'input_image',detail:'high',image_url:expect.stringMatching(/^data:image\/jpeg;base64,/)})))
+  expect(JSON.stringify(output)).not.toContain('base64')
+})
+
+it('can recover a transient launch failure but respects explicit capacity and access errors',async()=>{
+  const {run,close}=setup()
+  device.launch.mockClear().mockRejectedValueOnce(Error('temporary connection reset'))
+  const capture=await capturePlayer(run)
+  expect(capture.images).toHaveLength(3)
+  expect(device.launch).toHaveBeenCalledTimes(2)
+  expect(close).toHaveBeenCalledOnce()
+  for(const status of [403,429]){
+    device.launch.mockClear().mockRejectedValueOnce(Error(String(status)))
+    await expect(capturePlayer(run)).rejects.toThrow()
+    expect(device.launch).toHaveBeenCalledOnce()
+  }
+})
+
+it('never pays for vision or substitutes a layout if capture fails, and releases held keys',async()=>{
+  const {run,close,keyboard,shot}=setup()
+  shot.mockResolvedValueOnce(new Uint8Array([255,216,...Array(1600).fill(0),255,217])).mockRejectedValueOnce(Error('blocked'))
+  const send=vi.fn()
+  const output=await reviewVisuals({player:run,native:{engine:'runner',config:baseConfig},key:'test',send,intent:'Jump'})
+  expect(output).toMatchObject({status:'unverified',reason:'capture',providerAttempted:false})
+  expect(keyboard.up).toHaveBeenCalledWith('ArrowUp')
+  expect(close).toHaveBeenCalledOnce()
+  expect(send).not.toHaveBeenCalled()
+})

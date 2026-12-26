@@ -1,0 +1,43 @@
+{
+  "kind": "world",
+  "schema": 1,
+  "title": "Neon Catch Lane",
+  "description": "Move the paddle to catch falling diamonds one by one. Reach five points to win.",
+  "instructions": "Use Left and Right to move the paddle. Catch each diamond for 1 point. If you miss, it respawns at the top. Reach 5 points to win.",
+  "background": "#08111F",
+  "theme": "neon",
+  "objects": [
+    {
+      "id": "paddle",
+      "shape": "bar",
+      "color": "#39FF14",
+      "x": 400,
+      "y": 448,
+      "w": 120,
+      "h": 18,
+      "vx": 0,
+      "vy": 0,
+      "start": true
+    },
+    {
+      "id": "gem",
+      "shape": "diamond",
+      "color": "#00F0FF",
+      "x": 32,
+      "y": 0,
+      "w": 24,
+      "h": 24,
+      "vx": 0,
+      "vy": 4,
+      "start": true
+    }
+  ],
+  "variables": [],
+  "rules": [
+    "paddle => add x (right-left)*6; clamp",
+    "gem => add y 4",
+    "gem if y>480 => set y 0; set x 32+rand%736",
+    "paddle touch gem => add score 1; set y 0; set x 32+rand%736",
+    "paddle if score>=5 => win"
+  ]
+}

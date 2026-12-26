@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "jotcade-ai-staging",
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "main": "server/staging/ai.ts",
+  "compatibility_date": "2026-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "browser": { "binding": "BROWSER" },
+  "assets": {
+    "directory": "./dist-qa", "binding": "QA_ASSETS",
+    "run_worker_first": true, "html_handling": "none"
+  },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [],
+  // Staging only. Set both Workers to "metered" to re-enable request and cost ceilings.
+  "vars": { "STAGING_TEST_MODE": "open" },
+  // Service binding only. Set OPENAI_API_KEY and optional JOTCADE_PAUSED as Worker secrets.
+  "durable_objects": {
+    "bindings": [{ "name": "PREVIEW_QUOTA", "class_name": "StagingQuota" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["StagingQuota"] }
+  ]
+}

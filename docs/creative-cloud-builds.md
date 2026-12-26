@@ -1,0 +1,114 @@
+# AI Game Developer on staging
+
+## Start from a single prompt
+
+In Studio, leave **Auto** selected, describe a game and select **Review build**. Read the combined brief and the estimated reservations. Select **Start cloud build** to authorize the work. Reviewing the brief and switching modes are free. Direct questions still use chat. **Quick build** switches to a single generation in chat. **Tools → Manual steps** is the separate, tab-based workflow for hand-written tests and project conversion.
+
+Check **Build engine** before starting. For a new project, Studio can suggest MOBA, FPS maze or Runner from your brief. Change the selector for a different engine. A saved project keeps its engine, including when you return from a different device. To change engines start a new project. Search web, direct questions, local bot simulations and explicit Creative maze conversion remain separate actions.
+
+### Dedicated engine checks
+
+| Engine | What a checkpoint verifies | What to try in the preview |
+| --- | --- | --- |
+| MOBA | Player movement against idle, team spawns, cores, towers and waves across the selected lanes. Custom heroes and shop items receive extra checks. | Play a full match to judge late-game balance, map readability and pacing. |
+| FPS maze | Movement and firing, keycards, locked doors and a surviving input replay to the exit. | Aim with the mouse, check lighting and see how patrols react. |
+| Runner | Jump and pace controls, coin scoring, a loss with no input and a winning replay. | Try the new jump timing and check the chosen scenery. |
+
+A MOBA checkpoint requires a measured control response. Runner and FPS also require a simulated victory. After simulation, all cloud engines run a short [browser playtest](studio-vision.md) in the actual Jotcade player. OpenAI checks two or three gameplay screenshots, including the rendered artwork, lighting and overlays. A simulation win and a successful browser check are separate results.
+
+Open **My builds**, choose a job and expand a saved step. **Browser playtest** shows the renderer, viewport, input, sampled ticks, capture time and review summary. The report stores observations and measurements. Screenshots are transient. **Layout review only** identifies older dedicated checks that assessed schematic maps. Check audio, motion, other screen sizes and late gameplay in Preview before publishing.
+
+### Automatic MOBA balance
+
+New arenas are eligible by default. When editing an existing arena, explicitly ask for a rebalance. For example, try “Echilibrează automat meciurile.” To keep your settings, ask for “Fără echilibrare.” Repairs and ordinary edits leave earlier settings alone. The automatic trial can change only unspecified tower and core health, equally for both sides. It respects custom values and requests to preserve durability.
+
+Bots play the same matchup twice with sides swapped. Studio tests one adjustment of 20% against the original, then repeats both versions with fresh lineups if the first comparison improves. Each comparison must improve at least one measure without worsening any other. The measures are the gap in side wins, pairs won twice by one side, matches decided by the clock and finishes before one third of the time limit. A full comparison uses up to 16 bot matches, separate from the browser session.
+
+Expand **Compare results** for side wins, average duration and outcomes. **Balance adjusted** shows applied values. **Settings kept** explains why the original won or was protected. **Limited sample** keeps the original when the simulation budget runs out. A balance-only edit with no verified change saves no new version. Test with human players before drawing conclusions about competitive play.
+
+## Stop, continue and restore
+
+- **Continue in background** closes the dialog. You can close the whole tab. The browser keeps a build identifier for convenience. Only a signed-in owner can retrieve the job. Open **Developer** or **My builds** to find recent work on another device.
+- **Pause after step** finishes the current playable checkpoint before stopping. During planning it pauses after the design. If a new step has yet to start, the pause takes effect before the next paid call. **Run remaining** resumes automation. **Build step** runs a single step and waits.
+- **Stop build** cancels remaining work and blocks late saves. Requests already dispatched may still incur costs.
+- After a confirmed gameplay failure, the autonomous worker can discard the attempt and rebuild the same step once from the last saved base. The prior requirements, test routes, current acceptance criterion and failure evidence guide that build. The first step of a new game starts from the brief. This additional paid attempt is separate from internal corrections and the visual repair. A missing receipt, interruption, account limit, unsupported request or concurrent edit stops unattended work. Check usage before manually retrying. For a stopped implementation step, add an optional hint of up to 600 characters to the next attempt.
+- **Versions** places the last cloud-tested draft at the top. Restore creates another private version without changing a live release. The tested marker moves only when a new candidate passes simulation and visual review. It stays on the actual tested version after manual edits and restores. Versions remain subject to project or account deletion.
+
+## What a passing step means
+
+Each step must pass the current and prior machine checks. The service compares input against idle play, replays previous control requirements and includes failures in the repair loop. A title or note alone cannot establish a playable change. A win gate requires a recorded victory. A review needs at least two captured frames. The job reports requirements left for human inspection separately. Passing these samples cannot prove complete prompt fidelity, balance or every possible input sequence.
+
+A transaction stores the private revision, its tested version number, job progress and memory together. Only that owner's private history exposes the tested marker. It is independent of job expiry and of the most recent 50 revisions. Saving a new tested version permits a superseded checkpoint outside that window to expire, subject to release retention. Older projects recover the marker only when their stored cloud memory points to a retained revision.
+
+
+## Creator guide
+
+Sign in with a creator account and open [Studio](https://staging.jotcade.com/studio). Describe your game and review the cloud brief before starting. The cloud accepts up to 6,000 characters. For an existing game the planner also sees the private Director brief, project inventory and latest design memory. The builder receives the Creative program, approved plan and active checks. There is no need to write a test expression.
+
+| Mode | Workflow |
+| --- | --- |
+| Quick Build | Return to the chat composer. Generate a preview or ask for ideas using the existing tools. |
+| Professional Build | Choose **Create design**, inspect the controls, goal, visuals, team briefs and steps. Edit the design yourself or ask for a revision. Build one step at a time or select **Run remaining**. |
+| Autonomous Build | Choose **Start cloud build**. Planning, implementation and checks continue on the server. Review the result before publication. |
+
+A single plan has 1–8 playable build steps. A build step is a change to the game. Playable levels live inside the game. Use another plan on the same game to extend it. The cloud modes support Creative 2D and 3D programs, MOBA, native FPS mazes and Runner. Imported Studio scenes, scripted FPS projects and other older templates keep their existing editors.
+
+Try this example in Romanian.
+
+> Fă un puzzle 3D în spațiu. Pe două platforme, Sol și Luna, controlez o navă. Dreapta mă duce pe Luna, stânga mă întoarce pe Sol. Am două unități de energie, iar fiecare deplasare consumă una. Cu Spațiu iau o mostră pe Luna, cu E o livrez pe Sol. Câștig doar când livrez mostra și primesc 150 de puncte. Construiește jocul într-un singur pas verificabil.
+
+You may close the tab once the design or build is running. Reopen **Build modes** or **My builds** and select a job in **Recent builds**. **Open draft** opens the latest saved draft. When the tested version is older, choose **View tested** to access it in Versions. Use Studio's version history to restore earlier work. Publishing is always a separate creator action. Stop keeps completed versions and blocks late writes. Requests already sent can still cost money.
+
+**Quality Lab** summarizes the latest 12 cloud jobs for your account. Saved steps with a winning run, outstanding checks, successful repairs, simulations, reviewed frames and estimated OpenAI cost are separate counts. The 95th percentile step duration includes queueing after dispatch, generation, review and repair. It excludes planning and time before starting the step. The counts are descriptive. A small sample has no predictive guarantee.
+
+## How the workflow is bounded
+
+| Stage | Implementation |
+| --- | --- |
+| 50 | Game Director produces an editable, schema-checked plan and discrete play, control or win gates. Creator checks remain independent. |
+| 51 | Nine possible roles hand off briefs and specific checks. Only relevant roles participate. The planner, Creative builder, independent review and visual reviewer share evidence. Roles are responsibilities within those passes, not nine separate paid sessions. |
+| 52 | [Thirteen groups of reusable mechanics](modular-mechanics.md) can be combined with custom programs. The interpreter still enforces validation, execution and drawing budgets. |
+| 53 | [Browser review](studio-vision.md) checks the running player with keyboard input and a visual assessment of its viewport. Saving requires advancing ticks, the expected Canvas 2D or WebGL 2 renderer and a passing review. |
+| 54 | A leased SQLite job advances on Durable Object alarms. Failed work cannot replace a good draft. Creative can repair simulation failures, and a concrete visual defect permits one automatic repair and recheck per step. A repeat defect pauses the build. An uncertain response with real frames permits one alternate sampling pass. |
+| 55 | Saved decisions, observed mechanics and verified evidence are private to each project. Changes in other editors invalidate old evidence. **Forget design history** removes the project's cloud jobs and memory while preserving drafts, releases and usage records. |
+| 56 | Quality Lab combines a private creator report with a separate offline regression suite. AI success, browser speed and synthetic rule coverage are distinct measurements. |
+
+An alarm claims at most three eligible jobs with one running job per creator. Each phase has a unique request identifier, a metered reservation and a deadline. A lost acknowledgment stops the job for manual review. Ownership, account eligibility, revision and suspension are checked before commit. Trashing a game drops its jobs. Deleting a project permanently removes its design memory. Job details expire 30 days after the last update. Project memory survives job expiration. Changing a project while it is being built invalidates the pending write.
+
+## Requirements and replays
+
+The planner can assign two checks per step before code generation. Each specifies an input and an outcome, or marks a detail for manual review. The tester runs a fresh copy with the input sequence and a second copy with the chosen control removed. When the check allows any binding, the control run stays idle. A ticking clock or a random automatic reward shared by both copies cannot prove that pressing a key had an effect.
+
+Checks can measure a change in game state, higher score, entry to a new stage, a victory or a loss. A specified score threshold uses the total points. A stage threshold counts distinct stage IDs reached during a replay, including the starting stage. The test cannot tell whether those levels look different or are fun to play. A state change alone cannot prove that an entire feature works. Review those details in the preview.
+
+The queue keeps input sequences private. It runs earlier requirements again on each new candidate, including repairs. It can try another route to the same outcome. Explicit creator checks remain fixed. Each sequence covers at most 20 seconds, and the tester shares a bounded simulation budget across checks. A failed requirement enters the existing metered correction cycle. A repeated failure stops before saving the candidate. Earlier saved versions remain available.
+
+An open-ended builder can use `emitEvent("sandbox",s.builtCount)` in update with a real scalar state property. Use a play or control gate and test a construction or movement action. There is no need to add points or a victory. The 30-minute technical replay limit still applies.
+
+To check attribution locally, run `node scripts/quality-causal.mjs`. It evaluates 1,024 pairs of 2D and 3D simulations with matching inputs, missing causal links and incorrect thresholds. The report is saved to `local-report/quality/causal.json`. This synthetic test does not contact a model or measure browser rendering.
+
+## Repeatable checks
+
+Run from the project root with the bundled Playwright browsers available.
+
+```sh
+npm run build:staging
+npm run test:vision
+npm run test:quality-lab
+npm run test:mechanics-perf
+node scripts/qa-player-local.mjs
+node node_modules/vitest/vitest.mjs run server/director server/staging/cloudBuilds.test.ts src/director/CloudStudio.test.ts
+node scripts/creator-journeys.mjs studio-journey studio-chat-local developer-flow studio-recovery studio-resume-local
+```
+
+Live evaluations require the existing host-scoped staging credentials. Each command signs up a disposable account, sends real billable requests, closes the creator tab, reopens the saved game, checks version history, replays independent scenarios and deletes the disposable account. Reports and private generated samples go to the ignored local-report/quality directory.
+
+```sh
+node scripts/cloud-eval.mjs orbit release --metered-staging
+node scripts/cloud-eval.mjs smith release --metered-staging
+node scripts/cloud-eval.mjs smith auto-release --metered-staging --autonomous
+node scripts/native-cloud-eval.mjs fps my-run --metered-staging
+node scripts/native-cloud-eval.mjs balance balance-run --metered-staging
+```
+
+Use a distinct tag for each run. The dedicated scenarios `fps`, `runner` and `arena` request two steps. The `balance` scenario requests a single MOBA step. See [staging deployment requirements](studio-vision.md#staging-deployment) for the private player bundle and Worker bindings. The cloud route is disabled in the production entry point.

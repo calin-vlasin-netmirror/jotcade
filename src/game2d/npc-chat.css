@@ -1,0 +1,94 @@
+.world-player dialog.quest-dialog[data-chat=true] {
+  width:min(595px,96vw); height:min(730px,100dvh - 24px);
+}
+.npc-chat {
+  min-height:0; display:flex; flex-direction:column; color:#f8f9ff;
+  background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--guide) 8%,transparent),transparent 55%);
+}
+.npc-chat h2,.npc-chat h3 { font-size:1.12em; line-height:1.2 }
+.npc-chat p { line-height:1.4; overflow-wrap:anywhere; white-space:pre-wrap }
+.npc-chat button { padding:.5em .85em; background:#282d46; border:1px solid #434a64; color:#eff2ff; font-size:.94em }
+.npc-chat button:hover:enabled { border-color:var(--guide) }
+.npc-chat button:disabled { opacity:.54 }
+.npc-header,.npc-rewards,.npc-rewards b,.npc-confirm div,.npc-warning,.npc-card p:first-child {
+  display:flex; align-items:center; gap:.55em;
+}
+.npc-header { padding:.68rem var(--gap); border-bottom:1px solid #393c55 }
+.npc-header > div { flex:none; width:48px }
+.npc-header h2 { color:var(--guide); font-weight:710 }
+.npc-header small { display:block; font-size:.75em; font-weight:520; color:#c7cbe2; margin-top:.2em }
+.npc-header button { margin-left:auto; background:none; border-color:transparent; font-weight:570; color:#c5c9de; font-size:.87em }
+.npc-history {
+  flex:1; min-height:0; overflow:auto; padding:.9rem var(--gap); background:#0d0f1c75; overscroll-behavior:contain;
+}
+.npc-history,.npc-exchange,.npc-empty,.npc-blocked { display:flex; flex-direction:column; gap:.7rem; align-items:start }
+.npc-history>* { flex:none; max-width:100% }
+.npc-exchange { width:100% }
+.npc-exchange small { color:#adb3ce; align-self:center; font-size:.8em }
+.npc-exchange > p,.npc-history .npc-user {
+  max-width:88%; padding:.58em .83em; background:#22253b; border-radius:14px 14px 14px 4px;
+}
+.npc-history .npc-user { align-self:end; background:#313652; border-radius:14px 14px 4px 14px }
+.npc-exchange p b,.npc-history .npc-user b { display:block; color:var(--guide); font-size:.82em; margin-bottom:.18em }
+.npc-history .npc-user b { color:#d1d7ff }
+.npc-history [role=status] { color:#c9cde0; font-size:.94em }
+.npc-empty,.npc-blocked { margin:auto; padding:1em; align-items:center; text-align:center; max-width:34ch; color:#cfd4ea }
+.npc-empty button,.npc-blocked button { color:var(--guide) }
+.npc-blocked > svg { width:2rem; height:2rem; color:var(--guide) }
+.npc-card {
+  width:100%; padding:.86em 1em; border-radius:14px;
+  border:1px solid color-mix(in srgb,var(--guide) 40%,#434663);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--guide) 8%,#202338),#1f2237 75%);
+}
+.npc-card p:first-child { font-weight:660; color:var(--guide); font-size:.86em }
+.npc-card svg { width:1.1em; height:1.1em }
+.npc-card h3 { margin:.36em 0 .15em }
+.npc-card p { color:#e5e8f8 }
+.npc-rewards { flex-wrap:wrap; margin-top:.3em; font-size:.92em }
+.npc-rewards b { gap:.24em; color:#ffdb71 }
+.npc-rewards b:first-child { color:var(--lime) }
+.npc-card button,.npc-compose button { color:var(--ink); background:var(--lime); border:0 }
+.npc-card button { margin-top:.68em; width:100% }
+.npc-compose,.npc-confirm { padding:.75rem var(--gap); border-top:1px solid #393c55 }
+.npc-compose > div {
+  display:flex; align-items:center; gap:6px; padding:7px 8px 7px 13px;
+  background:#202338; border:1px solid #595e79; border-radius:15px;
+}
+.npc-compose > div:focus-within { border-color:var(--guide) }
+.npc-compose textarea {
+  display:block; flex:1; min-width:0; min-height:44px; resize:none; padding:0;
+  border:0; outline:none; color:white; background:none; font:inherit; font-size:1rem; line-height:1.38;
+}
+.npc-compose textarea::placeholder { color:#b6bcd4 }
+.npc-compose button { flex:none; width:44px; padding:0; font-size:1.2rem; border-radius:12px }
+.npc-compose button svg { stroke-width:2.6 }
+.npc-compose p { margin-top:.5em; font-size:.8rem; line-height:1.32; color:#bfc5dd }
+.npc-confirm div { flex-wrap:wrap; justify-content:flex-end; margin-top:.8em }
+.npc-confirm button:last-child { color:#ffb8bc; border-color:#995966; background:#40263a }
+.npc-warning { padding:.55em var(--gap); font-size:.93em; color:#ffd397 }
+.npc-warning button { flex:none }
+@media(max-width:510px) {
+  .quest-dialog[data-ai=true] .run-shop-top [role=tab] svg { display:none }
+  .quest-dialog[data-ai=true] .run-shop-top [role=tab] { padding-inline:.5em }
+  .npc-history { padding-block:10px }
+  .npc-empty { padding:.65em .15em }
+  .npc-header { padding-block:.3rem }
+  .npc-header button { padding-inline:.5em }
+  .npc-header > div { width:38px }
+  .npc-compose,.npc-confirm { padding-block:.55rem }
+  .npc-confirm div { gap:5px }
+  .npc-confirm button { padding-inline:.6em }
+  .npc-warning { flex-wrap:wrap }
+}
+@media(max-height:505px) and (min-width:570px) {
+  .world-player dialog.quest-dialog[data-chat=true] { width:min(96vw,810px); height:calc(100dvh - 8px) }
+  .npc-chat:has(.npc-history) { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
+  .npc-header { padding-block:4px }
+  .npc-header > div { width:35px }
+  .npc-header h2 { font-size:1em }
+  .npc-header button { padding-inline:4px }
+  .npc-history { grid-column:1; grid-row:1/3 }
+  .npc-confirm,.npc-compose { overflow:auto; border:0 }
+  .npc-warning { grid-column:2; grid-row:2; flex-direction:column; overflow:auto }
+  .npc-warning + .npc-compose { display:none }
+}

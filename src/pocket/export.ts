@@ -1,0 +1,46 @@
+import {strFromU8,strToU8,unzipSync} from 'fflate'
+import {worldGame,type Game} from '../catalog'
+import {hasCustomDuo} from '../creative/duo/custom'
+import type {CreativeProject} from '../creative/types'
+
+export function eligible(game:Game){
+  if(!game.release||!Number.isSafeInteger(game.release.number)||game.release.number<1||
+    !/^[a-z0-9-]{1,64}$/.test(game.slug)||game.preview||game.premiumEdition!==undefined||
+    game.shopEnabled||Object.values(game.artwork??{}).some(Boolean))return false
+  if(!worldGame(game.config)||game.config.arena||game.config.npcChat)return false
+  const p=game.config.creative
+  return !!p&&(p.format==='2d'||p.format==='3d')&&p.version===1&&!p.scenes.length&&
+    !p.studio?.nodes.some(node=>node.license||node.materialLicense)&&!hasCustomDuo(p)
+}
+
+// Never put the API response, a draft, chat messages, account details, or a
+// JavaScript program in the template. Only the interpreter reads project data.
+export function packData(project:CreativeProject,title=project.title,origin?:Game['origin']){
+  const {version,format,objective,scripts,audio,environments,studio}=project
+  const data={version,format,title,objective,audio,environments,studio,
+    scripts:scripts.map(({id,source})=>({id,source})),scenes:[],memory:'',
+    ...(origin?{attribution:'Remixed from @'+origin.owner+' / '+origin.slug+' v'+origin.release}:{})}
+  const bytes=strToU8(JSON.stringify(data))
+  if(bytes.length>1024*1024)throw Error('This release is too large for one file. Choose the ZIP instead.')
+  let binary=''
+  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192))
+  return btoa(binary)
+}
+
+const marker='__JOTCADE_PROJECT_BASE64__'
+const invalid=()=>Error('The offline player is unavailable. Please try again or download the ZIP.')
+export async function standalone(game:Game,get:typeof fetch=fetch){
+  if(!eligible(game)||!worldGame(game.config)||!game.config.creative)throw Error('This release needs the full ZIP player.')
+  const encoded=packData(game.config.creative,game.title,game.origin)
+  const res=await get('/pocket-runtime.zip',{credentials:'omit',redirect:'error'})
+  if(!res.ok)throw invalid()
+  const bytes=new Uint8Array(await res.arrayBuffer())
+  if(bytes.length>4*1024*1024)throw invalid()
+  const files=unzipSync(bytes,{filter:entry=>entry.name==='player.html'&&entry.originalSize<=10*1024*1024})
+  if(!files['player.html'])throw invalid()
+  const source=strFromU8(files['player.html'])
+  const position=source.indexOf(marker)
+  if(position<0||position!==source.lastIndexOf(marker)||!source.includes('id="game" type="application/octet-stream">'+marker+'</script>')||
+    !source.includes('Content-Security-Policy')||!source.includes("default-src 'none'"))throw invalid()
+  return source.replace(marker,encoded)
+}

@@ -1,0 +1,26 @@
+{
+  "account": "acct_1Uq2AvLge6NvuMZy",
+  "site": "https://staging.jotcade.com",
+  "events": {
+    "studio": [
+      "checkout.session.completed",
+      "checkout.session.expired",
+      "checkout.session.async_payment_succeeded",
+      "invoice.paid",
+      "customer.subscription.deleted",
+      "charge.refunded",
+      "charge.dispute.created",
+      "invoice.voided"
+    ],
+    "club": [
+      "customer.subscription.created",
+      "customer.subscription.updated",
+      "customer.subscription.deleted",
+      "invoice.paid",
+      "charge.refunded",
+      "charge.dispute.created",
+      "invoice.voided",
+      "checkout.session.expired"
+    ]
+  }
+}

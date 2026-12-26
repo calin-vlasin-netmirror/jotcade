@@ -1,0 +1,51 @@
+# MOBA creator guide
+
+Open [Creative → MOBA](https://staging.jotcade.com/studio?mode=creative&format=arena) with your creator account. **Try Riftbound** saves a private starter without using OpenAI. The arena format is a separate game engine. Existing FPS, Creative 2D and 3D, and classic projects keep their original engines.
+
+## Create and edit
+
+1. Use **Discuss** for ideas or **Plan** for a brief. Choose **Build** to generate a playable version from the conversation. The first build creates a private draft. Further builds are previews until you choose **Apply changes**.
+2. Open **Play preview**, select a hero and choose **Practice vs bots**. Move or attack with a tap, drag to pan, use the minimap to scout, and press V to switch between angled and overhead views. The controls panel lists shortcuts. Buy equipment and craft upgrades in shop range. Push with the next wave and break the opposing core.
+3. Open **Arena editor** from chat. Use **Match** for map type, pacing, economy and unit statistics. In **Map**, choose a tool and tap the board to add or remove obstacles, shops and neutral camps. Placement keeps lanes clear. In **Heroes**, choose the roster. Inspect item IDs and recipes in **Shop**. Preview your edits and apply them as a version.
+4. **Publish** as public or unlisted, then open the play link for multiplayer. Only published releases host matches. An unlisted link can be used by anyone who has it. See the [room guide](arena-network.md) for invitations, matchmaking, ranking, reconnection, expiration and replays.
+
+## Prompts
+
+- “Create a 3v3 MOBA called Aurora Bastion with three lanes, snow, 600 starting gold, five units per wave and an eight-minute time limit.”
+- “Add two original heroes. One support heals nearby allies and freezes a target area. One assassin dashes and poisons enemies. Keep the economy and map.”
+- “Give towers 25% more health, set XP gain to 125% and gold gain to 110%. Leave hero abilities intact.”
+- “Add a shop item called Tide Band. Give it 22 armor, an active shield and a total cost of 720 gold. Require armor-1 for the recipe.”
+- “Simulează 100 de meciuri și verifică echilibrul.”
+
+The AI director compiles a structured change to the map, match, roster and shop. The server checks supported fields, repairs blocked terrain placements when possible, then runs a short opening simulation. The opening test cannot predict late-game behavior or verify every detail of a natural-language request. A **Build** uses one metered generation. Playing a match and running bot simulations make no model calls.
+
+## Balance
+
+Use **Arena editor → Balance** to run 1, 10 or 100 complete bot matches with reproducible drafts on your device. Use one match for a quick check. The longer runs swap the lineups between Tide and Ember for the second match of each pair. If the same side wins both games, inspect the map and starting positions. If the same lineup wins both, check its heroes, items and opponents. Run the same batch after a change so the drafts stay comparable.
+
+The **Stop** button ends the simulation. Leaving the tab or editor also stops it. The report shows team wins, matches reaching the time limit, mean duration, picks, win rate and kills/deaths. Check the number of picks before drawing conclusions about a hero. On a saved draft, **Use results in chat** prepares an editable summary. Choose Discuss to get feedback.
+
+## Matchmaking
+
+Open a published play link and select **Quick match**. With a player account, your search starts within 100 rating points. The range expands every five seconds. The server fills empty seats with bots after 20 seconds. Both teams need the same positive number of signed-in players for a rated match. Check the result screen for the change, then **Rankings** to see your standing on this release. Guests can still play in a separate pool. **Private room** is always unranked. See [how ratings work](arena-network.md#how-matching-and-ratings-work).
+
+## Modules
+
+**Files** exports a JSON bundle with four editable modules. Load each edited module before switching files. Import the bundle into another arena draft to reuse it. The version history stores the assembled rules. A public release includes game data, so keep private notes out of module values.
+
+| File | Contents |
+| --- | --- |
+| match.json | Team size, time limit, difficulty, visibility, waves, economy and rule overrides |
+| map.json | Region, lanes, new terrain and removed default features |
+| heroes.json | Active hero IDs, additions and overrides |
+| shop.json | Item additions and overrides |
+
+The runtime uses built-in combat behaviors and procedural 2.5D art. The 20 starter heroes have four slots each, composed from 12 ability types. Up to 10 hero definitions and 20 item definitions can be added or overridden. The map has one or three fixed lane paths. Team sizes are 1, 2, 3 or 5. Match timers range from 5 to 45 minutes. The [engine notes](../src/arena/README.md) describe simulation and performance.
+
+## Verification
+
+See [arena load tests](arena-scale.md) for the repeatable multiplayer workloads, measurements and limitations. Run `npm run test:arena:balance` for a local 50-pair comparison sample and `npm run test:arena:rating-ui` to exercise queue, results and the balance report in browsers.
+
+For the multiplayer smoke test run `node scripts/studio-arena.mjs --starter --full-room`. Append `--staging` to exercise a temporary unlisted release on Cloudflare. The script uses ten separate browser contexts, waits for movement and simulation updates, connects a delayed spectator, then reloads a mobile viewport and rejoins its seat. It checks the opening of one match. Use the offline balance suite for complete simulated matches.
+
+Run npm test, build staging and bundle the two Workers as in the [environment guide](environment-studio.md). Run npm run test:arena, npm run test:arena:performance and node src/arena/ui/arena-browser.mjs. The integration test uses an isolated database and a simulated OpenAI response by default. The --staging option uses a temporary creator and an unlisted game on staging and deletes the account in cleanup. Add --generate only for a billed generation. The script never sends a room invitation to another person.

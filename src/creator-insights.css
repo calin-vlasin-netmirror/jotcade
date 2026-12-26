@@ -1,0 +1,15 @@
+.loss-map{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;font:600 .74rem system-ui}
+.loss-map span{display:grid;place-items:center;min-height:18px;border-radius:3px}
+.creator-insights select{background:var(--box);padding:.4rem;color:inherit;border:1px solid var(--edge);border-radius:8px}
+.creator-insights { display: grid; gap: .7rem; min-width: 0; container-type: inline-size }
+.creator-insights dl { display: grid; gap: .5rem; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 0 }
+.creator-insights dl div { display: flex; flex-direction: column-reverse; background: var(--box); padding: .75rem; border-radius: .7rem; border: 1px solid var(--edge) }
+.creator-insights dd { margin: 0; font-weight: 700; color: var(--lime); font-size: 1.45rem; overflow-wrap: anywhere }
+.creator-insights dt,.creator-insights p { font-size: .875rem; color: var(--muted); margin: 0; line-height: 1.45 }
+.creator-insights .insight-retention { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .7rem; font-size: .9rem }
+.creator-insights progress { width: 100%; min-width: 0; accent-color: var(--lime) }
+.creator-insights table { width: 100%; font-size: .9rem; font-variant-numeric: tabular-nums; border-collapse: collapse; text-align: right; overflow-wrap: anywhere }
+.creator-insights caption { text-align: left; font-size: 1rem; font-weight: 650; margin: .4rem 0 }
+.creator-insights th,.creator-insights td { padding: .4rem .2rem; border-bottom: 1px solid var(--edge) }
+.creator-insights th:first-child { text-align: left }
+@container (max-width:320px){.creator-insights table { font-size: .78rem } .creator-insights dd { font-size: 1.2rem }}

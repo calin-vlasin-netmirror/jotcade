@@ -1,0 +1,33 @@
+node_modules/
+dist/
+dist-staging/
+dist-qa/
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.wrangler/
+test-results/
+playwright-report/
+*.log
+.tmp/
+local-report/
+*.tsbuildinfo
+/world-dry/
+# Generated staging exports and before/after captures
+/exports/
+
+# Local credentials, browser state and database snapshots
+.wrangler-*/
+.npmrc
+*.pem
+*.key
+*.pfx
+*.p12
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+playwright/.auth/
+.DS_Store
+Thumbs.db

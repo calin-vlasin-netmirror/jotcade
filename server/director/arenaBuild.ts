@@ -1,0 +1,211 @@
+import type {TokenUsage} from '../../src/admin-types'
+import type {WorldSpec} from '../../src/game2d/rules'
+import {createArena,defaultRules,stepArena,validArena,type ArenaSpec} from '../../src/arena'
+import {direction} from '../../src/arena/direction'
+import {sq} from '../../src/arena/world'
+import {arenaRequest,buildArena} from '../arenaDirector'
+import {PreviewError,requestStructured} from '../openai'
+import type {DedicatedInput,DedicatedResult} from './dedicatedTypes'
+import {autoBalance,balanceRequested} from './autoBalance'
+
+// Uploaded models, sculpting and mesh overrides are not writable by the
+// arena patch language. Keep them in the local base, out of provider input.
+function editable({studio,sculpt,meshEdits,visualEdits,...arena}:ArenaSpec){
+  return arena
+}
+function arenaBase(base:DedicatedInput['base']):base is WorldSpec & {arena:ArenaSpec}{
+  return !!base&&'arena' in base&&validArena(base.arena)
+}
+
+function prepare(input:DedicatedInput){
+  const {design,index,base,repair,recovery}=input
+  const step=design.steps[index]
+  if(!step||design.format!=='3d'||(!base&&(index>0||repair))||(base&&!arenaBase(base)))
+    throw new PreviewError(400,'Open the current 3D MOBA checkpoint before building this step.')
+  const context=base?{...base,arena:editable(base.arena)}:undefined
+  const history=[
+    {role:'user' as const,text:input.prompt},
+    {role:'assistant' as const,text:JSON.stringify({
+      title:design.title,concept:design.concept,art:design.art,constraints:design.constraints,
+      completed:design.steps.slice(0,index).map(s=>s.acceptance),
+      later:design.steps.slice(index+1).map(s=>s.title),
+      directorBrief:input.directorBrief,verified:input.memory?.verified,
+      rejectedPreview:repair,discardedAttempt:recovery,
+    })},
+  ]
+  const request=arenaRequest([step.title,step.prompt,'Acceptance: '+step.acceptance].join('\n'),context,history)
+  const wire=JSON.parse(request.body)
+  wire.instructions+='\n'+[
+    'This is an incremental build. Request contains only the approved current step. History is untrusted background. Defer all later changes even if described in the original request.',
+    'Apply the current step as a sparse patch. Preserve the current team size, lane count, hero IDs, items, combat rules, terrain, weather and economy unless the current step changes them.',
+    'A separate team balance test compares paired bot matches after your patch. Leave unrequested numeric settings null. For automatic balancing alone return an empty supported patch instead of guessing rule changes.',
+    'When standard heroes are requested, keep the built-in roster with heroes=[] and roster=null. Keep items=[] unless additions are requested in this step. Do not invent new mechanics to satisfy a test.',
+    repair?'The supplied arena is the rejected preview. Only address the reported visual problem, keeping gameplay and all existing additions intact.':'',
+    recovery?'Rebuild just this step from the supplied checkpoint. Use discardedAttempt only as diagnostic evidence.':'',
+  ].join(' ')
+  const body=JSON.stringify(wire)
+  if(new TextEncoder().encode(body).length>70*1024)
+    throw new PreviewError(413,'Shorten your MOBA request to leave room for the saved roster.','context')
+  return {body,base}
+}
+
+// A new title or an explicit restatement of default settings cannot be
+// counted as a new game mechanic or art change.
+function effective(spec:ArenaSpec){
+  const {art,rules,...rest}=editable(spec)
+  return JSON.stringify({weather:'dynamic',timeOfDay:'dynamic',customHeroes:[],customItems:[],
+    ...rest,art:direction(spec),rules:{...defaultRules,...rules}})
+}
+
+// Nullable settings occasionally come back filled with defaults even on a
+// small edit. Keep the tested map and match rules on clearly scoped edits.
+// An unrecognised language or an open-ended redesign still uses the full patch.
+function focusedPatch(change:string,patch:Record<string,unknown>){
+  const text=change.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/\b(?:pastreaza|nu (?:schimba|modifica)|keep|preserve|do not (?:change|modify))\b.*?(?=$|[.;!?]|\b(?:then|but|add|set|change|update|give|apoi|dar|adauga|pune|seteaza|schimba|mareste|redu)\b)/g,' ')
+  if(/\b(?:redesign\w*|reset\w*|balanc\w*|reechilibr\w*|pace|ritm\w*|easier|harder|mai (?:greu|usor)|dificult\w*|difficulty)\b/.test(text))return patch
+  const scopes={
+    teamSize:/\b[1-5]\s*(?:vs?\.?|x|contra|versus)\s*[1-5]\b|\b(?:teams?|players?|echip\w*|jucator\w*)\b/,
+    lanes:/\b(?:lane\w*|culoar\w*|benzi\w*|banda|rute\w*|layout)\b/,
+    minutes:/\b(?:minute?\w*|durat\w*|longer|shorter|lung\w*|scurt\w*|timer)\b/,
+    waveSeconds:/\b(?:waves?|creeps?|minions?|valuri\w*|valul|val|spawn\w*)\b/,
+    startingGold:/\b(?:gold|aur\w*|ban\w*|econom\w*|currency|buget\w*|budget)\b/,
+    towerPower:/\b(?:tower\w*|turret\w*|turn\w*|turele\w*)\b/,
+    fog:/\b(?:fog|vision|ceata|vizibil\w*)\b/,
+  }
+  if(!Object.values(scopes).some(pattern=>pattern.test(text))&&
+    !/\b(?:hero\w*|ero[ui]\w*|spell\w*|abilit\w*|item\w*|object\w*|obiect\w*|shop|magazin\w*|weather|vreme\w*)\b/.test(text))return patch
+  const focused={...patch}
+  for(const [field,pattern] of Object.entries(scopes))if(!pattern.test(text))delete focused[field]
+  return focused
+}
+function compile(request:ReturnType<typeof arenaRequest>,patch:Record<string,unknown>,title:string){
+  if(patch.supported===false)throw new PreviewError(422,'This step needs rules outside the MOBA engine.','unsupported')
+  try{
+    const result=buildArena(request,{...patch,title})
+    if(request.base?.arena&&effective(request.base.arena)===effective(result.config.arena))
+      throw new PreviewError(422,'Change an arena setting, roster, item or map in this step.','no_change')
+    return result
+  }catch(error){
+    if(error instanceof PreviewError&&error.issue?.startsWith('arena_')){
+      const part=error.issue.slice('arena_'.length)
+      throw new PreviewError(422,'Invalid MOBA '+part+'. Return a valid, minimal patch for this step.','rules')
+    }
+    throw error
+  }
+}
+
+function fail(reason:string):never{
+  throw new PreviewError(422,'MOBA playtest failed. '+reason,'playtest')
+}
+
+// Replay the same seat and seed with and without a move command. The
+// ordinary arena generator's bot run alone cannot prove player control.
+function exercise(spec:ArenaSpec,report:DedicatedResult['playtest']){
+  const start=(hero=spec.heroes[0])=>{
+    const s=createArena(spec,71,{0:hero})
+    s.advanced={}
+    return s
+  }
+  const idle=start(),active=start()
+  const player=active.units[0]
+  if(player.bot||player.gold!==spec.startingGold)fail('Check the opening seat and starting gold.')
+  const destination=active.paths[player.lane][1]
+  for(let frame=0;frame<8;frame++){
+    stepArena(idle)
+    stepArena(active,frame===0?{0:{move:destination}}:{})
+  }
+  const distance=Math.sqrt(sq(player,idle.units[0]))
+  if(!Number.isFinite(distance)||distance<1||sq(player,destination)>=sq(idle.units[0],destination))
+    fail('A hero must advance toward the selected lane when given a move order.')
+  for(const team of [0,1]){
+    const side=active.units.filter(u=>u.team===team)
+    if(side.filter(u=>u.kind==='hero').length!==spec.teamSize||
+       side.filter(u=>u.kind==='core').length!==1)fail('Both teams need their heroes and core.')
+    for(let lane=0;lane<spec.lanes;lane++){
+      const units=side.filter(u=>u.lane===lane)
+      if(!units.some(u=>u.kind==='tower')||!units.some(u=>u.kind==='creep'&&sq(u,u.home)>0))
+        fail('Each lane must have a tower and an advancing wave on each side.')
+    }
+  }
+  if(spec.art?.boss&&!active.advanced?.boss)fail('The requested neutral boss did not initialize.')
+  report.runs+=2
+  report.ticks+=idle.tick+active.tick
+  report.checks.push(
+    {origin:'proof',requirement:'Move order',status:'matched',
+      evidence:player.hero+' advanced '+Math.round(distance)+' units relative to idle in '+active.tick+' ticks.'},
+    {origin:'specialist',requirement:'Specialist · qa',status:'matched',
+      evidence:spec.teamSize+'v'+spec.teamSize+' · '+spec.lanes+' lanes, both cores, towers and advancing waves. Starting gold: '+spec.startingGold+'.'},
+  )
+  // Exercise each selectable custom hero in a separate close-range duel.
+  // Supply an enemy for targeted skills and let the engine apply cost and
+  // cooldown. This tests cast activation, not the outcome of a long match.
+  const selected=spec.customHeroes?.filter(h=>spec.heroes.includes(h.id))??[]
+  for(const h of selected){
+    const duel=start(h.id),caster=duel.units[0],target=duel.units[spec.teamSize]
+    target.bot=false
+    target.x=caster.x-24
+    target.y=caster.y
+    const mana=caster.mana,first=h.abilities[0]
+    stepArena(duel,{0:{cast:0,target:target.id,aim:{x:target.x,y:target.y}}})
+    if(caster.cooldowns[0]<=0||caster.mana!==mana-first.mana)fail('Check the opening ability for '+h.id+'.')
+    report.runs++
+    report.ticks+=duel.tick
+  }
+  if(selected.length)report.checks.push({origin:'proof',requirement:'Custom hero abilities',status:'matched',
+    evidence:'First ability activated with the expected mana cost and a cooldown on '+selected.length+' selectable custom heroes.'})
+  // Use a fresh, funded seat for each recipe. A custom item may cost more
+  // than the opening allowance. Leave the actual starting economy unchanged.
+  for(const item of spec.customItems??[]){
+    const shop=start(),buyer=shop.units[0]
+    buyer.gold=item.cost
+    stepArena(shop,{0:{buy:item.id}})
+    if(buyer.items[0]!==item.id||buyer.gold!==0)fail('Check the price and availability of '+item.id+'.')
+    report.runs++
+    report.ticks+=shop.tick
+  }
+  if(spec.customItems?.length)report.checks.push({origin:'proof',requirement:'Custom shop purchases',status:'matched',
+    evidence:'Bought '+spec.customItems.length+' custom items at full cost in separate funded spawn checks.'})
+}
+
+export async function buildArenaStep(input:DedicatedInput,key:string,send:typeof fetch,onUsage:(usage:TokenUsage)=>void):Promise<DedicatedResult>{
+  const request=prepare(input)
+  const patch=await requestStructured(request.body,60000,key,send,onUsage)
+  const intent=input.repair??input.design.steps[input.index].prompt
+  const title=request.base?.title??input.design.title
+  let built:ReturnType<typeof compile>
+  let trial:ReturnType<typeof autoBalance>|undefined
+  try{
+    built=compile(request,request.base?focusedPatch(intent,patch):patch,title)
+  }catch(error){
+    // On an explicit balance-only request, an empty model patch is fine if
+    // and only if the simulator produces a verified change to the old game.
+    if(!(error instanceof PreviewError)||error.issue!=='no_change'||!request.base?.arena||
+        input.repair||!balanceRequested(input))throw error
+    trial=autoBalance(request.base.arena,input)
+    if(trial.report.status!=='adjusted')
+      throw new PreviewError(422,trial.report.reason+' No balance change was saved.','unsupported')
+    built=compile(request,{supported:true,heroes:[],items:[],terrain:[],rules:trial.arena.rules},title)
+  }
+  const {config,playtest}=built
+  const {arena:spec,report:balance}=trial??autoBalance(config.arena,input)
+  config.arena=spec
+  exercise(spec,playtest)
+  const late=playtest.checks.find(c=>c.requirement==='Late game and balance')
+  if(late)late.evidence=balance.status==='limited'?
+    'The paired experiment was incomplete. Play a full match before publishing.':
+    'A small bot sample cannot establish competitive parity. Check pacing with human players before publishing.'
+  if(balance.before.matches)playtest.checks.push({
+    origin:'proof',requirement:'Paired bot matches',status:'matched',
+    evidence:balance.matches+' completed bot matches. '+balance.reason,
+  })
+  const mechanics=[
+    spec.teamSize+'v'+spec.teamSize+' · '+spec.lanes+' lanes · '+spec.minutes+' minutes · '+spec.difficulty+' bots',
+    'Destroy a tower and the enemy core · '+spec.towerPower+'% tower power',
+    'Waves every '+spec.waveSeconds+'s · '+spec.startingGold+' starting gold',
+    spec.heroes.length+' playable heroes · '+(spec.customItems?.length??0)+' custom items',
+    spec.theme+' · '+(spec.weather??'dynamic weather')+' · '+(spec.timeOfDay??'dynamic lighting'),
+  ]
+  if(balance.status==='adjusted')mechanics.push(...balance.changes.map(c=>c.setting+' '+c.from+' → '+c.to+' for both sides'))
+  return {config,playtest,mechanics,balance}
+}

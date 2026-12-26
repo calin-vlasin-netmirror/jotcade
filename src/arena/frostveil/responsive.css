@@ -1,0 +1,137 @@
+@media(max-width:1100px){
+  .fv-home{--pad:4vw}
+  .fv-draft{width:min(44vw,78vh)}
+  .fv-dock{gap:12px;padding:12px 15px}
+  .fv-map>div{right:auto;bottom:calc(100% + 6px);left:0;display:flex}
+  .fv-hero .fv-cap{letter-spacing:.13em}
+}
+@media(max-width:890px),(max-height:605px){
+  .fv-match{--dock:clamp(38px,5.4vw,56px)}
+  .fv-map{bottom:6px;left:6px;padding:4px}
+  .fv-map canvas{width:clamp(98px,15vw,135px)}
+  .fv-loadout{bottom:6px;right:6px;padding:5px;gap:4px}
+  .fv-loadout>div button{width:clamp(30px,4.15vw,39px)}
+  .fv button.fv-shopkey{font-size:12px;gap:3px;padding:3px 1px}
+  .fv-shopkey svg:last-child,.fv-face,.fv-values,.fv-feed{display:none}
+  .fv-dock{bottom:6px;gap:10px;padding:10px}
+  .fv-vitals{width:111px;gap:3px}
+  .fv-vitals b{font-size:14px}
+  .fv-match .fv-spell kbd{font-size:10px;padding:0 3px}
+  .fv-match .fv-spell small{font-size:10px}
+  .fv-left,.fv-right{top:7px;gap:4px}
+  .fv-left{left:7px}.fv-right{right:7px}
+  .fv button.fv-icon{width:31px;height:31px}
+  .fv button.fv-ribbon{padding:12px 8px 6px}
+  .fv-ribbon>b{font-size:19px}
+  .fv-ribbon>span{font-size:12px}
+  .fv-ribbon>span svg{font-size:12px}
+  .fv-objective{top:46px;left:7px}
+  .fv button.fv-push{left:7px;top:78px;padding:5px 10px;font-size:12px}
+  .fv button.fv-push kbd{display:none}
+  .fv-hint,.fv-objective{font-size:12px;padding:4px 7px}
+  .fv-hint{bottom:94px}
+  .fv .fv-box{padding:19px}
+  .fv-guide,.fv-scoregrid{gap:15px;margin:14px 0}
+  .fv-box h2{font-size:27px;margin:5px 0 10px}
+  .fv-box h3{font-size:19px}
+  .fv-box p{font-size:13px}
+  .fv-box .fv-tabs{margin:9px 0}
+  .fv-box .fv-tabs button{font-size:12px}
+  .fv-between{margin-top:10px}
+  .fv-stock{grid-template-columns:1fr 1fr}
+  .fv-stats{padding:4px;font-size:12px}
+  .fv-hero h1{font-size:min(8.8vw,11.8vh)}
+  .fv-choice{gap:8px}
+  .fv-hero p{font-size:13px}
+}
+@media(orientation:landscape) and (max-height:650px){
+  .fv-top{top:2.6vh}
+  .fv-top>div:last-child{font-size:13px}
+  .fv-draft{top:55%;width:min(45vw,89vh)}
+  .fv-draft h2{font-size:clamp(22px,5.6vh,36px);margin:1vh 0 2.5vh}
+  .fv-draft>.fv-cap{display:none}
+  .fv-grid{row-gap:1.8vh}
+  .fv-grid button{gap:4px;font-size:11px}
+  .fv-grid .fv-portrait{max-width:14.3vh}
+  .fv-grid i{width:17px;height:17px}
+  .fv-choice{margin:2.6vh 0}
+  .fv-choice label{margin-bottom:4px;font-size:11px}
+  .fv-choice .fv-tabs button{font-size:11px;padding:1.25vh 0}
+  .fv button.deploy{padding:2.3vh;font-size:14px}
+  .fv-hero{bottom:6vh;width:43vw}
+  .fv-hero .fv-cap{font-size:10px}
+  .fv-hero p{font-size:12px;line-height:1.36}
+  .fv-hero h1{font-size:min(7.3vw,9vh)}
+  .fv-hero button.fv-spell{width:clamp(35px,10vh,50px)}
+  .fv .fv-foot{font-size:10px}
+  .fv-hero .fv-spells{margin-top:2.5vh}
+  .fv-box .fv-gold{padding:10px 16px;font-size:14px}
+  .fv-veil{padding:2vh}
+  .fv .fv-box{max-height:96vh}
+  .fv-art{left:0}
+}
+@media(max-width:740px) and (orientation:portrait),(max-aspect-ratio:4/5){
+  .fv-home{--pad:5vw;overflow-y:auto;display:flex;flex-direction:column;padding:0 var(--pad) 18px}
+  .fv-top{position:relative;inset:auto;padding:17px 0}
+  .fv-top>div:last-child{gap:10px;font-size:12px}
+  .fv-top .fv-brand{font-size:17px}
+  .fv-top>div:last-child button:not(.fv-icon) span{display:none}
+  .fv-cover{background-position:12% 0;background-size:auto 66vh}
+  .fv-home::before{background:linear-gradient(#030d2266,transparent 14vh,#05102390 26vh,#061220 48vh)}
+  .fv-art{width:115vw;left:-8vw;top:-3vw}
+  .fv-hero,.fv-draft{position:relative;inset:auto;transform:none;width:100%;flex-shrink:0}
+  .fv-hero{margin:clamp(105px,17vh,240px) 0 26px}
+  .fv-hero h1{font-size:clamp(35px,10vw,68px);margin:6px 0}
+  .fv-hero p{max-width:100%;font-size:13px}
+  .fv-hero .fv-cap{font-size:11px;gap:8px}
+  .fv-hero button.fv-spell{width:44px}
+  .fv-hero .fv-spells{margin-top:14px;gap:10px}
+  .fv-draft{padding-top:12px;border-top:1px solid var(--line)}
+  .fv-draft>.fv-cap{font-size:10px;margin-top:5px}
+  .fv-draft h2{font-size:28px;margin:6px 0 17px}
+  .fv-choice{margin:14px 0}
+  .fv-choice label{margin-bottom:5px}
+  .fv-grid{row-gap:11px}
+  .fv-grid button{gap:4px;font-size:11px}
+  .fv .fv-foot{margin-top:10px}
+  .fv-choice .fv-tabs button{font-size:11px;padding:9px 0}
+  .fv-hero .fv-spell:nth-child(n+3) .fv-tip{left:-100px}
+}
+@media(max-width:650px){
+  .fv-team,.fv-objective,.fv-ribbon svg,.fv-right .fv-icon[title="Fullscreen"]{display:none}
+  .fv button.fv-push{left:auto;right:7px;top:46px}
+  .fv button.fv-ribbon{gap:10px;padding:13px 12px 7px}
+  .fv-dock{flex-direction:column;left:6px;transform:none;bottom:6px;gap:4px;width:calc(100vw - 130px)}
+  .fv-match{--dock:clamp(33px,10vw,46px)}
+  .fv-match .fv-map{bottom:auto;top:47px}
+  .fv-map canvas{width:89px}
+  .fv-map>div{top:100%;bottom:auto;margin-top:4px}
+  .fv-vitals{width:100%;grid-template-columns:1fr 1fr}
+  .fv-vitals>div:first-child,.fv-vitals .xp{grid-column:1/3}
+  .fv-match .fv-spells{gap:9px}
+  .fv-hint{bottom:138px;font-size:11px;white-space:normal;width:max-content;max-width:90vw}
+  .fv-loadout{padding:8px}
+  .fv-loadout>div button{width:30px;aspect-ratio:.9}
+  .fv-loadout .fv-gear svg{font-size:14px}
+  .fv-match .fv-spell .fv-tip{transform:none;left:0}
+  .fv-match .fv-spell:nth-child(n+3) .fv-tip{left:-90px}
+  .fv-scoregrid,.fv-guide,.fv-stock{grid-template-columns:1fr}
+  .fv-box .fv-tabs{display:grid;grid-template-columns:repeat(3,1fr)}
+  .fv-inventory{grid-template-columns:repeat(3,1fr)}
+  .fv-between{flex-wrap:wrap}
+  .fv .fv-box h2 small{font-size:15px}
+  .fv-match .fv-tip{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .fv-snow{display:none}
+  .fv-cover,.fv-hero,.fv-art{animation:none}
+}
+@media(max-width:370px){
+  .fv-top>div:last-child{gap:6px}
+  .fv-top .fv-brand{font-size:14px}
+  .fv-top button[title="Fullscreen"]{display:none}
+  .fv-right button.fv-icon,.fv-left button.fv-icon{width:27px;height:29px}
+}
+@media(hover:none){
+  .fv-match .fv-spell:hover .fv-tip{display:none}
+}

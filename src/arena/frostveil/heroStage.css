@@ -1,0 +1,27 @@
+.fv-hero-stage{display:grid;gap:10px}
+.fv .fv-hero-stage h2{margin:0;overflow-wrap:anywhere}
+.fv-hero-stage canvas{display:block;width:100%;height:min(49dvh,520px);touch-action:none;cursor:grab;
+ background:radial-gradient(ellipse 52% 83% at 50% 62%,color-mix(in srgb,var(--hue) 44%,#182036),#070f1f 92%);border:1px solid #263858;border-radius:10px}
+.fv-hero-stage canvas:active{cursor:grabbing}
+.fv-model-view{position:relative}
+.fv .fv-model-view .fv-model-focus{position:absolute;right:10px;top:10px;min-height:36px;padding:6px 12px;
+  color:var(--gold);background:#071322df;border:1px solid #ecc78585;font-size:13px}
+.fv-model-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fv-model-actions .fv-gold{margin-left:auto}
+.fv .fv-model-actions button:not(.fv-gold){
+  border:1px solid #426079;border-radius:5px;background:#101f32;
+  padding:8px 16px;min-height:42px;color:#e7f3ff;font-size:15px
+}
+.fv .fv-model-actions button:not(.fv-gold):is(:hover,:focus-visible,.selected,[aria-pressed=true]){
+  background:#173950;border-color:#66cadd;color:#9cecf4
+}
+
+@media(max-width:540px){
+  .fv .fv-model-actions button,.fv .fv-model-actions button:not(.fv-gold){flex:auto;min-height:42px;padding:6px 9px;font-size:13px}
+  .fv-hero-stage canvas{height:min(44dvh,390px)}
+}
+.fv .fv-hero-stage p{text-align:center;color:#ccdcec;font-size:14px}
+.fv .fv-hero .fv-inspect{display:inline-flex;gap:6px;align-items:center;background:#071322be;border:1px solid #ecc78585;border-radius:4px;color:var(--gold);font-size:13px;letter-spacing:normal;padding:7px 10px;text-transform:none}
+.fv .fv-hero .fv-inspect:hover{background:#303645}
+@media(max-height:540px){.fv .fv-hero .fv-inspect{padding:4px;font-size:11px}}
+@media(max-width:470px){.fv .fv-hero .fv-inspect{padding:5px 7px;font-size:11px}}

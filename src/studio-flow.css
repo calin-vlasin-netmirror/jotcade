@@ -1,0 +1,58 @@
+.flow-inspire,.flow-background,.flow-inspire button,.flow-background button,.flow-convert {
+  display:flex; align-items:center; gap:.52rem; flex-wrap:wrap;
+}
+.flow-inspire { margin:.9rem 0; gap:.4rem 1.05rem }
+.flow-choice { display:flex;align-items:center;justify-content:space-between;gap:.55rem;line-height:1.35;
+  margin:-.25rem 0 .5rem; padding-bottom:.35rem; border-bottom:1px solid #ffffff14; font-size:.82rem; color:#d3d7e2 }
+.chat-compose .choice-feedback { margin:.25rem 0; color:#ffd08e; line-height:1.35; font-size:.85rem }
+.flow-choice span { font-weight:550; flex:1; min-width:0; text-wrap:balance }
+@container (max-width:410px) {
+  .flow-choice:has(button+button) { flex-wrap:wrap; row-gap:0 }
+  .flow-choice:has(button+button) span { flex-basis:100% }
+}
+.flow-choice button { color:#cabaff;font-weight:600;font-size:inherit;flex:none;min-height:36px;padding:0 .25rem }
+.flow-choice button:is(:hover,:focus-visible) { color:var(--lime) }
+.saved-revision p.verified-draft { color:var(--lime);font-size:.9rem;line-height:1.4 }
+@container (max-width:360px) {
+  .flow-choice {font-size:.77rem}
+  .chat-compose:has(.flow-choice) textarea { height:62px }
+}
+.flow-inspire button,.flow-convert,.flow-background button,.flow-background a {
+  min-height:40px; font-size:.88rem; font-weight:570; color:#cfc8ff;
+}
+.flow-inspire button:hover,.flow-convert:hover,.flow-background :is(button,a):hover { color:var(--lime) }
+:is(.flow-inspire,.flow-background,.flow-convert) svg { width:1.05rem;height:1.05rem;flex-shrink:0 }
+.flow-background {font-size:.85rem;padding:0 .35rem 0 .8rem; margin-bottom:.55rem; background:#222731;border:1px solid #40485a;border-radius:.8rem;gap:.45rem}
+.flow-background button { flex-wrap:nowrap;text-align:start }
+.flow-background button:first-child {flex:1;color:#ebebf3}
+.flow-background button:last-child {min-width:36px;justify-content:center}
+.flow-background a {color:var(--lime); display:inline-flex;align-items:center}
+.flow-background[data-playable=true] {display:grid;grid-template-columns:minmax(0,1fr) auto auto;padding-block:.4rem;row-gap:0}
+.flow-background[data-playable=true] button:first-child {line-height:1.3;overflow-wrap:anywhere}
+.flow-background[data-playable=true] small {display:block;color:#c6cad7;font-size:.92em;margin-top:.15rem}
+.flow-background[data-playable=true] button:last-child {grid-area:1/3}
+.flow-background .play-build+a {grid-area:2/1/auto/-1;justify-self:start}
+:is(.flow-background,.cloud-build) a.play-build {display:inline-flex;align-items:center;justify-content:center;gap:.38rem;
+  color:#121608;background:var(--lime);padding:.45rem .75rem;border-radius:.65rem;font-weight:700;white-space:nowrap}
+:is(.flow-background,.cloud-build) a.play-build:is(:hover,:focus-visible) {color:#121608;background:#dfff90}
+.chat-compose .composer-tools {gap:.2rem;border-top:1px solid #ffffff14;padding-top:.4rem}
+.chat-compose .composer-tools .search-toggle {border:1px solid transparent;background:none;box-shadow:none;min-height:38px;min-width:38px;
+  align-items:center;justify-content:center;border-radius:.58rem;padding:.42rem;color:#c4cad9}
+.chat-compose .composer-tools .search-toggle[aria-pressed=true] {color:var(--lime);background:#c8ff4612;border-color:#bded605c}
+.chat-compose .composer-tools .search-toggle:is(:hover,:focus-visible){background:#ffffff0e;color:white}
+.chat-compose .composer-tools .search-toggle svg {width:1.12rem;height:1.12rem}
+.chat-compose .composer-tools .search-toggle:is(.prompt-builder,[aria-pressed=false]) span{display:none}
+.chat-compose .chat-buttons[data-intent=chat] .primary {background:#d3c8ff;color:#151120;border-color:#d3c8ff}
+.chat-compose .chat-buttons[data-intent=chat] .primary:hover {background:#e3dcff}
+@container (max-width:360px){
+  .flow-background[data-playable=true] {grid-template-columns:auto minmax(0,1fr) auto}
+  .flow-background[data-playable=true] button:first-child {grid-area:1/1/auto/3}
+  .flow-background .play-build {grid-row:2}
+  .flow-background .play-build+a {grid-area:2/2/auto/-1;justify-self:center}
+  .chat-compose .composer-tools .search-toggle span {display:none}
+  .chat-compose .composer-tools .search-toggle {min-width:35px;min-height:36px;padding:.3rem}
+  .flow-background :is(a,button) {font-size:.77rem}
+}
+@container (max-width:310px) {
+  .chat-compose .composer-tools .search-toggle[data-testid=studio-tools] {font-size:0;gap:0}
+}

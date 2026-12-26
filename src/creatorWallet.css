@@ -1,0 +1,16 @@
+.creator-wallet,.creator-wallet .cw-box{display:grid;grid-template-columns:minmax(0,1fr);gap:.85rem;font-size:.96rem}
+.creator-wallet .cw-box{background:var(--ink);border:1px solid var(--border);border-radius:16px;padding:1rem}
+.creator-wallet :is(.cw-row,.cw-meta){display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.45rem}
+.creator-wallet .cw-meta b,.creator-wallet .cw-notice{color:var(--lime)}
+.creator-wallet :is(small,.cw-meta){font-size:.86rem;line-height:1.45;color:var(--muted)}
+.creator-wallet strong{font-size:1.2em;font-variant-numeric:tabular-nums;color:var(--lime)}
+.creator-wallet h3{font-size:1.15em}
+.creator-wallet h3 svg{margin-right:.3rem;color:var(--lime)}
+.creator-wallet nav{display:grid;grid-template-columns:repeat(3,1fr);gap:.25rem;padding:.25rem;background:var(--ink);border:1px solid var(--border);border-radius:14px}
+.creator-wallet nav button,.creator-wallet .cw-link{min-height:44px;padding:.35rem;border-radius:10px;background:none;color:var(--muted);font-size:.92rem}
+.creator-wallet nav [aria-pressed=true]{background:#303448;color:var(--lime)}
+.creator-wallet .cw-link{color:var(--lime);text-decoration:underline}
+.creator-wallet select,.creator-wallet input{background:#191c29;width:100%;border:1px solid #55576d;color:white;border-radius:10px;min-height:44px;margin-top:.35rem;padding:.58rem;font-size:1rem}
+.creator-wallet .cw-row span:last-child{text-transform:capitalize}
+.creator-wallet button{white-space:normal}
+@media(max-width:420px){.creator-wallet .cw-box{padding:.8rem}.creator-wallet nav button{font-size:.84rem}.creator-wallet strong{font-size:1.05rem}}

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "format": "3d",
+  "title": "Solar Harbor",
+  "objective": "Hold Up or keep touch pressed to fly the turquoise ship forward. Steer left and right to pass all three center gates and reach 300 points to win.",
+  "memory": "Rear-chase 3D harbor run at sunset with a 2s cinematic intro, 3 aligned gold gates, adaptive drive music, and a clear central route.",
+  "scenes": [],
+  "scripts": [
+    {
+      "id": "init",
+      "source": "s.x=0;s.d=0;s.hits=0;s.bank=0;s.pop=-5;\ns.count=3;s.half=2;s.points=100;s.start=60;s.duration=240;s.held=0;\ns.ink=\"#8be0ff\";s.light=\"#ffe07a\";s.gold=\"#ffd75e\";s.paint=\"#3fe6d1\";\nmusic(\"drive\",0.18+0.8*s.hits/s.count);"
+    },
+    {
+      "id": "update",
+      "source": "if(tick<=s.start)return;\nlet steer=(i.right?1:0)-(i.left?1:0);\ns.bank=s.bank*0.74+steer*0.26;\ns.x=clamp(s.x+steer*0.15,-5.4,5.4);\nif(i.up||i.click)s.held++;\ns.d=78*s.held/s.duration;\nif(s.d>=(s.hits+1)*26){\n  if(abs(s.x)>s.half){lose();return;}\n  s.hits++;score(s.hits*s.points);s.pop=time;sound('coin');\n  music(\"drive\",0.18+0.8*s.hits/s.count);\n  if(s.hits===s.count)win();\n}"
+    },
+    {
+      "id": "draw",
+      "source": "sky(\"#f2a15b\",\"#5f5aa8\");\nlet z=-s.d;\nlet intro=clamp((s.start-tick)/max(1,s.start),0,1);\ncamera(s.x*0.74+intro*4,3.4+intro*3,z+6.9+intro*3,s.x*0.7,1.2,z-6,55);\nsphere(16,14,z-83,9,'#ffeca6');\nbox(0,-0.2,z-48,240,0.35,140,\"#1a3b52\");\nfor(let j=0;j<16;j++){\n  let q=z+9-j*7+s.d%7;\n  for(let side of [-1,1]){\n    let h=4+(j*5+(side+1)*2+floor(s.d/7)*3)%8;\n    let x=side*(10+j%3*1.45);\n    if(j>5)cone(side*(30+j%4*6),4,z+9-j*7,10,h*1.8,s.ink);\n    box(side*6.5,0.15,q,0.34,0.3,7,s.ink);\n    box(side*6.5,0.34,q,0.15,0.08,6.5,s.light);\n    box(x,h/2,q,3,h,4,s.ink);box(x,h*0.88,q,3.1,0.26,4.1,s.light);\n    box(side*(2+j%4),0.015,q,0.05,0.02,1+j%3,s.light);\n  }\n}\nfor(let j=1;j<=s.count;j++){let q=13-j*26;if(q>z+4||q<z-90)continue;box(0,7,q,24,0.7,2,s.ink);box(0,6.62,q,24,0.08,1.8,s.light);for(let side of [-1,1])box(8*side,3.5,q,0.65,7,1.6,s.ink);}\nfor(let j=s.hits;j<min(s.count,s.hits+4);j++){\n  let q=-(j+1)*26;\n  for(let side of [-1,1]){\n    let x=(s.half+0.17)*side;\n    box(x,2.2,q,0.34,4.4,0.65,s.gold);\n    box(x,2.2,q+0.34,0.11,4.2,0.04,'#fffad7');\n    box(x,0.3,q,0.8,0.6,1.2,s.ink);\n  }\n  box(0,4.4,q,s.half*2+0.68,0.36,0.65,s.gold);\n  box(0,4.4,q+0.34,s.half*2,0.08,0.04,'#fffbee');\n}\nlet y=1.04+sin(time*3)*0.06;\nmodel(\"ship\",s.x,y,z,2.9,s.paint,-s.bank*0.24);\nfor(let side of [-1,1])box(s.x+0.36*side,y-0.15,z+1.55,0.12,0.1,0.88+0.16*sin(time*20),s.light);\nif(intro<=0){\n  rect(22,22,192,46,'#132444',12);\n  text('GATE  '+s.hits+' / '+s.count,118,45,21,s.gold);\n  rect(262,32,436,8,'#21354c',4);\n  rect(262,32,1+435*s.d/78,8,s.paint,4);\n  if(s.held===0){rect(304,448,352,44,'#132444',12);text('HOLD UP OR TOUCH',480,470,20,'#ffffff');}\n  if(time-s.pop<0.7)text('+'+s.points,855,50,28,s.gold);\n}\ncinematic(time,2,\"Solar Harbor\",0.28);"
+    }
+  ]
+}

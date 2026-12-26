@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react'
+import { artUrl,getModel,isModelSlot,type Artwork,type ArtSlot,type ImageSlot,type ModelSlot } from './artwork'
+import type {ModelSpec} from './modelSpec'
+
+export type LoadedArtwork = Partial<Record<ImageSlot, HTMLImageElement> & Record<ModelSlot,ModelSpec>>
+const empty:LoadedArtwork = Object.freeze({})
+// Share an in-flight load between a cover and the player for the same revision.
+// Private artwork is never cached globally by ID or mixed into game rules.
+const loading = new WeakMap<Artwork, Promise<LoadedArtwork>>()
+
+function loadImage(id:string):Promise<HTMLImageElement|undefined>{
+  return new Promise(resolve=>{
+    const image=new Image()
+    const done=(ok:boolean)=>{
+      clearTimeout(timer)
+      image.onload=image.onerror=null
+      if(!ok)image.removeAttribute('src')
+      resolve(ok?image:undefined)
+    }
+    const timer=setTimeout(()=>done(false),8000)
+    image.onload=()=>done(image.naturalWidth>0 && image.naturalHeight>0)
+    image.onerror=()=>done(false)
+    try{image.src=artUrl(id)}catch{done(false)}
+  })
+}
+
+export function loadArtwork(artwork?:Artwork):Promise<LoadedArtwork>{
+  if(!artwork || !Object.keys(artwork).length)return Promise.resolve(empty)
+  const current=loading.get(artwork)
+  if(current)return current
+  const result:LoadedArtwork={}
+  const task=Promise.all((Object.keys(artwork) as ArtSlot[]).map(async slot=>{
+    const id=artwork[slot]
+    if(!id)return
+    if (isModelSlot(slot)) {
+      try { result[slot]=await getModel(id) } catch { /* Fall back to built-in geometry. */ }
+      return
+    }
+    const image=await loadImage(id)
+    if(image)result[slot]=image
+  })).then(()=>result).finally(()=>loading.delete(artwork))
+  loading.set(artwork,task)
+  return task
+}
+
+// undefined means pending. Missing individual files fall back to built-in art.
+export function useArtwork(artwork?:Artwork):LoadedArtwork|undefined{
+  const [state,setState]=useState<{source:Artwork;images:LoadedArtwork}>()
+  useEffect(()=>{
+    if(!artwork || !Object.keys(artwork).length)return
+    let cancelled=false
+    void loadArtwork(artwork).then(images=>{
+      if(!cancelled)setState({source:artwork,images})
+    })
+    return ()=>{cancelled=true}
+  },[artwork])
+  if(!artwork || !Object.keys(artwork).length)return empty
+  return state?.source===artwork ? state.images : undefined
+}

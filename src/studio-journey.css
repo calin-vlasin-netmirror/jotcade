@@ -1,0 +1,212 @@
+/* Studio: from first idea to a reviewed playable draft. */
+.chat-feed .studio-resume {
+  background: #1a2221;
+  border: 1px solid #485946;
+  padding: .88rem;
+  border-radius: .95rem;
+  font-size: .92rem;
+  line-height: 1.45;
+  display: grid;
+  gap: .55rem;
+  justify-items: start;
+  margin: .5rem 0 .8rem;
+}
+.studio-resume strong {color: #dcffb7}
+.studio-resume p {color:#d0d7d7; margin:0}
+.studio-resume div {display:flex; flex-wrap:wrap; gap:.5rem}
+.chat-feed .studio-resume button {min-height:44px; padding:.5rem .86rem; font-size:.92rem; max-width:100%; height:auto; white-space:normal}
+.chat-intro .idea-kind {
+  display: flex;
+  background: #101117;
+  border: 1px solid var(--edge);
+  border-radius: .8rem;
+  gap: 2px;
+  padding: 3px;
+}
+.chat-intro .idea-kind button {
+  min-height: 34px;
+  padding: .3rem .75rem;
+  border-radius: .6rem;
+  color: var(--muted);
+}
+.chat-intro .idea-kind [aria-pressed="true"] {
+  background: #313340;
+  color: white;
+  box-shadow: 0 1px 3px #0004;
+}
+.chat-intro .idea-kind [aria-pressed="false"]:hover { color: var(--lime) }
+.chat-intro .idea-heading:has(.idea-kind) { margin-bottom: .75rem; flex-wrap: wrap; gap: .25rem }
+.chat-intro .idea-list small {
+  font-weight: 450;
+  display: block;
+  font-size: .83rem;
+  line-height: 1.35;
+  margin-top: .12rem;
+  color: var(--muted);
+}
+.chat-intro .idea-list button { padding-block: .6rem; gap: .75rem }
+.chat-intro .idea-list button:enabled:hover small { color: #e4e4ec }
+.chat-intro .idea-list button > svg { flex: none }
+.chat-intro .idea-list .idea-thumb { width: 68px; height: 45px }
+.chat-intro .idea-list button:has(small) > svg:first-child {
+  width: 2.3rem;
+  height: 2.3rem;
+  background: #b7a2ff12;
+  border-radius: .6rem;
+  padding: .5rem;
+}
+.studio-tabs .tab-ready {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+.chat-compose .compose-writing { display: flex; align-items: flex-start; gap: .35rem }
+.chat-compose .compose-writing textarea { min-width: 0 }
+.chat-compose .expand-message, .chat-layout .recover-message {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  flex: none;
+  min-height: 38px;
+  color: var(--white);
+  background: #181a22;
+  border: 1px solid #404452;
+  border-radius: 11px;
+}
+.chat-compose .expand-message { width: 38px; color: var(--muted) }
+.chat-compose .expand-message svg, .recover-message svg { width: 17px }
+.chat-layout .recover-message {
+  margin-top: 1rem;
+  font-size: .92rem;
+  font-weight: 580;
+  padding-inline: .8rem;
+}
+.chat-layout :is(.expand-message,.recover-message):enabled:hover { color: var(--lime); border-color: currentColor }
+.chat-layout .playtest-help strong { display: flex; align-items: center; gap: .45rem }
+.chat-layout .playtest-help strong svg { flex: none; width: 1.15rem }
+.chat-layout .playtest-help p + p { font-size: .84rem; color: #cdbdb1 }
+.chat-layout .chat-compose button.search-toggle { min-height: 38px }
+.chat-layout .chat-compose .action-hint { text-align: start; color: #c3c7d3 }
+.chat-layout .tool-picker svg { flex: none }
+.chat-layout .tool-picker small {
+  display: block;
+  font-size: .88rem;
+  font-weight: 440;
+  margin-top: .2rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.chat-layout .tool-picker button:not(:disabled):hover small { color: #e4e4ec }
+.chat-layout dialog:has(.expanded-message) { width: min(710px, 94vw) }
+.chat-layout dialog:has(.prompt-footer) .dialog-body {
+  max-height: min(92dvh, 960px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: .85rem;
+}
+.chat-layout dialog:has(.prompt-footer) .builder-body {
+  padding: .3rem .35rem;
+  margin: 0 -.35rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #505464 transparent;
+  scrollbar-width: thin;
+}
+.chat-layout .builder-body p { color: var(--muted); font-size: .94rem }
+.chat-layout .builder-body details {
+  border: 1px solid #454958;
+  border-radius: 12px;
+  padding-inline: .85rem;
+}
+.chat-layout .builder-body summary { color: var(--white); cursor: pointer; padding-block: .76rem; font-weight: 610 }
+.chat-layout .builder-body summary::marker { color: var(--iris) }
+.chat-layout .builder-body summary small { margin-left: .45rem; font-size: .8rem; color: var(--iris) }
+.chat-layout .builder-body details > div { display: grid; gap: .8rem; padding-bottom: .8rem; min-width: 0 }
+.chat-layout .builder-body details .rule-example {
+  display: inline-flex;
+  gap: .35rem;
+  justify-self: start;
+  align-items: center;
+  font-size: .92rem;
+  font-weight: 570;
+  color: var(--lime);
+  min-height: 36px;
+}
+.chat-layout .rule-example svg { width: 1.1em }
+.chat-layout .rule-example:hover { text-decoration: underline }
+.chat-layout .prompt-footer { display: grid; gap: .55rem }
+.chat-layout .prompt-footer small { color: var(--muted); font-size: .84rem; text-align: right }
+.chat-layout .expanded-message textarea {
+  width: 100%;
+  height: min(52dvh, 620px);
+  font-size: 1rem;
+  line-height: 1.55;
+  letter-spacing: normal;
+  background: #101117;
+  border: 1px solid #454b5b;
+  border-radius: 12px;
+  padding: .8rem;
+}
+.chat-layout .expanded-message textarea:focus { border-color: var(--iris) }
+.chat-layout .builder-body textarea:focus-visible { outline: 2px solid var(--iris); outline-offset: 1px }
+.chat-layout .studio-playpane .review-on-phone {
+  width: calc(100% - 2 * var(--inset));
+  margin: 0 var(--inset) 1.15rem;
+  color: var(--lime);
+  border-color: #baff4e57;
+  background: #baff4e0e;
+}
+.chat-layout .chat-compose .keep-brief { color: var(--lime); font-weight: 620; min-height: 32px }
+.chat-layout .chat-compose .keep-brief:hover { text-decoration: underline }
+@container (max-width: 500px) {
+  /* Place Play below the game at phone sizes so it cannot cover a HUD or controls. */
+  .chat-layout .studio-screen[data-format] .screen-poster {
+    display: grid;
+    gap: .65rem;
+    aspect-ratio: auto;
+    background: none;
+    border-radius: 0;
+  }
+  .chat-layout .studio-screen[data-format] .screen-poster > div {
+    position: relative;
+    overflow: hidden;
+    height: auto;
+    aspect-ratio: 16/9;
+    border-radius: var(--screen-radius);
+  }
+  .chat-layout .studio-screen[data-format] .screen-poster::after { display: none }
+  .chat-layout .studio-screen[data-format] .screen-poster .primary { position: static; width: 100% }
+}
+@container (min-width: 651px) {
+  .studio-examples .creative-starters:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3,minmax(0,1fr)) }
+}
+@media (max-width: 760px) {
+  .studio-conversation .creative-starters { grid-template-columns: minmax(0,1fr); gap: .5rem }
+  .studio-conversation .creative-starters button { flex-direction: row; align-items: center; padding-left: .55rem }
+  .studio-conversation .creative-starters button > :is(div,img) {
+    width: 74px; height: 44px !important; border-radius: 8px; flex: none;
+  }
+  .chat-intro .idea-list .idea-thumb { width: 56px; height: 38px }
+  .chat-intro .idea-list button { padding-block: .52rem }
+  .chat-intro .idea-kind button { min-height: 36px; padding-inline: .6rem }
+  .chat-intro .idea-heading:has(.idea-kind) { margin-bottom: .6rem }
+}
+@media (max-width: 395px) {
+  .chat-intro .idea-heading:has(.idea-kind) { font-size: .8rem }
+  .chat-intro .idea-kind button { padding-inline: .4rem }
+}
+@media (max-height: 730px) {
+  .chat-intro .idea-list button { padding-block: .4rem }
+  .chat-layout .chat-compose button.search-toggle { min-height: 35px }
+  .chat-intro .idea-kind button { min-height: 32px }
+  .chat-intro .idea-list .idea-thumb { width: 50px; height: 33px }
+  .chat-intro .idea-list button { min-height: 44px }
+  .chat-intro .idea-list small { display: none }
+  .chat-intro .idea-heading:has(.idea-kind) { margin-top: .35rem; margin-bottom: .4rem }
+  .chat-intro .idea-list { gap: .4rem }
+}
+@media (max-height: 420px) {
+  .chat-layout dialog:has(.prompt-footer) .dialog-body { gap: .35rem; padding-block: .6rem }
+  .chat-layout .prompt-footer { gap: .2rem }
+}

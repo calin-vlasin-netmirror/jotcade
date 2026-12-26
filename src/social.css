@@ -1,0 +1,52 @@
+.social-panel {
+  margin-top: var(--dash-gap); padding-inline: clamp(1rem,1.7vw,1.52rem);
+  background: var(--dash-panel); border: 1px solid var(--edge); border-radius: var(--dash-round);
+  text-align: left; width: 100%; min-width: 0
+}
+.social-panel[open] { padding-bottom: 1rem }
+.social-panel summary, .social-panel button, .social-panel a,
+.social-panel form, .social-actions, .social-row { display: flex; gap: .64rem; align-items: center; flex-wrap: wrap }
+.social-panel summary { font: 670 1.08rem/1.32 var(--display,system-ui); cursor: pointer; gap: 1rem; min-height: 70px; padding-block: .92rem; letter-spacing: -.021em }
+.social-panel summary::-webkit-details-marker { display: none }
+.social-panel summary > svg:first-child { color: #c7b5ff; width: 38px; height: 38px; padding: 9px; background: #b7a2ff16; border-radius: .7rem }
+.social-panel summary > span { flex: 1; min-width: 0 }
+.social-panel summary > svg:last-child { color: var(--muted); width: 1.2rem; height: 1.2rem }
+.social-panel[open] summary > svg:last-child { transform: rotate(180deg) }
+.social-panel summary:hover > svg:last-child { color: var(--lime) }
+.social-panel summary small { color: var(--muted); margin-left: 1rem; font-family: var(--font,system-ui); font-size: .9rem; font-weight: 480; letter-spacing: normal }
+.social-panel p { font-size: .925rem; line-height: 1.55 }
+.social-panel > p { margin-block: .35rem .92rem }
+.social-panel fieldset { border: 0; min-width: 0; padding: 0; margin: 0 }
+.social-panel form, .social-actions, .social-row { margin-block: 1rem; align-items: end }
+.social-actions { padding-top: 1rem; border-top: 1px solid var(--edge) }
+.social-actions > p { flex-basis: 100%; font-size: .89rem }
+.social-panel label { display: grid; gap: .44rem; flex: 1 1 12rem; max-width: 22rem; min-width: 0; font-size: .89rem; font-weight: 590 }
+.social-panel h3 { margin: 1.6rem 0 .6rem }
+.social-panel h3 span { color: #c7b5ff; font: 650 .88rem/1 var(--display,sans-serif) }
+.social-row { padding-block: .6rem; border-top: 1px solid var(--edge); margin: 0; align-items: center }
+.social-row span { flex: 1 1 9rem; overflow-wrap: anywhere }
+.social-panel :is(button:not(.primary),select,input,a) {
+  background: #20232d; border: 1px solid #383c48; border-radius: .72rem;
+  color: inherit; padding: .55rem .82rem; font: inherit; font-size: .92rem; font-weight: 590;
+  cursor: pointer; max-width: 100%; min-height: 44px
+}
+.social-panel button.primary { font-size: .92rem; min-height: 44px; border-radius: .72rem }
+.social-panel :is(button,a) { gap: .45rem; justify-content: center }
+.social-panel button svg { width: 1.1rem; height: 1.1rem }
+.social-panel :is(input,select) { font-size: 1rem; min-width: 0; background: var(--ink); font-weight: 450 }
+.social-panel input { cursor: text }
+.social-panel input::placeholder { color: var(--muted) }
+.social-panel button:not(.primary):hover:enabled, .social-panel a, .social-panel p[role=status] { color: var(--lime) }
+.social-panel button.social-caution { color: #ffafa7 }
+.social-panel button.social-disable { margin-top: .6rem; color: var(--muted); border: 0; background: none; font-weight: 540; padding-inline: 0 }
+@media (max-width: 680px) {
+  .social-panel summary small { display: block; margin: .16rem 0 0; font-size: .85rem }
+  .social-panel summary { gap: .66rem }
+  .social-panel label, .social-row span { flex-basis: 100%; max-width: none }
+  .social-panel :is(button:not(.social-disable),a) { flex: 1 1 auto }
+  .social-panel fieldset > button { width: 100% }
+  .social-panel .social-disable { justify-content: start }
+}
+@media (max-width: 380px) {
+  .social-panel summary > svg:first-child { display: none }
+}

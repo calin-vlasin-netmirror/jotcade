@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "title": "Resonance Forge",
+  "objective": "Collect the amber cell on the left. Use the tuning fork to ignite the lens, then leave through the north gate.",
+  "memory": "A compact brass observatory. Golden cell and tuning fork models are in the art script. Switch from rose to turquoise when the field is stable.",
+  "scenes": [
+    {
+      "id": "forge",
+      "name": "Prism chamber",
+      "map": [
+        "#############",
+        "#...........#",
+        "#...........#",
+        "######.######",
+        "#...........#",
+        "#.#.......#.#",
+        "#...........#",
+        "#...........#",
+        "#...........#",
+        "#.#.......#.#",
+        "#...........#",
+        "#############"
+      ],
+      "spawn": {
+        "x": 6.5,
+        "z": 9.5,
+        "yaw": 0
+      },
+      "wall": "#3E516D",
+      "floor": "#212A43",
+      "sky": "#0C133B",
+      "texture": "metal",
+      "entities": [
+        {
+          "id": "cell",
+          "kind": "item",
+          "x": 4.5,
+          "z": 7.5,
+          "y": 0,
+          "width": 0.52,
+          "height": 0.75,
+          "depth": 0.52,
+          "color": "#FFB53D",
+          "label": "Amber cell",
+          "hp": 1,
+          "radius": 0.58,
+          "speed": 0,
+          "yaw": 0
+        },
+        {
+          "id": "lens",
+          "kind": "switch",
+          "x": 6.5,
+          "z": 6.5,
+          "y": 0,
+          "width": 1.15,
+          "height": 1.63,
+          "depth": 1.15,
+          "color": "#FF467F",
+          "label": "Tuning fork",
+          "hp": 1,
+          "radius": 0.58,
+          "speed": 0,
+          "yaw": 0
+        },
+        {
+          "id": "gate",
+          "kind": "door",
+          "x": 6.5,
+          "z": 3.5,
+          "y": 0,
+          "width": 1,
+          "height": 2.6,
+          "depth": 0.16,
+          "color": "#FF467F",
+          "label": "North gate",
+          "hp": 1,
+          "radius": 0.58,
+          "speed": 0,
+          "yaw": 0
+        },
+        {
+          "id": "exit",
+          "kind": "exit",
+          "x": 6.5,
+          "z": 1.5,
+          "y": 0,
+          "width": 0.92,
+          "height": 1.56,
+          "depth": 0.4,
+          "color": "#8BFFE6",
+          "label": "Dock",
+          "hp": 1,
+          "radius": 0.58,
+          "speed": 0,
+          "yaw": 0
+        },
+        {
+          "id": "west",
+          "kind": "light",
+          "x": 4,
+          "z": 5,
+          "y": 1,
+          "width": 0.42,
+          "height": 0.6,
+          "depth": 0.42,
+          "color": "#FF783D",
+          "label": "West lamp",
+          "hp": 1,
+          "radius": 0.58,
+          "speed": 0,
+          "yaw": 0
+        },
+        {
+          "id": "east",
+          "kind": "light",
+          "x": 9,
+          "z": 5,
+          "y": 1,
+          "width": 0.42,
+          "height": 0.6,
+          "depth": 0.42,
+          "color": "#62A7FF",
+          "label": "East lamp",
+          "hp": 1,
+          "radius": 0.58,
+          "speed": 0,
+          "yaw": 0
+        },
+        {
+          "id": "pillarWest",
+          "kind": "pillar",
+          "x": 3.5,
+          "z": 5,
+          "y": 0,
+          "width": 0.66,
+          "height": 3.2,
+          "depth": 0.66,
+          "color": "#AF9265",
+          "label": "West resonator",
+          "hp": 1,
+          "radius": 0.58,
+          "speed": 0,
+          "yaw": 0
+        },
+        {
+          "id": "pillarEast",
+          "kind": "pillar",
+          "x": 9.5,
+          "z": 5,
+          "y": 0,
+          "width": 0.66,
+          "height": 3.2,
+          "depth": 0.66,
+          "color": "#AF9265",
+          "label": "East resonator",
+          "hp": 1,
+          "radius": 0.58,
+          "speed": 0,
+          "yaw": 0
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "id": "art",
+      "source": "// @model lens cylinder 2 0 2 14 2 14 #1E3145\n// @model lens cylinder 3 2 3 13 3 13 tint glow\n// @model lens cylinder 4 3 4 12 5 12 #CDAF6F\n// @model lens box 1 4 6 3 13 10 #B56C34\n// @model lens box 13 4 6 15 13 10 #B56C34\n// @model lens box 1 6 9 3 10 11 tint glow\n// @model lens box 13 6 9 15 10 11 tint glow\n// @model lens box 0 4 4 16 6 12 #64444A\n// @model lens box 0 11 5 4 13 11 #EAC375\n// @model lens box 12 11 5 16 13 11 #EAC375\n// @model lens cylinder 5 5 5 11 7 11 #234357\n// @model lens ball 5 7 5 11 14 11 tint glow\n// @model lens cone 7 12 7 9 16 9 #FFF4BC glow\n// @model lens box 6 4 12 10 5 13 #FBFFDF glow\n// @model cell cylinder 1 0 1 15 3 15 #29394F\n// @model cell cylinder 1 13 1 15 16 15 #29394F\n// @model cell cylinder 2 3 2 14 4 14 #FFC477\n// @model cell cylinder 2 12 2 14 13 14 #FFC477\n// @model cell cylinder 4 4 4 12 12 12 tint glow\n// @model cell box 2 4 7 4 12 9 #CF773E\n// @model cell box 12 4 7 14 12 9 #CF773E"
+    },
+    {
+      "id": "mission",
+      "source": "on touch cell -> hide cell; set energy 1; sound coin; message Amber cell ready. Use the tuning fork.\non use lens if energy == 0 -> message Find the amber cell on the left.\non use lens if energy == 1 -> set energy 2; sound power; color lens #65FFE3; color east #65FFE3; color west #65FFE3; open gate; message Field stable. The north gate is open.\non touch exit if energy == 2 -> win"
+    }
+  ]
+}

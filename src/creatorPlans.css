@@ -1,0 +1,8 @@
+.plan-grid{display:grid;gap:8px}
+.plan-grid>div{display:flex;align-items:center;gap:.7em;padding:.75rem;border:1px solid var(--border);background:#10121a;border-radius:14px;flex-wrap:wrap}
+.plan-grid span{display:grid;gap:.24rem}
+.plan-grid span:first-child{flex:1;min-width:7em}
+.plan-grid small{color:var(--muted);font-size:.82rem}
+.plan-grid .current,.plan-tag{color:var(--lime);border-color:var(--lime)}
+.plan-grid .outline{font-size:.85rem;padding:.5rem .75rem;min-height:40px;width:auto}
+@media(max-width:430px){.plan-grid .outline{width:100%}}

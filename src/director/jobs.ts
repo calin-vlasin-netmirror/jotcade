@@ -1,0 +1,47 @@
+import type { DesignMemory, GameDesign } from './types'
+export type BuildPhase = 'design'|'build'|'review'|'repair'
+export type BuildMode = 'professional'|'autonomous'
+export type BuildStatus = 'running'|'ready'|'stopped'|'complete'|'cancelled'
+export type BrowserEvidence={renderer:string;input:string;ticks:number[];width:number;height:number}
+export type Milestone = {
+  browser?:BrowserEvidence;balance?:import('./balance').BalanceReport
+  title:string; version:number; repaired:boolean; frames:number; summary:string
+  ticks:number; runs:number; won:boolean; elapsedMs:number; issues:string[];issueCount?:number;rebuilds?:number
+  browserMs?:number; evidence?:{role:string;passed:boolean;note:string}[]
+}
+export type BuildRecord = {
+  engine?:import('./engines').DedicatedEngine
+  id:string; seq:number; mode:BuildMode; status:BuildStatus; phase:BuildPhase
+  prompt:string; format:'auto'|'2d'|'3d'; design?:GameDesign; memory?:DesignMemory
+  projectId?:string; version:number; index:number; milestones:Milestone[]
+  created:number; updated:number; error?:string; review?:string
+  costMicros:number; calls:number; unknown:number; repairs:number
+  /** Private simulation checkpoint. Only browser-approved steps advance index and verifiedVersion. */
+  playableVersion?:number; verifiedVersion?:number; currentVersion?:number; pauseRequested?:boolean
+  recovery?:{attempt:number;limit:number;reason:string}
+}
+export type RecentBuild = Pick<BuildRecord,'id'|'mode'|'status'|'phase'|'updated'|'projectId'> & {title:string}
+export type QualityStats={
+  completed:number;stopped:number;cancelled:number;checkpoints:number;wins:number;issues:number
+  frames:number;simulations:number;repaired:number;stepP95Ms:number;costMicros:number;unknown:number
+}
+export type BuildHistory = {recent:RecentBuild[];memory?:DesignMemory;quality?:QualityStats;verifiedVersion?:number}
+
+export function buildQuality(jobs:BuildRecord[]):QualityStats{
+  const saved=jobs.flatMap(job=>job.milestones)
+  const times=saved.map(step=>step.elapsedMs).sort((a,b)=>a-b)
+  return {
+    completed:jobs.filter(job=>job.status==='complete').length,
+    stopped:jobs.filter(job=>job.status==='stopped').length,
+    cancelled:jobs.filter(job=>job.status==='cancelled').length,
+    checkpoints:saved.length,
+    wins:saved.filter(step=>step.won).length,
+    issues:saved.filter(step=>step.issues.length>0).length,
+    frames:saved.reduce((n,step)=>n+step.frames,0),
+    simulations:saved.reduce((n,step)=>n+step.runs,0),
+    repaired:saved.filter(step=>step.repaired).length,
+    stepP95Ms:times[Math.ceil(times.length*.95)-1]??0,
+    costMicros:jobs.reduce((n,job)=>n+job.costMicros,0),
+    unknown:jobs.reduce((n,job)=>n+job.unknown,0),
+  }
+}

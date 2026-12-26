@@ -1,0 +1,42 @@
+{
+  "kind": "world",
+  "schema": 1,
+  "title": "Neon Catchline",
+  "description": "Catch five falling diamonds to win.",
+  "instructions": "Use left and right to move the paddle. Catch each diamond for a point. Reach 5 points to win.",
+  "background": "#07111F",
+  "theme": "neon",
+  "objects": [
+    {
+      "id": "paddle",
+      "shape": "bar",
+      "color": "#39FF14",
+      "x": 400,
+      "y": 448,
+      "w": 96,
+      "h": 16,
+      "vx": 0,
+      "vy": 0,
+      "start": true
+    },
+    {
+      "id": "diamond",
+      "shape": "diamond",
+      "color": "#00F5FF",
+      "x": 400,
+      "y": 40,
+      "w": 24,
+      "h": 24,
+      "vx": 0,
+      "vy": 5,
+      "start": true
+    }
+  ],
+  "variables": [],
+  "rules": [
+    "paddle => add x (right-left)*8; clamp",
+    "diamond touch paddle => add score 1; set y 0; set x 12+rand%776",
+    "diamond if y>480 => set y 0; set x 12+rand%776",
+    "diamond if score>=5 => win"
+  ]
+}

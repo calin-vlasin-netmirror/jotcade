@@ -1,0 +1,34 @@
+Creează un joc first-person shooter în stilul clasic Wolfenstein 3D (Wolf3D), dar pe un singur stagiu, de tip maze.
+
+
+
+**Setare:**
+
+- Un soldat aliat din Al Doilea Război Mondial (jucătorul) trebuie să se strecoare și să lupte printr-o bază nazistă subterană.
+- Atmosferă dark, industrială, cu ziduri de beton, steaguri cu svastică, lămpi care pâlpâie și muzică de fundal tensionată în stil anii ’90.
+
+**Structura nivelului:**
+
+- Un labirint (maze) mediu ca mărime, cu coridoare înguste, camere laterale, intersecții și câteva încăperi mai mari.
+- Există un singur obiectiv principal: ajungi la camera de comandă din centrul labirintului și distrugi documentele/planurile naziste (sau ucizi ofițerul nazist din camera aia).
+- Există un exit clar după ce obiectivul e îndeplinit.
+
+**Gameplay:**
+
+- Control FPS clasic (WASD + mouse).
+- Arme: pistol de start + o mitralieră pe care o poți găsi.
+- Inamici: soldați nazisti care patrulează pe coridoare. Au AI simplu (merg pe rute, se întorc când te văd, trag).
+- Câteva cutii de muniție și health packs ascunse în maze.
+- Nu există multiple nivele – doar acest singur stagiu.
+
+**Stil vizual:**
+
+- Low-poly / retro pixelat sau stil low-poly modern, dar cu vibe-ul original Wolf3D (texturi de zid simple, inamici cu sprite-uri sau modele simple).
+- Camera la nivelul ochilor, perspective first-person.
+
+**Condiții de victorie / înfrângere:**
+
+- Victorie: ajungi în camera de comandă, distrugi obiectivul și ieși din maze.
+- Înfrângere: health-ul ajunge la 0.
+
+Generează jocul complet jucabil pe un singur stagiu de tip maze, cu soldatul aliat vs nazisti.

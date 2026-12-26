@@ -1,0 +1,120 @@
+{
+  "format": 1,
+  "template": "runner",
+  "base": {
+    "player": "fox",
+    "scene": "rooftops",
+    "lighting": "sunset",
+    "jumpCount": 1,
+    "speed": "normal",
+    "obstacles": "normal",
+    "collectible": "coin",
+    "pointsPerItem": 10,
+    "durationSeconds": 60,
+    "seed": 42
+  },
+  "create": [
+    {
+      "id": "C01",
+      "prompt": "Make a side-scrolling runner with a fox racing across rooftops at sunset.",
+      "expect": { "player": "fox", "scene": "rooftops", "lighting": "sunset" }
+    },
+    {
+      "id": "C02",
+      "prompt": "Make a rooftop runner with a fox that can double jump and collect coins.",
+      "expect": { "player": "fox", "scene": "rooftops", "jumpCount": 2, "collectible": "coin" }
+    },
+    {
+      "id": "C03",
+      "prompt": "Create a slow 30-second rooftop run with few obstacles.",
+      "expect": { "scene": "rooftops", "speed": "slow", "durationSeconds": 30, "obstacles": "sparse" }
+    },
+    {
+      "id": "C04",
+      "prompt": "Build a one-minute coin runner. Each coin scores five points.",
+      "expect": { "durationSeconds": 60, "collectible": "coin", "pointsPerItem": 5 }
+    },
+    {
+      "id": "C05",
+      "prompt": "Build a quick rooftop runner. Make the fox run fast for 45 seconds.",
+      "expect": { "scene": "rooftops", "player": "fox", "speed": "fast", "durationSeconds": 45 }
+    },
+    {
+      "id": "C06",
+      "prompt": "I want a fox jumping across rooftops at sunset. Allow only one jump before landing.",
+      "expect": { "player": "fox", "scene": "rooftops", "lighting": "sunset", "jumpCount": 1 }
+    },
+    {
+      "id": "C07",
+      "prompt": "Create a runner for beginners. Slow speed, two jumps before landing and few obstacles.",
+      "expect": { "speed": "slow", "jumpCount": 2, "obstacles": "sparse" }
+    },
+    {
+      "id": "C08",
+      "prompt": "Give me a 90-second fox runner with coins worth 20 points each.",
+      "expect": { "player": "fox", "durationSeconds": 90, "collectible": "coin", "pointsPerItem": 20 }
+    },
+    {
+      "id": "C09",
+      "prompt": "Make a rooftop runner with double jump, normal speed and a 30-second finish.",
+      "expect": { "scene": "rooftops", "jumpCount": 2, "speed": "normal", "durationSeconds": 30 }
+    },
+    {
+      "id": "C10",
+      "prompt": "Create a two-minute sunset runner with a fox and widely spaced obstacles.",
+      "expect": { "player": "fox", "lighting": "sunset", "durationSeconds": 120, "obstacles": "sparse" }
+    }
+  ],
+  "edit": [
+    {
+      "id": "E01",
+      "prompt": "Give the fox a double jump.",
+      "expect": { "jumpCount": 2 }
+    },
+    {
+      "id": "E02",
+      "prompt": "Make the fox run faster. Keep everything else the same.",
+      "expect": { "speed": "fast" }
+    },
+    {
+      "id": "E03",
+      "prompt": "Slow the fox down without changing the scoring.",
+      "expect": { "speed": "slow" }
+    },
+    {
+      "id": "E04",
+      "prompt": "Make each coin worth twice as much.",
+      "expect": { "pointsPerItem": 20 }
+    },
+    {
+      "id": "E05",
+      "prompt": "Cut the level duration in half.",
+      "expect": { "durationSeconds": 30 }
+    },
+    {
+      "id": "E06",
+      "prompt": "Keep the same speed but give me fewer obstacles.",
+      "expect": { "obstacles": "sparse" }
+    },
+    {
+      "id": "E07",
+      "prompt": "Let the fox jump twice and make the round 45 seconds long.",
+      "expect": { "jumpCount": 2, "durationSeconds": 45 }
+    },
+    {
+      "id": "E08",
+      "prompt": "Extend the run to two minutes and give five points per coin.",
+      "expect": { "durationSeconds": 120, "pointsPerItem": 5 }
+    },
+    {
+      "id": "E09",
+      "prompt": "Make it slow with fewer obstacles. Keep the single jump.",
+      "expect": { "speed": "slow", "obstacles": "sparse", "jumpCount": 1 }
+    },
+    {
+      "id": "E10",
+      "prompt": "Speed up the fox, enable double jump and award 15 points per coin.",
+      "expect": { "speed": "fast", "jumpCount": 2, "pointsPerItem": 15 }
+    }
+  ]
+}

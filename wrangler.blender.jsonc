@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "jotcade-blender-staging",
+  "main": "cloud/blender/worker.ts",
+  "compatibility_date": "2026-03-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "containers": [{
+    "class_name": "BlenderRoom",
+    "image": "./cloud/blender/Dockerfile",
+    "image_build_context": ".",
+    "instance_type": "basic",
+    "max_instances": 1
+  }],
+  "durable_objects": {
+    "bindings": [{"name":"ROOM","class_name":"BlenderRoom"}]
+  },
+  "migrations": [{"tag":"blender-v1","new_sqlite_classes":["BlenderRoom"]}]
+}

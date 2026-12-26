@@ -1,0 +1,16 @@
+import type { DesignMemory, GameDesign, Witness } from '../../src/director/types'
+import type { BuildPhase } from '../../src/director/jobs'
+import type { GameConfig } from '../../src/catalog'
+import type { DedicatedEngine } from '../../src/director/engines'
+import type { PlaytestReport } from '../../src/creative/playtest'
+import type { VisualReview } from '../vision'
+export type CloudTask = {
+  appearance?:Pick<import('../../src/projects').Draft,'artwork'|'kit'>
+  files?:Record<string,string>
+  kind:BuildPhase; prompt:string; format:'2d'|'3d'|'auto'
+  design?:GameDesign; memory?:DesignMemory; revision?:string
+  directorBrief?:string; witnesses?:Witness[]
+  runtimeRepair?:boolean; sampleAgain?:boolean; index:number; base?:GameConfig; engine?:DedicatedEngine; art?:number|null; repair?:string; recovery?:string
+}
+export type Candidate={needsChallengeRepair?:boolean;balance?:import('../../src/director/balance').BalanceReport;witnesses?:Witness[];config:GameConfig;art?:number|null;playtest:PlaytestReport;memory:DesignMemory;repaired:boolean}
+export type TaskOutput = {design?:GameDesign;candidate?:Candidate;visual?:VisualReview;error?:string;rebuild?:boolean}

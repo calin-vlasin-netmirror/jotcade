@@ -1,0 +1,730 @@
+{
+  "match.json": {
+    "teamSize": 5,
+    "minutes": 8,
+    "fog": true,
+    "difficulty": "normal",
+    "towerPower": 100,
+    "waveSeconds": 22,
+    "startingGold": 450,
+    "weather": "rain",
+    "timeOfDay": "dusk",
+    "art": {
+      "style": "cinematic",
+      "palette": "#ff6a2a",
+      "landscape": "highlands",
+      "settlement": "citadel",
+      "intensity": 78,
+      "wildlife": true,
+      "bridges": true,
+      "weatherEffects": true,
+      "boss": true
+    }
+  },
+  "map.json": {
+    "theme": "volcanic",
+    "lanes": 3,
+    "terrain": [],
+    "removed": []
+  },
+  "heroes.json": {
+    "heroes": [
+      "azur",
+      "orin",
+      "cala",
+      "myrr",
+      "nix",
+      "vela",
+      "kael",
+      "brasa",
+      "liora",
+      "forg"
+    ],
+    "customHeroes": [
+      {
+        "id": "azur",
+        "name": "Azur",
+        "color": "#ff5c33",
+        "role": "mage",
+        "hp": 760,
+        "mana": 420,
+        "damage": 58,
+        "range": 155,
+        "speed": 55,
+        "armor": 18,
+        "attackSpeed": 0.82,
+        "abilities": [
+          {
+            "name": "Starfall",
+            "kind": "meteor",
+            "target": "point",
+            "range": 175,
+            "radius": 78,
+            "power": 160,
+            "mana": 54,
+            "cooldown": 11,
+            "description": "Crush a wide area with an astral impact."
+          },
+          {
+            "name": "Arc lance",
+            "kind": "bolt",
+            "target": "enemy",
+            "range": 164,
+            "radius": 0,
+            "power": 108,
+            "mana": 22,
+            "cooldown": 3,
+            "description": "Strike a single target from afar."
+          },
+          {
+            "name": "Ice field",
+            "kind": "frost",
+            "target": "point",
+            "range": 128,
+            "radius": 64,
+            "power": 72,
+            "mana": 30,
+            "cooldown": 6,
+            "description": "Chill an area, slowing enemies for 3s."
+          },
+          {
+            "name": "Echo ring",
+            "kind": "nova",
+            "target": "self",
+            "range": 0,
+            "radius": 92,
+            "power": 250,
+            "mana": 75,
+            "cooldown": 22,
+            "description": "Blast all nearby foes."
+          }
+        ],
+        "appearance": "dragon",
+        "design": {
+          "armor": "scales",
+          "weapon": "claws",
+          "accent": "#ff5c33",
+          "cape": false,
+          "scale": 1.18
+        }
+      },
+      {
+        "id": "orin",
+        "name": "Orin",
+        "color": "#66d9ff",
+        "role": "warden",
+        "hp": 1140,
+        "mana": 240,
+        "damage": 50,
+        "range": 120,
+        "speed": 52,
+        "armor": 24,
+        "attackSpeed": 0.88,
+        "abilities": [
+          {
+            "name": "Sun wall",
+            "kind": "shield",
+            "target": "self",
+            "range": 0,
+            "radius": 85,
+            "power": 145,
+            "mana": 34,
+            "cooldown": 11,
+            "description": "Protect nearby allies with a barrier for 6s."
+          },
+          {
+            "name": "Shock lock",
+            "kind": "stun",
+            "target": "enemy",
+            "range": 112,
+            "radius": 0,
+            "power": 76,
+            "mana": 35,
+            "cooldown": 8,
+            "description": "Silence and root a foe for 1.5s."
+          },
+          {
+            "name": "Phase cut",
+            "kind": "dash",
+            "target": "point",
+            "range": 104,
+            "radius": 55,
+            "power": 88,
+            "mana": 28,
+            "cooldown": 6,
+            "description": "Rush to a point and cleave on arrival."
+          },
+          {
+            "name": "Bloom",
+            "kind": "mend",
+            "target": "self",
+            "range": 0,
+            "radius": 116,
+            "power": 220,
+            "mana": 75,
+            "cooldown": 22,
+            "description": "Restore health to allies nearby."
+          }
+        ],
+        "appearance": "automaton",
+        "design": {
+          "armor": "plate",
+          "weapon": "hammer",
+          "accent": "#66d9ff",
+          "cape": true,
+          "scale": 1.02
+        }
+      },
+      {
+        "id": "cala",
+        "name": "Cala",
+        "color": "#ffb347",
+        "role": "ranger",
+        "hp": 680,
+        "mana": 210,
+        "damage": 47,
+        "range": 32,
+        "speed": 64,
+        "armor": 10,
+        "attackSpeed": 1.08,
+        "abilities": [
+          {
+            "name": "Arc lance",
+            "kind": "bolt",
+            "target": "enemy",
+            "range": 164,
+            "radius": 0,
+            "power": 108,
+            "mana": 22,
+            "cooldown": 3,
+            "description": "Strike a single target from afar."
+          },
+          {
+            "name": "Briar sting",
+            "kind": "poison",
+            "target": "enemy",
+            "range": 145,
+            "radius": 0,
+            "power": 54,
+            "mana": 24,
+            "cooldown": 5,
+            "description": "Wound and poison an enemy for 5s."
+          },
+          {
+            "name": "Tailwind",
+            "kind": "haste",
+            "target": "self",
+            "range": 0,
+            "radius": 95,
+            "power": 40,
+            "mana": 22,
+            "cooldown": 10,
+            "description": "Accelerate allies for 5s."
+          },
+          {
+            "name": "Phase cut",
+            "kind": "dash",
+            "target": "point",
+            "range": 104,
+            "radius": 55,
+            "power": 176,
+            "mana": 75,
+            "cooldown": 22,
+            "description": "Rush to a point and cleave on arrival."
+          }
+        ],
+        "appearance": "hunter",
+        "design": {
+          "armor": "leather",
+          "weapon": "bow",
+          "accent": "#ffb347",
+          "cape": false,
+          "scale": 0.94
+        }
+      },
+      {
+        "id": "myrr",
+        "name": "Myrr",
+        "color": "#d07cff",
+        "role": "mage",
+        "hp": 650,
+        "mana": 460,
+        "damage": 44,
+        "range": 70,
+        "speed": 58,
+        "armor": 8,
+        "attackSpeed": 0.92,
+        "abilities": [
+          {
+            "name": "Ice field",
+            "kind": "frost",
+            "target": "point",
+            "range": 128,
+            "radius": 64,
+            "power": 72,
+            "mana": 30,
+            "cooldown": 6,
+            "description": "Chill an area, slowing enemies for 3s."
+          },
+          {
+            "name": "Slipstream",
+            "kind": "blink",
+            "target": "point",
+            "range": 154,
+            "radius": 0,
+            "power": 0,
+            "mana": 22,
+            "cooldown": 8,
+            "description": "Blink to a point, crossing terrain."
+          },
+          {
+            "name": "Starfall",
+            "kind": "meteor",
+            "target": "point",
+            "range": 175,
+            "radius": 78,
+            "power": 160,
+            "mana": 54,
+            "cooldown": 11,
+            "description": "Crush a wide area with an astral impact."
+          },
+          {
+            "name": "Sun wall",
+            "kind": "shield",
+            "target": "self",
+            "range": 0,
+            "radius": 85,
+            "power": 290,
+            "mana": 75,
+            "cooldown": 22,
+            "description": "Protect nearby allies with a barrier for 6s."
+          }
+        ],
+        "appearance": "sorcerer",
+        "design": {
+          "armor": "robes",
+          "weapon": "staff",
+          "accent": "#d07cff",
+          "cape": true,
+          "scale": 0.9
+        }
+      },
+      {
+        "id": "nix",
+        "name": "Nix",
+        "color": "#7ff2a8",
+        "role": "assassin",
+        "hp": 790,
+        "mana": 260,
+        "damage": 57,
+        "range": 95,
+        "speed": 72,
+        "armor": 14,
+        "attackSpeed": 1.22,
+        "abilities": [
+          {
+            "name": "Phase cut",
+            "kind": "dash",
+            "target": "point",
+            "range": 104,
+            "radius": 55,
+            "power": 88,
+            "mana": 28,
+            "cooldown": 6,
+            "description": "Rush to a point and cleave on arrival."
+          },
+          {
+            "name": "Briar sting",
+            "kind": "poison",
+            "target": "enemy",
+            "range": 145,
+            "radius": 0,
+            "power": 54,
+            "mana": 24,
+            "cooldown": 5,
+            "description": "Wound and poison an enemy for 5s."
+          },
+          {
+            "name": "Shock lock",
+            "kind": "stun",
+            "target": "enemy",
+            "range": 112,
+            "radius": 0,
+            "power": 76,
+            "mana": 35,
+            "cooldown": 8,
+            "description": "Silence and root a foe for 1.5s."
+          },
+          {
+            "name": "Siphon",
+            "kind": "drain",
+            "target": "enemy",
+            "range": 112,
+            "radius": 0,
+            "power": 230,
+            "mana": 75,
+            "cooldown": 22,
+            "description": "Steal health from a nearby enemy."
+          }
+        ],
+        "appearance": "rogue",
+        "design": {
+          "armor": "leather",
+          "weapon": "daggers",
+          "accent": "#7ff2a8",
+          "cape": false,
+          "scale": 0.88
+        }
+      },
+      {
+        "id": "vela",
+        "name": "Vela",
+        "color": "#ff7b6b",
+        "role": "support",
+        "hp": 820,
+        "mana": 410,
+        "damage": 39,
+        "range": 145,
+        "speed": 54,
+        "armor": 12,
+        "attackSpeed": 0.86,
+        "abilities": [
+          {
+            "name": "Bloom",
+            "kind": "mend",
+            "target": "self",
+            "range": 0,
+            "radius": 116,
+            "power": 110,
+            "mana": 42,
+            "cooldown": 9,
+            "description": "Restore health to allies nearby."
+          },
+          {
+            "name": "Sun wall",
+            "kind": "shield",
+            "target": "self",
+            "range": 0,
+            "radius": 85,
+            "power": 145,
+            "mana": 34,
+            "cooldown": 11,
+            "description": "Protect nearby allies with a barrier for 6s."
+          },
+          {
+            "name": "Tailwind",
+            "kind": "haste",
+            "target": "self",
+            "range": 0,
+            "radius": 95,
+            "power": 40,
+            "mana": 22,
+            "cooldown": 10,
+            "description": "Accelerate allies for 5s."
+          },
+          {
+            "name": "Echo ring",
+            "kind": "nova",
+            "target": "self",
+            "range": 0,
+            "radius": 92,
+            "power": 250,
+            "mana": 75,
+            "cooldown": 22,
+            "description": "Blast all nearby foes."
+          }
+        ],
+        "appearance": "oracle",
+        "design": {
+          "armor": "crystal",
+          "weapon": "staff",
+          "accent": "#ff7b6b",
+          "cape": true,
+          "scale": 1.05
+        }
+      },
+      {
+        "id": "kael",
+        "name": "Kael",
+        "color": "#ff9c66",
+        "role": "warden",
+        "hp": 1100,
+        "mana": 220,
+        "damage": 52,
+        "range": 115,
+        "speed": 50,
+        "armor": 22,
+        "attackSpeed": 0.9,
+        "abilities": [
+          {
+            "name": "Sun wall",
+            "kind": "shield",
+            "target": "self",
+            "range": 0,
+            "radius": 85,
+            "power": 145,
+            "mana": 34,
+            "cooldown": 11,
+            "description": "Protect nearby allies with a barrier for 6s."
+          },
+          {
+            "name": "Phase cut",
+            "kind": "dash",
+            "target": "point",
+            "range": 104,
+            "radius": 55,
+            "power": 88,
+            "mana": 28,
+            "cooldown": 6,
+            "description": "Rush to a point and cleave on arrival."
+          },
+          {
+            "name": "Shock lock",
+            "kind": "stun",
+            "target": "enemy",
+            "range": 112,
+            "radius": 0,
+            "power": 76,
+            "mana": 35,
+            "cooldown": 8,
+            "description": "Silence and root a foe for 1.5s."
+          },
+          {
+            "name": "Echo ring",
+            "kind": "nova",
+            "target": "self",
+            "range": 0,
+            "radius": 92,
+            "power": 250,
+            "mana": 75,
+            "cooldown": 22,
+            "description": "Blast all nearby foes."
+          }
+        ],
+        "appearance": "knight",
+        "design": {
+          "armor": "plate",
+          "weapon": "sword",
+          "accent": "#ff9c66",
+          "cape": true,
+          "scale": 1.08
+        }
+      },
+      {
+        "id": "brasa",
+        "name": "Brasa",
+        "color": "#ff4d4d",
+        "role": "assassin",
+        "hp": 860,
+        "mana": 250,
+        "damage": 60,
+        "range": 100,
+        "speed": 68,
+        "armor": 13,
+        "attackSpeed": 1.16,
+        "abilities": [
+          {
+            "name": "Briar sting",
+            "kind": "poison",
+            "target": "enemy",
+            "range": 145,
+            "radius": 0,
+            "power": 54,
+            "mana": 24,
+            "cooldown": 5,
+            "description": "Wound and poison an enemy for 5s."
+          },
+          {
+            "name": "Starfall",
+            "kind": "meteor",
+            "target": "point",
+            "range": 175,
+            "radius": 78,
+            "power": 160,
+            "mana": 54,
+            "cooldown": 11,
+            "description": "Crush a wide area with an astral impact."
+          },
+          {
+            "name": "Phase cut",
+            "kind": "dash",
+            "target": "point",
+            "range": 104,
+            "radius": 55,
+            "power": 88,
+            "mana": 28,
+            "cooldown": 6,
+            "description": "Rush to a point and cleave on arrival."
+          },
+          {
+            "name": "Shock lock",
+            "kind": "stun",
+            "target": "enemy",
+            "range": 112,
+            "radius": 0,
+            "power": 152,
+            "mana": 75,
+            "cooldown": 22,
+            "description": "Silence and root a foe for 1.5s."
+          }
+        ],
+        "appearance": "dragon",
+        "design": {
+          "armor": "scales",
+          "weapon": "claws",
+          "accent": "#ff4d4d",
+          "cape": false,
+          "scale": 1.12
+        }
+      },
+      {
+        "id": "liora",
+        "name": "Liora",
+        "color": "#8ce6ff",
+        "role": "support",
+        "hp": 800,
+        "mana": 430,
+        "damage": 41,
+        "range": 135,
+        "speed": 56,
+        "armor": 11,
+        "attackSpeed": 0.88,
+        "abilities": [
+          {
+            "name": "Bloom",
+            "kind": "mend",
+            "target": "self",
+            "range": 0,
+            "radius": 116,
+            "power": 110,
+            "mana": 42,
+            "cooldown": 9,
+            "description": "Restore health to allies nearby."
+          },
+          {
+            "name": "Ice field",
+            "kind": "frost",
+            "target": "point",
+            "range": 128,
+            "radius": 64,
+            "power": 72,
+            "mana": 30,
+            "cooldown": 6,
+            "description": "Chill an area, slowing enemies for 3s."
+          },
+          {
+            "name": "Sun wall",
+            "kind": "shield",
+            "target": "self",
+            "range": 0,
+            "radius": 85,
+            "power": 145,
+            "mana": 34,
+            "cooldown": 11,
+            "description": "Protect nearby allies with a barrier for 6s."
+          },
+          {
+            "name": "Tailwind",
+            "kind": "haste",
+            "target": "self",
+            "range": 0,
+            "radius": 95,
+            "power": 80,
+            "mana": 75,
+            "cooldown": 22,
+            "description": "Accelerate allies for 5s."
+          }
+        ],
+        "appearance": "druid",
+        "design": {
+          "armor": "robes",
+          "weapon": "staff",
+          "accent": "#8ce6ff",
+          "cape": true,
+          "scale": 0.97
+        }
+      },
+      {
+        "id": "forg",
+        "name": "Forg",
+        "color": "#ffd166",
+        "role": "warden",
+        "hp": 1160,
+        "mana": 230,
+        "damage": 49,
+        "range": 110,
+        "speed": 49,
+        "armor": 25,
+        "attackSpeed": 0.84,
+        "abilities": [
+          {
+            "name": "Shock lock",
+            "kind": "stun",
+            "target": "enemy",
+            "range": 112,
+            "radius": 0,
+            "power": 76,
+            "mana": 35,
+            "cooldown": 8,
+            "description": "Silence and root a foe for 1.5s."
+          },
+          {
+            "name": "Sun wall",
+            "kind": "shield",
+            "target": "self",
+            "range": 0,
+            "radius": 85,
+            "power": 145,
+            "mana": 34,
+            "cooldown": 11,
+            "description": "Protect nearby allies with a barrier for 6s."
+          },
+          {
+            "name": "Phase cut",
+            "kind": "dash",
+            "target": "point",
+            "range": 104,
+            "radius": 55,
+            "power": 88,
+            "mana": 28,
+            "cooldown": 6,
+            "description": "Rush to a point and cleave on arrival."
+          },
+          {
+            "name": "Starfall",
+            "kind": "meteor",
+            "target": "point",
+            "range": 175,
+            "radius": 78,
+            "power": 320,
+            "mana": 75,
+            "cooldown": 22,
+            "description": "Crush a wide area with an astral impact."
+          }
+        ],
+        "appearance": "automaton",
+        "design": {
+          "armor": "plate",
+          "weapon": "hammer",
+          "accent": "#ffd166",
+          "cape": false,
+          "scale": 1.1
+        }
+      }
+    ]
+  },
+  "shop.json": {
+    "customItems": [
+      {
+        "id": "ember-guard",
+        "name": "Ember Guard",
+        "color": "#ff8a3d",
+        "cost": 650,
+        "recipe": [],
+        "stat": "armor",
+        "amount": 22,
+        "description": "+22 armor"
+      }
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+.story-ending { max-width: 32em; text-align: center; color: var(--muted); font-size: .95rem; margin: .5rem auto; line-height: 1.4 }
+.story-ending strong, .story-paths strong { color: var(--lime) }
+.story-paths { grid-column: 1/-1; width: 100%; padding: .5rem .75rem; color: var(--muted); border: 1px solid #494d65; border-radius: .75rem; font-size: .92rem; line-height: 1.4 }
+.story-paths summary { cursor: pointer; color: var(--lime); font-weight: 600 }
+.story-paths p { padding: .35rem 0 }
+.story-paths button { display: block; width: 100%; padding: .7rem; border-radius: .6rem; background: #242940; color: white; text-align: left; margin-top: .35rem }
+.story-paths strong { display: block }
+.story-paths button:hover { background: #363c5b }

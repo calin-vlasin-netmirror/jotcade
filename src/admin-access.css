@@ -1,0 +1,15 @@
+.admin-access { min-height:100dvh; background:radial-gradient(ellipse at 50% 0%, #202337, transparent 62%) }
+.admin-access header { justify-content:space-between; border-bottom:1px solid #343747 }
+.admin-access header strong { padding:.4rem .8rem; border-radius:16px; color:#ffe183; background:#342b1d; font-size:.92rem }
+.admin-access main,.admin-access form { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem }
+.admin-access main { width:min(92%,480px); margin:clamp(1rem,6vh,6rem) auto; padding:clamp(1.15rem,4vw,2rem); background:#161825; border:1px solid #363b50; border-radius:22px; overflow-wrap:anywhere }
+.admin-access h1 { font-size:clamp(1.55rem,4vw,2rem); line-height:1.1 }
+.admin-access .access-icon { display:grid; place-items:center; width:56px; height:56px; border-radius:16px; background:#2f3926; color:var(--lime); font-size:1.6rem }
+.admin-access main p,.admin-access small { color:#c1c6db; line-height:1.45 }
+.admin-access .access-icon + p { color:var(--lime); font-weight:700; margin-bottom:-.4rem }
+.admin-access input { display:block; min-height:46px; font-size:1rem; padding:.65em; background:#0b0c16; border:1px solid #666d83; border-radius:10px; width:100%; margin-top:.35em }
+.admin-access input[hidden],.admin-access input[type=hidden] {display:none}
+.admin-access .owner-qr { justify-self:center; border:14px solid white; background:white; border-radius:12px }
+.owner-qr svg { width:172px; height:172px; display:block }
+.admin-access main [role=alert] { color:#ffb49a }
+.admin-access main button {min-height:48px}

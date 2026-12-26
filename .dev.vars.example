@@ -1,0 +1,3 @@
+# Local Vite development server only. Restart after changing this file.
+JOTCADE_ENABLE_AI=false
+OPENAI_API_KEY=

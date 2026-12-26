@@ -1,0 +1,46 @@
+.engine-picker, .world-starters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%}
+.engine-picker {grid-template-columns:1.25fr 1fr 1fr;background:#10111e;border:1px solid #3b4058;padding:4px;gap:4px;border-radius:14px}
+.engine-picker button {min-height:44px;border-radius:10px;color:#bec2da;font-weight:700}
+.engine-picker button[aria-pressed=true] {background:#30334a;color:#c7ff46;box-shadow:inset 0 0 0 1px #baff4e40}
+.world-starters {text-align:left;border-top:1px solid #383b55;padding-top:14px}
+.world-starters strong {grid-column:1/-1;font-size:16px}
+.world-starters button {display:grid;gap:7px;padding:0 0 9px;overflow:hidden;border-radius:12px;border:1px solid #464a64;color:#fff;font-weight:700;min-width:0}
+.world-starters button:hover,.world-starters button:focus-visible {border-color:#c7ff46}
+.world-starters button span {position:relative;display:block;aspect-ratio:2/1}
+.world-settings {display:grid;gap:12px;min-width:0}
+.scene-settings {display:grid;gap:12px;min-width:0;padding-bottom:16px;border-bottom:1px solid var(--edge)}
+.scene-settings strong {display:flex;align-items:center;gap:.45em}
+.scene-settings strong svg {color:var(--lime);width:1.2em}
+.scene-settings .scene-color {display:block;position:relative}
+.scene-settings .scene-color input {padding:2px;height:46px;cursor:pointer}
+.scene-color span {position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);background:#101324dd;
+  line-height:1.5;color:white;font:600 .84rem/1.6 ui-monospace,monospace;padding:.07em .48em;border-radius:7px;pointer-events:none}
+.scene-seed {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:.65rem}
+.scene-seed button {font-size:1rem;min-height:46px;padding:0 .8em}
+.world-settings p {line-height:1.45;color:#c4c6da;margin:0;overflow-wrap:anywhere}
+.stage-editor {display:grid;gap:12px;min-width:0}
+.stage-editor-cover {position:relative;aspect-ratio:5/3;border-radius:12px;overflow:hidden}
+.stage-editor-cover>span {position:absolute;top:8px;right:8px;border-radius:8px;background:#101222e6;color:#f2f3ff;font-size:.825rem;padding:.35em .6em}
+.stage-editor-goals {display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.stage-editor-equipment {display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(172px,100%),1fr))}
+.world-diff ol {padding-left:1.35em;margin-top:.45rem}
+.world-audio {background:#171a2b;border:1px solid var(--edge);border-radius:12px}
+.world-audio button {display:flex;align-items:center;gap:.65em;width:100%;padding:0 .85em;min-height:50px;font-weight:550;color:#eaecfa;border-radius:12px}
+.world-audio button+button {border-top:1px solid var(--edge)}
+.world-audio button:hover {background:#23263b}
+.world-audio button svg {color:var(--muted);width:1.15em}
+.world-audio button span {display:flex;align-items:center;gap:.6em;margin-left:auto;font-size:.9em;color:var(--muted)}
+.world-audio button span::after {content:'';width:38px;height:22px;border-radius:12px;background:radial-gradient(circle at 11px,#fff 7px,transparent 8px) #555d77}
+.world-audio button[aria-checked=true] :is(svg,span) {color:var(--lime)}
+.world-audio button[aria-checked=true] span::after {background:radial-gradient(circle at 27px,#141727 7px,transparent 8px) var(--lime)}
+.world-settings summary {font-weight:700;cursor:pointer;padding:9px 0}
+.world-settings pre {font:13px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;color:#d0d4ec;background:#121323;border-radius:10px;padding:12px}
+.world-themes {display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:12px}
+.world-themes button {display:grid;gap:5px;font-weight:700;border:1px solid #43465e;border-radius:12px;overflow:hidden;padding:0 0 9px}
+.world-themes button[aria-pressed=true] {border-color:#c7ff46;color:#c7ff46}
+.world-themes button>span {position:relative;display:block;aspect-ratio:5/3}
+.ai-result .world-diff {max-height:160px;overflow:auto;line-height:1.45;margin-top:4px}
+.world-diff pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#c4ccda}
+.world-diff summary {cursor:pointer}
+.idea-revision {width:100%;resize:vertical;border:1px solid #51566d;border-radius:12px;background:#0e101e;color:white;padding:12px 14px;font-size:1rem;line-height:1.45;min-height:5.75rem}
+.studio-entry {width:100%;color:var(--lime);border-color:#727e48;background:#252d22;font-size:1rem}

@@ -1,0 +1,28 @@
+.studio-bench{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .8rem;align-items:center}
+.studio-bench button{display:inline-flex;align-items:center;justify-content:center;gap:.42rem;min-height:38px;padding:.45rem .78rem;border-radius:.65rem;background:#1c1f29;color:#e0e4f2;font-weight:600;font-size:.87rem;border:1px solid #393d4b}
+.studio-bench svg{width:1rem;height:1rem;color:#c2baff}
+.studio-bench button:is(:hover,:focus-visible){border-color:var(--lime);color:var(--lime)}
+.studio-bench button:is(:hover,:focus-visible) svg{color:inherit}
+.studio-diagnostic{display:grid;gap:1rem;overflow-wrap:anywhere}
+.studio-diagnostic canvas{width:100%;aspect-ratio:16/9;display:block;background:#0c0f18;border-radius:12px}
+.studio-figures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid #3a4055;padding:1rem 0;gap:.5rem}
+.studio-figures span,.studio-diagnostic small{font-size:.84rem;color:#b9c2d6}
+.studio-figures b{display:block;color:var(--lime);font-size:clamp(1rem,3vw,1.5rem)}
+.studio-diagnostic :is(p,h3){margin:0;line-height:1.5}
+.chat-layout .chat-compose .chat-buttons .primary{flex:2 1 auto}
+.chat-layout .chat-compose .chat-buttons .outline{flex:1 1 auto}
+.studio-bench.shortcuts{gap:.3rem;margin:.45rem 0}
+.chat-layout .studio-screen[data-format] .screen-poster{display:grid;gap:.65rem;aspect-ratio:auto;background:none;border-radius:0}
+.chat-layout .studio-screen[data-format] .screen-poster > div{position:relative;overflow:hidden;aspect-ratio:16/9;border-radius:var(--screen-radius);width:100%}
+.chat-layout .studio-screen[data-format] .screen-poster::after{display:none}
+.chat-layout .studio-screen[data-format] .screen-poster .primary{position:static;width:100%}
+.chat-layout .chat-compose .chat-buttons .outline{background:transparent;color:#c7cada;border:1px solid transparent}
+.chat-layout .chat-compose .chat-buttons .outline:hover{background:#ffffff0d}
+@container (max-width:530px){
+  .studio-bench button{padding:.42rem .52rem;flex:1;min-height:42px;font-size:.81rem;white-space:nowrap}
+}
+@container (max-width:388px){
+  .studio-bench:has(button:nth-child(4)){display:grid;grid-template-columns:1fr 1fr}
+  .studio-bench button{padding:.35rem}
+  .studio-bench svg{width:.85rem;height:.85rem}
+}

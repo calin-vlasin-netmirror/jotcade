@@ -1,0 +1,207 @@
+.studio, .library { --edge: #3d4054; --muted: #bdc1d7; --box: #202334; overflow-wrap: anywhere }
+.studio { min-height: 100dvh; display: flex; flex-direction: column }
+.studio-nav, .library .top {
+  display: flex; align-items: center; gap: clamp(.6rem, 1.8vw, 2.4rem);
+  padding: .65rem max(1.5vw, env(safe-area-inset-left), env(safe-area-inset-right)); border-bottom: 1px solid var(--edge)
+}
+.studio-nav .brand, .library .top .brand { font-size: clamp(1.5rem, 2.25vw, 2.4rem) }
+.studio-nav > :is(button,a:not(.brand)), .manage-release button, .game-link, .editor-switch button, .editor-state,
+.preview-top h2, .release-summary span {
+  display: inline-flex; align-items: center; justify-content: center; gap: .45em;
+  font-weight: 600; font-size: clamp(1rem, 1.24vw, 1.4rem)
+}
+.studio-nav > :is(button,a) { min-width: 44px; flex: none }
+.studio-nav { flex-wrap: wrap }
+.studio-nav > button.primary { font-weight: 800 }
+.studio-nav h1 {
+  font-size: clamp(1.1rem, 1.6vw, 1.75rem); min-width: 0; white-space: nowrap; overflow: hidden;
+  flex: 1 1 0%; text-overflow: ellipsis; border-left: 1px solid var(--line); padding-left: 1.6vw; margin-right: auto
+}
+.studio-nav .save-game { color: var(--muted) }
+.studio-nav button:disabled { opacity: .65 }
+.studio-nav .save-game:disabled { opacity: 1 }
+.studio-error { padding: 0 var(--gutter); background: #471e36; color: #ffe6dc }
+.studio-error button { text-decoration: underline; margin-left: .6rem }
+.workbench { flex: 1; display: grid; grid-template-columns: clamp(330px, 29%, 550px) minmax(0,1fr) }
+.editor {
+  background: linear-gradient(160deg, #141727, #101120); border-right: 1px solid var(--edge);
+  color: var(--muted); padding: 0 clamp(1rem, 1.55vw, 2rem); min-width: 0
+}
+.editor-switch, .preview-top, .preview-keys, .manage-release, .release-summary {
+  display: flex; align-items: center; gap: clamp(.8rem, 2vw, 2.2rem)
+}
+.editor-switch, .preview-top { min-height: clamp(72px, 5.8vw, 100px) }
+.editor-switch { flex-wrap: wrap; gap: .5rem clamp(.8rem, 1.55vw, 2rem) }
+.editor-switch button, .preview-top h2 {
+  font-size: clamp(1.25rem, 1.65vw, 2rem); font-weight: 750; position: relative; color: var(--muted)
+}
+.editor-switch [aria-pressed=true], .preview-top h2 { color: white }
+.editor-switch [aria-pressed=true]::after, .preview-top h2::after {
+  position: absolute; content: ''; background: var(--lime); height: 4px; border-radius: 5px; inset: auto 0 -3px
+}
+.preview-top h2::after { left: 1.7em; bottom: -10px }
+.editor .small-preview { display: none }
+.draft-fields, .visibility {
+  padding: 0; border: 0; min-width: 0; margin: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem
+}
+.draft-fields label, .editor-state, .private-prompt { font-size: clamp(1rem, 1.15vw, 1.25rem) }
+.draft-fields label { display: block; min-width: 0; font-weight: 550 }
+.draft-fields :is(input, textarea, select) {
+  display: block; margin-top: .35rem; padding: .65em; font: inherit; font-weight: 450; line-height: 1.35; width: 100%;
+  min-height: 44px; color: white; background: var(--box); border: 1px solid #696d8a; border-radius: .67rem
+}
+.draft-fields :is(input, textarea, select):focus { outline: 2px solid var(--lime); outline-offset: 1px }
+.draft-fields [role=alert] { color: #ffb499 }
+.level-settings, .scene-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem }
+.level-settings label:last-child { grid-column: 1/-1 }
+.private-prompt summary { cursor: pointer; padding: .7em 0; min-height: 44px }
+.private-prompt p { white-space: pre-wrap; color: white; padding: 1rem; background: var(--box); border-radius: .75rem }
+.editor-state { padding: 1.1rem 0; margin-top: .65rem; border-top: 1px solid var(--edge); width: 100%; align-items: start; flex-direction: column }
+.editor-state span { display: flex; align-items: center; gap: .55em }
+.editor-state svg, .scene-options [aria-pressed=true] { color: var(--lime) }
+.scene-options button { padding: .25rem .25rem .65rem; border: 2px solid var(--edge); border-radius: .9rem }
+.scene-options [aria-pressed=true] { border-color: var(--lime) }
+.scene-options button > div { aspect-ratio: 1.5; margin-bottom: .5rem; border-radius: .6rem; overflow: hidden }
+.scene-options svg { vertical-align: middle; margin-left: .25rem }
+.studio-preview { padding: 0 1.4vw; min-width: 0 }
+.preview-top { justify-content: space-between; padding-inline: .75em; color: var(--muted) }
+.preview-art {
+  width: 100%; aspect-ratio: 1.62; max-height: max(320px, calc(100dvh - 255px)); display: block;
+  position: relative; border: 1px solid #686b89; border-radius: 1.25rem; overflow: hidden
+}
+.preview-art > div { position: absolute; inset: 0 }
+.preview-art .fox { width: 33%; left: 35%; top: 46% }
+.preview-art .primary { position: absolute; bottom: 6%; right: 4%; font-size: clamp(1rem, 1.55vw, 2rem); min-height: 44px; box-shadow: 0 .3em 1.4em #18082460 }
+.preview-art:hover .primary { background: #e6ffad }
+.preview-keys { justify-content: center; padding-block: 1.5rem; flex-wrap: wrap; font-size: clamp(1rem, 1.35vw, 1.6rem) }
+.studio dialog { background: #111322 }
+.studio .dialog-body { gap: .8rem }
+.studio .dialog-body > .primary { font-size: 1.18em; min-height: 50px; font-weight: 800 }
+.release-cover { aspect-ratio: 2; border-radius: .8rem; overflow: hidden }
+.release-details h3 { font-size: 1.5em }
+.release-details p { margin-top: .2rem }
+.visibility { gap: .6rem; padding-top: .55rem }
+.visibility legend { font-weight: 700 }
+.visibility label { display: flex; align-items: center; padding: .7em; border: 2px solid var(--line); gap: .8em; border-radius: .75em; cursor: pointer }
+.visibility label:has(:checked) { border-color: var(--lime) }
+.visibility input[type=radio] { width: 1.3em; height: 1.3em; min-height: 0; margin: 0; flex: none; accent-color: var(--lime) }
+.visibility small { display: block; color: var(--muted); margin-top: .1em }
+.release-summary { border: 1px solid var(--line); padding: .7rem; border-radius: .8rem }
+.release-summary > div { width: 32%; flex: none; aspect-ratio: 1.28; overflow: hidden; border-radius: .55rem }
+.release-summary span { margin-top: .3rem; font-weight: 500; color: var(--muted); font-size: 1rem; justify-content: start }
+.release-notes label, .compare-with { display: block; font-size: 1rem; font-weight: 650 }
+.release-notes small { color: var(--muted); font-weight: 480; margin-left: .35rem }
+.release-notes textarea, .compare-with select {
+  display: block; width: 100%; min-height: 44px; margin-top: .42rem; padding: .62rem .75rem;
+  background: var(--ink); color: white; border: 1px solid #777e99; border-radius: .55rem;
+  font-size: 1rem; font-weight: 450; line-height: 1.4
+}
+.release-notes textarea::placeholder { color: var(--muted) }
+.release-notes textarea:focus { outline: 2px solid var(--lime) }
+.release-notes p { margin-top: .36rem; font-size: .9rem }
+.release-impact { padding: .7em .9em; border-radius: .65em; background: #202c28 }
+.release-impact strong { color: var(--lime) }
+.release-impact.warning { background: #35252a }
+.release-impact.warning strong { color: #ffbd96 }
+.studio dialog:has(.release-list,.release-diff) { width: min(92vw, 620px) }
+.release-list, .release-list article { display: grid; grid-template-columns: minmax(0,1fr) }
+.release-list article { gap: .5rem; border-top: 1px solid var(--edge); padding-top: 1.1rem }
+.release-list article + article { margin-top: 1.1rem }
+.release-list header { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap }
+.release-list header strong {
+  background: #28361e; color: var(--lime); border-radius: 2rem; font-size: .85rem;
+  padding: .24em .63em; font-weight: 600
+}
+.release-list small { color: var(--muted); font-size: .92rem }
+.release-list .release-summary { gap: 1rem; padding-inline: 0; border: 0 }
+.release-list .release-summary > div { width: clamp(5rem, 24%, 7.25rem) }
+.release-list .release-summary p { color: var(--muted); margin-top: .2rem; line-height: 1.35; font-size: .94rem }
+.release-changelog { white-space: pre-wrap }
+.release-actions { display: flex; gap: .3rem .68rem; flex-wrap: wrap; padding-top: .4rem }
+.release-actions button { font-size: 1rem; font-weight: 600; flex: 1 1 7rem }
+.release-actions .outline { padding-inline: .36rem; border-width: 1px; flex-basis: 45% }
+.release-actions .outline:first-child { color: var(--lime); border-color: var(--lime) }
+.release-diff { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 1rem; text-align: left }
+.release-diff th, .release-diff td { vertical-align: top; padding: .65rem .42rem; border-bottom: 1px solid var(--edge) }
+.release-diff th { color: var(--muted); font-weight: 550 }
+.release-diff thead th { color: var(--lime) }
+.manage-release { border-top: 1px solid var(--edge); justify-content: space-around; flex-wrap: wrap }
+.manage-release button { font-size: 1rem }
+.manage-release button:last-child { color: #ffbba7 }
+.saved-revision { border-top: 1px solid var(--edge); padding-top: .8rem }
+.saved-revision strong { color: var(--lime) }
+.saved-revision small { display: block; margin: .25rem 0 .5rem; color: var(--muted) }
+.saved-revision button { margin: .75rem 0 .2rem; font-size: 1rem }
+.library .top .brand { margin-right: auto }
+.library .gallery-heading { margin-block: 1rem 1.75rem; gap: 1rem }
+.library .gallery-heading span { color: var(--muted) }
+.library .card-art { position: relative }
+.library .card-art > span { position: absolute; top: .6rem; left: .6rem; padding: .3rem .6rem; border-radius: 2rem; background: #0c0e20ed; font-weight: 650 }
+.library .game-link { margin-left: .3em; color: var(--lime); font-size: 1rem }
+.empty-games { max-width: 440px; margin: 1.25rem auto; display: grid; justify-items: center; gap: 1rem; text-align: center }
+.empty-games > div { width: 100%; aspect-ratio: 2; border-radius: 1rem; overflow: hidden }
+.empty-games p { color: var(--muted); font-size: 1.12em }
+@media (max-width: 980px) {
+  .studio-nav > button[aria-label=Versions] span, .studio-nav > button[aria-label=Share] span { display: none }
+  .workbench { grid-template-columns: minmax(290px, 38%) minmax(0, 1fr) }
+  .preview-top span, .preview-keys { display: none }
+  .preview-art { aspect-ratio: 1.25 }
+  .editor { padding-inline: 1rem }
+  .level-settings { gap: .8rem }
+}
+@media (max-width: 760px) {
+  .studio-nav { display: grid; grid-template-columns: auto 1fr auto auto; gap: .3rem .65rem; padding: .5rem var(--gutter) }
+  .studio-nav .brand { font-size: 0; grid-area: 1/1 }
+  .studio-nav .brand img { width: 2rem }
+  .studio-nav h1 { grid-area: 1/2/2/4; padding-left: .5rem; max-width: 100%; margin-right: 0 }
+  .studio-nav .primary { grid-area: 1/4; padding-inline: .65rem }
+  .studio-nav > a:not(.brand) { grid-area: 2/1/3/3; justify-self: start }
+  .studio-nav .save-game { grid-area: 2/3 }
+  .studio-nav > button[aria-label=Versions] { grid-area: 2/4; justify-self: end }
+  .studio-nav > button[aria-label=Share] { grid-area: 2/4; justify-self: start }
+  .workbench { display: block }
+  .studio-preview { display: none }
+  .editor { padding: 0 var(--gutter); border: 0 }
+  .editor-switch { min-height: 66px; gap: 1.1rem }
+  .editor .small-preview { display: block; max-height: 175px; aspect-ratio: 2.4; margin-bottom: 1rem; border-radius: .8rem }
+  .small-preview .primary { right: .5rem; bottom: .5rem; padding: .45rem .65rem }
+  .small-preview .fox { left: 19%; top: 29%; width: 29% }
+  .small-preview .coin { top: 44%; left: 50% }
+  .small-preview .coin:nth-of-type(3) { top: 36%; left: 55% }
+  .small-preview .coin:nth-of-type(4) { top: 28%; left: 60% }
+  .small-preview .cover { background-size: 202% 325%; background-position-y: 12% }
+  .small-preview .cover-2, .small-preview .cover-3 { background-position-y: 88% }
+  .editor-switch button { font-size: 1.1rem }
+  .library .top { padding: .5rem var(--gutter) }
+  .library .top > a[href="/explore"] { display: none }
+  .library .card-art > span { font-size: .85rem; inset: .35rem auto auto .35rem; max-width: calc(100% - .7rem) }
+  .library .card p { margin-left: 0 }
+}
+@media (max-width: 420px) {
+  .release-diff th, .release-diff td { padding-inline: .2rem }
+  .release-list .release-summary { gap: .65rem }
+  .release-actions { column-gap: .4rem }
+  .release-actions .outline { flex-basis: 7.4rem; padding-inline: .2rem }
+  .studio-nav { gap: .25rem; grid-template-columns: 36px minmax(0, 1fr) auto 128px }
+  .studio-nav > a:not(.brand) svg, .studio-nav > .primary svg { display: none }
+  .studio-nav > button.primary { padding-inline: .18rem }
+  .studio-nav h1 { font-size: 1rem }
+  .studio-nav .save-game svg { display: none }
+  .studio-nav > button[aria-label=Share] { justify-self: start; margin-left: 1.4rem }
+  .editor-switch { gap: .78rem }
+}
+@container (max-width: 19rem) {
+  .studio-nav { grid-template-columns: 44px minmax(0,1fr) auto auto; gap: .25rem }
+  .studio-nav h1 { grid-area: 1/2/2/5 }
+  .studio-nav .primary { grid-area: 2/1/3/5 }
+  .studio-nav > a:not(.brand) { grid-area: 3/1; font-size: 0 }
+  .studio-nav > a:not(.brand) svg { display: block; font-size: 1rem }
+  .studio-nav .save-game { grid-area: 3/2 }
+  .studio-nav .save-game svg { display: none }
+  .studio-nav > button[aria-label=Versions] { grid-area: 3/4 }
+  .studio-nav > button[aria-label=Share] { grid-area: 3/3; margin-left: 0 }
+  .release-summary, .release-actions { flex-direction: column; align-items: stretch }
+  .release-summary > div { width: 100%; aspect-ratio: 2 }
+  .release-list .release-actions > button { flex: none }
+  .level-settings, .scene-options, .library .games { grid-template-columns: minmax(0,1fr) }
+}

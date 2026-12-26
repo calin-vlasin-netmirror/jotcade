@@ -1,0 +1,32 @@
+.prop-editor,.prop-editor fieldset{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;min-width:0;min-inline-size:0}
+.prop-editor{padding:0 .75rem .8rem;font-size:.89rem}
+.prop-editor fieldset{margin:0;padding:0;border:0}
+.prop-editor small,.prop-editor output{color:var(--muted);font-size:.83rem;text-align:left}
+.prop-editor [role=alert]{color:#ffbe8d;overflow-wrap:anywhere}
+.prop-editor .prop-tools{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;justify-content:space-between}
+.prop-editor .prop-tools select{flex:1 1 5rem;min-width:5rem;width:auto}
+.prop-editor .prop-tools button{min-width:44px;min-height:44px}
+.prop-editor .prop-tools label{display:flex;align-items:center;gap:.25rem;min-height:40px;cursor:pointer}
+.prop-editor .prop-tools input[type=checkbox]{accent-color:var(--lime);width:1.1rem;height:1.1rem}
+.prop-editor .prop-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:.45rem}
+.prop-editor .prop-fields label{display:grid;min-width:0;font-size:.84rem;gap:.2rem;font-weight:600}
+.project-browser .prop-editor .prop-fields input{border-radius:.5rem;border:1px solid var(--edge);background:#0d1022;color:var(--white);width:100%;min-width:0;height:44px;padding:.45rem;font-size:1rem}
+.project-browser .prop-editor canvas,.project-browser .prop-editor svg[role=group]{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:.6rem}
+.prop-editor canvas[hidden]{display:none!important}
+.prop-editor .prop-grid{position:relative;overflow:hidden;aspect-ratio:16/9;background:#172139;border-radius:.6rem}
+.prop-editor .prop-grid canvas{position:absolute;opacity:.55}
+.prop-editor .prop-grid svg{position:absolute;inset:0;cursor:crosshair;touch-action:none;user-select:none}
+.prop-editor .prop-grid:focus-within{outline:2px solid var(--lime);outline-offset:2px}
+.prop-editor .prop-grid g{cursor:grab}
+.prop-editor .prop-grid g:active{cursor:grabbing}
+.prop-editor .prop-grid text{font-weight:800}
+.prop-editor .prop-tools output{font-variant-numeric:tabular-nums}
+.prop-editor .prop-rules{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;border:1px solid var(--edge);border-radius:.7rem;background:#0b132259;padding:.65rem}
+.prop-editor .prop-rules strong{font-size:.88rem;color:var(--lime)}
+.prop-editor .prop-rules label{display:grid;gap:.25rem;min-width:0;font-size:.84rem;font-weight:600}
+.project-browser .prop-editor .prop-rules select{width:100%;min-width:0;max-width:100%;min-height:44px;background:#101729;color:var(--white);border:1px solid var(--edge);border-radius:.5rem;padding:.45rem;font:inherit;font-size:1rem;text-overflow:ellipsis}
+.prop-editor .prop-scrub{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.1rem;font-weight:600}
+.project-browser .prop-editor .prop-scrub input[type=range]{grid-column:1/-1;accent-color:var(--lime);width:100%;height:32px;padding:0;cursor:ew-resize}
+.prop-editor .prop-scrub output{font-variant-numeric:tabular-nums}
+.prop-editor .prop-share summary{padding:.4rem 0;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.prop-editor .prop-share textarea{width:100%;min-height:5rem;min-width:0;resize:vertical;background:#101729;color:var(--white);border:1px solid var(--edge);border-radius:.5rem;padding:.45rem;font-size:1rem;overflow-wrap:anywhere}

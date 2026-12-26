@@ -1,0 +1,173 @@
+{
+  "ai": [
+    {
+      "position": 117,
+      "remove": [
+        "    if(a.kind==='blink')continue",
+        "    if(a.kind==='dash'){",
+        "      // Save the escape for a real engagement. Don't dive through the",
+        "      // frontline into an enemy tower just to take a last hit on a creep.",
+        "      if(target.kind!=='hero'||sq(u,target)<u.range**2||u.hp<u.maxHp*.52)continue",
+        "      if(s.units.some(t=>t.team!==u.team&&structure(t)&&t.hp>0&&sq(t,target)<(t.range+12)**2))continue",
+        "    }"
+      ],
+      "insert": [
+        "    if(a.kind==='blink'||a.kind==='dash'&&sq(u,target)<u.range**2)continue"
+      ]
+    },
+    {
+      "position": 99,
+      "remove": [
+        "  const late=s.tick>s.spec.minutes*60*HZ*.6",
+        "  // Commit to a vulnerable objective while a nearby wave takes tower fire.",
+        "  const objective=late&&s.units.find(t=>t.team!==u.team&&structure(t)&&t.hp>0&&sq(u,t)<150**2&&",
+        "    s.units.some(w=>w.kind==='creep'&&w.team===u.team&&w.hp>0&&sq(w,t)<140**2))",
+        "  let target=objective||closest(s,u,difficult==='hard'?144:116)"
+      ],
+      "insert": [
+        "  let target=closest(s,u,difficult==='hard'?144:116)"
+      ]
+    },
+    {
+      "position": 93,
+      "remove": [
+        "      if(safe||!['mend','haste','blink','dash','shield'].includes(a.kind))continue"
+      ],
+      "insert": [
+        "      if(safe||!['mend','haste','blink','shield'].includes(a.kind))continue"
+      ]
+    },
+    {
+      "position": 62,
+      "remove": [
+        "  const siege=u.radius>8&&s.units.find(t=>t.team!==u.team&&t.hp>0&&structure(t)&&sq(t,u)<150**2)",
+        "  const t=siege||closest(s,u,Math.max(72,u.range))"
+      ],
+      "insert": [
+        "  const t=closest(s,u,Math.max(72,u.range))"
+      ]
+    },
+    {
+      "position": 41,
+      "remove": [
+        "  // Match offsets by formation slot. An absolute ID depends on how many",
+        "  // units the other side spawned, which skewed otherwise mirrored waves.",
+        "  const slot=u.kind==='hero'?u.id%s.spec.teamSize:Math.floor(Math.sqrt(sq(u.home,bases[u.team]))/18)",
+        "  const offset=((slot%3)-1)*9/Math.sqrt(sq(prev,dest))"
+      ],
+      "insert": [
+        "  const offset=((u.id%3)-1)*9/Math.sqrt(sq(prev,dest))"
+      ]
+    }
+  ],
+  "catalog": [
+    {
+      "position": 31,
+      "remove": [
+        "  // Two melee divers lack the reliable blink escapes of the other assassins.",
+        "  const durability=id==='razorfin'?165:id==='cinder'?50:0",
+        "  return {id,name,color,role,hp:hp+durability,mana,damage:id==='sable'?damage-4:damage,range,speed,armor,attackSpeed,",
+        "    abilities:[spells[a],id==='razorfin'?{...spells[b],power:115,cooldown:5}:spells[b],spells[c],{...spells[ult],name:ultimate,",
+        "      power:Math.round(spells[ult].power*(id==='sable'?1.8:2.1)),cooldown:22,mana:75}]}"
+      ],
+      "insert": [
+        "  return {id,name,color,role,hp,mana,damage,range,speed,armor,attackSpeed,",
+        "    abilities:[spells[a],spells[b],spells[c],{...spells[ult],name:ultimate,",
+        "      power:Math.round(spells[ult].power*2.1),cooldown:22,mana:75}]}"
+      ]
+    }
+  ],
+  "combat": [
+    {
+      "position": 52,
+      "remove": [
+        "  // Both sides earn identical late siege pressure. Scale only damage from",
+        "  // waves that actually reached a structure and preserve protected cores.",
+        "  if(structure(v)&&killer.kind==='creep'){",
+        "    const fraction=s.tick/(s.spec.minutes*60*HZ)",
+        "    raw*=1+Math.max(0,fraction-.5)*2",
+        "  }"
+      ],
+      "insert": []
+    },
+    {
+      "position": 38,
+      "remove": [
+        "    // Cap the value of farming the same underleveled hero. Victims one",
+        "    // level above or below the recipient retain the ordinary bounty.",
+        "    const gap=v.level-h.level",
+        "    const steps=v.kind==='hero'?Math.sign(gap)*Math.min(4,Math.max(0,Math.abs(gap)-1)):0",
+        "    h.gold+=goldEarned(s,Math.round(gold*(1+.1*steps)))",
+        "    gainXP(s,h,v.kind==='hero'?110+12*steps:v.kind==='tower'?78:v.kind==='neutral'?76:35)"
+      ],
+      "insert": [
+        "    h.gold+=goldEarned(s,gold)",
+        "    gainXP(s,h,v.kind==='hero'?110:v.kind==='tower'?78:v.kind==='neutral'?76:35)"
+      ]
+    }
+  ],
+  "simulation": [
+    {
+      "position": 99,
+      "remove": [
+        "    const u=s.units[(s.tick+n+direction*j)%n]"
+      ],
+      "insert": [
+        "    const u=s.units[(s.tick+j)%n]"
+      ]
+    },
+    {
+      "position": 97,
+      "remove": [
+        "  const direction=initiative(s.tick,s.seed)"
+      ],
+      "insert": []
+    },
+    {
+      "position": 94,
+      "remove": [
+        "  // Rotation alone favored lower IDs whenever the pivot fell outside",
+        "  // the hero block. Vary direction as well as pivot for all actors."
+      ],
+      "insert": [
+        "  // Rotate initiative to avoid always granting first hit to the first seat."
+      ]
+    },
+    {
+      "position": 74,
+      "remove": [
+        "// Alternate the opening direction in pairs while the RNG state is stable.",
+        "// Mix the pair index to avoid synchronizing with periodic attack cooldowns.",
+        "// Combat rolls change the phase. No score or team strength is consulted.",
+        "export function initiative(tick:number,seed=0){",
+        "  const block=(tick-1)>>>1",
+        "  const mixed=Math.imul(block^(block>>>16),0x9e3779b1)",
+        "  const first=(mixed^(mixed>>>15)^(seed>>>16))&1",
+        "  return (first^(tick&1))===0?1:-1",
+        "}"
+      ],
+      "insert": []
+    }
+  ],
+  "units": [
+    {
+      "position": 92,
+      "remove": [
+        "      // Strengthen the first existing melee unit of each late wave, not",
+        "      // the entire wave. Keep authored wave sizes and defender rewards.",
+        "      if(n===0&&siege>0){",
+        "        u.hp=u.maxHp=Math.round(u.hp*(1+3.5*siege))",
+        "        u.radius=11",
+        "      }"
+      ],
+      "insert": []
+    },
+    {
+      "position": 77,
+      "remove": [
+        "  const siege=Math.max(0,Math.min(1,(s.tick/(s.spec.minutes*60*HZ)-.55)/.35))"
+      ],
+      "insert": []
+    }
+  ]
+}

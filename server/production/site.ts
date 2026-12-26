@@ -1,0 +1,30 @@
+import site, { StudioStore, ArenaRoom, DuoRoom } from '../staging/site'
+import { type Bindings, productionBindings, unavailable } from './isolation'
+
+// Separate SQLite namespaces, even when using the same application logic.
+export class ProductionStudio extends StudioStore {
+  constructor(ctx:ConstructorParameters<typeof StudioStore>[0],env:Bindings) {
+    super(ctx,productionBindings('site',env))
+  }
+}
+export class ProductionArena extends ArenaRoom {
+  constructor(ctx:ConstructorParameters<typeof ArenaRoom>[0],env:Bindings) {
+    super(ctx,productionBindings('site',env))
+  }
+}
+export class ProductionDuo extends DuoRoom {
+  constructor(ctx:ConstructorParameters<typeof DuoRoom>[0],env:Bindings) {
+    super(ctx,productionBindings('site',env))
+  }
+}
+
+const disabled = /^\/api\/(?:billing|player\/(?:membership|sponsors?|store)|creator\/plans|games\/(?:exchange|sponsors))(?:\/|$)/
+export default {
+  async fetch(req:Request,env:Bindings) {
+    try {
+      const bindings = productionBindings<Parameters<typeof site.fetch>[1]>('site',env)
+      if(disabled.test(new URL(req.url).pathname))return new Response(null,{status:404})
+      return await site.fetch(req,bindings)
+    } catch {return unavailable()}
+  }
+}

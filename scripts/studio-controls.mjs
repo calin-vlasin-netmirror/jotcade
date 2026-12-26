@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict'
+
+// Keep one-shot tests and metered benchmarks on the single-generation path.
+// Selecting the mode must not submit the prompt or start a cloud job.
+export async function chooseQuickBuild(page){
+  const quick=page.getByTestId('quick-build')
+  if(!await quick.isVisible())return
+  await quick.click()
+  await page.getByTestId('use-developer').waitFor()
+}
+
+export async function chooseGameType(page,name){
+  await page.getByTestId('game-type').click()
+  const dialog=page.getByRole('dialog',{name:'Game type',exact:true})
+  await dialog.getByRole('button',{name,exact:true}).click()
+  await dialog.waitFor({state:'hidden'})
+}
+
+export async function assertCreativeFormat(page,format){
+  const type=page.getByTestId('game-type')
+  await type.waitFor()
+  assert.equal(await type.getAttribute('data-mode'),'creative')
+  assert.equal(await type.getAttribute('data-format'),format)
+}
+
+async function studioTools(page){
+  await page.getByTestId('studio-tools').click()
+  const dialog=page.getByRole('dialog',{name:'Studio tools',exact:true})
+  await dialog.waitFor()
+  return dialog
+}
+
+export async function openStudioTool(page,button){
+  const dialog=await studioTools(page)
+  await dialog.locator(button).click()
+  await dialog.waitFor({state:'hidden'})
+}
+
+export async function checkStudioTool(page,button){
+  const dialog=await studioTools(page)
+  await dialog.locator(button).waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'hidden'})
+}

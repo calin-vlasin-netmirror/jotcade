@@ -1,0 +1,55 @@
+dialog:has(.lab) { width:min(46rem,calc(100vw - 1.4rem)); max-width:100%; text-align:left }
+dialog:has(.lab) .dialog-body { padding:clamp(.9rem,3vw,1.5rem); display:grid; grid-template-columns:minmax(0,1fr); gap:.65rem }
+.lab { display:grid; grid-template-columns:minmax(0,1fr); gap:.7rem; color:#f2f4ff; line-height:1.45; font-size:.94rem }
+.lab p,.lab small,.lab-release p { margin:0; color:#bfc6db; white-space:normal; overflow-wrap:anywhere }
+.lab-release,.lab details { border:1px solid #363d54; border-radius:.8rem; background:#141623; padding:.8rem; text-align:left }
+.lab summary,.lab-release summary { color:var(--lime); cursor:pointer; font-weight:650 }
+.lab-release[data-warning=true] summary { color:#ffe3a1 }
+.lab details[open] > *+*,.lab-release p { margin-top:.65rem }
+.lab-summary,.lab-rows,.lab-inputs,.lab-timeline,.lab-data { display:flex; gap:.4rem; align-items:center; flex-wrap:wrap }
+.lab-summary,.lab-data { justify-content:space-between }
+.lab-summary strong { font-size:1.1rem }
+.lab button,.lab select,.lab input:not([type=range]) { display:inline-flex; align-items:center; justify-content:center;
+  width:auto; min-width:2.5rem; min-height:2.55rem; border:1px solid #3c4157; border-radius:.65rem;
+  background:#222537; color:#fff; gap:.35rem; padding:.45rem .65rem; font-size:.85rem; font-weight:600; overflow-wrap:anywhere }
+.lab input:not([type=range]) { max-width:7rem }
+.lab button:not(:disabled):hover { border-color:#aab1cd }
+.lab svg { width:1rem; height:1rem; flex-shrink:0 }
+.lab-search {display:grid;gap:.5rem; border-top:1px solid #363d54; padding:.7rem 0 .3rem}
+.lab-search>div {display:flex;flex-wrap:wrap;gap:.45rem}
+.lab-omit summary {cursor:pointer; color:#d8cfff; font-weight:650; padding:.5rem 0}
+.lab-omit button {display:flex; align-items:center; justify-content:space-between; text-align:left; gap:.35rem; flex-wrap:wrap; width:100%; margin-top:.4rem}
+.lab-omit button b {color:#ceff71; font-variant-numeric:tabular-nums}
+.lab-search>div button:first-child {color:#dbd2ff}
+.lab-search>p {color:#f4f6fb; font-size:.92em; font-variant-numeric:tabular-nums}
+.lab button.primary { background:var(--lime); color:#101318; margin-left:auto }
+.lab-rows button[aria-pressed=true] { border-color:var(--lime); background:#32373d }
+.lab-rows button svg,.lab-data b { color:var(--lime) }
+.lab-rows button[data-ok=false] svg { color:#ffc181 }
+.lab-film { overflow:hidden; background:#0c0e17; border-radius:.8rem; border:1px solid #373d51 }
+.lab-film canvas { display:block; width:100%; height:auto; aspect-ratio:16/9; border-radius:0 }
+.lab-timeline { padding:0 .5rem .55rem; flex-wrap:nowrap }
+.lab-data { font-variant-numeric:tabular-nums; font-size:.83rem; padding:.55rem .8rem }
+.lab-timeline input[type=range] { padding:0; min-width:1rem; flex:1; min-height:2rem; cursor:pointer; accent-color:var(--lime) }
+.lab-timeline button { padding:.25rem }
+.lab-verdict b { color:#eef2ff }
+.lab .lab-track { font-variant-numeric:tabular-nums; color:#d7dbfe }
+.lab-tabs { display:flex; gap:.4rem }
+.lab-tabs button[aria-pressed=true] { color:var(--lime); border-color:var(--lime) }
+.lab-release.lab-pinned { font-size:.88rem; padding:.45rem .6rem; line-height:1.45 }
+.chat-review .lab-release.lab-pinned { max-height:8rem; overflow:auto; margin:.4rem 0 }
+.lab-chips button { background:#141725; color:#d8ddf3 }
+.lab-custom .lab-inputs button[aria-pressed=true] { color:var(--lime); border-color:var(--lime); background:#333b31 }
+.lab-custom .lab-keypad { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)) }
+.lab-custom .lab-keypad button { min-width:0; padding:.3rem }
+.lab-custom .lab-combine button,.lab-chips button { max-width:100% }
+.lab-data b { overflow-wrap:anywhere }
+@media(max-width:520px){
+  .lab { font-size:.87rem; gap:.6rem }
+  .lab button,.lab select { min-height:44px }
+  .lab-custom .lab-keypad { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .lab-data { font-size:.76rem }
+  .lab-timeline { gap:.25rem }
+  .lab-summary strong { font-size:.96rem }
+  .lab-timeline button { min-width:2rem }
+}

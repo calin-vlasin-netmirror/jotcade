@@ -1,0 +1,8 @@
+.map-editor { grid-column: 1/-1; border: 1px solid var(--edge); border-radius: 12px; padding: .85rem; margin: .75rem 0 }
+.map-editor summary { cursor: pointer; font-weight: 650; color: var(--lime) }
+.map-editor p { font-size: .92rem; color: var(--muted); margin: .6rem 0; line-height: 1.4 }
+.map-editor svg { display: block; cursor: pointer; width: 100%; min-height: 90px; background: linear-gradient(#181b36,#0d1022); border-radius: 10px; margin: .8rem 0 }
+.map-editor label { display: grid; gap: .3rem; margin-top: .65rem }
+.map-editor input[type=range] { padding: 0; width: 100%; accent-color: var(--lime); min-height: 32px; cursor: pointer }
+.map-editor .gap-hazard { display: flex; align-items: center; gap: .6rem }
+.map-editor .gap-hazard input { width: 20px; height: 20px; accent-color: var(--lime) }

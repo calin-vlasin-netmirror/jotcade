@@ -1,0 +1,65 @@
+.project-browser {
+  min-width: 0; border: 1px solid var(--edge); border-radius: .875rem;
+  margin-top: 1rem; background: #141725; color: var(--white); line-height: 1.4;
+  font-size: .98rem; container-type: inline-size;
+}
+.project-browser summary, .project-tabs, .project-tabs button, .project-check, .project-scene {
+  display: flex; gap: .5rem; align-items: center;
+}
+.project-browser summary {
+  list-style: none; font-weight: 640; padding: .9rem 1rem; cursor: pointer;
+}
+.project-browser summary::-webkit-details-marker { display: none }
+.project-browser summary:focus-visible { outline: 3px solid #65dfff; border-radius: inherit }
+.project-browser summary > svg:first-child, .project-browser p.project-check { color: var(--lime) }
+.project-browser small { font-weight: 450; color: var(--muted); font-size: .875rem; margin-left: auto }
+.project-browser[open] summary > svg:last-child { transform: rotate(180deg) }
+.project-body {
+  border-top: 1px solid var(--edge); padding: 1rem; display: grid;
+  grid-template-columns: minmax(0, 1fr); gap: .5rem;
+}
+.project-body p { color: var(--muted); white-space: pre-wrap }
+.project-body strong { margin-top: .3rem }
+.project-browser .creator-brief { border: 1px solid var(--edge); border-radius: .7rem; padding: 0 .8rem }
+.project-browser .creator-brief summary { padding: .7rem 0; flex-wrap: wrap }
+.creator-brief p { font-size: .88rem }
+.creator-brief textarea { width: 100%; padding: .7rem; margin: .65rem 0; background: var(--box); color: var(--white); border: 1px solid var(--edge); border-radius: .5rem; font: inherit; resize: vertical }
+.creator-brief .project-actions { margin-bottom: .7rem; align-items: center }
+.project-tabs { padding: 4px; background: #0d0f1b; border-radius: .75rem }
+.project-tabs button {
+  padding: .4rem; flex: 1; border-radius: .55rem; justify-content: center; color: var(--muted); font-weight: 600;
+}
+.project-tabs button[aria-pressed=true] { background: #282b41; color: var(--white) }
+.project-browser .project-body select {
+  width: 100%; min-height: 44px; padding: .55rem .7rem; font: inherit; background: var(--box);
+  border: 1px solid var(--edge); border-radius: .55rem; text-overflow: ellipsis;
+}
+.project-body pre, .project-edit pre {
+  font-size: .9rem; color: #d4e2fc; background: #0b0c16; padding: .8rem; margin: 0;
+  max-height: min(45dvh, 32rem); overflow: auto; overscroll-behavior: contain;
+  border-radius: .55rem; scrollbar-width: thin; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.project-scene { background: #202335; padding: .65rem .85rem; border-radius: .55rem; gap: .45rem; flex-wrap: wrap }
+.project-scene svg { color: #adc7f9; width: 1.1em }
+.project-scene i { width: .9rem; height: .9rem; box-shadow: 0 0 0 1px #78819c; border-radius: .3rem }
+.project-import > button {
+  display: flex; align-items: center; gap: .55rem; color: var(--lime); font-size: .93em; font-weight: 600;
+}
+.project-import > [role=alert], .project-edit p[role=alert] { color: #ffc18a }
+.project-actions { display: flex; gap: .55rem; flex-wrap: wrap; margin-top: .65rem }
+.project-actions button { flex: 1 0 auto; font-size: .95rem; padding-inline: .6rem; border-width: 1px }
+.studio dialog:has(.project-edit) { width: min(94vw, 820px) }
+.project-edit { display: grid; grid-template-columns: minmax(0,1fr); gap: .7rem; font-size: 1rem }
+.project-edit summary { padding: .4rem 0; color: var(--lime) }
+.project-edit summary::before { content: '+' }
+.project-edit details[open] summary::before { content: '−' }
+.studio .project-edit textarea {
+  font: .95rem/1.5 ui-monospace, monospace; background: #0a0b14;
+  min-height: clamp(128px, 41dvh, 460px); margin: 0;
+}
+.project-browser > .project-body > small { margin-left: 0 }
+@container (max-width:355px) {
+  .project-browser summary small, .project-scene i, .project-tabs svg { display: none }
+  .project-browser summary > svg:last-child { margin-left: auto }
+  .project-body, .project-browser summary { padding: .8rem }
+}

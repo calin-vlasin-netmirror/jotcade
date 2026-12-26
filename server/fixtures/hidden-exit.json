@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "title": "Aurora Relay",
+  "objective": "Find the golden battery, power the console, and escape.",
+  "memory": "Two-room ice lab. Battery is required before console use. Exit opens after console powers the gate and a warning light turns green. No enemies.",
+  "scenes": [
+    {
+      "id": "lab",
+      "name": "Ice Lab",
+      "map": [
+        "###########",
+        "#.........#",
+        "#.........#",
+        "#.........#",
+        "#.........#",
+        "#####.#####",
+        "#.........#",
+        "#.........#",
+        "#.........#",
+        "#.........#",
+        "###########"
+      ],
+      "spawn": {
+        "x": 5.5,
+        "z": 9.5,
+        "yaw": 0
+      },
+      "wall": "#384D63",
+      "floor": "#19253A",
+      "sky": "#0A182D",
+      "texture": "ice",
+      "entities": [
+        {
+          "id": "relay",
+          "kind": "switch",
+          "x": 2.5,
+          "z": 7.5,
+          "color": "#7BE3FF",
+          "width": 0.4,
+          "depth": 0.36,
+          "height": 0.76,
+          "y": 0,
+          "yaw": 0,
+          "speed": 0,
+          "hp": 1,
+          "radius": 0.8,
+          "label": "Power console"
+        },
+        {
+          "id": "battery",
+          "kind": "item",
+          "x": 8.5,
+          "z": 7.5,
+          "color": "#D8B04A",
+          "width": 0.34,
+          "depth": 0.26,
+          "height": 0.4,
+          "y": 0,
+          "yaw": 0,
+          "speed": 0,
+          "hp": 1,
+          "radius": 0.8,
+          "label": "Golden battery"
+        },
+        {
+          "id": "warn",
+          "kind": "light",
+          "x": 2.5,
+          "z": 2.5,
+          "color": "#FF4444",
+          "width": 0.28,
+          "depth": 0.28,
+          "height": 0.28,
+          "y": 2.3,
+          "yaw": 0,
+          "speed": 0,
+          "hp": 1,
+          "radius": 0.8,
+          "label": "Status light"
+        },
+        {
+          "id": "goal",
+          "kind": "exit",
+          "x": 8.5,
+          "z": 2.5,
+          "color": "#88CCFF",
+          "width": 0.8,
+          "depth": 0.5,
+          "height": 1.5,
+          "y": 0,
+          "yaw": 0,
+          "speed": 0,
+          "hp": 1,
+          "radius": 0.8,
+          "label": "Escape hatch"
+        },
+        {
+          "id": "gate",
+          "kind": "door",
+          "x": 5.5,
+          "z": 5.5,
+          "color": "#5588CC",
+          "width": 1,
+          "depth": 0.18,
+          "height": 2.6,
+          "y": 0,
+          "yaw": 0,
+          "speed": 0,
+          "hp": 1,
+          "radius": 0.8,
+          "label": "Security door"
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "id": "relayLogic",
+      "source": "on start -> hide goal; color warn #FF4444; message Find the golden battery in the supply room\non touch battery -> set charged 1; hide battery; sound coin; message Battery secured\non use relay if charged == 0 -> message Need the golden battery first\non use relay if charged == 1 -> open gate; color warn #44FF66; set charged 2; sound power; message Door powered\non touch goal if charged == 2 -> win"
+    }
+  ]
+}

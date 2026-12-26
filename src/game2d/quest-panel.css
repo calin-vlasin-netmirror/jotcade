@@ -1,0 +1,124 @@
+[data-guide="1"] { --guide:#a5ee80 }
+[data-guide="2"] { --guide:#66edda }
+[data-guide="3"] { --guide:#c9acff }
+
+.stage-strip { display:contents }
+.world-player[data-quests=true] .stage-strip {
+  order:-1; display:flex; align-items:stretch; gap:6px; flex:1 0 100%; min-width:0;
+}
+.world-player.active[data-quests=true] .stage-strip .stage-tracker { flex:1 1 0 }
+.world-player.active[data-quests=true] .world-hud { row-gap:6px }
+.quest-tools { display:flex; align-items:center; gap:5px }
+.world-hud .quest-tools button {
+  position:relative; display:flex; align-items:center; justify-content:center; gap:5px; padding-inline:9px;
+  min-height:44px; min-width:44px; color:#e8e9ff; border:1px solid #474c69;
+  font-size:.88rem; line-height:1.2;
+}
+.world-hud .quest-tools button:first-child {
+  background:color-mix(in srgb,var(--guide) 9%,#191c2f);
+  color:var(--guide); border-color:color-mix(in srgb,var(--guide) 47%,#1d1f39);
+}
+.world-hud .quest-tools button[data-ready=true] {
+  color:var(--lime); border-color:var(--lime); background:#2e3926;
+}
+.world-hud .quest-tools button:hover { border-color:currentColor }
+.quest-tools button > div { width:37px }
+.quest-tools button svg { width:1.35em; height:1.35em }
+.quest-tools i {
+  position:absolute; right:0; top:-4px; border-radius:50%; width:17px; height:17px;
+  background:#ffdb75; color:#271e27; font-style:normal; font-weight:750;
+}
+@container(max-width:625px) {
+  .world-hud .quest-tools button { padding-inline:0 }
+  .quest-tools b { display:none }
+}
+@container(max-width:535px) {
+  .world-player.active[data-quests=true] .stage-tracker-title {
+    display:grid; grid-template-columns:auto 1fr; row-gap:0; column-gap:.4em;
+  }
+  .world-player.active[data-quests=true] .stage-tracker-title strong { grid-column:1/-1; font-size:.9em }
+}
+@container(max-width:365px) {
+  .world-player.active[data-quests=true] .stage-tracker { padding-inline:7px; gap:3px }
+  .world-player.active[data-quests=true] .stage-tracker .stage-tracker-title span { display:none }
+  .world-player.active[data-quests=true] .stage-tracker .boss-intro { display:none }
+  .world-player.active[data-quests=true] .stage-tracker .boss-segments { min-width:22px }
+}
+.quest-dialog .run-shop-top button.icon { margin-left:auto }
+.quest-body {
+  min-height:0; overflow:auto; overscroll-behavior:contain; padding:var(--gap);
+  display:grid; grid-template-columns:minmax(0,1fr); gap:1rem;
+  background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--guide) 7%,transparent),transparent 55%);
+}
+.quest-speaker,.quest-speaker h2,.quest-summary,.quest-task>div,.quest-task b,.quest-history li {
+  display:flex; align-items:center; gap:.55em;
+}
+.quest-speaker { gap:1.2em; font-size:1.04em; line-height:1.5 }
+.quest-face {
+  width:104px; flex:none; padding:3px; border-radius:50%;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--guide) 30%,#181a2e),#1b1e33);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--guide) 52%,transparent),0 0 0 5px #ffffff07;
+}
+.quest-summary { justify-content:space-between; flex-wrap:wrap }
+.quest-summary h2,.quest-speaker h2 { color:var(--guide); font-size:1.18em; line-height:1.35; font-weight:720; gap:.34em }
+.quest-speaker h2 small { font-size:.72em; font-weight:570; color:#c9cde6; padding-left:.26em }
+.quest-speaker h2 svg { width:1.06em; height:1.06em }
+.quest-speaker p { margin-top:.2em }
+.quest-task {
+  border-radius:15px; background:#22253b; padding:1em 1.1em;
+  border:1px solid #464966; color:#d9dcf1;
+}
+.quest-task > div:first-child { justify-content:space-between; font-size:.9em; font-weight:590 }
+.quest-task h3 { font-size:1.24em; color:#fff; margin:.35em 0 .12em; font-weight:700 }
+.quest-task b { font-weight:660; color:var(--guide); gap:.3em }
+.quest-task b svg { width:1.1em; height:1.1em }
+.quest-progress { margin:.5em 0; font-size:.9em }
+.quest-progress progress { flex:1; width:100%; height:6px; accent-color:var(--guide); border:none; background:#444962; border-radius:4px; overflow:hidden }
+.quest-progress progress::-webkit-progress-bar { background:#444962 }
+.quest-progress progress::-webkit-progress-value { background:var(--guide) }
+.quest-loot { font-size:.95em; flex-wrap:wrap }
+.quest-loot b:first-of-type { color:var(--lime) }
+.quest-loot b+b { color:#ffda83 }
+.quest-note { color:#c0c5e0; font-size:.9em; margin-top:-.3em }
+.quest-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+.quest-choices button {
+  text-align:left; background:#202238; border:1px solid #494d69; padding:.6em .7em;
+  font-weight:600; color:#ecedff; font-size:.96em; justify-content:flex-start;
+}
+.quest-choices button svg { color:var(--guide) }
+.quest-choices button:hover { border-color:var(--guide) }
+.quest-dialog .run-shop-bottom { justify-content:flex-end }
+.quest-dialog .run-shop-bottom p { margin-right:auto }
+.quest-dialog .run-shop-bottom .quest-leave[data-primary=false] { color:#e4e7fc; border:1px solid #515570; background:#23243a }
+.quest-dialog .run-shop-bottom [role=alert] { color:#ffc985 }
+.quest-history { padding:0; margin:0; list-style:none; font-size:.91em }
+.quest-history li { padding-block:.75em; border-top:1px solid #3c3e53; color:#c1c7e3 }
+.quest-history strong { color:#f3f5ff; font-weight:620 }
+.quest-history b { margin-left:auto; font-weight:600 }
+.quest-history b[data-paid=true] { color:var(--guide) }
+@media(max-width:595px),(max-height:565px) {
+  .quest-body { gap:12px }
+  .quest-face { width:72px }
+  .quest-speaker { gap:.8em; line-height:1.35; font-size:1em }
+  .quest-task { padding:.7em .8em }
+  .quest-dialog .run-shop-bottom p.quest-paused { display:none }
+  .quest-dialog .run-shop-bottom { flex-wrap:wrap }
+  .quest-dialog .run-shop-bottom button { flex:auto; padding-inline:.45em; font-size:.95em }
+  .quest-choices button { font-size:.94em }
+}
+@media(max-width:425px) {
+  .quest-choices { grid-template-columns:minmax(0,1fr); gap:6px }
+  .quest-face { width:62px }
+  .quest-speaker { align-items:flex-start }
+  .quest-loot { font-size:.9em }
+}
+@media(max-height:465px) and (min-width:570px) {
+  .world-player dialog.quest-dialog { width:min(96vw,810px) }
+  .quest-body[aria-label=Talk] { grid-template-columns:1fr 1fr; align-content:start; gap:8px 12px }
+  .quest-body[aria-label=Talk] .quest-task { grid-column:2; grid-row:1/3; align-self:start }
+  .quest-choices { grid-column:1/-1 }
+  .quest-face { width:54px }
+  .quest-note { margin:0 }
+  .quest-dialog .run-shop-bottom button { flex:none; padding-inline:1em }
+  .quest-dialog .run-shop-bottom p.quest-paused { display:flex }
+}

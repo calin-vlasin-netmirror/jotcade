@@ -1,0 +1,29 @@
+dialog:has(.dev-plan) {width:min(43rem,96vw);max-height:92dvh}
+.dev-plan,.dev-plan fieldset,.dev-step {display:grid;gap:.8rem;min-width:0;grid-template-columns:minmax(0,1fr)}
+.dev-plan {font-size:.94rem;line-height:1.45;overflow-wrap:anywhere}
+.dev-plan fieldset {border:0;padding:0;margin:0}
+.dev-plan p {margin:0;color:#c5c8da}
+.dev-plan label {font-weight:600;display:grid;gap:.4rem;min-width:0}
+.dev-plan :is(textarea,input,select) {width:100%;min-width:0;background:#10121e;color:#fff;padding:.65rem .8rem;border:1px solid #50556e;border-radius:.65rem;font:inherit;font-weight:400;resize:vertical}
+.dev-plan :is(textarea,input,select):focus {outline:2px solid var(--lime);outline-offset:1px}
+.dev-plan :is(summary,.dev-link) {cursor:pointer;color:var(--lime);font:inherit;font-weight:600}
+.dev-plan summary {padding:.45rem 0}
+.dev-plan .dev-link {background:transparent;border:0;padding:.4rem 0}
+.dev-plan details {border-top:1px solid #373b50;padding-top:.35rem}
+.dev-plan details p {margin:.4rem 0}
+.dev-plan small {color:#b7bbcc;font-size:.83rem;display:block}
+.dev-plan .dev-row {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem}
+.dev-plan .dev-row :is(.primary,.secondary) {flex:1 1 auto}
+.dev-step {border:1px solid #42445a;background:#212336;border-radius:1rem;padding:.85rem;gap:.45rem}
+.dev-plan :is(input,textarea)[aria-invalid=true] {border-color:#ffc083}
+.dev-review {border-left:2px solid #b7bbcc;padding-left:.7rem;font-size:.88rem}
+.dev-review p {margin:.2rem 0}
+.dev-retry {display:grid;align-items:start;grid-template-columns:minmax(0,1fr);gap:.38rem;border:1px solid #7a7660;background:#222333;border-radius:.65rem;padding:.75rem}
+.dev-retry strong {color:#ffe3a3}
+.dev-retry button.secondary {white-space:normal;min-height:44px}
+.dev-step input {scroll-margin-block:18dvh}
+.dev-plan .dev-status {position:sticky;bottom:0;background:#171a28;border:1px solid #50556e;padding:.75rem;border-radius:.85rem;max-height:42dvh;overflow:auto}
+.dev-status p[role=alert] {color:#ffc083}
+.dev-status button {margin-top:.45rem}
+.dev-plan button:disabled {opacity:.55;cursor:default}
+@media(max-width:520px){.dev-plan :is(input,textarea,select){font-size:1rem}.dev-plan .dev-row{gap:.35rem}.dev-plan .dev-row button{white-space:normal}}

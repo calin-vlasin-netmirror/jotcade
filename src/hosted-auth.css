@@ -1,0 +1,23 @@
+/* Keep the public workspace shell independent of the game player's CSS. */
+.workspace-state.missing { text-align: center; gap: 1.15rem; align-content: start }
+.workspace-state h1 { font: 700 clamp(1.6rem,5vw,2.2rem)/1.12 var(--display) }
+.workspace-state p { color: var(--muted); max-width: 42ch; line-height: 1.55 }
+.workspace-state > div, .workspace-state > span {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .7rem
+}
+.workspace-state > span svg { color: var(--lime) }
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-state > span svg { animation: workspace-loading .85s linear infinite }
+  @keyframes workspace-loading { to { transform: rotate(1turn) } }
+}
+
+/* Reserve the same space as the optional buttons while credentials stay usable. */
+.auth-option-loading {
+  min-height: 46px; display: grid; place-items: center; color: var(--muted);
+  background: var(--surface); border-radius: .58rem; font-size: .91rem
+}
+.auth-local-mark { min-height: 46px; display: grid; place-items: center; color: var(--lime) }
+.auth-local-mark svg { width: 46px; height: 46px; background: #c1fb5510; padding: .65rem; border-radius: 50% }
+.auth-form .auth-recovery-note { min-height: 44px; display: flex; align-items: center; font-size: .82rem }
+.auth-local-warning, .auth-option-error { min-height: 46px; display: flex; align-items: center; gap: .7rem }
+.auth-option-error .auth-link { flex: none; font-size: .91rem }

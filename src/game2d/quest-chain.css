@@ -1,0 +1,64 @@
+.quest-chain {
+  --track:#4d536f; margin:.8em 0 0; padding:0; list-style:none;
+  display:grid; gap:10px; color:#f6f7ff; text-align:left;
+}
+.quest-chain li {
+  --step:#c9cce2;
+  position:relative; display:grid; grid-template-columns:28px minmax(0,1fr); gap:10px;
+}
+.quest-chain li:not(:last-child)::before {
+  content:''; position:absolute; top:28px; bottom:-10px; left:13px; width:2px;
+  background:linear-gradient(var(--step),var(--track)); opacity:.45;
+}
+.quest-chain li:is([data-state=completed],[data-state=ready]) { --step:var(--lime) }
+.quest-chain li:is([data-state=current],[data-state=offered]) { --step:var(--guide) }
+.quest-chain .chain-marker {
+  width:28px; height:28px; display:grid; place-items:center; background:#15192b;
+  border:1px solid color-mix(in srgb,var(--step) 60%,#30344d); border-radius:50%;
+  color:var(--step); font-size:.89em; font-weight:730;
+}
+.quest-chain li[aria-current=step] .chain-marker { background:var(--step); color:#141626; border-color:transparent }
+.chain-marker svg,.chain-rewards svg { width:1em; height:1em; stroke-width:2.4 }
+.chain-copy {
+  border-radius:11px; padding:8px 11px; color:#e9edff;
+  background:#10132482; border:1px solid transparent; min-width:0; overflow-wrap:anywhere;
+}
+.quest-chain [aria-current=step] .chain-copy {
+  border-color:color-mix(in srgb,var(--step) 48%,#33364a);
+  background:color-mix(in srgb,var(--step) 5%,#15172a);
+}
+.chain-heading,.chain-rewards,.chain-rewards b {
+  display:flex; align-items:center; gap:.3em; flex-wrap:wrap;
+}
+.chain-heading small { color:var(--step); font-size:.79em; font-weight:680; margin-left:auto }
+.quest-chain .chain-heading h3 { margin:0; font-size:1em; line-height:1.24; color:#fcfcff }
+.quest-chain .chain-copy p { font-size:.93em; margin:.22em 0 0; line-height:1.35 }
+.quest-chain .chain-copy .chain-beat { color:#bfc6df; font-size:.88em }
+.chain-rewards { gap:1em; margin-top:.38em; font-size:.86em }
+.quest-chain .chain-rewards b { color:#ffdc83; font-weight:630 }
+.quest-chain .chain-rewards b:first-child { color:var(--lime) }
+.quest-chain .quest-progress { display:flex; align-items:center; gap:.4em; font-size:.85em }
+.quest-chain .quest-progress b { color:var(--guide) }
+.quest-summary[data-chain=true] h2 { font-size:1em }
+.npc-card[data-chain] > button {
+  position:sticky; bottom:6px; box-shadow:0 0 0 5px #202338,0 8px 0 5px #202338,0 -8px 10px #202338;
+}
+.quest-tools [data-testid=quest-hud-step] { display:none }
+@container(max-width:625px) {
+  .quest-tools button:has([data-testid=quest-hud-step]) { flex-direction:column; gap:1px }
+  .quest-tools [data-testid=quest-hud-step] { display:block; font-size:.82em; font-weight:660 }
+}
+@media(max-width:510px),(max-height:465px) {
+  .quest-task[data-chain=true],.npc-card:has(.quest-chain) { padding:.64em }
+  .quest-chain { gap:7px; margin-top:.55em }
+  .quest-chain li { grid-template-columns:22px minmax(0,1fr); gap:6px }
+  .quest-chain li:not(:last-child)::before { top:22px; left:10px; bottom:-7px }
+  .quest-chain .chain-marker { width:22px; height:22px; font-size:.84em }
+  .chain-copy { padding:5px 8px }
+  .chain-rewards { gap:.65em; margin-top:.25em }
+}
+@media(max-height:465px) and (min-width:570px) {
+  .quest-body[aria-label=Talk][data-chain=true] { grid-template-rows:auto auto 1fr }
+  .quest-body[aria-label=Talk][data-chain=true] .quest-task { grid-row:1/4 }
+  .quest-body[aria-label=Talk][data-chain=true] .quest-choices { grid-template-columns:1fr; grid-column:1; align-self:start }
+}

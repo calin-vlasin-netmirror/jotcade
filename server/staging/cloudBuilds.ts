@@ -1,0 +1,490 @@
+import {fetchArtwork,ownsArtwork} from './artwork'
+import {isBrowserEvidence} from '../vision/validation'
+import type { DurableObjectStorage, SqlStorage, R2Bucket } from '@cloudflare/workers-types'
+import {dedicatedEngine,isDedicated,nativeDimension,nativePlan,nativeSuggestion} from '../../src/director/engines'
+import {directorDoc} from './directorStore'
+import {MAX_CLOUD_BRIEF,isDesignMemory, isGameDesign, type DesignMemory,type Witness} from '../../src/director/types'
+import {buildQuality,type BuildRecord,type RecentBuild} from '../../src/director/jobs'
+import type {StudioUsage} from '../../src/admin-types'
+import type {Draft} from '../../src/projects'
+import {requiredProofs} from '../../src/director/requirements'
+import type {CloudTask,Candidate,TaskOutput} from './cloudTasks'
+import {editSnapshot,games} from './games'
+import {policy,reserve,settle} from './usage'
+import {userLimit} from './admin'
+import {pruneChangedRecoveries} from './buildRecovery'
+import {markVerified,requireReview,verifiedVersion} from './verifiedBuild'
+
+export type CloudEnv={ART_BUCKET?:R2Bucket;GENERATOR?:{fetch(request:Request):Promise<Response>};STAGING_TEST_MODE?:string}
+type Job=BuildRecord & {
+  witnesses?:Witness[]; directorBrief?:string; guidance?:string
+  draft?:Candidate; revision?:string; retryFeedback?:string; stepStarted?:number; fault?:string;resampled?:boolean;runtimeRepair?:boolean
+}
+type Row={owner:string; data:string; request:string|null}
+const day=86400000
+// This is a new metered implementation from the saved base, after the
+// generator exhausted local fixes. Never extend it from a failed candidate.
+const maxRebuilds=1
+const fail=(error:string,status=400)=>Response.json({error},{status})
+const text=(value:unknown,max:number):value is string=>typeof value==='string'&&!!value.trim()&&value.length<=max
+const available=(db:SqlStorage,owner:string)=>!userLimit(db,owner).suspended
+
+export function initBuilds(db:SqlStorage){
+  db.exec(`CREATE TABLE IF NOT EXISTS cloud_builds(
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(username) ON DELETE CASCADE,
+    project TEXT REFERENCES projects(id) ON DELETE CASCADE,
+    updated INTEGER NOT NULL, status TEXT NOT NULL, due INTEGER NOT NULL, request TEXT, data TEXT NOT NULL)`)
+  db.exec('CREATE INDEX IF NOT EXISTS build_due ON cloud_builds(due)')
+  db.exec('CREATE INDEX IF NOT EXISTS build_history ON cloud_builds(owner,updated DESC)')
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS build_slot ON cloud_builds(owner) WHERE status=\'running\'')
+  db.exec(`CREATE TABLE IF NOT EXISTS design_memory(
+    project TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, version INTEGER NOT NULL, data TEXT NOT NULL)`)
+}
+export function nextBuild(db:SqlStorage){
+  return db.exec<{due:number|null}>('SELECT min(due) due FROM cloud_builds').one().due
+}
+/** Read only after getBase/editSnapshot has confirmed the project owner. */
+export function remember(db:SqlStorage,id?:string):DesignMemory|undefined{
+  if(!id)return
+  const row=db.exec<{data:string;version:number;current:number}>(`SELECT m.data,m.version,p.version AS current FROM design_memory m JOIN projects p ON p.id=m.project
+    WHERE m.project=? AND m.version<=p.version`,id).toArray()[0]
+  if(!row)return
+  const memory=JSON.parse(row.data) as DesignMemory
+  // Other Studio workflows can edit or restore the game between cloud builds.
+  // Carry the creative direction, but never claim an old build's tests still hold.
+  if(row.version!==row.current)return {...memory,verified:[],mechanics:[],decisions:[
+    'Historical design from v'+row.version+'. Treat current files as authoritative.',...memory.decisions.slice(0,15),
+  ]}
+  return memory
+}
+function present(job:Job){
+  const {draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,witnesses,directorBrief,guidance,...build}=job
+  return Response.json({build})
+}
+function save(db:SqlStorage,owner:string,job:Job,now:number,request:string|null=null){
+  job.seq++
+  job.updated=now
+  // A request in flight is a lease, never permission to replay a paid call.
+  const due=job.status!=='running'?now+30*day:request?now+200000:now
+  db.exec(`INSERT INTO cloud_builds(id,owner,project,updated,status,due,request,data) VALUES(?,?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET project=excluded.project,updated=excluded.updated,status=excluded.status,
+    due=excluded.due,request=excluded.request,data=excluded.data`,
+    job.id,owner,job.projectId??null,now,job.status,due,request,JSON.stringify(job))
+}
+function stop(db:SqlStorage,owner:string,job:Job,now:number,reason:string){
+  job.error=reason;job.status='stopped';delete job.pauseRequested
+  save(db,owner,job,now)
+  return undefined
+}
+function active(db:SqlStorage,owner:string){
+  return db.exec("SELECT 1 FROM cloud_builds WHERE owner=? AND status='running'",owner).toArray().length>0
+}
+function getBase(db:SqlStorage,owner:string,id?:string,version=0){
+  if(!id)return
+  const base=editSnapshot(db,owner,id,version)
+  if(base instanceof Response)return base
+  if(!dedicatedEngine(base.config)&&!('creative' in base.config&&base.config.creative?.format&&!base.config.creative.studio))
+    return fail('Choose a programmable game, MOBA, FPS maze or Runner for a cloud build.',422)
+  return base
+}
+export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknown>,now:number){
+  if(!available(db,owner))return fail('This account is suspended.',403)
+  const {action,id,prompt,mode,format,projectId,version}=body
+  if(action==='history'||action==='start'||action==='forget'){
+    if(projectId!==undefined&&(!text(projectId,36)||!Number.isSafeInteger(version)))return fail('Choose a saved version.')
+    const project=projectId as string|undefined
+    const base=getBase(db,owner,project,Number(version))
+    if(base instanceof Response)return base
+    if(action==='forget'){
+      if(!project||active(db,owner))return fail('Stop your current build first.',409)
+      db.exec('DELETE FROM design_memory WHERE project=?',project)
+      db.exec('DELETE FROM cloud_builds WHERE owner=? AND project=?',owner,project)
+      return Response.json({recent:[]})
+    }
+    const memory=remember(db,project)
+    if(action==='history'){
+      const rows=db.exec<{data:string}>(`SELECT data FROM cloud_builds b WHERE owner=?
+        AND (project IS NULL OR NOT EXISTS(SELECT 1 FROM project_lifecycle WHERE project=b.project AND trashed_at IS NOT NULL))
+        ORDER BY updated DESC LIMIT 12`,owner).toArray()
+      const jobs=rows.map(({data})=>JSON.parse(data) as Job)
+      const recent=jobs.map((job):RecentBuild=>{
+        const {id,mode,status,phase,updated,projectId,design,prompt}=job
+        return {id,mode,status,phase,updated,projectId,title:design?.title??prompt.slice(0,72)}
+      })
+      return Response.json({recent,memory,quality:buildQuality(jobs),
+        verifiedVersion:project?verifiedVersion(db,project):undefined})
+    }
+    if(!text(prompt,MAX_CLOUD_BRIEF)||!['2d','3d','auto'].includes(String(format))||typeof format!=='string'||
+      (mode!=='professional'&&mode!=='autonomous'))return fail('Describe a game in up to 6,000 characters.')
+    const saved=base&&dedicatedEngine(base.config)
+    const requested=body.engine
+    if(requested!==undefined&&requested!=='creative'&&!isDedicated(requested))return fail('Choose a supported build engine.')
+    if(base&&requested!==undefined&&requested!==(saved??'creative'))return fail('Keep the saved game engine or start a new project.',409)
+    const engine=base?saved:isDedicated(requested)?requested:requested===undefined&&format==='auto'?nativeSuggestion(prompt):undefined
+    const dimension=engine?nativeDimension(engine):undefined
+    if(dimension&&format!=='auto'&&dimension!==format)return fail('Check the dimension for the selected engine.')
+    if(active(db,owner))return fail('You already have a cloud build running. Open it in Recent builds.',409)
+    const job:Job={id:crypto.randomUUID(),seq:0,mode,status:'running',phase:'design',
+      prompt:prompt.trim(),engine,index:0,
+      format:dimension??(base&&'creative' in base.config?base.config.creative?.format:undefined)??format as Job['format'],
+      projectId:project,version:project?Number(version):0,memory,milestones:[],
+      verifiedVersion:project?verifiedVersion(db,project):undefined,
+      directorBrief:project?directorDoc(db,project)?.brief.trim()||undefined:undefined,
+      created:now,updated:now,costMicros:0,calls:0,unknown:0,repairs:0}
+    save(db,owner,job,now)
+    return present(job)
+  }
+  if(!text(id,36))return fail('Choose a build.')
+  const row=db.exec<Row>('SELECT owner,data,request FROM cloud_builds WHERE id=? AND owner=?',id,owner).toArray()[0]
+  if(!row)return fail('Build not found.',404)
+  const job=JSON.parse(row.data) as Job
+  if(action==='status'){
+    if(job.projectId){
+      job.verifiedVersion=verifiedVersion(db,job.projectId)
+      job.currentVersion=db.exec<{version:number}>('SELECT version FROM projects WHERE id=? AND owner=?',job.projectId,owner).toArray()[0]?.version
+    }
+    return present(job)
+  }
+  if(action==='pause'){
+    if(job.status!=='running'||job.mode!=='autonomous')return fail('Only a running autonomous build can pause.',409)
+    if(job.pauseRequested)return present(job)
+    // Keep any in-flight lease intact. Otherwise an alarm could duplicate a paid task.
+    if(job.phase==='build'&&!row.request&&!job.stepStarted){
+      job.status='ready'
+      delete job.pauseRequested
+    }else job.pauseRequested=true
+    if(row.request){
+      job.seq++
+      job.updated=now
+      db.exec('UPDATE cloud_builds SET data=?,updated=? WHERE id=? AND owner=?',JSON.stringify(job),now,id,owner)
+    }else save(db,owner,job,now)
+    return present(job)
+  }
+  if(job.seq!==body.seq && action!=='cancel')return fail('This build changed. Reopen it before continuing.',409)
+  if(job.status==='cancelled'||job.status==='complete')return fail('This build has ended.',409)
+  if(action==='cancel'){
+    job.status='cancelled'; delete job.draft;delete job.pauseRequested;delete job.guidance
+    save(db,owner,job,now)
+    return present(job)
+  }
+  if(active(db,owner))return fail('Another build is running.',409)
+  const base=getBase(db,owner,job.projectId,job.version)
+  if(base instanceof Response)return base
+  if(action==='revise'&&job.design&&!job.index&&text(body.revision,900)){
+    job.phase='design';job.revision=body.revision.trim();job.mode='professional'
+    delete job.draft;delete job.retryFeedback;delete job.review;delete job.fault;delete job.runtimeRepair
+    delete job.recovery;delete job.guidance;delete job.stepStarted;delete job.resampled
+  }else if(action==='edit'&&job.design&&!job.index&&job.status==='ready'){
+    if(!isGameDesign(body.design)||/[<>]/.test(body.design.title)||body.design.format!==job.design.format||
+        (job.engine&&!nativePlan(job.engine,body.design))||
+        body.design.steps.some(step=>!step.roles.includes('gameplay')||!step.roles.includes('qa')))return fail('Check the design fields.')
+    // A creator revision can introduce mechanics outside the original compiler.
+    job.design={...body.design}
+    delete job.design.assembly
+    save(db,owner,job,now)
+    return present(job)
+  }else if(action==='run'&&job.status==='ready'&&job.design){
+    if(job.design.architecture?.conflicts.length)return fail('Review the conflicting requirements before you start.',409)
+    job.mode=body.all===true?'autonomous':'professional'
+    job.phase='build'
+  }else if(action==='retry'&&job.status==='stopped'){
+    if(body.guidance!==undefined){
+      if(job.phase!=='build'||!text(body.guidance,600))return fail('Add up to 600 characters for the current build step.')
+      job.guidance=body.guidance.trim()
+    }
+    if(job.fault==='visual'){
+      job.phase='repair'
+      job.fault=undefined
+    }
+  }else return fail('Choose an available build action.')
+  job.status='running';delete job.error
+  save(db,owner,job,now)
+  return present(job)
+}
+
+export function trashBuilds(db:SqlStorage,owner:string){
+  db.exec(`DELETE FROM cloud_builds WHERE owner=? AND project IN
+    (SELECT project FROM project_lifecycle WHERE trashed_at IS NOT NULL)`,owner)
+}
+
+function rebuildNote(job:Job){
+  if(!job.recovery&&!job.guidance)return
+  const step=job.design?.steps[job.index]
+  return [
+    job.recovery?'Previous attempt failed validation: '+job.recovery.reason:'',
+    step?'Required result: '+step.acceptance:'',
+    job.guidance?'Creator guidance: '+job.guidance:'',
+  ].filter(Boolean).join('\n').slice(0,1400)
+}
+type Ticket={id:string;owner:string;request:string;task:CloudTask}
+function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
+  db.exec("DELETE FROM cloud_builds WHERE due<=? AND status<>'running'",now)
+  const row=db.exec<Row>("SELECT owner,request,data FROM cloud_builds WHERE due<=? AND status='running' ORDER BY due,id LIMIT 1",now).toArray()[0]
+  if(!row)return
+  const {owner,data}=row
+  const job=JSON.parse(data) as Job
+  if(row.request){
+    settle(db,row.request,false,null,now)
+    job.unknown++
+    return stop(db,owner,job,now,'The service did not confirm this request. Check usage before retrying.')
+  }
+  const base=getBase(db,owner,job.projectId,job.version)
+  if(base instanceof Response)return stop(db,owner,job,now,'The saved version changed. Start from the latest draft.')
+  const user=userLimit(db,owner)
+  if(!env.GENERATOR||user.suspended)return stop(db,owner,job,now,'Cloud builds are unavailable.')
+  const kind=job.phase
+  const request=crypto.randomUUID()
+  const result=reserve(db,owner,request,user.allowance??policy(db).defaultAllowance,now,
+    kind==='review'||kind==='design'?'creativeDiscuss':'creative',env.STAGING_TEST_MODE==='open')
+  if(!result.ok)return stop(db,owner,job,now,result.error)
+  const task:CloudTask={kind,prompt:job.prompt,index:job.index,format:job.format,design:job.design,memory:job.memory,
+    directorBrief:kind==='review'?undefined:job.directorBrief,
+    witnesses:kind==='repair'?job.draft?.witnesses:kind==='build'?job.witnesses:undefined,
+    runtimeRepair:kind==='repair'?job.runtimeRepair:undefined,
+    sampleAgain:kind==='review'&&job.resampled,
+    revision:job.revision,repair:kind==='repair'?job.retryFeedback:undefined,
+    recovery:kind==='build'?rebuildNote(job):undefined,
+    engine:job.engine,base:kind==='review'||kind==='repair'?job.draft?.config:base?.config,
+    art:job.engine==='runner'?(kind==='review'||kind==='repair'?job.draft?.art:base?.art):undefined}
+  if(kind==='review'&&job.projectId){
+    const {artwork,kit,art}=JSON.parse(db.exec<{contents:string}>(
+      'SELECT contents FROM revisions WHERE project=? AND version=?',job.projectId,job.version).one().contents) as Draft
+    task.appearance={artwork,kit}
+    if(job.engine==='runner'&&job.draft?.art===undefined)task.art=art
+  }
+  job.calls++
+  if(kind==='build'){
+    job.stepStarted??=now
+    if(task.recovery)job.repairs++
+  }
+  if(kind==='repair')job.repairs++
+  save(db,owner,job,now,request)
+  return {id:job.id,owner,request,task}
+}
+
+function validSimulation(candidate:Candidate,job:Job){
+  const p=candidate.playtest
+  return p&&(p.status==='passed'||p.status==='partial')&&Number.isSafeInteger(p.runs)&&p.runs>0&&
+    Number.isSafeInteger(p.ticks)&&p.ticks>0&&Array.isArray(p.checks)&&
+    (!p.combination||Array.isArray(p.combination.tests)&&p.combination.tests.every(t=>t.passed===true))&&
+    (!job.design?.steps.slice(0,job.index+1).some(s=>s.check==='win')||p.won===true)
+}
+// Called inside finish's transaction, after rechecking ownership and the exact base version.
+// A browser-approved repair may append a revision. Reviewing the same bytes never does.
+function checkpoint(db:SqlStorage,owner:string,job:Job,draft:Candidate) {
+  const {config}=draft
+  const previous=job.projectId?JSON.parse(db.exec<{contents:string}>(
+    'SELECT contents FROM revisions WHERE project=? AND version=?',job.projectId,job.version).one().contents) as Draft:undefined
+  const art=job.engine==='runner'?(draft.art===undefined?previous?.art:draft.art??undefined):undefined
+  if(previous&&job.playableVersion===job.version&&previous.art===art&&
+      JSON.stringify(previous.config)===JSON.stringify(config))return job.projectId
+  const design=job.design!
+  const snapshot:Draft={title:(previous?.title||design.title).slice(0,60),
+    description:('description' in config?config.description:design.concept.replace(/[<>]/g,'')).slice(0,180),
+    art,config,prompt:job.prompt,artwork:previous?.artwork,kit:previous?.kit}
+  const project=job.projectId??crypto.randomUUID()
+  const result=games(db,'POST',job.projectId?'/api/games/'+project:'/api/games',
+    {version:job.version,draft:snapshot},owner,false,project)
+  if(!result.ok)return
+  job.version++
+  job.projectId=project
+  pruneChangedRecoveries(db,owner)
+  return project
+}
+
+function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|null,now:number){
+  const {request,owner,id,task}=ticket
+  const billed=settle(db,request,!output.error,usage,now)
+  const row=db.exec<Row>('SELECT owner,data,request FROM cloud_builds WHERE id=? AND owner=?',id,owner).toArray()[0]
+  if(!row)return
+  const job=JSON.parse(row.data) as Job
+  if(billed)job.costMicros+=billed.costMicros
+  else job.unknown++
+  if(job.status==='cancelled')return save(db,owner,job,now)
+  if(row.request!==request||job.status!=='running')return
+  const reject=(reason:string)=>stop(db,owner,job,now,reason)
+  if(!available(db,owner)||policy(db).paused)return reject('Cloud builds are paused.')
+  if(getBase(db,owner,job.projectId,job.version) instanceof Response)
+    return reject('Your draft changed while building. Open the latest version. No changes were overwritten.')
+  if(output.error){
+    const reason=output.error.slice(0,400)
+    if(task.kind==='build'&&job.mode==='autonomous'&&output.rebuild===true&&billed&&
+        (job.recovery?.attempt??0)<maxRebuilds){
+      job.recovery={attempt:(job.recovery?.attempt??0)+1,limit:maxRebuilds,reason}
+      delete job.draft
+      return save(db,owner,job,now)
+    }
+    if(output.rebuild&&job.recovery)job.recovery.reason=reason
+    return reject(reason)
+  }
+  if(task.kind==='design'){
+    if(!isGameDesign(output.design)||(job.engine&&!nativePlan(job.engine,output.design))||(job.format!=='auto'&&job.format!==output.design.format))
+      return reject('The proposed design was incomplete. Retry planning.')
+    job.design=output.design
+    job.phase='build';delete job.revision
+    if(job.mode==='professional'||job.pauseRequested||output.design.architecture?.conflicts.length)job.status='ready'
+    delete job.pauseRequested
+  }else if(task.kind==='build'||task.kind==='repair'){
+    const candidate=output.candidate
+    if(!candidate?.config||!job.design||!validSimulation(candidate,job)||!isDesignMemory(candidate.memory)||candidate.memory.format!==job.design.format)
+      return reject('Simulation did not confirm a playable step.')
+    if(job.engine){
+      const proof=candidate.playtest.checks
+      if(dedicatedEngine(candidate.config)!==job.engine||!nativePlan(job.engine,job.design)||
+        !proof.some(c=>c.origin==='proof'&&c.status==='matched'&&text(c.evidence,1000))||
+        !proof.some(c=>c.origin==='specialist'&&c.requirement==='Specialist · qa'&&c.status==='matched'&&text(c.evidence,1000)))
+        return reject('The game engine or measured gameplay checks did not match the plan.')
+    }else if(!('creative' in candidate.config)||candidate.config.creative?.format!==job.design.format||candidate.config.creative.studio)
+      return reject('Simulation did not confirm a playable step.')
+    const pendingChallenge=candidate.needsChallengeRepair===true
+    if(pendingChallenge&&(job.engine||job.index!==0||job.projectId||task.kind!=='build'||
+        !job.design.steps[0].proofs?.some(p=>p.effect==='survive')||
+        !candidate.playtest.checks.some(c=>c.origin==='proof'&&c.status==='unverified')))
+      return reject('The challenge still needs a verified replay. Your saved draft is unchanged.')
+    // During a rolling deploy an older generator must not silently skip new checks.
+    if(!job.engine)for(const [step,item] of job.design.steps.slice(0,job.index+1).entries()){
+      if(requiredProofs(item).some(({effect,control},proof)=>effect!=='manual'&&
+         !(pendingChallenge&&(effect==='survive'||effect==='won'&&control==='any'&&candidate.playtest.won))&&
+         !candidate.witnesses?.some(w=>w.step===step&&w.proof===proof&&text(w.actions,200))))
+        return reject('The build did not return replay evidence for a required control. Your previous draft is safe.')
+    }
+    // Expose the simulated game immediately. Repairs remain isolated until their
+    // own browser pass, so an incomplete repair cannot displace a playable draft.
+    if(task.kind==='build'||!job.playableVersion){
+      const project=checkpoint(db,owner,job,candidate)
+      if(!project)return reject('Could not save the playable draft. Check project capacity and version.')
+      requireReview(db,project,job.version)
+      job.playableVersion=job.version
+    }
+    delete job.resampled
+    job.draft=candidate
+    if(pendingChallenge){
+      job.phase='repair'
+      job.runtimeRepair=true
+      job.review='The controls work. Checking whether the player can avoid defeat.'
+      job.retryFeedback='The playable prototype did not demonstrate a real loss when the defensive action was omitted. Repair gameplay and drawing together. From spawn, idle must lose through the actual hazard before reaching the goal. Supply an active path through the hazard that survives and reaches the requested goal. Keep existing control checks and use the same coordinates for actors, collisions and the finish line.'
+    }else job.phase='review'
+    job.repairs+=candidate.playtest.repairCount??Number(candidate.playtest.repaired)
+  }else{
+    const {draft,design}=job
+    const visual=output.visual
+    if(!draft||!design||draft.needsChallengeRepair)return reject('Missing checkpoint. Start again from your last saved game.')
+    // A known pre-model browser failure may be retried once. Never replay an
+    // ambiguous paid request, a quota failure, or an explicit gameplay failure.
+    if(visual?.status==='unverified'&&visual.reason==='capture'&&visual.providerAttempted===false&&
+       visual.frames===0&&usage?.inputTokens===0&&usage.outputTokens===0&&!job.resampled&&
+       !/busy|quota|limit|denied|unauthori/i.test(visual.summary)){
+      job.resampled=true
+      job.review='The browser session was interrupted. Trying a new session with the same draft.'
+      return save(db,owner,job,now)
+    }
+    if(visual?.reason==='uncertain'&&visual.status==='unverified'&&visual.frames>=2){
+      if(!job.resampled){
+        job.resampled=true
+        job.review='The first view was inconclusive. Checking a second input sequence.'
+        return save(db,owner,job,now)
+      }
+      return reject('The visual review was inconclusive. Retry the review to keep the same playable candidate. '+visual.summary)
+    }
+    if(!visual||visual.status==='unverified'||!Number.isSafeInteger(visual.frames)||visual.frames<2||
+        !text(visual.summary,1200)||!Array.isArray(visual.issues))
+      return reject(visual?.summary||visual?.reason||'No browser evidence was returned. Retry this review.')
+    if(visual.status==='passed'&&!isBrowserEvidence(visual.browser,draft.config,visual.frames))
+      return reject('The player did not return verified browser frames. Retry this review to keep the same draft.')
+    job.review=visual.summary
+    if(visual.status==='repair'){
+      job.runtimeRepair=visual.reason==='runtime'
+      const already=!!job.retryFeedback
+      job.retryFeedback=[visual.summary,...visual.issues].join('\n').slice(0,1400)
+      if(already){
+        job.fault='visual'
+        return reject('The visual review still found a problem. '+job.retryFeedback.slice(0,300))
+      }
+      job.phase='repair'
+    }else if(visual.status==='passed'){
+      const {playtest,memory}=draft
+      const project=checkpoint(db,owner,job,draft)
+      if(!project)return reject('Could not save the validated draft. Check project capacity and version.')
+      job.memory=memory;job.witnesses=draft.witnesses
+      markVerified(db,project,job.version)
+      delete job.playableVersion
+      job.verifiedVersion=job.version
+      db.exec('INSERT OR REPLACE INTO design_memory(project,version,data) VALUES(?,?,?)',project,job.version,JSON.stringify(memory))
+      const issues=[...visual.issues,...playtest.checks.filter(c=>c.status==='unverified').map(c=>c.requirement)]
+      job.milestones.push({title:design.steps[job.index].title,version:job.version,
+        repaired:!!job.retryFeedback||draft.repaired||!!job.recovery||!!job.guidance,rebuilds:job.recovery?.attempt,
+        browserMs:visual.browserMs,browser:visual.browser,balance:draft.balance,
+        evidence:playtest.checks.filter(c=>c.origin==='specialist'||c.origin==='proof'||c.origin==='creator').map(c=>({
+          role:c.requirement.replace(/^Specialist · /,''),passed:c.status==='matched',note:c.evidence.slice(0,300)
+        })),
+        frames:visual.frames,summary:visual.summary,ticks:playtest.ticks,runs:playtest.runs,won:playtest.won,
+        issueCount:issues.length,issues:issues.slice(0,12),
+        elapsedMs:now-(job.stepStarted??now)})
+      job.index++
+      delete job.draft;delete job.retryFeedback;delete job.stepStarted;delete job.runtimeRepair;delete job.resampled;delete job.recovery;delete job.guidance
+      job.phase='build'
+      if(job.index===design.steps.length)job.status='complete'
+      else if(job.mode==='professional'||job.pauseRequested)job.status='ready'
+      delete job.pauseRequested
+    }else return reject('The review did not pass. Check the game in Studio.')
+  }
+  save(db,owner,job,now)
+}
+
+// Claim a bounded batch before awaiting any provider. Unique running slots
+// ensure each ticket belongs to a different creator. A delayed account can
+// never be issued two parallel calls or silently consume someone else's turn.
+export async function advanceQueue(storage:DurableObjectStorage,env:CloudEnv,schedule:()=>Promise<void>){
+  const due=storage.sql.exec<{n:number}>("SELECT COUNT(1) n FROM (SELECT id FROM cloud_builds WHERE due<=? LIMIT 3)",Date.now()).one().n
+  if(!due)return
+  const attempts=await Promise.allSettled(Array.from({length:due},()=>advanceBuild(storage,env,schedule)))
+  if(attempts.some(r=>r.status==='rejected'))throw Error('Cloud build dispatch could not finish.')
+}
+
+// One phase per ticket. No cookies, credentials, account data or ownership
+// decisions travel with the project. Re-read ownership before each commit.
+export async function advanceBuild(storage:DurableObjectStorage,env:CloudEnv,schedule:()=>Promise<void>){
+  const db=storage.sql
+  const ticket=storage.transactionSync(()=>claim(db,Date.now(),env))
+  if(!ticket)return
+  await schedule()
+  let output:TaskOutput={error:'The build was interrupted. Check usage before retrying.'}
+  let usage:StudioUsage|null=null
+  try{
+    // Send the tested revision's own assets only for the isolated browser run.
+    // Asset bytes never go into job history or an OpenAI text prompt.
+    if(ticket.task.kind==='review'&&ticket.task.appearance?.artwork){
+      const art=ticket.task.appearance.artwork
+      try{
+        if(!ownsArtwork(storage.sql,ticket.owner,art))throw Error()
+        const files:Record<string,string>={}
+        let total=0
+        for(const id of new Set(Object.values(art))){
+          const file=await fetchArtwork(storage.sql,ticket.owner,id,env.ART_BUCKET)
+          if(!file.ok)throw Error()
+          const data=new Uint8Array(await file.arrayBuffer())
+          total+=data.length
+          if(total>12*1024*1024)throw Error()
+          let binary=''
+          for(let i=0;i<data.length;i+=8192)binary+=String.fromCharCode(...data.subarray(i,i+8192))
+          files[id]=btoa(binary)
+        }
+        ticket.task.files=files
+      }catch{
+        return storage.transactionSync(()=>finish(storage.sql,ticket,{error:'Could not load the current artwork for browser testing. Check the assets and retry the review.'},
+          {inputTokens:0,cachedTokens:0,outputTokens:0},Date.now()))
+      }
+    }
+    const response=await env.GENERATOR!.fetch(new Request('https://ai.internal/internal/cloud-build',{
+      method:'POST',headers:{'Idempotency-Key':ticket.request,'Content-Type':'application/json'},
+      body:JSON.stringify(ticket.task)
+    }))
+    const meter=response.headers.get('X-Jotcade-Metering')
+    if(meter&&meter!=='unknown')usage=JSON.parse(meter)
+    else if(!meter&&[400,409,413,415,429,503].includes(response.status))usage={inputTokens:0,outputTokens:0,cachedTokens:0}
+    const data=await response.json() as TaskOutput
+    if(response.ok&&data)output={...data,rebuild:false}
+    else if(typeof data?.error==='string')output={error:data.error,rebuild:response.status===422&&data.rebuild===true}
+  }catch{/* Do not blindly replay an interrupted provider call. */}
+  storage.transactionSync(()=>finish(db,ticket,output,usage,Date.now()))
+}

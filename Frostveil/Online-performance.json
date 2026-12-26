@@ -1,0 +1,40 @@
+{
+  "target": "staging",
+  "at": "2026-12-25T15:44:33.294Z",
+  "players": 10,
+  "teamSizes": [
+    5,
+    5
+  ],
+  "joinMs": {
+    "count": 10,
+    "p50": 305.6,
+    "p95": 555.5,
+    "p99": 555.5
+  },
+  "reconnectMs": 288.9,
+  "fogChecked": 10,
+  "bossWakeTick": 300,
+  "sampleMs": 16012.2,
+  "frames": 1600,
+  "minHz": 9.99,
+  "tickIntervalMs": {
+    "count": 1600,
+    "p50": 99.6,
+    "p95": 105.4,
+    "p99": 114.8
+  },
+  "pingMs": {
+    "count": 78,
+    "p50": 25.8,
+    "p95": 31.2,
+    "p99": 36.5
+  },
+  "responding": 10,
+  "payloadKiBPerPlayerPerSecond": 15.17,
+  "moving": 10,
+  "commands": 332,
+  "gaps": 0,
+  "deltas": 2166,
+  "snapshots": 11
+}

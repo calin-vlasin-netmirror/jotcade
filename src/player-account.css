@@ -1,0 +1,67 @@
+.top .account-badge, .sync-invite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-height: 44px;
+  color: var(--lime);
+  font-size: .95rem;
+  font-weight: 650;
+}
+.top .account-badge span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(20vw, 12em);
+}
+.top .account-badge svg, .sync-invite svg { width: 1.15em; height: 1.15em }
+.player-menu { display: flex; align-items: center; gap: clamp(.25rem, .7vw, .6rem); margin-left: auto }
+.player-menu > .icon {
+  color: #ced2dc;
+  border-radius: 12px;
+  background: #171920;
+  border: 1px solid #303440;
+  font-size: 1.04rem;
+}
+.player-menu > .icon[aria-pressed=true] { color: var(--lime); background: #c1fb5510; border-color: #c1fb5536 }
+.player-menu .account-badge, .explore-nav .account-badge {
+  padding: .35rem .83rem;
+  border: 1px solid #373b47;
+  border-radius: 12px;
+}
+.player-menu .account-badge:has(span) { padding-left: .4rem; color: var(--white) }
+.player-menu .account-badge:hover, .player-menu > .icon:hover, .explore-nav .account-badge:hover {
+  color: var(--lime);
+  border-color: #69715f;
+  background: #20232d;
+}
+.sync-invite:hover { text-decoration: underline; text-underline-offset: .2em }
+.player-profile { display: flex; align-items: center; gap: .95rem; min-width: 0 }
+.player-profile > :first-child { flex-shrink: 0 }
+.player-profile p { margin-top: .23rem; font-size: .9rem; color: #adb2bf }
+.player-account-links { display: grid; border-radius: 14px; background: #101116; border: 1px solid #303440; overflow: hidden }
+.player-account-links a {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: .65rem .92rem;
+  gap: .75rem;
+  font-size: .98rem;
+  font-weight: 600;
+}
+.player-account-links a + a { border-top: 1px solid #303440 }
+.player-account-links a:hover, .player-account-links a:focus-visible { background: #20232d; color: var(--lime) }
+.player-account-links a svg:first-child { color: #b7a2ff }
+.player-account-links a svg:last-child { margin-left: auto; color: #adb2bf }
+.player-remove, .player-delete .outline { color: #ffadad; font-size: .95rem }
+.player-delete .outline { border-color: #ffadad58; background: #ffadad0c }
+@media (max-width: 600px) {
+  .top.explore-nav { padding-block: 10px }
+  .top.explore-nav .login { order: 3; flex: 1 0 100%; justify-content: flex-end; font-size: .94rem; min-height: 32px }
+  .top.explore-nav .account-badge { margin-left: auto }
+  .player-menu .account-badge span { max-width: 16vw }
+}
+@media (max-width: 430px) {
+  .player-menu .account-badge span { display: none }
+  .player-menu .account-badge:has(span) { width: 44px; padding: 0 }
+}

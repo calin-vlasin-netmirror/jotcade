@@ -1,0 +1,9 @@
+.jc-plan{min-width:0;overflow-wrap:anywhere}
+.jc-plan .jc-contracts{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));margin:14px 0}
+.jc-contracts>div,.jc-conflicts{padding:13px 15px;border-radius:13px;background:#151e2c;border:1px solid #343f56}
+.jc-contracts strong{color:#a4e6ff;display:block;font-size:14px;margin-bottom:4px}
+.jc-contracts span{font-size:14px;color:#e0e6f4}
+.jc-contracts b{color:#bcf855}
+.jc-conflicts{margin:0 0 16px;background:#252131;border-color:#b6885b}
+.jc-conflicts h4{margin:0;color:#ffd79b}
+.jc-plan details p strong{display:block;color:#f8f8ff;font-size:14px}

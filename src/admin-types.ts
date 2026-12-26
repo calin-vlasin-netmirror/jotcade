@@ -1,0 +1,41 @@
+import type { GameIssueReport, ReviewEntry } from './reviewTypes'
+
+export type TokenUsage = { inputTokens:number; cachedTokens:number; outputTokens:number }
+export type StudioUsage = TokenUsage & { webSearchCalls?:number }
+export type Policy = { paused:boolean; dailyMicros:number; monthlyMicros:number; defaultAllowance:number }
+export type UsagePeriod = TokenUsage & {
+  attempts:number; successes:number; failures:number; costMicros:number; heldMicros:number
+}
+export type UsageSummary = {
+  today:UsagePeriod; month:UsagePeriod; pending:number
+  recent: {id:string; username:string; operation:'Edit'|'Create'|'Create 2D'|'Edit 2D'|'Discuss'|'Web research'|'NPC chat'|'Creative build'|'Creative chat'|'AI art'|'3D model'|'Environment'; time:number; status:string; costMicros:number; heldMicros:number}[]
+  review: {id:string; username:string; time:number; heldMicros:number}[]
+}
+export type AdminUser = {username:string; creator:boolean; owner:boolean; suspended:boolean; allowance:number|null; used:number; games:number}
+export type AdminGame = {id:string; title:string; creator:string; path:string; visibility:'public'|'unlisted'; blocked:boolean; plays:number; version:number}
+export type AdminReview = ReviewEntry & { gameId:string; title:string; hidden:boolean; reports:number; reasons:string[] }
+export type TradeHold = {id:string;owner:string;title:string;held:number;release:number;removed:boolean}
+export type ReviewDecision = 'hide' | 'restore' | 'dismiss'
+export type Entry = {time:number; actor:string; action:string; target:string; reason:string; before:string; after:string}
+export type AdminData = {
+  commentFlags?:{id:string;author:string;body:string;created:number;release:number;reports:number}[]
+  signals?:{cost:number;published:number;stale:number;requests:number;failures:number;safety:number;patterns:number}
+  health?:{at:number;assets:boolean;service:boolean;checkpoint:boolean;latencyMs:number}|null
+  username:string; policy:Policy; usage:UsageSummary; users:AdminUser[]; games:AdminGame[]; audit:Entry[]
+  reviews:AdminReview[]; issues:GameIssueReport[]
+  tradeHolds:TradeHold[]
+  provider:{enabled:boolean;remaining:number;available:boolean;unlimited?:boolean}; updated:number
+}
+export type AdminAction = {reason:string} & (
+  {action:'commentDecision'; id:string; hide:boolean} |
+  {action:'pause'; paused:boolean} |
+  {action:'budget'; dailyMicros:number; monthlyMicros:number; defaultAllowance:number} |
+  {action:'suspend'; username:string; suspended:boolean} |
+  {action:'allowance'; username:string; allowance:number|null} |
+  {action:'block'; id:string; blocked:boolean} |
+  {action:'moderateReview'; id:string; revision:number; decision:ReviewDecision} |
+  {action:'resolveIssue'; id:string} |
+  {action:'issueDecision'; id:string; decision:'block'|'pauseSales'} |
+  {action:'resumeSales'; id:string} |
+  {action:'reconcile'; id:string; actualMicros:number}
+)

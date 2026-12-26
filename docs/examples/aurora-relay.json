@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "title": "Aurora Relay",
+  "objective": "Găsește bateria aurie, apoi folosește consola cu E ca să alimentezi ușa și să ieși din laboratorul de gheață. Dacă încerci prea devreme, primești un indiciu.",
+  "memory": "Two-room ice lab with a locked divider door. Golden battery pickup enables a console interaction that opens the door and turns the status light from red to green. No enemies. Hint message on early console use.",
+  "scenes": [
+    {
+      "id": "lab1",
+      "name": "Camerele reci",
+      "map": [
+        "###############",
+        "#......#......#",
+        "#......#......#",
+        "#......#......#",
+        "#.............#",
+        "#......#......#",
+        "#......#......#",
+        "###############"
+      ],
+      "spawn": {
+        "x": 2.5,
+        "z": 5.5,
+        "yaw": 90
+      },
+      "wall": "#C9E7FF",
+      "floor": "#DDEEFF",
+      "sky": "#B9D9FF",
+      "texture": "ice",
+      "entities": [
+        {
+          "id": "battery",
+          "kind": "item",
+          "x": 5.5,
+          "z": 2.5,
+          "color": "#E8C84A",
+          "width": 0.34,
+          "depth": 0.26,
+          "height": 0.4,
+          "y": 0,
+          "yaw": 0,
+          "speed": 0,
+          "hp": 1,
+          "radius": 0.8,
+          "label": "Baterie aurie"
+        },
+        {
+          "id": "doorA",
+          "kind": "door",
+          "x": 7.5,
+          "z": 4.5,
+          "color": "#8FB7D6",
+          "width": 0.18,
+          "depth": 1,
+          "height": 2.6,
+          "y": 0,
+          "yaw": 0,
+          "speed": 0,
+          "hp": 1,
+          "radius": 0.8,
+          "label": "Ușa izolată"
+        },
+        {
+          "id": "consoleA",
+          "kind": "switch",
+          "x": 3.5,
+          "z": 4.5,
+          "color": "#7AA7C7",
+          "width": 0.4,
+          "depth": 0.36,
+          "height": 0.76,
+          "y": 0,
+          "yaw": 0,
+          "speed": 0,
+          "hp": 1,
+          "radius": 0.8,
+          "label": "Consolă de alimentare"
+        },
+        {
+          "id": "lampRed",
+          "kind": "light",
+          "x": 10.5,
+          "z": 4.5,
+          "color": "#FF3344",
+          "width": 0.28,
+          "depth": 0.28,
+          "height": 0.28,
+          "y": 2.3,
+          "yaw": 0,
+          "speed": 0,
+          "hp": 1,
+          "radius": 0.8,
+          "label": "Lampă de stare"
+        },
+        {
+          "id": "exitA",
+          "kind": "exit",
+          "x": 13.5,
+          "z": 4.5,
+          "color": "#66FF99",
+          "width": 0.8,
+          "depth": 0.5,
+          "height": 1.5,
+          "y": 0,
+          "yaw": 0,
+          "speed": 0,
+          "hp": 1,
+          "radius": 0.8,
+          "label": "Ieșire"
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "id": "art",
+      "source": "// @model battery box 4 4 4 12 12 12 #E8C84A glow\n// @model battery cylinder 6 1 6 10 15 10 #FFF2A6 glow\n// @model battery cone 5 12 5 11 16 11 #FFD84D glow\n// @model battery box 3 6 3 13 10 13 #C8921F\n// @model consoleA box 2 2 2 14 14 14 #2B4C66\n// @model consoleA box 4 10 4 12 13 12 #8FE6FF glow\n// @model consoleA cylinder 6 0 6 10 6 10 #173043\n// @model lampRed box 5 5 5 11 11 11 #FF3344 glow\n// @model lampRed cylinder 6 0 6 10 16 10 #6B1018"
+    },
+    {
+      "id": "relay",
+      "source": "on touch battery -> set charged 1; hide battery; sound coin; message Bateria aurie preluată\non use consoleA if charged == 0 -> message Îți trebuie bateria aurie\non use consoleA if charged == 1 -> set charged 2; open doorA; color lampRed #55FF66; sound power; message Ușa este alimentată\non touch exitA if charged == 2 -> win"
+    }
+  ]
+}

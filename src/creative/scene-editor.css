@@ -1,0 +1,114 @@
+.fps-scene-editor{
+  width:min(1180px,97vw);max-width:97vw;min-width:0;max-height:95dvh;overflow:hidden;
+  background:#111420;color:#f6f7ff;font:inherit;padding:0;border:1px solid #454966;
+  border-radius:20px;box-shadow:0 26px 90px #05091cd6;margin:auto;font-size:15px;
+  --fs-edge:#383d56;--fs-muted:#b8c0dc
+}
+.fps-scene-editor[open]{display:flex;flex-direction:column}
+.fps-scene-editor::backdrop{background:#040614d9;backdrop-filter:blur(4px)}
+.fps-scene-editor :is(button,input,select,textarea){
+  padding:8px 12px;border:1px solid #424963;border-radius:10px;min-height:40px;color:inherit;
+  background:#21263b;font:inherit;min-width:0;line-height:1.2
+}
+.fps-scene-editor :is(select,input,textarea){background:#0e1120;width:100%;text-overflow:ellipsis}
+.fps-scene-editor button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:620}
+.fps-scene-editor button:hover:not(:disabled),.fps-scene-editor button[aria-pressed=true]{background:#2a3640;color:var(--lime);border-color:#8ebb4e}
+.fps-scene-editor button:disabled{opacity:.46}
+.fps-scene-editor button:active{transform:none}
+.fps-scene-editor button svg{width:17px;height:17px}
+.fps-scene-editor :is(header,footer),.fps-scene-editor .fs-line,.fps-scene-editor .fs-heading,.fps-scene-editor .fs-ok{
+  display:flex;align-items:center;gap:8px
+}
+.fps-scene-editor :is(header,footer){padding:13px 20px;flex-shrink:0;background:#1a1d30}
+.fps-scene-editor header{border-bottom:1px solid var(--fs-edge)}
+.fps-scene-editor header>div:first-child{margin-right:auto}
+.fps-scene-editor :is(small,p){color:var(--fs-muted);line-height:1.4;margin:0;overflow-wrap:anywhere;font-size:.92em}
+.fps-scene-editor header small{color:#94ddff;font-weight:640;font-size:12px;letter-spacing:.09em;text-transform:uppercase}
+.fps-scene-editor header h2{margin:0;font-size:1.37rem}
+.fps-scene-editor footer{border-top:1px solid var(--fs-edge);justify-content:space-between}
+.fps-scene-editor .fs-ok{color:#a4f1cb}
+.fps-scene-editor [role=alert]{color:#ffb77b}
+.fps-scene-editor button.fs-apply,.fps-scene-editor button.fs-apply:hover:not(:disabled){
+  color:#12170b;background:var(--lime,#ceff4b);font-weight:740;white-space:nowrap
+}
+.fps-scene-editor .fs-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(285px,30%);min-height:0;overflow:auto}
+.fps-scene-editor aside,.fps-scene-editor .fs-viewport,.fps-scene-editor .fs-group{
+  min-width:0;display:grid;align-content:start;gap:13px;grid-template-columns:minmax(0,1fr)
+}
+.fps-scene-editor aside,.fps-scene-editor .fs-viewport,.fps-scene-editor .fs-preview{
+  padding:17px 20px;overflow:auto;overscroll-behavior:contain
+}
+.fps-scene-editor .fs-preview .fs-line{padding-bottom:14px}
+.fps-scene-editor .fs-preview .creative-player{max-width:min(100%,max(470px,100dvh * 1.08))}
+.fps-scene-editor aside{background:#191c2c;border-left:1px solid var(--fs-edge)}
+.fps-scene-editor .fs-line{flex-wrap:wrap}
+.fps-scene-editor .fs-heading{color:#e5e9f7;font-size:1.05rem}
+.fps-scene-editor .fs-heading svg{color:#9dd6ff}
+.fps-scene-editor .fs-scene select{flex:1;font-weight:600}
+.fps-scene-editor .fs-tools{gap:5px}
+.fps-scene-editor .fs-tools button{padding-inline:10px}
+.fps-scene-editor .fs-tools select{flex:1;min-width:120px;text-transform:capitalize}
+.fps-scene-editor .fs-map{
+  background-color:#090c19;background-image:radial-gradient(#49517088 .85px,transparent 1.35px);background-size:17px 17px;
+  display:block;width:100%;height:clamp(275px,95dvh - 370px,72dvh);border:1px solid var(--fs-edge);
+  border-radius:14px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain
+}
+.fps-scene-editor .fs-map svg{display:block;min-height:100%;height:auto;max-height:none;touch-action:pan-x pan-y;cursor:crosshair;user-select:none}
+.fps-scene-editor .fs-map [data-object]{cursor:grab;touch-action:none}
+.fps-scene-editor .fs-orbit{overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#333e63,#101526 75%)}
+.fps-scene-editor .fs-orbit canvas{width:100%;height:100%;touch-action:none;display:block}
+.fps-scene-editor .fs-gizmos button:nth-child(4){margin-left:auto}
+@media(max-width:510px){
+  .fps-scene-editor .fs-scene select{flex-basis:100%}
+  .fps-scene-editor .fs-scene button{flex:1}
+  .fps-scene-editor .fs-gizmos{gap:4px}
+  .fps-scene-editor .fs-gizmos button{padding:6px;gap:4px;font-size:13px}
+  .fps-scene-editor .fs-gizmos button[aria-pressed]{flex-direction:column;flex:1}
+  .fps-scene-editor .fs-map.fs-orbit{height:min(88vw,52dvh)}
+}
+.fps-scene-editor .fs-map text{pointer-events:none}
+.fps-scene-editor .fs-map-controls span{color:var(--fs-muted);font-size:13px;margin-right:auto}
+.fps-scene-editor .fs-map-controls select{width:auto;font-size:14px}
+.fps-scene-editor .fs-hint{color:#b9ccf3}
+.fps-scene-editor :is(.fs-fields,.fs-palette){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fps-scene-editor .fs-palette{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fps-scene-editor label{min-width:0;display:grid;gap:4px;font-size:14px;color:var(--fs-muted)}
+.fps-scene-editor :is(input,select,textarea){color:#fff;font-size:15px}
+.fps-scene-editor .fs-title label:first-child{flex:1}
+.fps-scene-editor input[type=color]{padding:3px;min-width:55px;cursor:pointer}
+.fps-scene-editor input[type=checkbox]{margin:0;width:18px;height:18px;min-height:0;accent-color:var(--lime)}
+.fps-scene-editor .fs-check{display:flex;align-items:center;gap:8px;min-height:30px;color:#f1f5ff}
+.fps-scene-editor .fs-look{border-top:1px solid var(--fs-edge);padding-top:14px}
+.fps-scene-editor summary{cursor:pointer;color:var(--lime);padding-block:5px}
+.fps-scene-editor summary svg{vertical-align:middle;margin-right:6px}
+.fps-scene-editor details code{display:block;overflow-wrap:anywhere;font-size:12px;padding:6px 0}
+.fps-scene-editor textarea{margin:7px 0;min-height:96px;resize:vertical}
+@media(max-width:800px){
+  .fps-scene-editor .fs-workspace{display:block}
+  .fps-scene-editor aside,.fps-scene-editor .fs-viewport{overflow:visible;padding:13px;gap:10px}
+  .fps-scene-editor aside{border-left:0;border-top:1px solid var(--fs-edge)}
+  .fps-scene-editor .fs-map{height:min(76vw,54dvh)}
+  .fps-scene-editor .fs-map-controls{gap:6px}
+  .fps-scene-editor :is(header,footer){padding:10px 13px;gap:6px}
+  .fps-scene-editor :is(input,select,textarea){font-size:16px}
+  .fps-scene-editor .fs-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .fps-scene-editor .fs-tools button{padding-inline:4px;gap:4px;font-size:13px}
+  .fps-scene-editor .fs-tools select{grid-column:span 3}
+  .fps-scene-editor .fs-line button,.fps-scene-editor header button{padding-inline:9px}
+  .fps-scene-editor .fs-title label:first-child{min-width:130px}
+  .fps-scene-editor .fs-preview{padding:10px}
+}
+@media(max-width:510px){
+  .fps-scene-editor{font-size:14px}
+  .fps-scene-editor .fs-tools button{flex-direction:column;gap:3px}
+  .fps-scene-editor header h2{font-size:1.06rem}
+  .fps-scene-editor header small{font-size:10px}
+  .fps-scene-editor header .fs-line{gap:4px}
+  .fps-scene-editor header button{min-height:38px}
+  .fps-scene-editor .fs-map-controls span{flex-basis:100%}
+  .fps-scene-editor .fs-map-controls select{flex:1}
+  .fps-scene-editor footer{flex-wrap:wrap}
+  .fps-scene-editor footer>div:first-child{flex:1;min-width:100px}
+  .fps-scene-editor .fs-ok{gap:3px}
+  .fps-scene-editor .fs-apply{padding-inline:8px}
+}

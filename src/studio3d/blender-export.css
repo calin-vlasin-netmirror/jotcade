@@ -1,0 +1,18 @@
+.blender-export { margin-block: .5rem; min-width: 0 }
+.blender-export summary, .blender-export label, .blender-export button {
+  display: flex; align-items: center; gap: .5rem; text-align: start; overflow-wrap: anywhere;
+}
+.blender-export summary { color: var(--lime,#ceff56); font-weight: 650; cursor: pointer; padding-block: .6rem }
+.blender-export summary::after { content: '+'; margin-left: auto }
+.blender-export[open] summary::after { content: '−' }
+.blender-export button { width: 100%; font-size: .84rem; padding: .55rem; min-height: 38px; border-radius: 9px; background: #30344a; margin: .35rem 0 }
+.blender-export button:enabled:hover { background: #40465f }
+.blender-export label { min-height: 34px; font-size: .84rem; cursor: pointer }
+.blender-export input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--lime,#ceff56); flex: none }
+.blender-export p { font-size: .81rem; line-height: 1.45; color: #c6c9d9; margin-block: .45rem }
+.j3-editor .field-panel button:not(.j3-primary) { background: #252933; border-color: #424758; font-size: 13px }
+.j3-editor .field-panel button.field-help { color: #c3b1ff; background: transparent; border: 0; min-height: 28px; padding: .2rem }
+.field-panel p[role=status]:not(:empty) { border-left: 2px solid #c3b1ff; padding-left: 8px; color: #fafaff }
+.field-panel .field-diff { overflow: auto; max-height: 25dvh; scrollbar-width: thin }
+.field-panel .field-diff p { border-bottom: 1px solid #303542; padding-bottom: .4rem }
+.field-panel .field-note { color: #ffcd77 }

@@ -1,0 +1,13 @@
+.tap-picker {display:grid; grid-template-columns:minmax(0,1fr); gap:.6rem; border-block:1px solid #363d54; padding:.8rem 0}
+.lab details .tap-picker *+* {margin-top:0}
+.tap-picker strong {display:flex; align-items:center; gap:.4rem}
+.lab .tap-board,.lab-sample {position:relative; overflow:hidden; display:block; width:100%; border-radius:.65rem}
+.lab .tap-board {padding:0; border:0; cursor:crosshair; background:#101120; min-width:0; touch-action:manipulation}
+.lab .tap-board:disabled {opacity:1; cursor:default}
+.tap-board canvas {display:block; width:100%; height:auto; border-radius:0}
+.tap-mark {position:absolute; z-index:1; transform:translate(-50%,-50%); pointer-events:none; width:1.3rem; height:1.3rem;
+  border-radius:100%; border:2px solid #fff; box-shadow:0 0 0 1px #070914,0 0 0 7px #e1ff6a4d; background:#c5ff4438}
+.tap-mark::after {content:""; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:5px; height:5px; border-radius:100%; box-shadow:0 0 0 1px #070914; background:#fff}
+.lab-custom .lab-inputs [aria-pressed=true] {border-color:var(--lime); color:var(--lime)}
+.lab .tap-picker .lab-inputs button {min-height:44px}

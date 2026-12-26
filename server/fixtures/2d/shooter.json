@@ -1,0 +1,58 @@
+{
+  "kind": "world",
+  "schema": 1,
+  "title": "Bottomline Drone Hunt",
+  "description": "Move along the bottom, shoot the drone three times, and win.",
+  "instructions": "Use Left and Right to move. Hold Action to shoot upward. Hit the drone 3 times to win.",
+  "background": "#08111F",
+  "theme": "space",
+  "objects": [
+    {
+      "id": "ship",
+      "shape": "ship",
+      "color": "#7EE7FF",
+      "x": 400,
+      "y": 430,
+      "w": 44,
+      "h": 28,
+      "vx": 0,
+      "vy": 0,
+      "start": true
+    },
+    {
+      "id": "drone",
+      "shape": "drone",
+      "color": "#FF5F6D",
+      "x": 100,
+      "y": 120,
+      "w": 40,
+      "h": 24,
+      "vx": 3,
+      "vy": 0,
+      "start": true
+    },
+    {
+      "id": "shot",
+      "shape": "bolt",
+      "color": "#FFD84D",
+      "x": 0,
+      "y": 0,
+      "w": 6,
+      "h": 18,
+      "vx": 0,
+      "vy": 0,
+      "start": false
+    }
+  ],
+  "variables": [
+    "hits=0"
+  ],
+  "rules": [
+    "ship => add x (right-left)*6; clamp",
+    "ship if action && tick%8==0 => spawn shot x,y-22,0,-14",
+    "shot touch drone => destroy; destroy other; add score 1; add hits 1",
+    "drone if x<=20 => set vx 3",
+    "drone if x>=740 => set vx -3",
+    "ship if hits>=3 => win"
+  ]
+}

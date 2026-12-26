@@ -1,0 +1,1008 @@
+{
+  "match.json": {
+    "teamSize": 5,
+    "fog": true,
+    "difficulty": "normal",
+    "minutes": 10,
+    "art": {
+      "style": "cinematic",
+      "palette": "#6fe3ff",
+      "landscape": "crossing",
+      "settlement": "citadel",
+      "intensity": 78,
+      "wildlife": true,
+      "bridges": true,
+      "weatherEffects": true,
+      "boss": true
+    },
+    "towerPower": 108,
+    "waveSeconds": 20,
+    "startingGold": 500,
+    "rules": {
+      "towerHp": 1550,
+      "coreHp": 2800,
+      "creeps": 5,
+      "xpRate": 110,
+      "goldRate": 110,
+      "respawnSeconds": 6,
+      "neutralPower": 115
+    }
+  },
+  "map.json": {
+    "theme": "ice",
+    "lanes": 3,
+    "terrain": [
+      {
+        "kind": "camp",
+        "x": 284,
+        "y": 284
+      },
+      {
+        "kind": "camp",
+        "x": 716,
+        "y": 716
+      },
+      {
+        "kind": "camp",
+        "x": 455,
+        "y": 343
+      },
+      {
+        "kind": "camp",
+        "x": 545,
+        "y": 657
+      },
+      {
+        "kind": "camp",
+        "x": 265,
+        "y": 435
+      },
+      {
+        "kind": "camp",
+        "x": 735,
+        "y": 565
+      },
+      {
+        "kind": "camp",
+        "x": 560,
+        "y": 265
+      },
+      {
+        "kind": "camp",
+        "x": 440,
+        "y": 735
+      },
+      {
+        "kind": "tree",
+        "x": 170,
+        "y": 366
+      },
+      {
+        "kind": "tree",
+        "x": 830,
+        "y": 634
+      },
+      {
+        "kind": "tree",
+        "x": 220,
+        "y": 373
+      },
+      {
+        "kind": "tree",
+        "x": 780,
+        "y": 627
+      },
+      {
+        "kind": "tree",
+        "x": 511,
+        "y": 412
+      },
+      {
+        "kind": "tree",
+        "x": 489,
+        "y": 588
+      },
+      {
+        "kind": "rock",
+        "x": 392,
+        "y": 281
+      },
+      {
+        "kind": "rock",
+        "x": 608,
+        "y": 719
+      },
+      {
+        "kind": "rock",
+        "x": 245,
+        "y": 522
+      },
+      {
+        "kind": "rock",
+        "x": 755,
+        "y": 478
+      },
+      {
+        "kind": "tree",
+        "x": 332,
+        "y": 574
+      },
+      {
+        "kind": "tree",
+        "x": 668,
+        "y": 426
+      }
+    ],
+    "removed": []
+  },
+  "heroes.json": {
+    "heroes": [
+      "vaeli",
+      "orrun",
+      "selyth",
+      "kaiv",
+      "meiri",
+      "tharro",
+      "brynja",
+      "veyro",
+      "nyvra",
+      "hallowe"
+    ],
+    "customHeroes": [
+      {
+        "id": "vaeli",
+        "name": "Vaeli",
+        "role": "ranger",
+        "color": "#67e8f9",
+        "hp": 675,
+        "mana": 285,
+        "damage": 48,
+        "range": 120,
+        "speed": 55,
+        "armor": 8,
+        "attackSpeed": 1.15,
+        "abilities": [
+          {
+            "name": "Ice Needle",
+            "kind": "bolt",
+            "target": "enemy",
+            "range": 160,
+            "radius": 0,
+            "power": 95,
+            "mana": 22,
+            "cooldown": 3,
+            "description": "Drive a shard of ice through one enemy."
+          },
+          {
+            "name": "Winter Snare",
+            "kind": "frost",
+            "target": "point",
+            "range": 135,
+            "radius": 56,
+            "power": 69,
+            "mana": 32,
+            "cooldown": 7,
+            "description": "Shatter the ground, damaging and slowing enemies for 3s."
+          },
+          {
+            "name": "Snowstep",
+            "kind": "blink",
+            "target": "point",
+            "range": 130,
+            "radius": 0,
+            "power": 0,
+            "mana": 24,
+            "cooldown": 10,
+            "description": "Slip across terrain to escape or line up a shot."
+          },
+          {
+            "name": "Arrowfall",
+            "kind": "meteor",
+            "target": "point",
+            "range": 180,
+            "radius": 76,
+            "power": 250,
+            "mana": 78,
+            "cooldown": 24,
+            "description": "Rain ice arrows on a distant group of enemies."
+          }
+        ]
+      },
+      {
+        "id": "orrun",
+        "name": "Orrun",
+        "role": "warden",
+        "color": "#f9a34b",
+        "hp": 1120,
+        "mana": 230,
+        "damage": 49,
+        "range": 33,
+        "speed": 50,
+        "armor": 33,
+        "attackSpeed": 0.96,
+        "abilities": [
+          {
+            "name": "Anvil Strike",
+            "kind": "stun",
+            "target": "enemy",
+            "range": 98,
+            "radius": 0,
+            "power": 81,
+            "mana": 31,
+            "cooldown": 8,
+            "description": "Hammer an enemy, stunning them for 1.5s."
+          },
+          {
+            "name": "Emberguard",
+            "kind": "shield",
+            "target": "self",
+            "range": 0,
+            "radius": 84,
+            "power": 134,
+            "mana": 33,
+            "cooldown": 12,
+            "description": "Shield yourself and nearby allies for up to 6s."
+          },
+          {
+            "name": "Coalfire",
+            "kind": "nova",
+            "target": "self",
+            "range": 0,
+            "radius": 82,
+            "power": 116,
+            "mana": 31,
+            "cooldown": 6,
+            "description": "Scatter burning coals around you."
+          },
+          {
+            "name": "Forgequake",
+            "kind": "nova",
+            "target": "self",
+            "range": 0,
+            "radius": 113,
+            "power": 283,
+            "mana": 66,
+            "cooldown": 23,
+            "description": "Crack the earth and blast every enemy around you."
+          }
+        ]
+      },
+      {
+        "id": "selyth",
+        "name": "Selyth",
+        "role": "mage",
+        "color": "#c493ff",
+        "hp": 635,
+        "mana": 475,
+        "damage": 40,
+        "range": 103,
+        "speed": 53,
+        "armor": 9,
+        "attackSpeed": 0.95,
+        "abilities": [
+          {
+            "name": "Lunar Shard",
+            "kind": "bolt",
+            "target": "enemy",
+            "range": 158,
+            "radius": 0,
+            "power": 115,
+            "mana": 26,
+            "cooldown": 3,
+            "description": "Launch a sliver of the moon at one enemy."
+          },
+          {
+            "name": "Pale Orbit",
+            "kind": "frost",
+            "target": "point",
+            "range": 141,
+            "radius": 65,
+            "power": 76,
+            "mana": 35,
+            "cooldown": 7,
+            "description": "Damage enemies in the ring and slow them for 3s."
+          },
+          {
+            "name": "Starfold",
+            "kind": "blink",
+            "target": "point",
+            "range": 146,
+            "radius": 0,
+            "power": 0,
+            "mana": 27,
+            "cooldown": 10,
+            "description": "Cross terrain in a fold of starlight."
+          },
+          {
+            "name": "Falling Crescent",
+            "kind": "meteor",
+            "target": "point",
+            "range": 170,
+            "radius": 81,
+            "power": 313,
+            "mana": 88,
+            "cooldown": 26,
+            "description": "Drop a fragment of the moon on a distant area."
+          }
+        ]
+      },
+      {
+        "id": "kaiv",
+        "name": "Kaiv",
+        "role": "assassin",
+        "color": "#fa6588",
+        "hp": 765,
+        "mana": 270,
+        "damage": 55,
+        "range": 34,
+        "speed": 64,
+        "armor": 12,
+        "attackSpeed": 1.33,
+        "abilities": [
+          {
+            "name": "Red Rush",
+            "kind": "dash",
+            "target": "point",
+            "range": 115,
+            "radius": 46,
+            "power": 84,
+            "mana": 27,
+            "cooldown": 7,
+            "description": "Dash to a point and slash enemies on arrival."
+          },
+          {
+            "name": "Hilt Slam",
+            "kind": "stun",
+            "target": "enemy",
+            "range": 72,
+            "radius": 0,
+            "power": 68,
+            "mana": 31,
+            "cooldown": 8,
+            "description": "Hit one enemy with both hilts, stunning them for 1.5s."
+          },
+          {
+            "name": "Blade Fan",
+            "kind": "nova",
+            "target": "self",
+            "range": 0,
+            "radius": 67,
+            "power": 116,
+            "mana": 32,
+            "cooldown": 6,
+            "description": "Spin both daggers through nearby enemies."
+          },
+          {
+            "name": "Blood Debt",
+            "kind": "drain",
+            "target": "enemy",
+            "range": 102,
+            "radius": 0,
+            "power": 234,
+            "mana": 72,
+            "cooldown": 24,
+            "description": "Stab one target and recover the damage dealt as health."
+          }
+        ]
+      },
+      {
+        "id": "meiri",
+        "name": "Meiri",
+        "role": "support",
+        "color": "#6eebb1",
+        "hp": 794,
+        "mana": 410,
+        "damage": 42,
+        "range": 96,
+        "speed": 55,
+        "armor": 15,
+        "attackSpeed": 1.03,
+        "abilities": [
+          {
+            "name": "Lantern Glow",
+            "kind": "mend",
+            "target": "self",
+            "range": 0,
+            "radius": 112,
+            "power": 121,
+            "mana": 38,
+            "cooldown": 8,
+            "description": "Heal yourself and allies in the lantern light."
+          },
+          {
+            "name": "Trail Light",
+            "kind": "haste",
+            "target": "self",
+            "range": 0,
+            "radius": 106,
+            "power": 0,
+            "mana": 25,
+            "cooldown": 11,
+            "description": "Speed up your party for 5s."
+          },
+          {
+            "name": "Wick Spark",
+            "kind": "bolt",
+            "target": "enemy",
+            "range": 149,
+            "radius": 0,
+            "power": 103,
+            "mana": 23,
+            "cooldown": 3.5,
+            "description": "Fling a spark at an enemy."
+          },
+          {
+            "name": "Spring Thaw",
+            "kind": "mend",
+            "target": "self",
+            "range": 0,
+            "radius": 142,
+            "power": 233,
+            "mana": 85,
+            "cooldown": 26,
+            "description": "Restore a burst of health to yourself and nearby allies."
+          }
+        ]
+      },
+      {
+        "id": "tharro",
+        "name": "Tharro",
+        "role": "ranger",
+        "color": "#f4ce67",
+        "hp": 700,
+        "mana": 260,
+        "damage": 53,
+        "range": 130,
+        "speed": 54,
+        "armor": 8,
+        "attackSpeed": 1.08,
+        "abilities": [
+          {
+            "name": "Barbed Quarrel",
+            "kind": "poison",
+            "target": "enemy",
+            "range": 150,
+            "radius": 0,
+            "power": 47,
+            "mana": 25,
+            "cooldown": 6,
+            "description": "Lodge a barbed bolt in your target, poisoning it for 5s."
+          },
+          {
+            "name": "Tripwire",
+            "kind": "stun",
+            "target": "enemy",
+            "range": 121,
+            "radius": 0,
+            "power": 62,
+            "mana": 30,
+            "cooldown": 9,
+            "description": "Snare a single enemy and stun them for 1.5s."
+          },
+          {
+            "name": "Tailwind",
+            "kind": "haste",
+            "target": "self",
+            "range": 0,
+            "radius": 82,
+            "power": 0,
+            "mana": 25,
+            "cooldown": 12,
+            "description": "Catch a gust that speeds up nearby allies for 5s."
+          },
+          {
+            "name": "Sunpiercer",
+            "kind": "bolt",
+            "target": "enemy",
+            "range": 204,
+            "radius": 0,
+            "power": 302,
+            "mana": 76,
+            "cooldown": 22,
+            "description": "Loose a single heavy bolt at exceptional range."
+          }
+        ]
+      },
+      {
+        "id": "brynja",
+        "name": "Brynja",
+        "role": "warden",
+        "color": "#8aa6ff",
+        "hp": 1040,
+        "mana": 250,
+        "damage": 51,
+        "range": 40,
+        "speed": 52,
+        "armor": 31,
+        "attackSpeed": 0.97,
+        "abilities": [
+          {
+            "name": "Lance Charge",
+            "kind": "dash",
+            "target": "point",
+            "range": 112,
+            "radius": 52,
+            "power": 89,
+            "mana": 29,
+            "cooldown": 7,
+            "description": "Lunge forward, hitting enemies where the lance lands."
+          },
+          {
+            "name": "Shiversteel",
+            "kind": "frost",
+            "target": "point",
+            "range": 88,
+            "radius": 59,
+            "power": 78,
+            "mana": 30,
+            "cooldown": 7,
+            "description": "Blast an area with frost and slow enemies for 3s."
+          },
+          {
+            "name": "Crystal Sweep",
+            "kind": "nova",
+            "target": "self",
+            "range": 0,
+            "radius": 75,
+            "power": 112,
+            "mana": 31,
+            "cooldown": 6,
+            "description": "Sweep the lance in a wide circle."
+          },
+          {
+            "name": "Winterwall",
+            "kind": "shield",
+            "target": "self",
+            "range": 0,
+            "radius": 116,
+            "power": 251,
+            "mana": 73,
+            "cooldown": 25,
+            "description": "Wrap yourself and nearby allies in crystal for up to 6s."
+          }
+        ]
+      },
+      {
+        "id": "veyro",
+        "name": "Veyro",
+        "role": "mage",
+        "color": "#ff794f",
+        "hp": 706,
+        "mana": 425,
+        "damage": 42,
+        "range": 85,
+        "speed": 52,
+        "armor": 11,
+        "attackSpeed": 0.91,
+        "abilities": [
+          {
+            "name": "Magma Seed",
+            "kind": "meteor",
+            "target": "point",
+            "range": 150,
+            "radius": 61,
+            "power": 137,
+            "mana": 43,
+            "cooldown": 8,
+            "description": "Burst a seed of molten rock over an area."
+          },
+          {
+            "name": "Heat Siphon",
+            "kind": "drain",
+            "target": "enemy",
+            "range": 103,
+            "radius": 0,
+            "power": 89,
+            "mana": 34,
+            "cooldown": 6,
+            "description": "Draw heat from an enemy to restore your health."
+          },
+          {
+            "name": "Basalt Shell",
+            "kind": "shield",
+            "target": "self",
+            "range": 0,
+            "radius": 64,
+            "power": 122,
+            "mana": 36,
+            "cooldown": 11,
+            "description": "Shield yourself and close allies for up to 6s."
+          },
+          {
+            "name": "Caldera",
+            "kind": "nova",
+            "target": "self",
+            "range": 0,
+            "radius": 119,
+            "power": 310,
+            "mana": 89,
+            "cooldown": 25,
+            "description": "Erupt in a wide ring of volcanic fire."
+          }
+        ]
+      },
+      {
+        "id": "nyvra",
+        "name": "Nyvra",
+        "role": "assassin",
+        "color": "#b4e25c",
+        "hp": 746,
+        "mana": 290,
+        "damage": 54,
+        "range": 37,
+        "speed": 63,
+        "armor": 11,
+        "attackSpeed": 1.37,
+        "abilities": [
+          {
+            "name": "Viper Thorn",
+            "kind": "poison",
+            "target": "enemy",
+            "range": 132,
+            "radius": 0,
+            "power": 53,
+            "mana": 24,
+            "cooldown": 5,
+            "description": "Plant a thorn that poisons an enemy for 5s."
+          },
+          {
+            "name": "Briar Cut",
+            "kind": "dash",
+            "target": "point",
+            "range": 110,
+            "radius": 49,
+            "power": 87,
+            "mana": 27,
+            "cooldown": 6,
+            "description": "Leap to a point, cutting enemies on landing."
+          },
+          {
+            "name": "Sap Tap",
+            "kind": "drain",
+            "target": "enemy",
+            "range": 80,
+            "radius": 0,
+            "power": 85,
+            "mana": 32,
+            "cooldown": 7,
+            "description": "Slice one target to recover the damage dealt as health."
+          },
+          {
+            "name": "Thornstorm",
+            "kind": "nova",
+            "target": "self",
+            "range": 0,
+            "radius": 91,
+            "power": 259,
+            "mana": 73,
+            "cooldown": 23,
+            "description": "Whirl both sickles through surrounding enemies."
+          }
+        ]
+      },
+      {
+        "id": "hallowe",
+        "name": "Hallowe",
+        "role": "support",
+        "color": "#f397dc",
+        "hp": 794,
+        "mana": 386,
+        "damage": 40,
+        "range": 95,
+        "speed": 54,
+        "armor": 16,
+        "attackSpeed": 1.02,
+        "abilities": [
+          {
+            "name": "Bell Toll",
+            "kind": "stun",
+            "target": "enemy",
+            "range": 124,
+            "radius": 0,
+            "power": 69,
+            "mana": 34,
+            "cooldown": 9,
+            "description": "A sharp chime stuns one enemy for 1.5s."
+          },
+          {
+            "name": "Quiet Chord",
+            "kind": "shield",
+            "target": "self",
+            "range": 0,
+            "radius": 92,
+            "power": 120,
+            "mana": 34,
+            "cooldown": 11,
+            "description": "Give nearby allies and yourself a barrier for up to 6s."
+          },
+          {
+            "name": "Homeward",
+            "kind": "mend",
+            "target": "self",
+            "range": 0,
+            "radius": 89,
+            "power": 96,
+            "mana": 36,
+            "cooldown": 10,
+            "description": "Call allies close and heal those in reach."
+          },
+          {
+            "name": "Hush of Snow",
+            "kind": "frost",
+            "target": "point",
+            "range": 147,
+            "radius": 103,
+            "power": 182,
+            "mana": 80,
+            "cooldown": 24,
+            "description": "Damage enemies over a wide area and slow them for 3s."
+          }
+        ]
+      }
+    ]
+  },
+  "shop.json": {
+    "customItems": [
+      {
+        "id": "frost-hp",
+        "name": "Bison Hide",
+        "stat": "hp",
+        "color": "#f37281",
+        "amount": 188,
+        "cost": 490,
+        "recipe": [
+          "hp-1"
+        ],
+        "description": "+188 health"
+      },
+      {
+        "id": "veil-hp",
+        "name": "Coat of the Mammoth",
+        "stat": "hp",
+        "color": "#f37281",
+        "amount": 395,
+        "cost": 1480,
+        "recipe": [
+          "frost-hp",
+          "hp-2"
+        ],
+        "active": "heal",
+        "description": "+395 health · Activate heal"
+      },
+      {
+        "id": "frost-mana",
+        "name": "Clearwater Drop",
+        "stat": "mana",
+        "color": "#76bff5",
+        "amount": 95,
+        "cost": 490,
+        "recipe": [
+          "mana-1"
+        ],
+        "description": "+95 mana"
+      },
+      {
+        "id": "veil-mana",
+        "name": "Well of Stars",
+        "stat": "mana",
+        "color": "#76bff5",
+        "amount": 200,
+        "cost": 1480,
+        "recipe": [
+          "frost-mana",
+          "mana-2"
+        ],
+        "active": "shield",
+        "description": "+200 mana · Activate shield"
+      },
+      {
+        "id": "frost-damage",
+        "name": "Stag Horn",
+        "stat": "damage",
+        "color": "#ffc578",
+        "amount": 17,
+        "cost": 490,
+        "recipe": [
+          "damage-1"
+        ],
+        "description": "+17 attack"
+      },
+      {
+        "id": "veil-damage",
+        "name": "Antler Glaive",
+        "stat": "damage",
+        "color": "#ffc578",
+        "amount": 37,
+        "cost": 1480,
+        "recipe": [
+          "frost-damage",
+          "damage-2"
+        ],
+        "active": "haste",
+        "description": "+37 attack · Activate haste"
+      },
+      {
+        "id": "frost-armor",
+        "name": "Blue Shale",
+        "stat": "armor",
+        "color": "#acbed7",
+        "amount": 22,
+        "cost": 490,
+        "recipe": [
+          "armor-1"
+        ],
+        "description": "+22 armor"
+      },
+      {
+        "id": "veil-armor",
+        "name": "Glacier Bastion",
+        "stat": "armor",
+        "color": "#acbed7",
+        "amount": 47,
+        "cost": 1480,
+        "recipe": [
+          "frost-armor",
+          "armor-2"
+        ],
+        "active": "shield",
+        "description": "+47 armor · Activate shield"
+      },
+      {
+        "id": "frost-speed",
+        "name": "Pine Runners",
+        "stat": "speed",
+        "color": "#75edd4",
+        "amount": 10,
+        "cost": 490,
+        "recipe": [
+          "speed-1"
+        ],
+        "description": "+10 speed"
+      },
+      {
+        "id": "veil-speed",
+        "name": "Aurora Striders",
+        "stat": "speed",
+        "color": "#75edd4",
+        "amount": 21,
+        "cost": 1480,
+        "recipe": [
+          "frost-speed",
+          "speed-2"
+        ],
+        "active": "haste",
+        "description": "+21 speed · Activate haste"
+      },
+      {
+        "id": "frost-attackSpeed",
+        "name": "Wirestring",
+        "stat": "attackSpeed",
+        "color": "#e9da83",
+        "amount": 20,
+        "cost": 490,
+        "recipe": [
+          "attackSpeed-1"
+        ],
+        "description": "+20 % attack speed"
+      },
+      {
+        "id": "veil-attackSpeed",
+        "name": "Hailcaster",
+        "stat": "attackSpeed",
+        "color": "#e9da83",
+        "amount": 42,
+        "cost": 1480,
+        "recipe": [
+          "frost-attackSpeed",
+          "attackSpeed-2"
+        ],
+        "active": "shield",
+        "description": "+42 % attack speed · Activate shield"
+      },
+      {
+        "id": "frost-regen",
+        "name": "Frost Moss",
+        "stat": "regen",
+        "color": "#8ae684",
+        "amount": 5,
+        "cost": 490,
+        "recipe": [
+          "regen-1"
+        ],
+        "description": "+5 HP/sec"
+      },
+      {
+        "id": "veil-regen",
+        "name": "Thawing Root",
+        "stat": "regen",
+        "color": "#8ae684",
+        "amount": 11,
+        "cost": 1480,
+        "recipe": [
+          "frost-regen",
+          "regen-2"
+        ],
+        "active": "heal",
+        "description": "+11 HP/sec · Activate heal"
+      },
+      {
+        "id": "frost-spell",
+        "name": "Moon Glass",
+        "stat": "spell",
+        "color": "#be89ff",
+        "amount": 20,
+        "cost": 490,
+        "recipe": [
+          "spell-1"
+        ],
+        "description": "+20 % spell power"
+      },
+      {
+        "id": "veil-spell",
+        "name": "Crown of Dusk",
+        "stat": "spell",
+        "color": "#be89ff",
+        "amount": 42,
+        "cost": 1480,
+        "recipe": [
+          "frost-spell",
+          "spell-2"
+        ],
+        "active": "heal",
+        "description": "+42 % spell power · Activate heal"
+      },
+      {
+        "id": "frost-lifesteal",
+        "name": "Wolf Tooth",
+        "stat": "lifesteal",
+        "color": "#ed83ab",
+        "amount": 7,
+        "cost": 490,
+        "recipe": [
+          "lifesteal-1"
+        ],
+        "description": "+7 % lifesteal"
+      },
+      {
+        "id": "veil-lifesteal",
+        "name": "Maw of Midnight",
+        "stat": "lifesteal",
+        "color": "#ed83ab",
+        "amount": 16,
+        "cost": 1480,
+        "recipe": [
+          "frost-lifesteal",
+          "lifesteal-2"
+        ],
+        "active": "haste",
+        "description": "+16 % lifesteal · Activate haste"
+      },
+      {
+        "id": "frost-crit",
+        "name": "Hawk Eye",
+        "stat": "crit",
+        "color": "#efab79",
+        "amount": 10,
+        "cost": 490,
+        "recipe": [
+          "crit-1"
+        ],
+        "description": "+10 % critical chance"
+      },
+      {
+        "id": "veil-crit",
+        "name": "Gaze of the North",
+        "stat": "crit",
+        "color": "#efab79",
+        "amount": 21,
+        "cost": 1480,
+        "recipe": [
+          "frost-crit",
+          "crit-2"
+        ],
+        "active": "shield",
+        "description": "+21 % critical chance · Activate shield"
+      }
+    ]
+  }
+}

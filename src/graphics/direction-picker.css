@@ -1,0 +1,17 @@
+.look-pane .light-picker > div{display:grid;gap:.68rem}
+.light-picker .light-prompt{display:flex;gap:.38rem}
+.light-prompt input[type=text]{flex:1;min-width:0;width:0;min-height:44px;padding:.46rem;font-size:1rem;border:1px solid #525873;border-radius:.6rem;color:inherit;background:#101320}
+.light-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.38rem}
+.light-prompt button,.light-options button{min-height:44px;border:1px solid #464c64;border-radius:.62rem;background:#222538;color:#e5e9fa;font-weight:620;font-size:.85rem;padding:.32rem}
+.light-prompt button{min-width:44px}
+.light-options i{display:block;height:1.2rem;border-radius:.36rem;margin-bottom:.16rem}
+.light-options button[aria-pressed=true],.light-options button:hover,.light-prompt button:enabled:hover{border-color:var(--lime);color:var(--lime)}
+.light-picker .light-roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.56rem}
+.light-picker .light-roles label{font-size:.83rem;color:#dfe6fa;text-align:center}
+.light-roles input[type=color]{display:block;background:none;border:1px solid #525873;border-radius:.45rem;padding:3px;cursor:pointer;width:100%;height:44px}
+.light-picker .camera-actions{margin:0}
+.light-picker .camera-actions button{min-height:44px}
+.light-picker summary small{text-align:right}
+.look-camera .framing-options{display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .5rem}
+.look-camera .framing-options button{flex:1;background:#252a40;border:1px solid #434862;border-radius:.6rem;min-height:44px;padding:.38rem;font-size:.86rem;font-weight:600;color:inherit}
+.look-camera .framing-options button:hover{border-color:var(--lime)}

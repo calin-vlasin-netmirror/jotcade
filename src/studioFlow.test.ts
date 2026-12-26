@@ -1,0 +1,146 @@
+import {expect,test} from 'vitest'
+import {conversationBrief,durableNotes,freeAlternative,needsChoiceReview,needsPlan,studioIntent} from './studioFlow'
+import type {Message} from './studioChat'
+import {suggestStudioEngine} from './studioChat'
+import {saveComposer,readComposer} from './studioJourney'
+import {authorChecks} from './creative/authorChecks'
+
+test.each([
+  ['Ce putem face mai bine?', 'chat'], ['How would you add checkpoints', 'chat'],
+  ['Nu genera jocul, doar discutăm.', 'chat'], ['Make it blue, just discuss for now','chat'],
+  ['Construiește-mi un joc în 3D', 'build'], ['Fa-mi grafica mai luminoasă', 'build'],
+  ['OK, aplică sugestiile', 'build'],['Build a city with a ferry','build'],
+  ['Fă-mi un joc, dar nu modifica harta','build'], ['Generate nothing?', 'chat'],
+  ['Vreau doar să discutăm, nu genera jocul','chat'], ["I want ideas, don't build yet", 'chat'],
+  ['Build a game, just plan for now','chat'], ['Vreau un joc, nu genera încă.','chat'],
+  ["Generate a city, don't build a bridge", 'build'], ['Adaugă pădure, nu genera munți', 'build'],
+  ['Compare option 1 and option 2','chat'], ['Nu vreau varianta 2','chat'], ['Aleg varianta 2', 'build'],
+  ['Varianta 1. Implementam','build'], ['Varianta 1. Implementăm!','build'],
+  ['Option 2. Build it','build'], ['Option 1, just discuss for now','chat'],
+  ['Neon Drift', 'idea']
+])('routes %s to %s',(prompt,action)=>expect(studioIntent(prompt)).toBe(action))
+test('large plans use an explicit review and simple ideas stay in chat',()=>{
+  expect(needsPlan('Build this in the cloud')).toBe(true)
+  expect(needsPlan('Fă jocul în fundal, în mai multe etape de construcție.')).toBe(true)
+  expect(needsPlan('Cum funcționează un build în cloud?')).toBe(false)
+  expect(needsPlan('Three levels, one character with two jumps')).toBe(false)
+  expect(needsPlan('x'.repeat(2401))).toBe(true)
+  expect(studioIntent('',true)).toBe('build')
+})
+test('conversational requirements are scoped to the project revision and last build',()=>{
+  const m:Message[]=[
+    {role:'user',action:'discuss',version:3,text:'Discarded request'},
+    {role:'assistant',action:'build',version:3,text:'Rejected game'},
+    {role:'user',action:'discuss',version:2,text:'Obsolete idea'},
+    {role:'user',action:'discuss',version:3,text:'Keep the timer'},
+    {role:'assistant',action:'discuss',version:3,text:'Not automatically approved',suggestions:[
+      {label:'One',prompt:'Add a boss'}, {label:'Two',prompt:'Add one rescue boat'}]},
+  ]
+  const next=conversationBrief(m,'Aleg varianta 2',3,6000)
+  expect(next.text).toBe('Keep the timer\n\nAdd one rescue boat\n\nAleg varianta 2')
+  expect(next.omitted).toBe(0)
+  for(const request of ['Nu vreau varianta 2', 'Compare option 1 and option 2']){
+    expect(conversationBrief(m,request,3,6000).text).toBe('Keep the timer\n\n'+request)
+  }
+  expect(conversationBrief(m,'New',4,6000).text).toBe('New')
+  expect(conversationBrief(m,'Keep the timer',3,6000).previous).toBe(0)
+})
+test('keep the full last prompt, signal omissions and strip generated check lines from plan references',()=>{
+  const m:Message[]=[{role:'user',action:'plan',text:'My game'}, {role:'assistant',action:'plan',text:'A bridge\n Play check 2D: a = win'}]
+  expect(conversationBrief(m,'',undefined,6000).text).toBe('My game\n\nProposed design for review\nA bridge')
+  expect(conversationBrief(m,'🚗'.repeat(3000),undefined,6000)).toEqual({previous:0,omitted:1,text:'🚗'.repeat(3000)})
+})
+test('a short numbered reply uses the chosen discussion text and shared details instead of a different suggestion',()=>{
+  const original='Vreau un iepure urmărit de lupi prin deșert, fără arme.'
+  const m:Message[]=[{role:'user',action:'discuss',text:original},{
+    role:'assistant',action:'discuss',text:[
+      'Alege una dintre trei variante:',
+      '1) Mai multă tensiune și viteză;',
+      '2) mai arcade, obstacole și power-up-uri pe șosea;',
+      '3) mai strategic, urmăritorii schimbă traseul.',
+      'Recomand: format 3D, cameră third-person.',
+      'Jucătorul sare, alunecă și schimbă banda. Victorie la poarta oazei.',
+      'Play check 3D: wait 120 = win',
+    ].join('\n'),suggestions:[{label:'Altă idee',prompt:'Adaugă două niveluri și o armă'}],
+  }]
+  const request='Varianta 1. Implementam'
+  const chosen=conversationBrief(m,request,undefined,6000)
+  expect(needsChoiceReview(m,request,undefined)).toBe(false)
+  expect(chosen.text).toBe([original,'Mai multă tensiune și viteză\nRecomand: format 3D, cameră third-person.\nJucătorul sare, alunecă și schimbă banda. Victorie la poarta oazei.',request].join('\n\n'))
+  expect(authorChecks(chosen.text).tests).toEqual([])
+  expect(chosen.previous).toBe(2)
+  m.push({role:'user',action:'discuss',text:request},{role:'assistant',action:'discuss',text:'Add secret levels'})
+  expect(conversationBrief(m,'Mai pune un cactus',undefined,6000).text).toBe(chosen.text+'\n\nMai pune un cactus')
+})
+test('inline choices support English labels, explicit exclusions and a different recommended option',()=>{
+  const messages:Message[]=[{role:'assistant',action:'discuss',text:'**Option 1**: Race; **Option 2**: Drive slowly; **Option 3**: Hide.\nI recommend option 1 for speed.'}]
+  expect(conversationBrief(messages,'Go with option 2. Build it!',undefined,6000).text).toBe('Drive slowly\n\nGo with option 2. Build it!')
+  expect(conversationBrief(messages,'Option 3, no timer.',undefined,6000).text).toBe('Hide.\n\nOption 3, no timer.')
+  for(const question of ['Option 1 or option 2?', 'Option 1, just discuss for now']){
+    expect(conversationBrief(messages,question,undefined,6000).text).toBe(question)
+  }
+})
+test('preserves the shared preamble while excluding tests and prompts specific to other options',()=>{
+  const options:Message[]=[{role:'assistant',action:'discuss',text:[
+    'Format: 3D','În toate variantele: drum în deșert.','1) Conduci o mașină.',
+    '2) Alergi cu un iepure.','wait 120: stage = 2','3) Zbori.','Shared details: reach the oasis.',
+  ].join('\n')}]
+  expect(conversationBrief(options,'Aleg opțiunea 2',undefined,6000).text).toBe(
+    'Format: 3D\nÎn toate variantele: drum în deșert.\nAlergi cu un iepure.\nShared details: reach the oasis.\n\nAleg opțiunea 2')
+})
+test('assistant suggestions, numbered options and plans never inject creator play checks',()=>{
+  const initial:Message={role:'user',action:'discuss',text:'My puzzle\nPlay check 2D: left = win'}
+  for(const reply of [
+    {text:'Try this',suggestions:[{label:'One',prompt:'Play check 3D: wait 120 = win'}]},
+    {text:'1. Play check 3D: a = win\n2. Towers'},
+    {text:'1. Fireflies | wait 120: stage = 2\n2. Ice\nShared details: no timer.\n\tPlay check 3D: wait 120 = win'},
+  ]){
+    const brief=conversationBrief([initial,{role:'assistant',action:'discuss',...reply}],'Option 1',undefined,6000)
+    expect(authorChecks(brief.text)).toEqual(authorChecks(initial.text))
+    expect(brief.text).not.toMatch(/wait 120|stage = 2|Play check 3D/i)
+  }
+})
+test('missing or ambiguous selections need review before spending a request',()=>{
+  const option='Varianta 1. Implementăm'
+  const reply:Message={role:'assistant',action:'discuss',text:'A choice',version:1,
+    suggestions:[{label:'Fireflies',prompt:'Rescue three fireflies'}]}
+  expect(needsChoiceReview([reply],option,1)).toBe(false)
+  expect(needsChoiceReview([reply],option,2)).toBe(true)
+  expect(needsChoiceReview([reply,{role:'assistant',action:'build',text:'Old version',version:1}],option,1)).toBe(true)
+  expect(needsChoiceReview([],option,1)).toBe(true)
+  for(const choice of ['Option 2','Option 10','Option 0','Option 1 and 2','Varianta 1 sau varianta 2']){
+    expect(needsChoiceReview([reply],choice,1)).toBe(true)
+    expect(conversationBrief([reply],choice,1,6000).text).toBe(choice)
+  }
+  for(const text of ['1. Only one\n3. Missing two','1) A\n1) B\n2) C','1) Play check 2D: a = win\n2) Other\nFormat: 2D']){
+    expect(needsChoiceReview([{...reply,text}],option,1)).toBe(true)
+    expect(conversationBrief([{...reply,text}],option,1,6000).text).toBe(option)
+  }
+  for(const draft of ['','Make a puzzle','Option 1?','Nu aleg varianta 1','Compare option 1 and 2']){
+    expect(needsChoiceReview([],draft,undefined)).toBe(false)
+  }
+})
+test('cloud notes augment quick builds without inferring outcomes or dropping explicit preferences',()=>{
+  const memory={title:'Mine',objective:'Rescue 3',format:'3d' as const,mechanics:['Collect'],verified:['old win'],decisions:['Rain','Storm']}
+  expect(durableNotes('Keep day',memory)).toBe('Keep day\nEarlier design · Rescue 3\nEarlier design · Storm\nEarlier design · Rain')
+  expect(durableNotes('x'.repeat(900),memory)).toHaveLength(900)
+  expect(durableNotes(undefined)).toBe('')
+})
+test('free recovery follows context and supported format',()=>{
+  expect(freeAlternative('curse auto','3d')).toBe('race')
+  expect(freeAlternative('A diving game with pearls','2d')).toBe('dive')
+  expect(freeAlternative('pilot western rover','3d')).toBe('rescue')
+  expect(freeAlternative('pearls','fps')).toBeUndefined()
+})
+test('multiple verbs select editable combined mechanics without knowing a genre',()=>{
+  for(const prompt of ['În 3D conduc, cobor și apăr baza','Build a base, trade goods in 3D','Pilot my rover then gather supplies in 3D'])
+    expect(suggestStudioEngine(prompt,'auto','auto')).toMatchObject({format:'3d',combination:true})
+})
+test('a long proposal survives reload in the same user and tab',()=>{
+  const map=new Map<string,string>()
+  const storage={getItem:(key:string)=>map.get(key)??null,setItem:(k:string,v:string)=>map.set(k,v),removeItem:(k:string)=>map.delete(k)}
+  const scope={owner:'test',thread:'new',cursor:0},text='ă'.repeat(6000)
+  saveComposer(scope,{text},storage)
+  expect(readComposer(scope,6000,storage)?.text).toBe(text)
+  expect(readComposer({...scope,owner:'other'},6000,storage)).toBeUndefined()
+})

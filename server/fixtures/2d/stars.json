@@ -1,0 +1,67 @@
+{
+  "kind": "world",
+  "schema": 1,
+  "title": "Violet Drift",
+  "description": "Fly the turquoise ship and collect all three stars.",
+  "instructions": "Use the arrow keys to move. Collect 3 gold stars to win.",
+  "background": "#5B2A86",
+  "theme": "space",
+  "objects": [
+    {
+      "id": "ship",
+      "shape": "ship",
+      "color": "#35E6D2",
+      "x": 90,
+      "y": 240,
+      "w": 44,
+      "h": 28,
+      "vx": 0,
+      "vy": 0,
+      "start": true
+    },
+    {
+      "id": "star1",
+      "shape": "star",
+      "color": "#FFD84D",
+      "x": 260,
+      "y": 120,
+      "w": 28,
+      "h": 28,
+      "vx": 0,
+      "vy": 0,
+      "start": true
+    },
+    {
+      "id": "star2",
+      "shape": "star",
+      "color": "#FFD84D",
+      "x": 520,
+      "y": 250,
+      "w": 28,
+      "h": 28,
+      "vx": 0,
+      "vy": 0,
+      "start": true
+    },
+    {
+      "id": "star3",
+      "shape": "star",
+      "color": "#FFD84D",
+      "x": 700,
+      "y": 380,
+      "w": 28,
+      "h": 28,
+      "vx": 0,
+      "vy": 0,
+      "start": true
+    }
+  ],
+  "variables": [],
+  "rules": [
+    "ship => add x (right-left)*6; add y (down-up)*6; clamp",
+    "ship touch star1 => add score 1; destroy other",
+    "ship touch star2 => add score 1; destroy other",
+    "ship touch star3 => add score 1; destroy other",
+    "ship if score>=3 => win"
+  ]
+}
