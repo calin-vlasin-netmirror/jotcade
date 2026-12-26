@@ -16,10 +16,10 @@ const GameArt=lazy(()=>import('./GameArt').then(m=>({default:m.GameArt})))
 const covers:Record<string,string>={
   'rooftop-rush':'Runner','pulse-patrol':'Arcade shooter','petal-post':'Puzzle',pearlbound:'Diving adventure',
 }
-export const frostveilArt={
+const frostveilArt={
   src:frostCover,srcSet:smallCover+' 480w, '+frostCover+' 960w',sizes:'(max-width: 760px) 63vw, 38vw',
 }
-export const frostveil={
+const frostveil={
   title:'Frostveil', path:frostveilDemo, category:hosted?'3D MOBA · 5v5 · Online & solo':'3D MOBA · 5v5 · Solo', formats:['3D','Arena'],
   description:hosted?'Join a live battle, invite friends to a private room or practice against bots.':'Choose a hero and fight alongside four AI allies to destroy the enemy core.',
 }

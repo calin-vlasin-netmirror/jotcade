@@ -23,7 +23,7 @@ async function checkLayout(page: Page) {
   const width = page.viewportSize()!.width
   const controls = [
     idea(page), create(page), page.getByRole('button', { name: 'Surprise me' }),
-    page.getByRole('link', { name: 'Play demo' }), page.getByRole('link', { name: 'Explore all' }),
+    page.getByRole('link', { name: 'Play Frostveil' }), page.getByRole('link', { name: 'Explore all' }),
   ]
   if (width <= 680) controls.push(menu(page))
   for (const control of controls) {

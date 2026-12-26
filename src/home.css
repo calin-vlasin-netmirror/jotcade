@@ -61,28 +61,14 @@
 .idea-shortcuts button { position:relative; font-weight:550; color:#d1d3de; padding:.4em .94em; min-height:max(44px,2.4em); border-radius:24px }
 .idea-shortcuts button::before { content:"";position:absolute;inset:5px 0; border:1px solid #ffffff21; border-radius:2em; background:#ffffff08 }
 .idea-shortcuts button:hover::before { border-color:#c1fb5580 }
-.landing .home-try { display:inline-flex;align-items:center;width:fit-content;flex-wrap:wrap;grid-column:1/-1;gap:.42em;min-height:44px;margin-top:.36rem;color:#c6bbff;font-size:clamp(.87rem,1.08cqw,1.06rem);text-decoration:none }
+.landing .home-try { display:inline-flex;align-items:center;width:fit-content;flex-wrap:wrap;gap:.42em;min-height:44px;margin-top:.36rem;color:#c6bbff;font-size:clamp(.87rem,1.08cqw,1.06rem);text-decoration:none }
 .home-try a { display:inline-flex;align-items:center;gap:.38em;min-height:44px;color:inherit;text-decoration:none;font-weight:650 }
 .home-try a+a::before {content:"";width:1px;height:1em;background:#484656;margin-inline:.15em .33em}
 .home-try span { font-size:.89em;color:#b5b8c7;margin-left:.3em }
 .home-try svg { width:1.1em;height:1.1em }
 .home-try a:hover { text-decoration:underline;text-underline-offset:.25em }
 @media(max-width:360px){.landing .home-try {font-size:.8rem;gap:.28em}}
-.landing .showcase { position:absolute; right:var(--gutter); bottom:clamp(52px,5.65cqw,116px) }
-.play-demo { display:flex; align-items:center; gap:.58em; border:1px solid #ffffff59; background:#0d0e13b8; backdrop-filter:blur(14px); padding:.75em 1.28em; font-weight:700; border-radius:2em; font-size:clamp(.94rem,1.17cqw,1.34rem) }
-.play-demo svg,.card-play svg { width:1em;height:1em }
-.demo-action, #demo-name { display:inline-flex; align-items:center; gap:.56em }
-.play-demo:has(#demo-name) { background:#0d0e13e0; padding:.4em 1.12em .4em .42em; gap:.96em }
-#demo-name { color:#ffe2a5 }
-#demo-name img { width:2.32em; height:2.32em; object-fit:cover; object-position:15% 25%; border:1px solid #ffe2a588; border-radius:50% }
-#demo-name + .demo-action { border-left:1px solid #ffffff38; padding-left:.95em }
-@media(max-width:760px){
-  .play-demo:has(#demo-name) { flex-direction:column; gap:.2em; padding:.57em 1em; border-radius:1.18em }
-  #demo-name { font-size:.88em; letter-spacing:.045em }
-  #demo-name img { display:none }
-  #demo-name + .demo-action { border:0; padding:0 }
-}
-.play-demo:hover { border-color:var(--lime); background:#0d0e13 }
+.card-play svg { width:1em;height:1em }
 .landing .gallery { padding: .35rem var(--gutter) clamp(42px,5cqw,96px) }
 .landing .gallery-heading { display:flex; justify-content:space-between; gap:0 12px; align-items:center; flex-wrap:wrap; margin-bottom:1.3rem }
 .landing h2 { display:flex; align-items:center; gap:.48em; font-weight:700; font-size:clamp(1.5rem,2.1cqw,2.55rem); letter-spacing:-.055em }
@@ -186,14 +172,9 @@
   .hero-art { height:clamp(240px,53cqw,350px) }
   .hero-art img { width:86%; object-position:53% 45% }
   .hero-art::after { background:linear-gradient(90deg,var(--ink) 5%,#0d0e13cb 31%,transparent 61%),linear-gradient(0deg,var(--ink),#0d0e1399 20%,transparent 51%) }
-  .landing .copy { width:100%; min-width:0; display:grid; grid-template-columns:minmax(0,55fr) minmax(0,45fr); grid-template-areas:"title title" "intro play" "form form" "ideas ideas" }
-  .landing .copy h1 {grid-area:title}
-  .landing .composer {grid-area:form}
-  .landing .idea-shortcuts {grid-area:ideas}
+  .landing .copy { width:100%; min-width:0 }
   .landing .hero h1 { font-size:clamp(2.1rem,7.3cqw,3.46rem); max-width:65% }
-  .landing .copy>p {grid-area:intro; margin:1em 0 1.45em; font-size:1rem}
-  .landing .showcase {grid-area:play;position:static;justify-self:end;align-self:end;margin:0 0 1.35rem 6px;max-width:calc(100% - 6px)}
-  .play-demo { font-size:.84rem; padding: .65em 1em }
+  .landing .copy>p { max-width:55%; margin:1em 0 1.45em; font-size:1rem }
   .landing .composer .surprise span {display:inline}
   .landing .composer .surprise {padding:0 .55em}
   .landing .gallery-heading {margin-bottom:.8em}
@@ -210,7 +191,6 @@
   .landing .copy>p {font-size:.94rem;margin:1.1em 0 1.4em;text-wrap:balance}
   .hero-art img {width:90%;object-position:45% 48%}
   .hero-art::after { background:linear-gradient(90deg,var(--ink) 7%,#0d0e13ed 25%,#0d0e1387 42%,transparent 65%),linear-gradient(0deg,var(--ink),#0d0e1377 22%,transparent 49%) }
-  .landing .showcase {margin-bottom:1.23rem}
   .landing .composer .surprise span {display:none}
   .composer {padding:10px; border-radius:16px}
   .composer .primary {padding:.72em .9em; font-size:1em;min-height:44px}
@@ -240,8 +220,6 @@
   .landing .idea-shortcuts {gap:0 3px;font-size:.75rem}
 }
 @media(max-width:34em) {
-  .landing .copy .play-demo {justify-content:center;text-align:center}
-  .landing .copy .play-demo svg {width:1em}
   .landing .games {grid-template-columns:repeat(2,minmax(0,1fr))}
   .landing .card {min-width:0}
   .landing .card-art {min-height:80px}
@@ -263,7 +241,6 @@ dialog:has(.idea-revision) {width:min(94vw,530px)}
 .dialog-body .world-starters button {font-size:.94rem;border-color:#404453}
 .dialog-body .world-starters button:hover {border-color:var(--lime)}
 .dialog-body .world-starters img {width:100%;height:100%;object-fit:cover}
-@media(max-width:365px){.play-demo {padding-inline:.7em;font-size:.78rem}}
 @media(min-width:761px) and (max-width:970px) {
   .idea-shortcuts button::before {background:#13141cb3;z-index:-1}
   .idea-shortcuts button {isolation:isolate}

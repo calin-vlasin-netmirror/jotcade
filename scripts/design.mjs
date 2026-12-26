@@ -98,12 +98,14 @@ try {
   for (const width of [320,390,540,768,1024,1280]) {
     await page.setViewportSize({width,height:900})
     await snap('home')
-    const demo = await page.getByRole('link',{name:'Play demo'}).boundingBox()
+    const play = page.getByRole('region',{name:'Featured games'}).getByRole('link',{name:'Play Frostveil'})
+    const demo = await play.boundingBox()
     const form = await page.locator('form.composer').boundingBox()
-    assert(demo.y+demo.height <= form.y || demo.x >= form.x+form.width,'Play demo overlaps prompt at '+width+'px')
-    for (const target of [button('Create game'),button('Surprise me'),page.getByRole('link',{name:'Play demo'})]) {
+    assert(demo.y >= form.y+form.height,'Featured game overlaps prompt at '+width+'px')
+    for (const target of [button('Create game'),button('Surprise me'),play]) {
       await target.click({trial:true})
     }
+    await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))
   }
   await page.setViewportSize({width:390,height:844})
   await button('Menu').click()

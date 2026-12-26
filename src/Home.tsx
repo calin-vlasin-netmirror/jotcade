@@ -6,7 +6,7 @@ import { api, hosted, type Project } from './projects'
 import { examples, worlds, worldGame, type Game } from './catalog'
 import type { RatingSummary } from './reviewTypes'
 import { Brand, Modal, playIcon } from './ui'
-import {GameLibrary,frostveil,frostveilArt} from './GameLibrary'
+import {GameLibrary} from './GameLibrary'
 import {catalogPath} from './creatorBrowse'
 import {openStudio} from './studioHandoff'
 import './home.css'
@@ -257,12 +257,6 @@ export function Home({ explore }: { explore: boolean }) {
         </picture>
         <div className="copy">
           <h1>Turn your idea<br/><span>into a game.</span></h1>
-          <div className="showcase">
-            <a className="play-demo" href={demoPath} aria-label="Play demo" aria-describedby={!hostedProduction?'demo-name':undefined}>
-              {!hostedProduction&&<span id="demo-name"><img alt="" {...frostveilArt} width="40" height="40"/>{frostveil.title}</span>}
-              <span className="demo-action">{playIcon}Play demo</span>
-            </a>
-          </div>
           <p>{hosted?'Describe a 2D or 3D game. Build it with AI and share a playable link.':'Customize a rooftop runner and play it right in your browser.'}</p>
           <form className="composer" onSubmit={event=>{
             event.preventDefault()

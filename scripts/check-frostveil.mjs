@@ -62,7 +62,7 @@ try{
     assert.equal(response.headers()['www-authenticate'],undefined)
   }else if(remote){
     await p.goto(stage)
-    const link=p.getByRole('link',{name:'Play demo',exact:true})
+    const link=p.getByRole('link',{name:'Play Frostveil',exact:true})
     assert.equal(await link.getAttribute('href'),'/play/frostveil')
     await link.scrollIntoViewIfNeeded()
     await shot('staging-home')

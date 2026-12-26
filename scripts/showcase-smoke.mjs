@@ -49,7 +49,10 @@ async function listing(page,home,dir) {
   await visit(page,home?'/':'/explore')
   const gallery=page.locator('.gallery')
   await gallery.waitFor()
-  if(home) await page.locator('a.play-demo[href="/play/frostveil"]').waitFor()
+  if(home) {
+    await gallery.getByRole('link',{name:'Play Frostveil',exact:true}).waitFor()
+    assert.equal(await page.locator('a[href^="/play/frostveil"]').count(),1)
+  }
   for(const slug of unlisted)assert.equal(await gallery.locator('a[href^="/play/'+slug+'"]').count(),0)
   for(const slug of listed) {
     const card = gallery.locator('a.card[href="/play/'+slug+(home?'':'?via=community')+'"]')

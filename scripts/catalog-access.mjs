@@ -99,8 +99,7 @@ async function verify(engine,origin){
     await focused(nav.getByRole('button').last(),'Last navigation option')
     await tab()
     await nav.waitFor({state:'hidden'})
-    // WebKit skips links by default on this platform.
-    await focused(engine===webkit?game:page.getByRole('link',{name:'Play demo'}),'Mobile navigation exit')
+    await focused(game,'Mobile navigation exit')
     await menu.focus()
     await press('Enter')
     await focused(nav.getByRole('link').first(),'Mobile navigation reentry')
