@@ -1,3 +1,5 @@
+import {isDedicated,nativePlan,type DedicatedEngine} from './engines'
+
 /** Shared wire format. Only the owner can read the director's design and memory. */
 export const MAX_BUILD_STEPS = 8
 export const MAX_CLOUD_BRIEF = 6000
@@ -27,6 +29,8 @@ export type Architecture={
   conflicts:{problem:string;resolution:string}[]
 }
 export type GameDesign = {
+  /** Optional result of an automatic first-build route. Fixed engines live on the job. */
+  engine?:DedicatedEngine
   /** An optional authoring strategy. The result is still an editable Creative program. */
   assembly?:'lanePursuit'
   architecture?:Architecture
@@ -84,7 +88,7 @@ export function isArchitecture(value:unknown):value is Architecture{
     value.conflicts.every(item=>object(item,['problem','resolution'])&&line(item.problem,160)&&line(item.resolution,160))
 }
 export function isGameDesign(value:unknown):value is GameDesign{
-  if(!object(value,['title','format','concept','controls','goal','art','audio','constraints','roles','steps','architecture','assembly']) ||
+  if(!object(value,['title','format','concept','controls','goal','art','audio','constraints','roles','steps','architecture','assembly','engine']) ||
     (value.assembly!==undefined&&(value.assembly!=='lanePursuit'||value.format!=='2d'||!Array.isArray(value.steps)||value.steps.length!==1))||
     (value.architecture!==undefined&&!isArchitecture(value.architecture))||
     !line(value.title,60)||!dimension(value.format)||!line(value.concept,420)||
@@ -99,7 +103,8 @@ export function isGameDesign(value:unknown):value is GameDesign{
     line(step.title,90)&&line(step.prompt,900)&&line(step.acceptance,300)&&
     (step.check===undefined||stageChecks.some(check=>step.check===check))&&
     Array.isArray(step.roles)&&step.roles.length>0&&step.roles.length<=roles.size&&
-    new Set(step.roles).size===step.roles.length&&step.roles.every(role=>roles.has(role)))
+    new Set(step.roles).size===step.roles.length&&step.roles.every(role=>roles.has(role)))&&
+    (value.engine===undefined||isDedicated(value.engine)&&value.assembly===undefined&&nativePlan(value.engine,value as GameDesign))
 }
 export function isDesignMemory(value:unknown):value is DesignMemory{
   return object(value,['title','format','objective','decisions','mechanics','verified','architecture'])&&

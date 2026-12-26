@@ -5,7 +5,7 @@ import {api} from '../projects'
 
 type Props={job:BuildRecord;change:(job:BuildRecord)=>void;open:()=>void;dismiss:()=>void}
 const phases={design:'Planning',build:'Building & testing',review:'Checking visuals',repair:'Repairing'}
-const status={complete:'Draft ready',ready:'Plan ready',stopped:'Needs attention',cancelled:'Stopped'}
+const status={complete:'Draft ready',ready:'Plan ready',stopped:'Build paused',cancelled:'Stopped'}
 
 type NoticeState={job?:BuildRecord;active:boolean}
 const activeBuild=(job:BuildRecord)=>job.status==='running'||job.status==='ready'||job.status==='stopped'
@@ -82,6 +82,20 @@ export function playableDraft(job:BuildRecord){
   return {version,href:'/studio/'+job.projectId+'#preview'}
 }
 
+// During later steps the current version may already be verified. Keep a
+// direct preview available without labelling an untested revision as tested.
+export function playDuringBuild(job:BuildRecord){
+  const pending=playableDraft(job)
+  if(pending)return {...pending,tested:false}
+  if(job.status!=='running'&&job.status!=='stopped')return
+  // Starting an edit can inherit a verified version from another build.
+  // It is still available via Open draft, not a new result of this build.
+  if(!job.index&&!job.progress&&!job.recovery)return
+  if(!job.projectId||!job.version||job.version!==job.verifiedVersion||
+    (job.currentVersion!==undefined&&job.currentVersion!==job.version))return
+  return {version:job.version,href:'/studio/'+job.projectId+'#preview',tested:true}
+}
+
 export function buildLabel(job:BuildRecord){
   if(job.currentVersion!==undefined&&job.currentVersion!==job.version)return 'Draft changed'
   if(playableDraft(job)&&(job.phase==='repair'||job.phase==='review')){
@@ -90,6 +104,12 @@ export function buildLabel(job:BuildRecord){
   }
   if(job.status==='ready'&&job.index>0)return 'Paused'
   if(job.status!=='running')return status[job.status]
+  if(job.phase==='build'&&job.progress){
+    const {strategy,part,parts}=job.progress
+    if(strategy==='split')return 'Building part '+part+' of '+parts
+    if(strategy==='alternative')return 'Trying a new approach'
+    return 'Repairing in background'
+  }
   if(job.phase==='build'&&job.recovery)return 'Rebuilding'
   return phases[job.phase]
 }
@@ -140,13 +160,13 @@ export function openBuild(event:MouseEvent<HTMLAnchorElement>){
 
 export function BuildNotice({job,change,open,dismiss}:Props){
   const problem=useBuildStatus(job,change,3200)
-  const playable=playableDraft(job)
+  const playable=playDuringBuild(job)
   const stale=job.currentVersion!==undefined&&job.version!==job.currentVersion
   const label=!stale&&job.status==='running'&&job.pauseRequested?'Pausing after this step':buildLabel(job)
   const count=job.design&&job.index+'/'+job.design.steps.length+' verified'
   return <div className="flow-background" data-playable={!!playable}>
     <button onClick={open}><Cloud aria-hidden="true"/><span role="status">{problem||label}
-      {playable?<small>v{playable.version} saved{count&&' · '+count}</small>:!problem&&!stale&&count?' · '+count:''}</span></button>
+      {playable?<small>v{playable.version} {playable.tested?'tested':'saved'}{count&&' · '+count}</small>:!problem&&!stale&&count?' · '+count:''}</span></button>
     {playable&&<a className="play-build" onClick={openBuild} href={playable.href}><Play aria-hidden="true"/>Play draft</a>}
     {job.projectId&&job.verifiedVersion&&job.verifiedVersion!==(job.currentVersion??job.version)?
       <a onClick={openBuild} href={'/studio/'+job.projectId+'#versions'}>Tested v{job.verifiedVersion}</a>:

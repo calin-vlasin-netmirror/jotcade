@@ -29,7 +29,7 @@ import type {PlaytestReport} from '../../src/creative/playtest'
 
 import {buildDedicated} from '../director/dedicated'
 import {isDedicated} from '../../src/director/engines'
-import {buildStage, designGame} from '../director'
+import {buildStage, designGame, repairDiagnostic} from '../director'
 import type {BrowserWorker} from '@cloudflare/puppeteer'
 import type {PlayerAssets} from '../vision/browser'
 import {reviewVisuals} from '../vision'
@@ -224,7 +224,7 @@ export default {
           const world=base&&'kind' in base?base:undefined
           if(kind==='design'){
             const brief={prompt,format,memory,directorBrief,prior:revision?design:undefined,revision}
-            return result({design:await designGame(engine?{...brief,engine,base,art}:{...brief,base:world},key,fetch,record)})
+            return result({design:await designGame(engine?{...brief,engine,base,art}:{...brief,base:world,autoRoute:task.autoRoute===true&&!base&&!revision},key,fetch,record)})
           }
           if(!design?.steps[index])return failure(400,'Choose a design step.')
           if(kind==='review'){
@@ -245,21 +245,22 @@ export default {
           const input={prompt,design,index,memory,repair,directorBrief,recovery:task.recovery,runtimeRepair:task.runtimeRepair}
           return result({candidate:engine?
             await buildDedicated(engine,{...input,base,art},key,fetch,record):
-            await buildStage({...input,base:world,witnesses},key,fetch,record)})
+            await buildStage({...input,base:world,witnesses,retryAssembly:task.retryAssembly},key,fetch,record)})
         }catch(error){
           // A fully metered but unusable AI output can use the existing
-          // single autonomous rebuild. The queue rechecks billing, version,
+          // bounded recovery policy. The queue rechecks billing, version,
           // mode and attempt count. Never retry unknown delivery or refusals.
           if(error instanceof OutputLimitError||error instanceof InvalidPlaytest){
             const reason=error instanceof OutputLimitError?'The generated response reached its output limit.':'The AI playtest report was invalid.'
-            const recover=task.kind==='build'&&!task.engine&&meter!=='unknown'
+            const recover=(task.kind==='build'||task.kind==='repair')&&!task.engine&&meter!=='unknown'
             return result({error:reason+' Your last saved version is safe.',...(recover?{rebuild:true}:{})},recover?422:502)
           }
           if(error instanceof PreviewError && (error.status===422||error.status===400||error.status===413))
             return result({error:error.message.slice(0,320),
               // Other provider failures and unsupported requests are terminal.
-              ...(task.kind==='build'&&error.status===422&&
-                (error.issue==='playtest'||error.issue==='no_change'||error.issue==='rules')?{rebuild:true}:{})},error.status)
+              ...((task.kind==='build'||task.kind==='repair')&&error.status===422&&
+                (error.issue==='playtest'||error.issue==='no_change'||error.issue==='rules')?
+                {rebuild:true,diagnostic:repairDiagnostic(error)}:{})},error.status)
           return result({error:error instanceof PreviewError&&error.issue==='format'?
             'The AI response had an invalid format. Your last saved version is safe.':
             error instanceof PreviewError&&error.issue==='incomplete'?'The AI response was incomplete. Your last saved version is safe.':

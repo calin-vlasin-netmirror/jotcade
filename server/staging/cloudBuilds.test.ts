@@ -31,7 +31,7 @@ beforeAll(async()=>{
           const storage=this.storage,db=storage.sql
           const run=(data)=>storage.transactionSync(()=>buildAction(db,owner,data,Date.now()))
           if(action==='stats')return Response.json({
-            ledger:db.exec('SELECT username,finished,success,cost,held FROM ai_usage').toArray(),
+            ledger:db.exec('SELECT username,finished,success,cost,held,prompt_version FROM ai_usage ORDER BY rowid').toArray(),
             projects:db.exec('SELECT id,version,visibility FROM projects').toArray(),
             revisions:db.exec('SELECT version,contents FROM revisions ORDER BY version').toArray(),
             memory:db.exec('SELECT version,data FROM design_memory').toArray(),
@@ -103,7 +103,7 @@ const passed={visual:{status:'passed',summary:'Clear objective',frames:3,issues:
 const rejected={visual:{status:'repair',summary:'Obstacle hidden',frames:2,issues:['Adjust contrast']}}
 const start={mode:'autonomous',format:'auto',prompt:'Un curier livrează la apăsarea Space.'}
 type Stats={
-  ledger:{username:string;finished:number|null;success:number|null;cost:number;held:number}[]
+  ledger:{username:string;finished:number|null;success:number|null;cost:number;held:number;prompt_version:string}[]
   projects:{id:string;version:number;visibility:string|null}[]
   revisions:{version:number;contents:string}[]
   memory:{version:number;data:string}[]
@@ -169,12 +169,12 @@ test('rejects cross-engine output, forged checks and incorrect engine choices',a
   const {call,job,advance,stats}=fixture()
   await call('start',{...start,engine:'runner',format:'3d'},400)
   await call('start',{...start,engine:'invalid'},400)
-  const {id}=await job('start',{...start,prompt:'Runner on rooftops'})
+  const {id}=await job('start',{...start,engine:'runner',prompt:'Runner on rooftops'})
   await advance({design})
   await advance({candidate:{...original,playtest:{...original.playtest,checks:evidence}}})
   expect(await job('status',{id})).toMatchObject({engine:'runner',status:'stopped'})
   expect((await stats()).revisions).toHaveLength(0)
-  const other=await job('start',{...start,prompt:'FPS maze'})
+  const other=await job('start',{...start,engine:'fps',prompt:'FPS maze'})
   await advance({design:{...design,format:'3d',steps:[{...design.steps[0],check:'play'}]}})
   expect(await job('status',{id:other.id})).toMatchObject({engine:'fps',status:'stopped'})
 })
@@ -340,6 +340,24 @@ test('a late repaired game cannot replace a manual edit of the first playable ve
   expect(JSON.parse(rows.revisions[1].contents)).toMatchObject({title:'Edited during review',config:original.config})
 })
 
+test('a gameplay repair does not consume the one isolated drawing correction, and no extra developer credit is charged',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  await advance({visual:{...rejected.visual,reason:'runtime',summary:'Player stopped moving'}})
+  const runtime=await advance({candidate:repaired})
+  expect(runtime.task?.runtimeRepair).toBe(true)
+  await advance(rejected)
+  const art=await advance({candidate:candidate('#c2165a')})
+  expect(art.task).toMatchObject({kind:'repair',runtimeRepair:false,base:repaired.config})
+  expect((await stats()).revisions).toHaveLength(1)
+  await advance(passed)
+  const done=await job('status',{id})
+  expect(done).toMatchObject({status:'complete',version:2,repairs:2,automaticCostMicros:4800})
+  expect((await stats()).ledger.filter(l=>l.prompt_version==='jotcade_recovery_v1')).toHaveLength(2)
+})
+
 test('an uncertain frame triggers one different sample and retains honest history metrics',async()=>{
   const {job,call,advance}=fixture()
   const {id}=await job('start',start)
@@ -361,7 +379,176 @@ test('an uncertain frame triggers one different sample and retains honest histor
 })
 
 const twoSteps={...design,steps:[...design.steps,{...design.steps[0],title:'Blue delivery'}]}
+test('only a diagnosed targeted repair retries the compact assembly',async()=>{
+  const {job,advance}=fixture()
+  await job('start',start)
+  await advance({design:{...design,assembly:'lanePursuit'}})
+  const issue={error:'Did not cross the finish',diagnostic:'Missed first crossing',rebuild:true}
+  expect((await advance(issue)).task?.retryAssembly).toBeFalsy()
+  expect((await advance(issue)).task?.retryAssembly).toBe(true)
+  expect((await advance(issue)).task?.retryAssembly).toBeFalsy()
+})
+
 const mismatch={error:'Step 2 lost the delivery reward.',rebuild:true}
+const failedCheck={...mismatch,diagnostic:'Input failed. Compare active and idle across the collision.'}
+const complex:GameDesign={...twoSteps,steps:[design.steps[0],{
+  ...design.steps[0],title:'Obstacles and finish',check:'win',proofs:[
+    {label:'Jump over the barrier',control:'a',effect:'change'},
+    {label:'Escape danger',control:'any',effect:'survive'},
+  ],
+}]}
+const changes=[{step:1,proof:0,actions:'a'}]
+const proven=[...changes,{step:1,proof:1,actions:'a;wait 60'},{step:1,proof:2,actions:'a;wait 120'}]
+async function failingSecondStep(){
+  const f=fixture()
+  const {id}=await f.job('start',start)
+  await f.advance({design:complex})
+  await f.advance({candidate:original})
+  await f.advance(passed)
+  await f.advance(failedCheck)
+  return {...f,id}
+}
+
+test('a creator edit after pausing an intermediate review starts a new billable step with its saved base',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:{...design,steps:[complex.steps[1]]}})
+  await advance(failedCheck)
+  await advance(failedCheck)
+  await advance({candidate:{...original,witnesses:[{step:0,proof:0,actions:'a'}]}})
+  await advance(passed,id,'pause')
+  const ready=await job('status',{id})
+  expect(ready).toMatchObject({status:'ready',index:0,verifiedVersion:1,progress:{strategy:'split',part:2}})
+  const edited=await job('edit',{id,seq:ready.seq,design})
+  expect(edited.progress).toBeUndefined()
+  expect(edited.recovery).toBeUndefined()
+  await job('run',{id,seq:edited.seq,all:true})
+  const {task}=await advance({candidate:repaired})
+  expect(task?.base).toEqual(original.config)
+  expect(task?.recovery).toBeUndefined()
+  const {ledger}=await stats()
+  expect(ledger.at(-1)?.prompt_version).toBe(ledger[1].prompt_version)
+  expect(ledger.at(-1)?.prompt_version).not.toBe('jotcade_recovery_v1')
+})
+
+test('keeps private diagnostic context, splits a multi-mechanic step and verifies the full contract from the tested subtask',async()=>{
+  const {id,advance,job,stats}=await failingSecondStep()
+  const targeted=await job('status',{id})
+  expect(targeted.progress?.strategy).toBe('targeted')
+  expect(JSON.stringify(targeted)).not.toContain(failedCheck.diagnostic)
+  const {task}=await advance(failedCheck)
+  expect(task?.recovery).toContain(failedCheck.diagnostic)
+  expect(task?.base).toEqual(original.config)
+  const split=await job('status',{id})
+  expect(split.progress).toMatchObject({strategy:'split',part:1,parts:2})
+  expect(split.design).toEqual(complex)
+  const partial=await advance({candidate:{...repaired,witnesses:changes}})
+  expect(partial.task?.design?.steps[0]).toEqual(complex.steps[0])
+  expect(partial.task?.design?.steps[1]).toMatchObject({check:'controls',proofs:[complex.steps[1].proofs![0]]})
+  expect(partial.task?.design?.steps[2]).toEqual(complex.steps[1])
+  expect((await job('status',{id}))).toMatchObject({verifiedVersion:1,playableVersion:2,index:1})
+  const browser=await advance(passed)
+  expect(browser.task?.design).toEqual(partial.task?.design)
+  const integrate=await job('status',{id})
+  expect(integrate).toMatchObject({verifiedVersion:2,status:'running',index:1,progress:{part:2,parts:2}})
+  expect(integrate.milestones).toHaveLength(1)
+  const finish=await advance({candidate:{...candidate('#155cba'),witnesses:proven}})
+  expect(finish.task?.base).toEqual(repaired.config)
+  expect(finish.task?.witnesses).toEqual([])
+  expect(finish.task?.design).toEqual(complex)
+  expect(finish.task?.recovery).toContain('Integrate')
+  expect((await advance(passed)).task?.design).toEqual(complex)
+  const done=await job('status',{id})
+  expect(done).toMatchObject({verifiedVersion:3,status:'complete',calls:9,index:2,automaticCostMicros:6000,costMicros:10800})
+  expect(done.progress).toBeUndefined()
+  expect(done.milestones[1]).toMatchObject({version:3,intermediateVersion:2,rebuilds:2})
+  const {revisions,ledger}=await stats()
+  expect(ledger.filter(l=>l.prompt_version==='jotcade_recovery_v1')).toHaveLength(1)
+  expect(revisions).toHaveLength(3)
+  expect(JSON.stringify(revisions)).not.toContain(failedCheck.diagnostic)
+})
+
+test('subtask approval never substitutes for a missing parent proof, even on a winning candidate',async()=>{
+  const {id,advance,job,stats}=await failingSecondStep()
+  await advance(failedCheck)
+  await advance({candidate:{...repaired,witnesses:changes}})
+  await advance(passed)
+  await advance({candidate:{...candidate('#33ff99'),witnesses:changes}})
+  expect(await job('status',{id})).toMatchObject({status:'stopped',index:1,verifiedVersion:2,version:2})
+  expect((await stats()).revisions).toHaveLength(2)
+  expect((await advance()).calls).toBe(0)
+})
+
+test('a failing smaller behavior falls back to one alternative using the saved game and complete approved plan',async()=>{
+  const {id,advance,job,stats}=await failingSecondStep()
+  await advance(failedCheck)
+  await advance({...failedCheck,diagnostic:'Missing dependency.'})
+  expect((await job('status',{id})).progress?.strategy).toBe('alternative')
+  const fallback=await advance(failedCheck)
+  expect(fallback.task?.design).toEqual(complex)
+  expect(fallback.task?.base).toEqual(original.config)
+  expect(fallback.task?.recovery).toContain('Replace the failing subsystem')
+  expect((await advance()).calls).toBe(0)
+  expect(await job('status',{id})).toMatchObject({status:'stopped',verifiedVersion:1,version:1})
+  expect((await stats()).revisions).toHaveLength(1)
+})
+
+test('changed failures use a bounded alternative and unknown usage never advances the queue',async()=>{
+  const {id,advance,job}=await failingSecondStep()
+  for(const tick of [14,33])await advance({...failedCheck,diagnostic:'Missing dependency at tick '+tick})
+  expect((await job('status',{id})).progress?.strategy).toBe('alternative')
+  await advance({...failedCheck,diagnostic:'No change'})
+  expect((await job('status',{id})).status).toBe('stopped')
+  expect((await advance()).calls).toBe(0)
+  const f=fixture()
+  const task=await f.job('start',start)
+  await f.advance({design},task.id,'unmetered')
+  expect(await f.job('status',task)).toMatchObject({unknown:1,status:'stopped'})
+  expect((await f.advance()).calls).toBe(0)
+})
+
+test('three identical failures stop before paying for another strategy, with no lost checkpoint',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:complex})
+  await advance({candidate:original})
+  await advance(passed)
+  for(const tick of [14,33,92])await advance({...failedCheck,diagnostic:'Missing dependency at tick '+tick})
+  expect(await job('status',{id})).toMatchObject({status:'stopped',verifiedVersion:1,calls:6})
+  expect((await advance()).calls).toBe(0)
+})
+
+test('a genre hint cannot override unsupported mechanics in a fresh automatic game',async()=>{
+  const {job,advance}=fixture()
+  const initial=await job('start',{...start,prompt:'FPS maze with a machine gun, medical supplies and a secret document.'})
+  expect(initial.engine).toBeUndefined()
+  const plan={...design,format:'3d'}
+  const {task}=await advance({design:plan})
+  expect(task?.autoRoute).toBe(true)
+  expect((await job('status',initial)).engine).toBeUndefined()
+})
+
+test('honors pause at a failure boundary without running paid recovery',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:complex})
+  await advance(failedCheck,id,'pause')
+  expect(await job('status',{id})).toMatchObject({status:'stopped',calls:2})
+  expect((await advance()).calls).toBe(0)
+})
+
+test('accepts semantic engine selection only for new auto games, and pins subsequent work to the engine',async()=>{
+  const f=fixture()
+  const {id}=await f.job('start',{...start,engine:'creative',autoRoute:true})
+  const native={...design,engine:'runner'}
+  expect((await f.advance({design:native})).task?.autoRoute).toBe(true)
+  expect(await f.job('status',{id})).toMatchObject({engine:'runner',format:'2d',phase:'build'})
+  expect((await f.advance({candidate:original})).task?.engine).toBe('runner')
+  expect((await f.job('status',{id})).status).toBe('stopped')
+  const second=await f.job('start',{...start,engine:'creative'})
+  expect((await f.advance({design:native})).task?.autoRoute).toBe(false)
+  expect((await f.job('status',{id:second.id})).status).toBe('stopped')
+})
 
 test('autonomous recovery rebuilds only the failed step from the last passing draft, then rechecks before commit',async()=>{
   const {job,advance,stats,call}=fixture()

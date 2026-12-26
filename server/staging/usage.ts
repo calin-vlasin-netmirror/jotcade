@@ -28,12 +28,12 @@ const promptVersion = { create: 'rooftop_runner_v1', edit: 'rooftop_runner_edit_
   environment:'jotcade_spatial_environment_v1',
   discuss:'jotcade_discuss_v1', research:'jotcade_research_v1', npc:'jotcade_guide_v2', runnerChat:'rooftop_runner_edit_v1',
   world:'jotcade_world_v1', worldEdit:'jotcade_world_edit_v1',
-  creative:'jotcade_creative_v1', creativeDiscuss:'jotcade_creative_chat_v1' }
+  creative:'jotcade_creative_v1', creativeRecovery:'jotcade_recovery_v1', creativeDiscuss:'jotcade_creative_chat_v1' }
 const day = 86_400_000
 // Allow Creative builds to complete their whole provider chain (115 s)
 // and settle even when Studio is close to its 150 s timeout.
-const cutoff = 'CASE WHEN prompt_version IN (?,?) THEN ? ELSE ? END'
-const cutoffs = (now:number) => [promptVersion.creative, promptVersion.art, now - 165_000, now - 120_000] as const
+const cutoff = 'CASE WHEN prompt_version IN (?,?,?) THEN ? ELSE ? END'
+const cutoffs = (now:number) => [promptVersion.creative, promptVersion.creativeRecovery, promptVersion.art, now - 165_000, now - 120_000] as const
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i
 
 // Called on the same SQLite instance as Studio's session and user checks.
@@ -92,8 +92,8 @@ export function setPolicy(db: SqlStorage, next: Policy) {
 export function usedToday(db: SqlStorage, username: string, now: number): number {
   const start = Math.floor(now / day) * day
   return db.exec<{n:number}>(`SELECT count(*) AS n FROM ai_usage
-    WHERE username=? AND started>=? AND started<? AND success=1 AND prompt_version NOT IN (?,?,?,?,?)`,
-    username, start, start + day, promptVersion.discuss, 'jotcade_guide_v1', promptVersion.npc, promptVersion.creativeDiscuss, promptVersion.research).one().n
+    WHERE username=? AND started>=? AND started<? AND success=1 AND prompt_version NOT IN (?,?,?,?,?,?)`,
+    username, start, start + day, promptVersion.discuss, 'jotcade_guide_v1', promptVersion.npc, promptVersion.creativeDiscuss, promptVersion.research,promptVersion.creativeRecovery).one().n
 }
 
 function expire(db: SqlStorage, now: number) {
@@ -136,6 +136,7 @@ export function summary(db: SqlStorage, now: number): UsageSummary {
         WHEN 'jotcade_spatial_environment_v1' THEN 'Environment'
         WHEN 'jotcade_creative_chat_v1' THEN 'Creative chat'
         WHEN 'jotcade_creative_v1' THEN 'Creative build'
+        WHEN 'jotcade_recovery_v1' THEN 'Creative recovery'
         WHEN 'jotcade_guide_v1' THEN 'NPC chat'
         WHEN 'jotcade_guide_v2' THEN 'NPC chat'
         WHEN 'jotcade_world_edit_v1' THEN 'Edit 2D' ELSE 'Create' END AS operation,
@@ -175,11 +176,16 @@ export function reserve(db: SqlStorage, username: string, id: string, allowance:
       WHERE username=? AND started>=? AND started<? AND prompt_version IN (${versions.map(()=>'?').join(',')})`,
       username, start, start + day,...versions).one().n
     if (attempts>=10) return {ok:false,status:429,error:'You have used all 10 discussion requests for today.'}
+  } else if (!unlimited && operation==='creativeRecovery') {
+    // Only the leased cloud queue can select this after saving a playable
+    // version for the same step. Do not consume a second creator credit.
+    // Provider reservations, suspension and financial ceilings still apply.
+    if(!validAmount(allowance)||!allowance||allowance>20)return {ok:false,status:429,error:'AI generation is disabled for this account.'}
   } else if (!unlimited && (!validAmount(allowance) || allowance > 20 || usedToday(db, username, now) >= allowance)) {
     if(validAmount(allowance)&&allowance>0&&allowance<=20)credit=nextCredit(db,username,now)
     if(!credit)return {ok:false, status:429, error:'No generation allowance left today for this account.'}
   }
-  const hold = operation==='model3d' ? 25_000 : operation==='art' ? 100_000 : operation==='creative' ? creativeReserveMicros :
+  const hold = operation==='model3d' ? 25_000 : operation==='art' ? 100_000 : (operation==='creative'||operation==='creativeRecovery') ? creativeReserveMicros :
     operation==='research' ? researchReserveMicros : operation==='discuss' ? discussReserveMicros :
     operation==='world' || operation==='worldEdit' || operation==='environment' || operation==='creativeDiscuss' ? worldReserveMicros :
     conversation || operation==='runnerChat' ? chatReserveMicros : reserveMicros

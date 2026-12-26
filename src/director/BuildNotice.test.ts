@@ -1,7 +1,7 @@
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {afterEach,beforeEach,expect,test,vi} from 'vitest'
-import {BuildNotice,noticeHandles,playableDraft} from './BuildNotice'
+import {BuildNotice,noticeHandles,playableDraft,playDuringBuild} from './BuildNotice'
 import type {BuildRecord} from './jobs'
 
 function storage(){
@@ -105,4 +105,27 @@ test('only the matching, still unverified project version gets a Play draft shor
   }
   expect(notice({...first,currentVersion:2})).toContain('Open latest draft')
   expect(notice(complete)).toContain('Open draft')
+})
+
+test.each(['running','stopped'] as const)('a tested checkpoint stays one click away when a later step is %s',status=>{
+  const job:BuildRecord={...complete,status,progress:{strategy:'split',part:2,parts:3,label:'Add collision detection'}}
+  expect(playableDraft(job)).toBeUndefined()
+  expect(playDuringBuild(job)).toEqual({version:1,href:'/studio/project-one#preview',tested:true})
+  const html=notice(job)
+  expect(html).toContain(status==='running'?'Building part 2 of 3':'Build paused')
+  expect(html).toContain('v1 tested')
+  expect(html).toContain('Play draft')
+  expect(html.match(/#preview/g)).toHaveLength(1)
+  expect(html).not.toContain('Open draft')
+  expect(notice({...job,currentVersion:2})).not.toContain('Play draft')
+  expect(notice({...job,currentVersion:2})).toContain('Tested v1')
+})
+
+test('progress describes the active strategy only while the job is building',()=>{
+  const job:BuildRecord={...complete,status:'running',progress:{strategy:'alternative',part:1,parts:1,label:'New layout'}}
+  expect(notice(job)).toContain('Trying a new approach')
+  expect(notice({...job,phase:'review'})).toContain('Checking visuals')
+  expect(notice({...job,currentVersion:3})).toContain('Draft changed')
+  expect(notice({...job,pauseRequested:true})).toContain('Pausing after this step')
+  expect(notice({...job,status:'complete'})).not.toContain('Trying a new approach')
 })

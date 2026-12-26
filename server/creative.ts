@@ -21,6 +21,8 @@ import {checkPress} from './creativePress'
 import {inputNotes,chordTrial,withKeyCode,withArrowTaps} from './creativeControls'
 import {precisionChange,precisionRequest,applyPrecision} from './creativeTuning'
 import {repairAdvice} from './creativeBindings'
+import {isolateRepair,rememberRuntime} from './creativeRepair'
+import {conflictingPrediction,sameCheck,trimTerminalWait} from './creativeTestRepair'
 import { applyProgram, programCapabilities, programSnapshot, programRequest, focusedProgram } from './creativeProgram'
 import { buildContext, PreviewError, requestStructured, structuredBody, type ChatHistory } from './openai'
 import {creativeLimits as limits} from '../src/creative/limits'
@@ -343,11 +345,25 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     return applySpatial(game,spatialSelection(game,request.intent),environments).creative!
   }
   try {
+    // A level designer edits data, not the expanded VM scripts. Only a fresh
+    // engine-compiled game owns its replays. Authored tests are immutable.
+    const compiledRoutes=!!compileBuild&&!request.project&&!request.creatorChecks.length
+    let levelData:Record<string,unknown>|undefined
     const implementation=async(body:string)=>{
       const response=await pass(body)
-      return compileBuild?compileBuild(response):response
+      if(!compileBuild)return response
+      const compiled=compileBuild(response)
+      levelData=response
+      return compiled
     }
     let candidate=await implementation(request.body)
+    const programmable=!!checkCandidate&&!compileBuild&&!request.course&&!request.mission&&
+      !request.precision&&!request.artOnly&&request.format!=='fps'
+    const inherited=programmable?readComposition(request.project)?.tests??[]:[]
+    const canRepairRoute=programmable&&!request.creatorChecks.length&&!request.required.length&&
+      !fixedVictoryRoute(request.victoryBrief??request.intent)
+    let correctedWindow=canRepairRoute?trimTerminalWait(candidate):undefined
+    if(correctedWindow)candidate=correctedWindow.candidate
     let reason:RepairReason|undefined
     let previous:string[]=[]
     let failed:Scenario[]=[]
@@ -422,6 +438,15 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         const graph=readComposition(project)
         // A repair may change the implementation, never remove a failing
         // acceptance check to get a pass. Each trial starts from spawn.
+        if(graph&&pinned&&compiledRoutes){
+          // Geometry and duration may have changed. Use the new compiler's
+          // inputs only if every original assertion is still present in order.
+          const routes=graph.tests
+          if(routes.length!==pinned.length||pinned.some(({field,op,value},i)=>
+            field!==routes[i].field||op!==routes[i].op||value!==routes[i].value))
+            throw new PreviewError(422,'The revised course changed a required check.','rules')
+          pinned=pinned.map((test,i)=>({...test,actions:routes[i].actions}))
+        }
         if(graph&&!pinned){
           pinned=graph.tests.slice()
           const chord=request.notes?.chord
@@ -460,7 +485,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         if(probe.issues.length){
           repairReason='simulation'
           findings=probe.issues
-          problem=new PreviewError(422,'Playtest runtime failure.','rules')
+          problem=rememberRuntime(new PreviewError(422,'Playtest runtime failure.','rules'),findings[0],request.format)
         }else if(layout){
           repairReason='prompt'
           findings=[layout]
@@ -468,7 +493,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         }else if(interactionError){
           repairReason='simulation'
           findings=interactions.filter(t=>!t.passed).map(t=>t.actions+' → '+t.outcome)
-          problem=new PreviewError(422,'Playtest runtime failure.','rules')
+          problem=rememberRuntime(new PreviewError(422,'Playtest runtime failure.','rules'),
+            findings.find(f=>f.includes('Simulation or drawing error'))??'',request.format)
         }else if(missedGoal){
           repairReason='prompt'
           findings=[trialFailure(missedGoal)+' at 30 ticks/second. Correct the gameplay to meet the explicit target from spawn.']
@@ -476,6 +502,9 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         }else{
           const reruns=playScenarios(project,failed)
           const evidence=previous.concat(traces,reruns.map(t=>'Replay '+t.test.name+': '+t.outcome))
+          const conflict=programmable&&pinned?conflictingPrediction(pinned,interactions):undefined
+          if(conflict)evidence.unshift('Builder assertion '+conflict.index+' conflicts with passed assertion '+conflict.other+
+            ' on identical inputs. Keep both outcomes. If the request and code are correct, propose a retest of only the mistaken generated route from spawn. Preserve the field, operator and value. Never change gameplay to satisfy contradictory tests.')
           const brief=[request.intent,...request.history.map(turn=>turn.text)].join('\n')
           const protectStage=request.project||request.converting||request.creatorChecks.length||required.length||fixedStageTiming(brief)
           const stage=pinned&&!protectStage&&timeLeft()>5000?stageDiagnosis(project,brief,pinned,interactions,observations):undefined
@@ -520,6 +549,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
               const prior=pinned[index],observed=interactions[index]
               if(index<request.creatorChecks.length)continue
               if(!prior||!observed||observed.passed||observed.outcome==='Simulation budget reached.')continue
+              if(correctedWindow?.indexes.includes(index)||inherited.some(t=>sameCheck(prior,t)))continue
+              if(conflict&&(!canRepairRoute||misses.length||verdict.checks.some(c=>c.status!=='matched')))continue
               if(prior.field==='stage'&&protectStage)continue
               if(index===winIndex&&(misses.length||verdict.checks.some(c=>c.status!=='matched')))continue
               if(stage?.absent&&index===stage.index){
@@ -550,8 +581,11 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
               pinned[index]=test
             }
           }
-          const mismatches=interactions.filter((t,i)=>!t.passed&&(i<request.creatorChecks.length||t.outcome!=='Simulation budget reached.'))
+          const mismatches=interactions.filter((t,i)=>!t.passed&&(i<request.creatorChecks.length||correctedWindow?.indexes.includes(i)||t.outcome!=='Simulation budget reached.'))
           if(mismatches.length){
+            // Gameplay cannot satisfy mutually exclusive outcomes with the
+            // exact same inputs. Avoid spending another call rewriting it.
+            if(conflict)throw new PreviewError(422,'Composition: Inconsistent outcomes for identical controls.','rules')
             repairReason='simulation'
             findings=[...mismatches.map(t=>stage?.absent&&t===interactions[stage.index]?
               'A predicted stage is absent. Do not add a fake stage or timer for a test. Keep the requested goal and provide a reachable player victory from spawn for independent verification.':
@@ -572,7 +606,9 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
                 'The reviewer corrected the predicted controls. The player won from spawn. Waiting alone did not win.'):
                 correctedChord?'The full simultaneous press passed the original target at the same tick.':'The reviewer corrected a predicted test sequence. The simulator verified the result against the original target.'})
             }
-            const report=makeReport(probe,verdict,all,review.partial,reason??(exit?.fixed?'simulation':localRepair?'prompt':(recoveredArt||rebound)?'validation':undefined))
+            if(correctedWindow)verdict.checks.push({requirement:'Generated replay window',status:'matched',
+              evidence:'The generated wait exceeded the replay window. The same inputs reached the terminal outcome within 600 ticks.'})
+            const report=makeReport(probe,verdict,all,review.partial,reason??(exit?.fixed||correctedWindow?'simulation':localRepair?'prompt':(recoveredArt||rebound)?'validation':undefined))
             if(combination){
               report.combination=combination
               report.checks.unshift(...request.creatorChecks.map(({actions},i)=>({
@@ -613,13 +649,15 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       previous=findings.slice(0,6).map(e=>e.slice(0,360))
       reason=repairReason
       const repair={diagnostic:previous.join('\n').slice(0,1400),reason}
+      let isolated=programmable&&repairReason==='validation'?isolateRepair(candidate,problem.message):undefined
       let body:string
       try{
-        body=request.build({...repair,rejectedPatch:candidate})
+        body=request.build({...repair,...(isolated?{scope:isolated.scope}:{}),rejectedPatch:levelData??candidate})
         if(encoder.encode(body).length>remaining-20*1024)throw problem
       }catch{
         // The original base must always remain intact. If the rejected
         // patch cannot fit, regenerate from that base plus the test results.
+        isolated=undefined
         try{body=request.build(repair)}catch{throw problem}
       }
       if(encoder.encode(body).length>remaining-20*1024)throw problem
@@ -630,8 +668,16 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         if(!complete||left<1000||!Number.isSafeInteger(left))throw problem
         body=JSON.stringify({...JSON.parse(body),max_output_tokens:Math.min(left,limits.buildOutput)})
       }
-      candidate=await implementation(body)
-      if(pinned&&!request.precision&&candidate.result==='project'){
+      const fix=await implementation(body)
+      if(isolated&&fix.result==='project'){
+        const merged=isolated.merge(fix)
+        if(!merged)throw problem
+        candidate=merged
+      }else{
+        candidate=fix
+        if(!pinned)correctedWindow=undefined
+      }
+      if(pinned&&!compiledRoutes&&!request.precision&&candidate.result==='project'){
         if(!candidate.composition||typeof candidate.composition!=='object')throw problem
         candidate.composition={...candidate.composition,tests:pinned}
       }

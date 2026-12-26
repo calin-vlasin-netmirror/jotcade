@@ -17,7 +17,12 @@ export function verifiedSteps(job,game,history){
   assert.equal(all.length,game.version)
   all.forEach((v,i)=>assert.equal(v.version,i+1))
   let previous=0
-  const approved=job.milestones.map(({version,repaired})=>{
+  const approved=job.milestones.map(({version,repaired,intermediateVersion})=>{
+    if(intermediateVersion!==undefined){
+      assert(repaired&&Number.isInteger(intermediateVersion))
+      assert(intermediateVersion>previous&&intermediateVersion<=previous+2&&intermediateVersion<version)
+      previous=intermediateVersion
+    }
     assert(version===previous+1||version===previous+2&&repaired===true,'Unexpected revision between verified steps')
     const current=all[version-1]
     assert(current)

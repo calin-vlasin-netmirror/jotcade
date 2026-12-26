@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react'
 import {ArrowRight, Check, CircleDot, Cloud, Eye, Layers, LoaderCircle, MonitorPlay, Pause, Pencil, Play, RefreshCw, Scale, ShieldCheck, Sparkles} from 'lucide-react'
 import {api, type Project} from '../projects'
 import {Modal} from '../ui'
@@ -10,17 +10,17 @@ import './builds.css'
 import {Blueprint,ArchitectureFields} from './Blueprint'
 import {requiredProofs} from './requirements'
 import {planningHints} from './architecture'
-import {buildLabel,openBuild,playableDraft,useBuildStatus} from './BuildNotice'
+import {buildLabel,openBuild,playDuringBuild,useBuildStatus} from './BuildNotice'
 
 const route='/api/builds'
-const status={ready:'Awaiting approval',stopped:'Needs attention',complete:'Draft ready',running:'In progress',cancelled:'Stopped'}
+const status={ready:'Awaiting approval',stopped:'Paused',complete:'Draft ready',running:'In progress',cancelled:'Stopped'}
 const message=(error:unknown)=>error instanceof Error?error.message:'Could not load the build.'
 const modes=[
   {id:'autonomous',name:'Autonomous Build',icon:Cloud,hint:'Build, test and repair in the background.'},
   {id:'professional',name:'Professional Build',icon:Layers,hint:'Review the plan and approve each step.'},
   {id:'quick',name:'Quick Build',icon:Play,hint:'Return to chat for a single preview.'},
 ] as const
-type Props={idea:string;context:{previous:number;omitted:number};guided:boolean;engine?:DedicatedEngine;quickLimit:number;initial?:BuildRecord;track:(job:BuildRecord|undefined,submitted?:boolean)=>void;game?:Project;format:'auto'|'2d'|'3d';close:()=>void;onQuick:(prompt:string)=>void;onChange:(running:boolean)=>void}
+type Props={idea:string;context:{previous:number;omitted:number};guided:boolean;allowAuto?:boolean;engine?:DedicatedEngine;quickLimit:number;initial?:BuildRecord;track:(job:BuildRecord|undefined,submitted?:boolean)=>void;game?:Project;format:'auto'|'2d'|'3d';close:()=>void;onQuick:(prompt:string)=>void;onChange:(running:boolean)=>void}
 type Reply={build:BuildRecord}
 
 function BrowserCheck({step,engine}:{step:Milestone;engine?:DedicatedEngine}){
@@ -89,9 +89,9 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
     const manual=m&&(m.issueCount??m.issues.length)
     return <li key={i} data-current={current} data-saved={!!m} aria-current={current?'step':undefined}>
       <span aria-hidden="true">{m?<Check/>:i+1}</span>
-      <details className="cb-step" open={current}>
+      <details className="cb-step" open={current&&record.status==='ready'}>
         <summary>{step.title}
-          {m&&<small>v{m.version} · {m.runs} simulations · {m.frames} {m.browser?'browser frames':record.engine?'layout frames':'frames'}{m.repaired?' · Repaired':''}
+          {m&&<small>Tested v{m.version}{m.repaired?' · Repaired':''}
             {m.balance&&' · '+balanceLabels[m.balance.status]}
             {manual>0&&<em> · {manual} to check manually</em>}</small>}
         </summary>
@@ -102,6 +102,7 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
             (proof.minimum&&(proof.effect==='score'||proof.effect==='stage')?' ≥ '+proof.minimum:'')}</p>)}
         </details>}
         {m&&<>
+          <small>{m.runs} simulations · {m.frames} {m.browser?'browser frames':record.engine?'layout frames':'frames'}</small>
           <BrowserCheck step={m} engine={record.engine}/>
           {m.balance&&<MatchBalance report={m.balance}/>}
           <small>{m.ticks} simulation ticks{!m.balance&&(m.won?' · Win observed':' · Win not observed')} · {Math.round(m.elapsedMs/1000)}s total
@@ -116,6 +117,35 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
       </details>
     </li>
   })}</ol>
+}
+
+const usd=(micros:number)=>'$'+(micros/1_000_000).toFixed(4)
+
+function BuildUsage({record}:{record:BuildRecord}){
+  const {calls,repairs,costMicros,automaticCostMicros,unknown,recovery,review}=record
+  return <details className="cb-usage">
+    <summary>OpenAI ~{usd(costMicros)}{unknown>0?' + pending usage':''} · Details</summary>
+    <small>{calls} cloud {calls===1?'operation':'operations'} · {repairs} {repairs===1?'repair':'repairs'} across this build</small>
+    {!!automaticCostMicros&&<small>The total includes ~{usd(automaticCostMicros)} for extra automatic work.</small>}
+    <small>Estimates include unsuccessful requests. Fixes made within a request are part of its cost.</small>
+    {recovery&&<div className="cb-recovery">
+      <strong>Automatic rebuild {recovery.attempt} of {recovery.limit}</strong>
+      {recovery.reason!==record.error&&<p>{recovery.reason}</p>}
+    </div>}
+    {record.phase==='repair'&&review&&review!==record.error&&<p>{review}</p>}
+  </details>
+}
+
+function BuildActions({cancel,running,children}:{cancel:()=>void;running:boolean;children:ReactNode}){
+  const [confirm,ask]=useState(false)
+  return confirm?<div className="cb-actions cb-stop" role="group" aria-label="Confirm stop">
+    <p>End this build? Saved versions stay in My Games. You won’t be able to resume this build.{running?' Requests already in progress can still incur costs.':''}</p>
+    <button autoFocus className="outline" onClick={()=>ask(false)}>{running?'Keep building':'Go back'}</button>
+    <button className="cb-end" onClick={cancel}>Confirm stop</button>
+  </div>:<div className="cb-actions">
+    <button className="cb-link" onClick={()=>ask(true)}>Stop build</button>
+    {children}
+  </div>
 }
 
 function TestedDraft({project,verified,version}:{project:string;verified?:number;version?:number}){
@@ -193,13 +223,16 @@ function DesignEditor({original,onSave,close}:{original:GameDesign;onSave:(d:Gam
   </form>
 }
 
-export default function CloudStudio({idea,context,game,format,close,onQuick,onChange,initial,track,guided,engine,quickLimit}:Props){
+export default function CloudStudio({idea,context,game,format,close,onQuick,onChange,initial,track,guided,allowAuto,engine,quickLimit}:Props){
   const [advanced,expand]=useState(!guided)
   const [include,includeChat]=useState(!context.omitted)
   const [mode,choose]=useState<BuildMode|'quick'>('autonomous')
   const [prompt,write]=useState(idea)
-  const [choice,select]=useState<DedicatedEngine|'creative'>()
-  const selected=choice??engine??(!game&&!idea?nativeSuggestion(prompt):undefined)??'creative'
+  const [choice,select]=useState<DedicatedEngine|'creative'|'auto'>()
+  const offerAuto=allowAuto&&!game&&!engine&&format==='auto'&&mode==='autonomous'
+  const suggested=engine??(!game&&!idea?nativeSuggestion(prompt):undefined)
+  const picker=choice==='auto'&&!offerAuto?'creative':choice??suggested??(offerAuto?'auto':'creative')
+  const selected=picker==='auto'?'creative':picker
   const dimension=selected==='creative'?format:nativeDimension(selected)
   const [revision,revise]=useState('')
   const [guidance,guide]=useState('')
@@ -257,7 +290,7 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
   const quickTooLong=prompt.length>quickLimit
   const current=record&&design?.steps[record.index]
   const stale=record?.currentVersion!==undefined&&record.version!==record.currentVersion
-  const playable=record&&playableDraft(record)
+  const playable=record&&playDuringBuild(record)
   const ready=record?.status==='ready'&&!stale
   const stopped=record?.status==='stopped'&&!stale
   const canPause=running&&record.mode==='autonomous'&&(!design||record.index+1<design.steps.length)
@@ -285,7 +318,8 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
           {context.omitted} earlier {context.omitted===1?'note did':'notes did'} not fit. I reviewed the brief below.</label>}
         {mode!=='quick'&&<div className="cb-engine">
           <label htmlFor="build-engine">Build engine</label>
-          <select id="build-engine" value={selected} disabled={!!game} onChange={e=>select(e.target.value as typeof selected)}>
+          <select id="build-engine" value={picker} disabled={!!game} onChange={e=>select(e.target.value as typeof picker)}>
+            {offerAuto&&<option value="auto">Auto · Match my idea</option>}
             <option value="creative">Creative · {format==='auto'?'Auto':format.toUpperCase()}</option>
             <option value="arena">MOBA · 3D</option>
             <option value="fps">FPS maze · 3D</option>
@@ -301,13 +335,14 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
         {mode!=='quick'&&planningHints(prompt).map(hint=><p className="cb-warning" key={hint}>{hint}</p>)}
         {mode!=='quick'?<div className="cb-estimate">
           <p>{mode==='professional'?'Review the plan before building.':'You can close the tab. Find your progress in Recent builds.'}{game?' New versions extend your private draft.':''}</p>
-          <small>Estimated OpenAI reservations · $0.05 for planning{mode==='autonomous'?' + $0.36 per step, up to '+MAX_BUILD_STEPS+' steps.':'. Approve each step separately.'} Repairs and repeat reviews can cost extra.{mode==='autonomous'?' Studio can also retry a failed step once at extra cost.':''}</small>
+          <small>Estimated OpenAI reservations · $0.05 for planning{mode==='autonomous'?' + $0.36 per step, up to '+MAX_BUILD_STEPS+' steps.':'. Approve each step separately.'} {mode==='autonomous'?'Studio may try up to 3 automatic rebuilds per step, sometimes in smaller parts. ':''}Repairs, rebuilds and extra checks can cost more.</small>
         </div>:quickTooLong?<p className="cb-warning">Shorten the brief to {quickLimit} characters to use Quick Build. You have {prompt.length}.</p>:
           <p>Return your edited brief to chat. No generation is used.</p>}
         <div className="cb-actions">
           {!advanced&&!quickTooLong&&<button className="outline" disabled={!include} onClick={()=>onQuick(prompt)}>Quick Build in chat</button>}
           <button className="primary" disabled={!include||prompt.length>MAX_CLOUD_BRIEF||(mode==='quick'?quickTooLong:!prompt.trim()||!!active)}
-            onClick={()=>mode==='quick'?onQuick(prompt):void act('start',{mode,prompt,format:dimension,engine:selected,projectId,version})}>
+            onClick={()=>mode==='quick'?onQuick(prompt):void act('start',{mode,prompt,format:dimension,engine:selected,projectId,version,
+              ...(picker==='auto'?{autoRoute:true}:{})})}>
             {mode==='quick'?'Return to chat':mode==='professional'?'Create design':'Start cloud build'}<ArrowRight aria-hidden="true"/>
           </button>
         </div>
@@ -322,29 +357,27 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
         <button className="cb-link" onClick={()=>void recent()}>← Build modes & history</button>
         <section className="cb-head" data-status={record.status}>
           <div role="status">{running?<LoaderCircle aria-hidden="true" className="cb-spin"/>:record.status==='complete'?<Check aria-hidden="true"/>:<CircleDot aria-hidden="true"/>}
-            {buildLabel(record)}{design&&' · '+record.index+' of '+design.steps.length+' verified'}</div>
+            {buildLabel(record)}{design&&' · '+record.index+' of '+design.steps.length+(record.progress?.strategy==='split'?' steps verified':' verified')}</div>
           <h3>{design?.title||record.prompt.slice(0,120)}</h3>
+          {design&&<progress value={record.index} max={design.steps.length} aria-label="Verified steps"/>}
+          {current&&!stale&&record.status!=='cancelled'&&<p><strong>Step {record.index+1} · {current.title}</strong></p>}
+          {running&&!stale&&record.phase==='build'&&record.progress&&<p className="cb-progress">{record.progress.label}</p>}
           {playable&&<div className="cb-playable">
-            <div><strong>Private draft v{playable.version} saved</strong>
-              <small>Simulation passed. {running?'You can play while checks continue.':'Browser review is incomplete. You can still play.'}</small>
+            <div>{playable.tested?<><strong><ShieldCheck aria-hidden="true"/> Tested v{playable.version}</strong>
+              <small>{running?'Play while Studio works on the next change.':'This version passed its checks and is ready to play.'}</small></>:
+              <><strong>Private draft v{playable.version} saved</strong>
+              <small>Simulation passed. {running?'You can play while checks continue.':'Browser review is incomplete. You can still play.'}</small></>}
             </div>
             <a className="play-build" onClick={openBuild} href={playable.href}><Play aria-hidden="true"/>Play draft</a>
           </div>}
-          {design&&<progress value={record.index} max={design.steps.length} aria-label="Verified steps"/>}
-          {current&&record.status!=='cancelled'&&<p><strong>Step {record.index+1} · {current.title}</strong></p>}
-          {record.recovery&&<details className="cb-recovery">
-            <summary>Automatic rebuild {record.recovery.attempt} of {record.recovery.limit}{record.version?' from v'+record.version:''}</summary>
-            <p>{record.recovery.reason}</p>
-          </details>}
-          {record.phase==='repair'&&running&&record.review&&<p>{record.review}</p>}
-          {running&&<p>{record.pauseRequested?'Studio will pause after this step.':'You can close the tab and return to Recent builds.'}</p>}
           {record.error&&<p className="cb-warning">{record.error}</p>}
-          <small>{record.calls} cloud {record.calls===1?'operation':'operations'} · {record.repairs} {record.repairs===1?'repair':'repairs'} · OpenAI ~${(record.costMicros/1000000).toFixed(4)}{record.unknown>0?' + pending usage':''}</small>
           {stale&&<p>This build used v{record.version}. Start from the latest draft to keep recent changes.</p>}
-          {record.projectId&&(!playable&&!stale||record.verifiedVersion)&&
+          {record.projectId&&!playable?.tested&&(!playable&&!stale||record.verifiedVersion)&&
             <TestedDraft project={record.projectId} verified={record.verifiedVersion} version={record.currentVersion??record.version}/>}
           {stale&&record.projectId&&record.verifiedVersion!==record.currentVersion&&
             <a className="cb-open" onClick={openBuild} href={'/studio/'+record.projectId+'#preview'}><Play aria-hidden="true"/>Open latest draft · v{record.currentVersion}<ArrowRight aria-hidden="true"/></a>}
+          {running&&!stale&&<small>{record.pauseRequested?'Studio will pause after this step.':'Work continues if you close this tab. Return to Recent builds anytime.'}</small>}
+          <BuildUsage record={record}/>
         </section>
         {editing&&design?<DesignEditor original={design} onSave={design=>void act('edit',{design})} close={()=>edit(false)}/>:<>
         {design&&!!design.architecture?.conflicts.length&&<Blueprint design={design} index={record.index} revise={!record.index&&ready?
@@ -353,14 +386,13 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
           Estimated OpenAI reservation · $0.36 for the next step{design.steps.length-record.index>1?' or $'+((design.steps.length-record.index)*0.36).toFixed(2)+' for all remaining steps':''}. Repairs, rebuilds and repeat reviews can cost extra.
         </p>}
         {stopped&&<>
-          <p>Saved versions are safe. Retrying resumes unfinished work and may use more paid requests.</p>
-          {canGuide&&<label>Optional hint for this step
+          <p>No automatic retries are running. Retrying resumes unfinished work and may use more paid requests.</p>
+          {canGuide&&<details><summary>Add a hint for this step (optional)</summary>
             <textarea rows={2} maxLength={600} value={guidance} onChange={e=>guide(e.target.value)}
-              placeholder="Explain what should happen when you play…"/>
-          </label>}
+              aria-label="Optional hint for this step" placeholder="Explain what should happen when you play…"/>
+          </details>}
         </>}
-        {(running||record.status==='stopped'||record.status==='ready')&&<div className="cb-actions">
-          <button className="cb-link" onClick={()=>void act('cancel')}>Stop build</button>
+        {(running||record.status==='stopped'||record.status==='ready')&&<BuildActions key={record.id+record.status} running={running} cancel={()=>void act('cancel')}>
           {canPause&&!record.pauseRequested&&<button className="outline" onClick={()=>void act('pause')}><Pause aria-hidden="true"/>Pause after step</button>}
           {ready&&!design?.architecture?.conflicts.length&&<>
             {design&&record.index+1<design.steps.length&&<button className="outline" onClick={()=>void act('run',{all:true})}>Run remaining</button>}
@@ -368,9 +400,8 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
           {stopped&&<button className="primary" onClick={()=>void act('retry',canGuide&&guidance.trim()?{guidance:guidance.trim()}:{})}>
             <RefreshCw aria-hidden="true"/>{record.phase==='design'?'Retry planning':record.phase==='review'?'Retry review':'Retry step'}
           </button>}
-          {running&&<button className="primary" onClick={close}>Continue in background</button>}
-        </div>}
-        {running&&<small>Stopping ends this build and keeps saved versions. Requests in progress can still incur costs.</small>}
+          {running&&<button className={playable?'outline':'primary'} onClick={close}>Continue in background</button>}
+        </BuildActions>}
         {design&&<>
           <StepList record={record} design={design}/>
           {!record.index&&ready&&!design.architecture?.conflicts.length&&<button className="cb-link" onClick={()=>edit(true)}><Pencil/>Edit design</button>}
@@ -384,7 +415,7 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
             {design.constraints.map((c,i)=><p key={i}>{c}</p>)}
             {!design.architecture?.conflicts.length&&<Blueprint design={design} index={record.index}/>}
           </details>
-          <details><summary>AI team · {design.roles.length} roles</summary>
+          <details><summary>AI team · {design.roles.length} {design.roles.length===1?'role':'roles'}</summary>
             {design.roles.map(item=><p key={item.role}><b>{item.role}</b> {item.brief}</p>)}</details>
           {record.memory&&<Memory memory={record.memory}/>}
         </>}

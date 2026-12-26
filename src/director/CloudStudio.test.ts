@@ -109,3 +109,54 @@ test('professional approval stays separate from draft access once a step is veri
   expect(html).toContain('Build step 2')
   expect(html).not.toContain('Play draft')
 })
+
+const fixing:Partial<BuildRecord>={
+  ...reviewing,phase:'build',verifiedVersion:1,playableVersion:undefined,
+  costMicros:208200,automaticCostMicros:42200,calls:8,repairs:4,unknown:1,
+  recovery:{attempt:2,limit:3,reason:'The jump missed an obstacle.'},
+  progress:{strategy:'split',part:1,parts:2,label:'Check jump timing'},
+}
+
+test('automatic work keeps the current verified game playable and the inclusive price visible',()=>{
+  const html=render({},'runner',fixing)
+  expect(html).toContain('Building part 1 of 2')
+  expect(html).toContain('Check jump timing')
+  expect(html).toContain('Tested v1')
+  expect(html).toContain('href="/studio/first-game#preview"')
+  expect(html).toContain('Play draft')
+  expect(html.match(/#preview/g)).toHaveLength(1)
+  expect(html).not.toContain('Retry step')
+  expect(html).not.toContain('Browser review is incomplete')
+  expect(html).toContain('Continue in background')
+  expect(html).toContain('<summary>OpenAI ~$0.2082 + pending usage · Details</summary>')
+  expect(html).toContain('includes ~$0.0422')
+  expect(html).toContain('8 cloud operations · 4 repairs across this build')
+  expect(html).toContain('Automatic rebuild 2 of 3')
+  expect(html).not.toContain('class="cb-step" open')
+})
+
+test('a stopped automatic build does not imply further work or hide the cost of retrying',()=>{
+  const html=render({},'runner',{...fixing,status:'stopped',error:fixing.recovery!.reason})
+  expect(html).toContain('Build paused')
+  expect(html).toContain('No automatic retries are running.')
+  expect(html).toContain('more paid requests')
+  expect(html).toContain('Play draft')
+  expect(html).toContain('Retry step')
+  expect(html).not.toContain('Building part')
+  expect(html).not.toContain('Continue in background')
+  expect(html.match(/The jump missed an obstacle/g)).toHaveLength(1)
+})
+
+test('only a fresh Auto build offers automatic routing with an explicit Creative alternative',()=>{
+  const noop=()=>{}
+  const picker=(allowAuto:boolean,engine?:BuildRecord['engine'])=>renderToStaticMarkup(createElement(CloudStudio,{
+    allowAuto,idea:'A pursuit through the dunes',format:'auto',engine,guided:true,quickLimit:100,
+    context:{previous:0,omitted:0},track:noop,close:noop,onQuick:noop,onChange:noop,
+  }))
+  const auto=picker(true)
+  expect(auto).toContain('<option value="auto" selected="">Auto · Match my idea</option>')
+  expect(auto).toContain('<option value="creative">')
+  expect(auto).toContain('up to 3 automatic rebuilds per step')
+  expect(picker(false)).not.toContain('Match my idea')
+  expect(picker(true,'runner')).not.toContain('Match my idea')
+})

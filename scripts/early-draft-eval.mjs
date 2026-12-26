@@ -1,5 +1,5 @@
 // Single paid Creative 2D build with an empty history. Staging only.
-// node scripts/early-draft-eval.mjs <report-tag> --metered-staging
+// node scripts/early-draft-eval.mjs <report-tag> --metered-staging [--short]
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
@@ -7,11 +7,12 @@ import {chromium} from 'playwright'
 import {inspectFrame} from './studio-benchmark.mjs'
 import {verifiedSteps} from './verified-steps.mjs'
 
-const [tag,opt]=process.argv.slice(2)
-assert(process.argv.length===4&&/^[a-z0-9-]{1,20}$/.test(tag)&&opt==='--metered-staging')
+const [tag,opt,variant]=process.argv.slice(2)
+const short=variant==='--short'
+assert(process.argv.length===(short?5:4)&&/^[a-z0-9-]{1,20}$/.test(tag)&&opt==='--metered-staging')
 const origin='https://staging.jotcade.com'
 const user={username:'lab_'+randomUUID().slice(0,8),password:randomUUID()}
-const prompt='Creează un joc 2D în care un iepure pe patine cu rotile fuge de o haită de lupi pe o șosea asfaltată din deșert. Vreau să văd iepurele pe role, lupii care îl urmăresc și drumul printre dune. Iepurele înaintează automat. Cu săgețile stânga și dreapta schimb banda ca să evit obstacolele, iar cu Space sar peste ele. Dacă mă împiedic, lupii se apropie. Pierd dacă mă prind și câștig dacă trec linia de sosire la oază.'
+const prompt=short?'Un iepure cu patine cu rotile in picioare urmarit de lupi care alearga pe un drum asfaltat in desert.':'Creează un joc 2D în care un iepure pe patine cu rotile fuge de o haită de lupi pe o șosea asfaltată din deșert. Vreau să văd iepurele pe role, lupii care îl urmăresc și drumul printre dune. Iepurele înaintează automat. Cu săgețile stânga și dreapta schimb banda ca să evit obstacolele, iar cu Space sar peste ele. Dacă mă împiedic, lupii se apropie. Pierd dacă mă prind și câștig dacă trec linia de sosire la oază.'
 const path='local-report/quality/early-draft-'+tag
 mkdirSync('local-report/quality',{recursive:true})
 const started=Date.now()
@@ -29,11 +30,11 @@ const draft=game=>({version:game.version,verifiedVersion:game.verifiedVersion??n
   format:game.config.creative?.format,title:game.title,elapsed:elapsed()})
 const failure=error=>({failure:error.name,where:error.stack?.split('\n').find(l=>l.includes('early-draft-eval.mjs'))?.trim()})
 function record(){
-  const {seq,index,phase,status,version,playableVersion,verifiedVersion,currentVersion,costMicros,repairs,unknown,calls,error,recovery,review}=job
+  const {seq,index,phase,status,version,playableVersion,verifiedVersion,currentVersion,costMicros,repairs,unknown,calls,error,recovery,review,progress,automaticCostMicros}=job
   if(report.events.at(-1)?.seq===seq&&report.events.length)return
   if(job.design)report.assembly=job.design.assembly??'custom'
   if(job.design&&!report.plan)report.plan=job.design.steps.map(({title,check,proofs})=>({title,check,proofs}))
-  const event={seq,index,phase,status,version,playableVersion,verifiedVersion,currentVersion,costMicros,repairs,unknown,calls,error,recovery,review}
+  const event={seq,index,phase,status,version,playableVersion,verifiedVersion,currentVersion,costMicros,repairs,unknown,calls,error,recovery,review,progress,automaticCostMicros}
   report.events.push({...event,elapsed:elapsed()})
   Object.assign(report,event,{steps:job.design?.steps.length,checkpoints:job.milestones.map(m=>({
     version:m.version,frames:m.frames,browser:m.browser,runs:m.runs,issues:m.issues,summary:m.summary,repaired:m.repaired,won:m.won,
@@ -133,7 +134,7 @@ try{
       if(body.action==='start'){
         report.starts++
         report.correctBrief=body.prompt===prompt
-        report.correctRoute=body.mode==='autonomous'&&body.engine==='creative'&&!body.projectId&&body.format==='2d'
+        report.correctRoute=body.mode==='autonomous'&&body.engine==='creative'&&!body.projectId&&(short?['auto','2d'].includes(body.format):body.format==='2d')
         if(report.starts!==1||!report.correctBrief||!report.correctRoute)return route.abort()
       }
     }
@@ -157,7 +158,7 @@ try{
   report.startHttp=response.status()
   assert(response.ok())
   job=(await response.json()).build
-  assert(job?.id&&job.mode==='autonomous'&&job.format==='2d')
+  assert(job?.id&&job.mode==='autonomous'&&(short?['auto','2d'].includes(job.format):job.format==='2d'))
   report.stage='background'
   const deadline=Date.now()+12*60*1000
   for(;;){
@@ -197,6 +198,17 @@ try{
   }
   report.stage='verify'
   assert.equal(report.starts,1)
+  assert.equal(job.prompt,prompt)
+  if(short){
+    assert.equal(job.design?.assembly,'lanePursuit')
+    assert.equal(job.design.steps.length,1)
+    const evidence=job.milestones[0]?.evidence??[]
+    assert(job.milestones[0]?.won)
+    assert(evidence.filter(e=>e.role.startsWith('Requirement ')&&e.passed).length>=4)
+    const snapshot=JSON.parse(readFileSync(path+'-game.json','utf8'))
+    const drawing=snapshot.scripts.find(file=>file.id==='draw')
+    for(const asset of ['rabbit','wolf','dunes','#272936'])assert(JSON.stringify(drawing).includes(asset),'Missing '+asset)
+  }
   assert.equal(report.quick,0)
   assert.equal((await action('history')).recent.length,1)
   assert.equal(job.status,'complete')

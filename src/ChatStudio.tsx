@@ -6,7 +6,7 @@ import {planningHints} from './director/architecture'
 import {MAX_BUILD_STEPS,MAX_CLOUD_BRIEF} from './director/types'
 import {conversationBrief,needsChoiceReview,studioIntent,needsPlan,seeds,freeAlternative,repairHint} from './studioFlow'
 import type {BuildRecord} from './director/jobs'
-import {BuildNotice,useBuildNotices,playableDraft,openBuild,buildLabel as cloudLabel} from './director/BuildNotice'
+import {BuildNotice,useBuildNotices,playDuringBuild,openBuild,buildLabel as cloudLabel} from './director/BuildNotice'
 import './studio-workbench.css'
 import {workspaceTools,workspaceCommand,type WorkspaceTool} from './creative/studioTools'
 import {audioEdit} from './creative/audioDesign'
@@ -290,7 +290,7 @@ function BlankPreview({building,failed,dimension,idea,format,phone,planned,goToC
   const cover=format==='auto' ? suggestsMaze3D(idea) ? 'fps' : /\b3[ -]?d\b/i.test(idea) ? '3d' : '2d' : format
   const action=dimension==='creative'?'Build':'Generate game'
   const status=!writing&&!failed&&!building?job:undefined
-  const playable=status&&playableDraft(status)
+  const playable=status&&playDuringBuild(status)
   return <section className="studio-screen studio-welcome">
     <div className="screen-tools"><h2><Gamepad2 aria-hidden="true"/>Preview</h2>
       <span>{modes[dimension]}{dimension==='creative' && ' · '+formats[format]}</span>
@@ -298,7 +298,8 @@ function BlankPreview({building,failed,dimension,idea,format,phone,planned,goToC
     <div className="empty-screen" data-format={dimension==='creative'?cover:undefined} aria-busy={building}>
       <div>{building?<LoaderCircle className="chat-spin" aria-hidden="true"/>:<span><LockKeyhole aria-hidden="true"/>Private draft</span>}
         <h3>{status?cloudLabel(status):direct&&!failed?'Ready to build?':building?'Building your game…':failed?'Let’s try again':review?'Ready to review?':asking?'Let’s explore your idea':planned?'Ready to build?':writing?'Ready for a playtest?':'Your first playtest'}</h3>
-        <p>{playable?`Your private draft v${playable.version} is ready to play. Browser checks are still pending.`:
+        <p>{playable?.tested?`Play tested v${playable.version} ${status?.status==='running'?'while work continues in the background.':'or view the paused build.'}`:
+          playable?`Your private draft v${playable.version} is ready to play. Browser checks are still pending.`:
           status?status.status==='running'?'AI Developer is building and testing your game in the background.':
             status.verifiedVersion?'Your tested version is available in build details.':'Open build details to see what happened and choose your next step.':
           direct&&!failed?'Choose Build game to start. AI Developer builds, tests and repairs your game in the background.':
@@ -972,7 +973,11 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     try{
       const {build}=await api<{build:BuildRecord}>('/api/builds',{
         action:'start',mode:'autonomous',prompt:combinedBrief.text,
-        format:native?nativeDimension(native):cloudType,engine:native??'creative',
+        // Genre hints are useful in the picker, but must not lock a fresh
+        // automatic build to a native template before reading the full brief.
+        ...(!game&&dimension==='auto'&&(native||cloudType==='auto')
+          ?{autoRoute:true,format:'auto',engine:'creative'}
+          :{format:native?nativeDimension(native):cloudType,engine:native??'creative'}),
       })
       if(!leaving.current){trackCloud(build,true);openCloud('status')}
     }catch(reason){
@@ -1245,7 +1250,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       {(!phone || mobilePreview) && gallery}
     </section>
     {cloudOpen&&<Suspense fallback={<p role="status">Loading build modes…</p>}>
-      <CloudStudio game={game} idea={combinedBrief.text} context={combinedBrief} quickLimit={quickLimit}
+      <CloudStudio game={game} allowAuto={dimension==='auto'} idea={combinedBrief.text} context={combinedBrief} quickLimit={quickLimit}
         guided={cloudOpen==='guided'} initial={cloudOpen==='status'?cloudJob:undefined} track={trackCloud}
         close={()=>setCloudOpen(undefined)} onChange={setCloudActive}
         format={cloudType==='fps'||cloudType==='arena'?nativeDimension(cloudType):cloudType} engine={native}

@@ -40,6 +40,23 @@ const now = Date.UTC(2026, 10, 29, 23, 59, 59)
 const reported = { inputTokens: 1000, cachedTokens: 200, outputTokens: 100 }
 const defaults: Policy = { paused: false, dailyMicros: 100_000, monthlyMicros: 3_000_000, defaultAllowance: 5 }
 
+test('internal follow-ups remain fully metered and budgeted but do not debit another creator generation',async()=>{
+  const l=setup(),first=crypto.randomUUID(),extra=crypto.randomUUID()
+  await l.set({dailyMicros:500_000})
+  expect((await l.reserve('fox',first,1,now,'creative')).ok).toBe(true)
+  await l.settle(first,true,reported)
+  expect((await l.reserve('fox',crypto.randomUUID(),1,now,'creative')).ok).toBe(false)
+  expect((await l.reserve('fox',extra,1,now,'creativeRecovery')).ok).toBe(true)
+  expect((await l.summary()).today.heldMicros).toBe(310_000)
+  await l.settle(extra,true,reported)
+  expect(await l.used('fox')).toBe(1)
+  const summary=await l.summary()
+  expect(summary.today.costMicros).toBeGreaterThan(0)
+  expect(summary.recent.some(entry=>entry.operation==='Creative recovery')).toBe(true)
+  await l.set({dailyMicros:100_000})
+  expect((await l.reserve('fox',crypto.randomUUID(),1,now,'creativeRecovery')).ok).toBe(false)
+})
+
 test('3D models use text model rates, separate reporting and respect the global pause',async()=>{
   const ledger=setup(), id=crypto.randomUUID()
   expect(await ledger.reserve('artist',id,5,now,'model3d')).toEqual({ok:true})

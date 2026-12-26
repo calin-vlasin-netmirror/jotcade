@@ -8,6 +8,7 @@ import {checkProject} from '../../src/creative/project'
 import {createFree,packFree} from '../../src/creative/free/game'
 
 const prompt='Iepure pe role, urmărit de lupi în deșert. Evită obstacolele, sari și ajungi la oază.'
+const short='Un iepure cu patine cu rotile in picioare urmarit de lupi care alearga pe un drum asfaltat in desert.'
 const design={result:'design',format:'2d',assembly:'lanePursuit',hazardGoal:'avoidDefeatAndWin',title:'Sprint',
   concept:'Scapă de lupi',controls:'Stânga, dreapta și Space',goal:'Ajungi la final',art:'Deșert',audio:'Efecte',
   constraints:[],roles:['director','design','gameplay','qa','ai','art','audio'].map(role=>({role,brief:'Build and test the escape'})),
@@ -30,9 +31,13 @@ function mock(...replies:unknown[]){
 
 test('a single brief plans, builds and independently proves working controls, a real pursuit and an ending',async()=>{
   const {send,record,names}=mock(design,level,review)
-  const plan=await designGame({prompt},'test',send,record)
+  const plan=await designGame({prompt:short,autoRoute:true},'test',send,record)
+  const request=JSON.parse(String(send.mock.calls[0][1]?.body))
+  expect(JSON.parse(request.input)).toMatchObject({request:short,suggestedAssembly:'lanePursuit',exactBuildCount:1})
+  expect(request.text.format.schema.properties.assembly.enum).toEqual(['custom','lanePursuit'])
+  expect(request.text.format.schema.properties.steps).toMatchObject({minItems:1,maxItems:1})
   expect(plan.assembly).toBe('lanePursuit')
-  const output=await buildStage({prompt,design:plan,index:0},'test',send,record)
+  const output=await buildStage({prompt:short,design:plan,index:0},'test',send,record)
   expect(names).toHaveLength(3)
   expect(names[1]).toBe('jotcade_pursuit_v1')
   expect(record).toHaveBeenCalledTimes(2)
@@ -62,6 +67,48 @@ test('a single brief plans, builds and independently proves working controls, a 
   game.step(packFree(16))
   expect(game.takeCue()).toBe('jump')
   expect(where('rabbit')[0][1]).toBeLessThan(before)
+})
+
+test('an inferred soundtrack never becomes a creator requirement, but the original brief is reviewed intact',async()=>{
+  const invented='An extra accordion soundtrack'
+  const idea=short+' Vreau trei lupi.'
+  const {send,record}=mock({...design,audio:invented},level,review)
+  const plan=await designGame({prompt:idea,autoRoute:true},'test',send,record)
+  await buildStage({prompt:idea,design:plan,index:0},'test',send,record)
+  const audit=JSON.parse(JSON.parse(String(send.mock.calls[2][1]?.body)).input)
+  expect(audit.history).toEqual([{role:'user',text:idea}])
+  expect(audit.request).toContain(idea)
+  expect(audit.request).toContain('active win and an idle loss')
+  expect(audit.request).toContain('event cues')
+  expect(JSON.stringify(audit)).not.toContain(invented)
+})
+
+test('a short escape can still require custom mechanics, regardless of the suggested route',async()=>{
+  const {send,record}=mock({...design,assembly:'custom'})
+  const idea='A flying clock chased by origami cranes on a road.'
+  const plan=await designGame({prompt:idea,autoRoute:true},'test',send,record)
+  const request=JSON.parse(String(send.mock.calls[0][1]?.body))
+  expect(JSON.parse(request.input)).toMatchObject({request:idea,suggestedAssembly:'lanePursuit',exactBuildCount:1})
+  expect(plan.assembly).toBeUndefined()
+  expect(plan.engine).toBeUndefined()
+})
+
+test('semantic assembly is available even with no local match for the language',async()=>{
+  const {send,record}=mock(design)
+  const idea='Un coche huye de unos robots en una carretera.'
+  const plan=await designGame({prompt:idea,autoRoute:true},'test',send,record)
+  const request=JSON.parse(String(send.mock.calls[0][1]?.body))
+  expect(JSON.parse(request.input).suggestedAssembly).toBeUndefined()
+  expect(request.text.format.schema.properties.assembly.enum).toContain('lanePursuit')
+  expect(plan.assembly).toBe('lanePursuit')
+})
+
+test.each(['Nu vreau să sar.', 'Fără obstacole.', 'În 3D.', 'Vreau și un magazin.', 'Add a boss.', 'Use WASD.', 'Vreau muzică rock.', 'Ambient soundtrack.'])('the planner cannot override a conflicting requirement %s',async suffix=>{
+  const {send,record}=mock(design)
+  const plan=await designGame({prompt:short+' '+suffix,autoRoute:true},'test',send,record)
+  expect(plan.assembly).toBeUndefined()
+  const request=JSON.parse(String(send.mock.calls[0][1]?.body))
+  expect(request.text.format.schema.properties.assembly?.enum??[]).not.toContain('lanePursuit')
 })
 
 test.each([10,15,20])('jump and detour routes work for a %i second pursuit without a free idle win',seconds=>{
@@ -123,6 +170,33 @@ test('only a course capability mismatch requests a programmable rebuild, never a
       expect(output.playtest.won).toBe(true)
     }
   }
+})
+
+test('a measured retry can correct the compact course before attempting a programmable alternative',async()=>{
+  const {send,record,names}=mock(design,level,review)
+  const plan=await designGame({prompt:short},'test',send,record)
+  const recovery='The crossing is too early for the active route.'
+  const output=await buildStage({prompt:short,design:plan,index:0,recovery,retryAssembly:true},'test',send,record)
+  expect(names[1]).toBe('jotcade_pursuit_v1')
+  expect(JSON.parse(JSON.parse(String(send.mock.calls[1][1]?.body)).input).repair).toEqual({diagnostic:recovery})
+  expect(output.playtest.won).toBe(true)
+})
+
+test('course repair replays the compiler routes for the new distances, keeping all original targets',async()=>{
+  const revised={...level,seconds:18,pace:9,obstacles:[1,0,2,1,2,0,1].map(lane=>({lane,sprite:'tree'}))}
+  const {send,record}=mock(design,level,{...review,problems:['The requested tree obstacles are missing.']},revised,review)
+  const plan=await designGame({prompt:short},'test',send,record)
+  const result=await buildStage({prompt:short,design:plan,index:0},'test',send,record)
+  expect(result.playtest.won).toBe(true)
+  expect(result.witnesses).toHaveLength(4)
+  const project=result.config.creative!
+  expect(readComposition(project)!.tests.map(t=>[t.field,t.op,t.value])).toEqual([
+    ['lost','eq',1],['won','eq',1],['won','eq',1],['s.lane','eq',2],
+  ])
+  expect(result.playtest.combination?.tests.every(t=>t.passed)).toBe(true)
+  expect(result.playtest.combination?.tests.filter(t=>t.field==='won').map(t=>t.ticks)).toEqual([540,540])
+  expect(send).toHaveBeenCalledTimes(5)
+  expect(JSON.parse(JSON.parse(String(send.mock.calls[3][1]?.body)).input).repair.rejectedPatch).toEqual(level)
 })
 
 test('feedback stays readable when a generated caption is too long or incomplete',()=>{

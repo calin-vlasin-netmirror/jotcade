@@ -8,7 +8,7 @@ export type UsagePeriod = TokenUsage & {
 }
 export type UsageSummary = {
   today:UsagePeriod; month:UsagePeriod; pending:number
-  recent: {id:string; username:string; operation:'Edit'|'Create'|'Create 2D'|'Edit 2D'|'Discuss'|'Web research'|'NPC chat'|'Creative build'|'Creative chat'|'AI art'|'3D model'|'Environment'; time:number; status:string; costMicros:number; heldMicros:number}[]
+  recent: {id:string; username:string; operation:'Edit'|'Create'|'Create 2D'|'Edit 2D'|'Discuss'|'Web research'|'NPC chat'|'Creative build'|'Creative recovery'|'Creative chat'|'AI art'|'3D model'|'Environment'; time:number; status:string; costMicros:number; heldMicros:number}[]
   review: {id:string; username:string; time:number; heldMicros:number}[]
 }
 export type AdminUser = {username:string; creator:boolean; owner:boolean; suspended:boolean; allowance:number|null; used:number; games:number}

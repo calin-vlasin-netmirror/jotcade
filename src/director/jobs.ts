@@ -7,6 +7,7 @@ export type Milestone = {
   browser?:BrowserEvidence;balance?:import('./balance').BalanceReport
   title:string; version:number; repaired:boolean; frames:number; summary:string
   ticks:number; runs:number; won:boolean; elapsedMs:number; issues:string[];issueCount?:number;rebuilds?:number
+  intermediateVersion?:number
   browserMs?:number; evidence?:{role:string;passed:boolean;note:string}[]
 }
 export type BuildRecord = {
@@ -19,6 +20,9 @@ export type BuildRecord = {
   /** Private simulation checkpoint. Only browser-approved steps advance index and verifiedVersion. */
   playableVersion?:number; verifiedVersion?:number; currentVersion?:number; pauseRequested?:boolean
   recovery?:{attempt:number;limit:number;reason:string}
+  progress?:{strategy:'targeted'|'split'|'alternative';part:number;parts:number;label:string}
+  /** Subset of costMicros from separate recovery calls, not a second charge. */
+  automaticCostMicros?:number
 }
 export type RecentBuild = Pick<BuildRecord,'id'|'mode'|'status'|'phase'|'updated'|'projectId'> & {title:string}
 export type QualityStats={

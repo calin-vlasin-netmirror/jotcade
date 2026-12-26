@@ -22,6 +22,10 @@ dialog:has(.cloud-build) .dialog-body { min-width:0 }
 .cloud-build .cb-modes [aria-pressed=true] :is(strong,svg) { color:var(--lime) }
 .cloud-build .cb-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.6rem; margin-top:1rem }
 .cloud-build .cb-actions button { min-height:44px; padding:.62rem 1rem }
+.cloud-build .cb-stop { border:1px solid #9a6859; border-radius:.85rem; padding:.7rem; background:#332326 }
+.cloud-build .cb-stop p { color:#ffe4d8; margin:0 0 .25rem; flex:1 0 100% }
+.cloud-build .cb-end { border-radius:.65rem; background:#ffb6a2; color:#37160d; font-weight:700 }
+.cloud-build .cb-end:is(:hover,:focus-visible) { background:#ffd6ca; color:#240b05 }
 .cloud-build .cb-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(137px,1fr)); gap:.45rem; margin:.65rem 0 }
 .cloud-build .cb-stats span { background:#1c1f2e; padding:.6rem; font-size:.83rem; border-radius:.66rem; color:#c6c9d6 }
 .cloud-build .cb-stats b { display:block; font-size:1.2rem; color:var(--white) }
@@ -36,22 +40,25 @@ dialog:has(.cloud-build) .dialog-body { min-width:0 }
 .cloud-build .cb-head[data-status=complete] [role=status] { color:#c7f59a }
 .cloud-build .cb-head[data-status=stopped] [role=status] { color:#ffd4a5 }
 .cloud-build .cb-head p strong { color:var(--white) }
-.cloud-build .cb-head .cb-open { border-top:1px solid #ffffff20; margin:.8rem 0 -.5rem }
+.cloud-build .cb-head .cb-open { border-top:1px solid #ffffff20; margin:.8rem 0 0; min-height:44px }
+.cloud-build .cb-head .cb-progress { color:#efeaff; border-left:2px solid var(--iris); padding-inline:.7rem; margin:.6rem 0 }
 .cloud-build .cb-playable { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; margin:.8rem 0; padding:.85rem; border-radius:.75rem; background:#141922 }
 .cloud-build .cb-playable>div { flex:1 1 14rem }
+.cloud-build .cb-playable strong svg { color:var(--lime) }
 .cloud-build .cb-playable small { margin:.15rem 0 0 }
 .cloud-build .cb-playable a.play-build { flex:1 0 auto; min-height:44px; font-size:.95rem }
 .cloud-build .cb-current { display:grid; width:100%; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; text-align:left; gap:.75rem; padding:.8rem; margin:.5rem 0; border:1px solid #585074; border-radius:.8rem; background:#292542; color:#ded5ff }
 .cloud-build .cb-current span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .cloud-build .cb-current strong { display:block; white-space:normal; margin-bottom:.25rem }
 .cloud-build .cb-head [role=status] { display:flex; align-items:center; gap:.45rem; font-size:.86rem; color:#e2d9ff }
-.cloud-build .cb-head progress { width:100%; accent-color:var(--lime); height:.65rem }
+.cloud-build .cb-head progress { display:block; width:100%; accent-color:var(--lime); height:.75rem; margin:.7rem 0 }
 .cloud-build small { display:block; color:#bec2d1; font-size:.83rem; margin:.34rem 0 }
 .cloud-build .cb-open { display:flex; align-items:center; gap:.55rem; color:var(--lime); font-weight:600; padding:.45rem 0 }
 .cloud-build .cb-open svg:last-child { margin-left:auto }
 .cloud-build .cb-open:is(:hover,:focus-visible) { text-decoration:underline; text-underline-offset:.25em }
 .cloud-build details { border-block-start:1px solid var(--edge); margin-top:.55rem; padding:.5rem 0 }
-.cloud-build summary { cursor:pointer; padding:.23rem 0; font-weight:600; font-size:.93rem }
+.cloud-build summary { cursor:pointer; padding:.42rem 0; font-weight:600; font-size:.93rem }
+.cloud-build summary:focus-visible { outline:2px solid var(--lime); outline-offset:3px; border-radius:.25rem }
 .cloud-build details b { color:var(--white); margin-right:.35rem }
 .cloud-build ol li { display:grid; grid-template-columns:28px minmax(0,1fr); padding:.95rem; margin:.65rem 0; gap:.75rem; border:1px solid var(--edge); border-radius:14px; background:#171923 }
 .cloud-build li[data-current=true] { border-color:var(--iris) }
@@ -63,7 +70,10 @@ dialog:has(.cloud-build) .dialog-body { min-width:0 }
 .cloud-build .cb-step>summary small { margin:.18rem 0 0; font-weight:500 }
 .cloud-build .cb-step>summary em { color:#ffc894; font-style:normal }
 .cloud-build .cb-step summary:hover { color:var(--lime) }
-.cloud-build .cb-recovery { color:#ffe1ba; border-color:#ffffff20 }
+.cloud-build .cb-usage { border-color:#ffffff20; margin-bottom:-.55rem; padding:.2rem 0 }
+.cloud-build .cb-usage summary { color:#dce0ee; font-size:.86rem; font-variant-numeric:tabular-nums }
+.cloud-build .cb-usage summary:hover { color:var(--lime) }
+.cloud-build .cb-recovery { color:#ffe1ba; font-size:.9rem; margin-top:.65rem }
 .cloud-build .cb-actions .cb-link { margin-right:auto; padding-inline:.2rem; color:#d4d3e3 }
 .cloud-build .cb-actions .cb-link:hover { color:#ffbca6 }
 .cloud-build .cb-warning { color:#ffbf8b; font-size:.93rem; margin:.8rem 0 }

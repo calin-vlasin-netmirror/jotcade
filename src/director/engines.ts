@@ -10,7 +10,7 @@ export const isDedicated=(value:unknown):value is DedicatedEngine=>typeof value=
 export const nativeDimension=(engine:DedicatedEngine)=>engine==='runner'?'2d':'3d'
 export const nativeGate=(engine:DedicatedEngine)=>engine==='arena'?'controls':'win'
 export function nativePlan(engine:DedicatedEngine,design:GameDesign){
-  return design.format===nativeDimension(engine)&&design.steps.every(step=>
+  return (!design.engine||design.engine===engine)&&design.format===nativeDimension(engine)&&design.steps.every(step=>
     step.check===nativeGate(engine)&&!step.proofs?.length&&step.roles.includes('gameplay')&&step.roles.includes('qa'))
 }
 
@@ -23,7 +23,7 @@ export function dedicatedEngine(config:GameConfig):DedicatedEngine|undefined {
 
 // The rooftop runner uses left/right to adjust pace. Lane movement and
 // pursuers require programmable rules, even when the brief says "runner".
-function needsRunnerScripts(text:string){
+export function needsRunnerScripts(text:string){
   const requested=text.replace(/\b(?:no|without|fara|nu vreau)\s+(?:any\s+)?(?:lane[- ](?:changes?|switching)|(?:changing|switching) lanes|schimbar\w* de banda|lanes|benzi|enemies|inamici|dusmani|pursuers?|urmaritori|wolves|lupi|weapons?|arme|combat)\b/g,'')
   const multiLane=/\b(?:lanes|lane-?uri|(?:multi|two|three|four|\d+)[- ]lane|benzi(?:le)?|(?:doua|trei|patru|\d+) culoare)\b/
   const changeLane=/\b(?:lane[- ](?:switch\w*|chang\w*|shift\w*)|(?:switch|change) lane|schimb\w* (?:de |o |din )?(?:banda|culoarul)|de pe o banda)\b/
