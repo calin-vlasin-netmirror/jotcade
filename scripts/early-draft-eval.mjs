@@ -1,5 +1,5 @@
 // Single paid Creative 2D build with an empty history. Staging only.
-// node scripts/early-draft-eval.mjs <report-tag> --metered-staging [--short]
+// node scripts/early-draft-eval.mjs <report-tag> --metered-staging [--short|--bear]
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
@@ -9,10 +9,11 @@ import {verifiedSteps} from './verified-steps.mjs'
 
 const [tag,opt,variant]=process.argv.slice(2)
 const short=variant==='--short'
-assert(process.argv.length===(short?5:4)&&/^[a-z0-9-]{1,20}$/.test(tag)&&opt==='--metered-staging')
+const bear=variant==='--bear'
+assert(process.argv.length===(short||bear?5:4)&&/^[a-z0-9-]{1,20}$/.test(tag)&&opt==='--metered-staging')
 const origin='https://staging.jotcade.com'
 const user={username:'lab_'+randomUUID().slice(0,8),password:randomUUID()}
-const prompt=short?'Un iepure cu patine cu rotile in picioare urmarit de lupi care alearga pe un drum asfaltat in desert.':'Creează un joc 2D în care un iepure pe patine cu rotile fuge de o haită de lupi pe o șosea asfaltată din deșert. Vreau să văd iepurele pe role, lupii care îl urmăresc și drumul printre dune. Iepurele înaintează automat. Cu săgețile stânga și dreapta schimb banda ca să evit obstacolele, iar cu Space sar peste ele. Dacă mă împiedic, lupii se apropie. Pierd dacă mă prind și câștig dacă trec linia de sosire la oază.'
+const prompt=bear?'Vreau sa imi faci un joc cu un urs pe patine - care e alergat de niste coioti pe un drum de gheata cu obstacole. Vederea 2D din spate.':short?'Un iepure cu patine cu rotile in picioare urmarit de lupi care alearga pe un drum asfaltat in desert.':'Creează un joc 2D în care un iepure pe patine cu rotile fuge de o haită de lupi pe o șosea asfaltată din deșert. Vreau să văd iepurele pe role, lupii care îl urmăresc și drumul printre dune. Iepurele înaintează automat. Cu săgețile stânga și dreapta schimb banda ca să evit obstacolele, iar cu Space sar peste ele. Dacă mă împiedic, lupii se apropie. Pierd dacă mă prind și câștig dacă trec linia de sosire la oază.'
 const path='local-report/quality/early-draft-'+tag
 mkdirSync('local-report/quality',{recursive:true})
 const started=Date.now()
@@ -32,6 +33,9 @@ const failure=error=>({failure:error.name,where:error.stack?.split('\n').find(l=
 function record(){
   const {seq,index,phase,status,version,playableVersion,verifiedVersion,currentVersion,costMicros,repairs,unknown,calls,error,recovery,review,progress,automaticCostMicros}=job
   if(report.events.at(-1)?.seq===seq&&report.events.length)return
+  if(job.firstPlayable)report.firstPlayable=job.firstPlayable
+  if(bear&&job.design?.mechanics)report.mechanics=job.design.mechanics
+  if(job.verificationCalls)report.verificationCalls=job.verificationCalls
   if(job.design)report.assembly=job.design.assembly??'custom'
   if(job.design&&!report.plan)report.plan=job.design.steps.map(({title,check,proofs})=>({title,check,proofs}))
   const event={seq,index,phase,status,version,playableVersion,verifiedVersion,currentVersion,costMicros,repairs,unknown,calls,error,recovery,review,progress,automaticCostMicros}
@@ -65,7 +69,7 @@ async function play(page,label,result){
   // Exercise only real controls. A running clock alone doesn't prove a lane change.
   await canvas.focus()
   result.inputs=[]
-  for(const key of ['ArrowLeft','ArrowRight','Space']){
+  for(const key of ['ArrowLeft','ArrowRight','Space',...(bear?['ArrowUp']:[])]){
     await page.keyboard.press(key,{delay:115})
     result.inputs.push({key,tick:Number(await canvas.getAttribute('data-tick'))})
   }
@@ -83,20 +87,18 @@ async function showEarly(page,snapshot){
   // Fetch the private draft and wait for Studio's own status refresh in parallel.
   const read=api('/api/games/'+id).then(({game})=>{initial.api=draft(game)}).catch(error=>{initial.apiError=failure(error)})
   try{
-    const dialog=page.getByRole('dialog')
-    const link=dialog.getByRole('link',{name:'Play draft',exact:true})
+    const preview=page.locator('.build-preview-status')
+    const link=preview.getByRole('link',{name:'Open editor',exact:true})
     await link.waitFor({timeout:12000})
     initial.linkMs=elapsed()
     const href=new URL(await link.getAttribute('href'),origin)
     assert.equal(href.origin,origin)
     assert.equal(href.pathname,'/studio/'+id)
     assert.equal(href.hash,'#preview')
-    initial.progress=await dialog.getByRole('progressbar',{name:'Verified steps'}).getAttribute('value')
-    initial.pending=await dialog.getByText('Private draft v'+initial.version+' saved',{exact:true}).isVisible()
-    // Click while this exact revision is pending. A full-page screenshot here
-    // can outlast the entire review, especially on software-rendered Windows.
-    await link.click({timeout:4500})
-    await page.waitForURL(url=>url.pathname==='/studio/'+id,{waitUntil:'domcontentloaded'})
+    assert.equal(await page.getByRole('dialog').count(),0)
+    initial.progress=(await page.locator('.flow-background').innerText()).match(/(\d+)\/\d+ verified/)?.[1]
+    initial.pending=await preview.filter({hasText:'Private v'+initial.version+' · Checks pending'}).isVisible()
+    // Render the game directly in the conversation without navigating to the editor.
     initial.openedMs=elapsed()
     await play(page,'early',initial)
     initial.capturedMs=elapsed()
@@ -134,7 +136,7 @@ try{
       if(body.action==='start'){
         report.starts++
         report.correctBrief=body.prompt===prompt
-        report.correctRoute=body.mode==='autonomous'&&body.engine==='creative'&&!body.projectId&&(short?['auto','2d'].includes(body.format):body.format==='2d')
+        report.correctRoute=body.mode==='autonomous'&&body.engine==='creative'&&!body.projectId&&(short||bear?['auto','2d'].includes(body.format):body.format==='2d')
         if(report.starts!==1||!report.correctBrief||!report.correctRoute)return route.abort()
       }
     }
@@ -158,7 +160,7 @@ try{
   report.startHttp=response.status()
   assert(response.ok())
   job=(await response.json()).build
-  assert(job?.id&&job.mode==='autonomous'&&(short?['auto','2d'].includes(job.format):job.format==='2d'))
+  assert(job?.id&&job.mode==='autonomous'&&(short||bear?['auto','2d'].includes(job.format):job.format==='2d'))
   report.stage='background'
   const deadline=Date.now()+12*60*1000
   for(;;){
@@ -199,6 +201,13 @@ try{
   report.stage='verify'
   assert.equal(report.starts,1)
   assert.equal(job.prompt,prompt)
+  if(bear){
+    assert.equal(job.firstPlayable?.early,true)
+    assert.equal(job.verificationCalls,1)
+    assert.equal(job.design?.format,'2d')
+    assert(job.milestones.at(-1)?.evidence?.some(e=>e.role==='Prompt coverage'&&e.passed))
+    assert(job.milestones.at(-1)?.browser?.response?.pixels>0)
+  }
   if(short){
     assert.equal(job.design?.assembly,'lanePursuit')
     assert.equal(job.design.steps.length,1)

@@ -12,6 +12,7 @@
 .home-notice, .dc-error { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75em; padding:.6em .95em; border-radius:12px; color:#ffd0ae; background:#361f1b }
 .opening-game { min-height:72dvh; display:grid; justify-items:center; align-content:center; gap:1rem }
 .landing .composer textarea { field-sizing:content; min-height:3.46em; max-height:min(28dvh,14em) }
+.composer #home-cost {display:block;padding:.7rem .45rem .1rem;color:#c4c6d6;line-height:1.4;font-size:.85rem}
 .prompt-tools { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:0 .9em; color:#afb3c7; font-size:.85rem; margin:-.66em .5em .38em }
 .prompt-tools span { font-variant-numeric:tabular-nums }
 .handoff-alert { color:#ffd0ae; padding:.5rem; margin-bottom:1rem; line-height:1.5; font-size:.9rem }

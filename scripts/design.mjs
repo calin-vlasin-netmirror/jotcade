@@ -1,6 +1,6 @@
 // Use the staging build with ephemeral Workers by default. No AI requests are allowed.
 import assert from 'node:assert/strict'
-import {assertCreativeFormat} from './studio-controls.mjs'
+import {assertCreativeFormat,openCreateOptions} from './studio-controls.mjs'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { creativeLocal } from './creative-local.mjs'
@@ -133,7 +133,7 @@ try {
   await page.goto('/')
   await page.getByRole('link',{name:'My Games',exact:true}).waitFor()
   await button('3D racing').click()
-  await button('Create game').click()
+  await openCreateOptions(page)
   await button('Open Creative Studio').waitFor()
   assert.equal(await button('3D Game').getAttribute('aria-pressed'),'true')
   await snap('create')

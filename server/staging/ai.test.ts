@@ -107,6 +107,37 @@ test('native Runner uses a scoped plan, measured controls and a winning replay i
   expect(provider).toHaveBeenCalledTimes(2)
 })
 
+test('the private worker splits rendering from metered independent checks and reuses the saved game',async()=>{
+  const {provider,env}=setup()
+  const prompt='Move right along the path and reach the finish.'
+  const design={title:'Snow',concept:'Cross the road',format:'2d',controls:'Right',goal:'Reach finish',art:'Winter',audio:'Silent',
+    constraints:[],roles:[{role:'gameplay',brief:'Move'},{role:'qa',brief:'Test'}],
+    steps:[{title:'Escape',prompt,acceptance:'Reach the finish',check:'win',roles:['gameplay','qa']}],
+    mechanics:[{quote:'Move right',control:'right',rule:'Move along the path',effect:'increase',field:'s.x'}]}
+  const send=(kind:string,data={})=>worker.fetch(new Request('https://ai.internal/internal/cloud-build',{
+    method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},
+    body:JSON.stringify({kind,prompt,design,index:0,format:'auto',inferredPlan:true,...data})
+  }),env)
+  const logic={result:'project',format:'2d',title:'Snow',objective:'Move right to win',memory:'',
+    init:['s.x=300;'],update:[],modules:[],composition:{remove:[],
+      systems:[{id:'walk',label:'Move',dependsOn:[],update:['if(i.right)s.x+=4;if(s.x>=420)win();']}],
+      tests:[{actions:['right 30'],field:'won',op:'eq',value:1}]}}
+  const view={result:'project',format:'2d',draw:["circle(s.x,275,40,'#ffffff');"]}
+  const review={goal:'win',checks:[{requirement:'Motion',status:'matched',evidence:'Crossed.',covers:[1]}],
+    problems:[],tests:[],experiments:[{id:1,actions:'right 5',comparison:'wait 5'}]}
+  for(const reply of [logic,view,review])provider.mockImplementationOnce(async()=>edited(reply))
+  expect((await send('verify')).status).toBe(400)
+  const receipt=await send('build',{preview:true})
+  const data=await receipt.json() as {candidate:{config:object}}
+  expect(data).toMatchObject({candidate:{provisional:true,playtest:{status:'partial'}}})
+  expect(JSON.parse(receipt.headers.get('X-Jotcade-Metering')!)).toMatchObject({inputTokens:1000,outputTokens:170})
+  expect(provider).toHaveBeenCalledTimes(2)
+  const tested=await send('verify',{base:data.candidate.config})
+  expect(await tested.json()).toMatchObject({candidate:{config:data.candidate.config,playtest:{won:true}}})
+  expect(JSON.parse(tested.headers.get('X-Jotcade-Metering')!)).toEqual(metering)
+  expect(provider).toHaveBeenCalledTimes(3)
+})
+
 test('cloud only flags a confirmed gameplay failure for rebuilding and never reuses a paid ticket',async()=>{
   const {provider,env}=setup()
   const design={title:'Launch',concept:'Launch the ship',controls:'Space',goal:'Reach orbit',format:'2d',audio:'Silent',

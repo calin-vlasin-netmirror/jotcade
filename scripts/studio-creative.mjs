@@ -1,7 +1,7 @@
 // Local integration only. Both Workers run with ephemeral SQLite storage in Miniflare.
 // The site cannot send external requests. OpenAI responses come from the fixture below.
 import assert from 'node:assert/strict'
-import {chooseQuickBuild,assertCreativeFormat,chooseGameType,openStudioTool} from './studio-controls.mjs'
+import {chooseQuickBuild,assertCreativeFormat,chooseGameType,openStudioTool,openCreateOptions} from './studio-controls.mjs'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { creativeLocal } from './creative-local.mjs'
@@ -135,7 +135,7 @@ async function run(){
   phase='long prompt from Home'
   await page.goto('/')
   await page.getByLabel('Game idea').fill(request)
-  await btn('Create game').click()
+  await openCreateOptions(page)
   await btn('Open Creative Studio').click()
   await page.waitForURL(/\/studio[#?]/)
   assert.equal(await page.getByLabel('Message Jotcade AI').inputValue(),request)

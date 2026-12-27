@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {openCreateOptions} from './studio-controls.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { buildSync } from 'esbuild'
@@ -91,7 +92,7 @@ try {
   await page.goto('/')
   await button(page, 'Log out').waitFor()
   await page.getByLabel('Game idea').fill(idea)
-  await button(page, 'Create game').click()
+  await openCreateOptions(page)
   assert.equal(await button(modal, 'Custom 2D').getAttribute('aria-pressed'), 'true')
   await button(modal, 'Generate with OpenAI').click()
   await page.getByRole('heading', { name: initial.title }).waitFor()

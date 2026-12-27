@@ -1,12 +1,13 @@
 import {authorChecks} from '../../src/creative/authorChecks'
 import type {StageCheck} from '../../src/director/types'
 
-import type {Mechanic} from '../../src/director/mechanics'
+import {MAX_MECHANIC_QUOTE,type Mechanic} from '../../src/director/mechanics'
 
 export type MechanicExperiment={id:number,actions:string,comparison:string}
 
 export type CreatorScope={
   mechanics?:Mechanic[]
+  compareIdle?:boolean
   prompt:string
   directorBrief?:string
   active?:string
@@ -30,8 +31,10 @@ export function creatorGoal(prompt:string,fallback:StageCheck='win'):StageCheck{
 // The design and its memory have a stricter size limit than the original
 // request. Keep only exact highlights here. Coverage uses the full source
 // below so that even a valid but cherry-picked quote cannot hide a negation.
-export function creatorConstraints(prompt:string,proposed:string[]){
-  return [...new Set(proposed.map(s=>s.trim()).filter(s=>s&&s.length<=240&&prompt.includes(s)))].slice(0,12)
+export function creatorConstraints(prompt:string,proposed:unknown[],sources:string[]=[]){
+  const highlights=proposed.map(item=>typeof item==='string'?item.trim():
+    typeof item==='number'&&Number.isSafeInteger(item)?sources[item-1]:undefined)
+  return [...new Set(highlights.filter((s):s is string=>!!s&&s.length<=MAX_MECHANIC_QUOTE&&prompt.includes(s)))].slice(0,12)
 }
 
 // Preserve the creator's complete wording, including durations, exceptions,
@@ -47,4 +50,48 @@ export function reviewChecklist(prompt:string){
   const groups=Math.min(12,starts.length)
   const offset=(i:number)=>starts[Math.floor(i*starts.length/groups)]??source.length
   return Array.from({length:groups},(_,i)=>source.slice(offset(i),offset(i+1)).trim())
+}
+
+// The planner only selects numbered passages. The server owns their spelling
+// and boundaries, even when the rule itself is inferred or translated. The
+// reviewer still receives every group above, independently of these choices.
+export function planningSources(prompt:string){
+  const passages:string[]=[]
+  for(let rest of reviewChecklist(prompt)){
+    while(rest.length>MAX_MECHANIC_QUOTE){
+      // Prefer a word boundary. Bound the number of passages on a long
+      // uninterrupted brief, without cutting a UTF-16 surrogate pair.
+      let end=MAX_MECHANIC_QUOTE
+      while(end>MAX_MECHANIC_QUOTE/2&&!/\s/u.test(rest[end]))end--
+      if(end===MAX_MECHANIC_QUOTE/2)end=MAX_MECHANIC_QUOTE
+      if(/[\uD800-\uDBFF]/.test(rest[end-1]))end--
+      passages.push(rest.slice(0,end).trimEnd())
+      rest=rest.slice(end).trimStart()
+    }
+    if(rest)passages.push(rest)
+  }
+  return passages
+}
+
+// Keep the full request once. A short index avoids duplicating a long
+// creator brief inside the bounded planning request.
+export function sourceStarts(sources:string[]){
+  return Object.fromEntries(sources.map((s,i)=>[i+1,Array.from(s).slice(0,32).join('')]))
+}
+
+// Older responses carry free-text quotes. Keep exact ones. If a short
+// request was paraphrased, preserve its full context, including negations.
+// On longer requests use an identifiable passage, never generated wording.
+export function legacyPassage(prompt:string,sources:string[],quote:string){
+  if(prompt.includes(quote)&&quote.length<=MAX_MECHANIC_QUOTE)return quote
+  if(prompt.trim().length<=MAX_MECHANIC_QUOTE)return prompt.trim()
+  const words=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]
+  const requested=new Set(words(quote))
+  let best:string|undefined,score=0
+  for(const source of sources){
+    let overlap=0
+    for(const word of new Set(words(source)))if(requested.has(word))overlap+=word.length
+    if(overlap>score){best=source;score=overlap}
+  }
+  return best
 }

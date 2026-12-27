@@ -1,6 +1,6 @@
 import {expect,it,vi} from 'vitest'
 import {creativeWorld} from '../src/creative/project'
-import {requiredRun,playScenarios,sampleDrives,checkDriveTime} from './creativeScenarios'
+import {requiredRun,playScenarios,sampleDrives,checkDriveTime,compareIdleLoss} from './creativeScenarios'
 import {compileCourse} from './creativeCourse'
 import {applyProgram,programSnapshot} from './creativeProgram'
 import {generateCreative,prepareCreative} from './creative'
@@ -34,6 +34,29 @@ it('only extends an untimed race finish on identical controls, preserving timing
   const failed=sampleDrives(broken)
   expect(failed[0].result).toBe('error')
   expect(checkDriveTime(short,failed,'Race')).toBe(short)
+})
+
+it('measures real idle defeat after a premature QA prediction and preserves every bound and counterexample',()=>{
+  const game=applyProgram({result:'project',format:'2d',title:'Pursuit',objective:'Avoid the patrol.',memory:'',
+    init:['s.x=0'],update:['if(i.right)s.x++;if(tick===188){if(s.x>0)win();else lose();}'],
+    draw:["circle(99,98,24,'red')"]},'2d')
+  const initial={name:'Captured',actions:'wait 90',expect:'lost',score:0} as const
+  const [early,idle,active]=playScenarios(game,[initial,{...initial,actions:'wait 600',expect:'observe'},
+    {...initial,actions:'right 600',expect:'observe'}])
+  const request='Evadare pe un drum de gheață 2D.'
+  expect(compareIdleLoss(early,idle,request)).toMatchObject({status:'lost',ticks:188,result:'matched',test:{actions:'wait 188'}})
+  expect(early).toMatchObject({result:'miss',status:'running',ticks:90})
+  for(const text of ['Pierd după trei secunde','Lose at tick 90','Wait to lose','3s','Pierzi în 4 ture']){
+    expect(compareIdleLoss(early,idle,text)).toBe(early)
+  }
+  for(const sample of [active,{...idle,result:'budget' as const},{...idle,result:'error' as const},
+    {...idle,status:'running' as const},{...idle,test:{...initial,actions:'left'}}]){
+    expect(compareIdleLoss(early,sample,request)).toBe(early)
+  }
+  for(const test of [{...initial,actions:'right 90'},{...initial,atTick:90},{...initial,finalScore:0}]){
+    const fixed={...early,test}
+    expect(compareIdleLoss(fixed,idle,request)).toBe(fixed)
+  }
 })
 
 it('replays long timed courses through the final gate in both languages',()=>{

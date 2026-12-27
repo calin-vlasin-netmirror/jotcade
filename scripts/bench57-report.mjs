@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync,existsSync,writeFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
-import {classify,stats,groups,verifiedGameplay} from './bench57-stats.mjs'
+import {benchmarkEvidence,benchmarkKPIs,classify,stats,groups,verifiedGameplay} from './bench57-stats.mjs'
 
 import {benchmarkPaths} from './bench57-paths.mjs'
 const {root,previousRoot,rerun}=benchmarkPaths()
@@ -30,6 +30,7 @@ const summary={
 }
 if(process.argv[2]==='--status'){
   console.log(JSON.stringify({completed:total.n,active:inflight.map(r=>[r.id,r.phase,r.calls,r.repairs]),first:total.first,
+    kpis:benchmarkKPIs(rows,cases.length),
     repaired:total.repaired,rechecked:total.rechecked,success:total.success,failed:total.failed,partial:total.partial,
     dollars:total.cost/1e6,unknown:total.unknown,failures:failures.map(r=>[r.name,r.n]),cleaned:rows.filter(r=>r.removed).length,
     latest:finished.map(r=>r.finished).sort().at(-1)}))
@@ -107,7 +108,12 @@ for(const row of rows)if(row.manualFinding&&row.verifiedAll){
   row.inspection=row.manualFinding.startsWith('Abatere confirmată')?'mismatch':
     row.manualFinding.startsWith('Simplificare.')?'simplified':'reviewed'
 }
-const payload={versions,quality,started,ended,digest,...summary,comparison,rows}
+const kpis=benchmarkKPIs(rows,cases.length)
+if(kpis){
+  for(const row of rows)Object.assign(row,benchmarkEvidence(row))
+  console.log(JSON.stringify({kpis}))
+}
+const payload={versions,quality,kpis,started,ended,digest,...summary,comparison,rows}
 writeFileSync(root+'/results.json',JSON.stringify(payload,null,2))
 // Keep captures in the portable report only, outside the CSV and raw JSON.
 const screenshots={}
@@ -115,17 +121,45 @@ for(const row of rows.filter(r=>r.verifiedAll&&/^[23]d-\d\d$/.test(r.id))){
   const capture=root+'/games/'+row.id+'.png'
   if(existsSync(capture))screenshots[row.id]=readFileSync(capture).toString('base64')
 }
-const template=readFileSync(new URL('./bench57-template.html',import.meta.url),'utf8')
+let template=readFileSync(new URL('./bench57-template.html',import.meta.url),'utf8')
+if(kpis){
+  const indicators=[
+    ['Joc disponibil după o singură pornire',kpis.playableOnce],
+    ['Prima versiune jucabilă fără reparații',kpis.playableWithoutRepair],
+    ['Finalizare automată verificată',kpis.autonomousComplete],
+    ['Cerințe confirmate prin toate probele',kpis.strictAdherence],
+    ['Posibilă intervenție tehnică',kpis.technicalIntervention],
+  ]
+  const body=indicators.map(([label,m])=>{
+    const target=m.op===undefined?'—':(m.op==='<'?'&lt; ':'≥ ')+m.target+'%'
+    return '<tr><td>'+label+'</td><td>'+m.count+'/'+kpis.total+'</td><td>'+m.percent+
+      '%</td><td>'+target+'</td><td>'+(m.met==null?'—':m.met?'Da':'Nu')+'</td></tr>'
+  }).join('')
+  const latency=n=>n==null?'—':(n/1000).toLocaleString('ro-RO',{maximumFractionDigits:1})+' s'
+  const panel='<h2>Rezultate față de obiective</h2><div class="wrap"><table><thead><tr>'+
+    '<th>Indicator</th><th>Jocuri</th><th>Rezultat</th><th>Obiectiv</th><th>Atins</th></tr></thead><tbody>'+
+    body+'</tbody></table></div><p>Timp până la prima versiune jucabilă · mediană '+
+    latency(kpis.firstPlayableMs.p50)+' · P95 '+latency(kpis.firstPlayableMs.p95)+'. Reverificări ale prototipului · '+
+    kpis.verificationRetries+'.</p><small>Prima versiune trece simularea și poate fi jucată în timp ce verificarea continuă. '+
+    'Numărăm reparațiile de până la prima salvare separat de cele ulterioare. Pentru cerințe verificăm evaluarea promptului, '+
+    'fiecare mecanică și înfrângere planificată, reacția vizibilă și victoria repetabilă când există un final. '+
+    'Estimăm intervențiile tehnice prin încercările nefinalizate, cu excepția conflictelor explicite de concept. '+
+    'Toate ratele folosesc întregul set de prompturi.</small>'
+  template=template.replace('<div id="compare"',panel+'<div id="compare"')
+}
 writeFileSync(root+'/index.html',template.replace('__RESULTS__',()=>JSON.stringify({...payload,screenshots}).replaceAll('<','\\u003c')))
 const columns=['id','lang','dimension','complex','genre','prompt','title','engine','steps','index','version','verifiedVersion','starts','status','outcome','first','complete','saved','persisted','calls','repairs','runs','frames','checks','elapsedMs','costUSD','autoIncludedUSD','unknown','failure','error','review']
 if(comparison)columns.push('previousOutcome','previousCostUSD','deltaUSD','change','objectiveProof','winningInputs','winningTicks','inputSensitive','visualResponse','manualFinding')
 if(quality)columns.push('goal','promptMatched','repeatedWin','pixelResponse','verifiedAll','winEvidence','responseTick','responsePixels','inspection','requiredMechanics','passedMechanics','requiredLosses','passedLosses','allMechanics')
+if(kpis)columns.push('mode','firstPlayableVersion','early','firstPlayableMs','firstPlayableCostMicros','firstPlayableRepairs',
+  'verificationCalls','verificationRetries','playableOnce','playableWithoutRepair','autonomousComplete','strictAdherence','technicalIntervention')
 function cell(value){
   const text=String(value??'')
   return '"'+(/^[\s]*[-=+@]/.test(text)?"'":'')+text.replaceAll('"','""')+'"'
 }
 const records=rows.map(r=>{
-  const fields={...r,costUSD:(r.costMicros/1e6).toFixed(6),autoIncludedUSD:((r.automaticCostMicros??0)/1e6).toFixed(6)}
+  const fields={...r,firstPlayableVersion:r.firstPlayable?.version,early:r.firstPlayable?.early,
+    firstPlayableRepairs:r.firstPlayable?.repairs,costUSD:(r.costMicros/1e6).toFixed(6),autoIncludedUSD:((r.automaticCostMicros??0)/1e6).toFixed(6)}
   return columns.map(k=>cell(fields[k])).join(',')
 })
 writeFileSync(root+'/results.csv','\ufeff'+[columns.join(','),...records].join('\r\n')+'\r\n')

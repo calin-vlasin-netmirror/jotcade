@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useMemo, useState } from 'react'
 import { CheckCircle2, ChevronDown, CodeXml, Download, Files, Map as MapIcon, NotebookPen, Pencil } from 'lucide-react'
 import { checkProject, projectFiles } from './project'
 import { modelRecipes } from './recipes'
@@ -46,8 +46,8 @@ export function changedFiles(before:CreativeProject,after:CreativeProject) {
 }
 
 // Sources are text nodes, including script contents and generated filenames.
-export function ProjectPanel({project,before,apply,disabled,collapsed}:{
-  project:CreativeProject;before?:CreativeProject;apply?:(next:CreativeProject)=>void;disabled?:boolean;collapsed?:boolean
+export function ProjectPanel({project,before,apply,disabled,collapsed,onOccupied}:{
+  project:CreativeProject;before?:CreativeProject;apply?:(next:CreativeProject)=>void;disabled?:boolean;collapsed?:boolean;onOccupied?:(occupied:boolean)=>void
 }) {
   const [selection,setSelection]=useState('')
   const [showSource,setShowSource]=useState(!!apply&&!collapsed)
@@ -59,6 +59,11 @@ export function ProjectPanel({project,before,apply,disabled,collapsed}:{
   const changes=useMemo(()=>before?changedFiles(before,project):[],[before,project])
   const selected=files.find(file=>file.path===selection)??files[0]
   const [open,setOpen]=useState(!!apply&&!collapsed)
+  useLayoutEffect(()=>{
+    if(!open||!onOccupied)return
+    onOccupied(true)
+    return ()=>onOccupied(false)
+  },[open,onOccupied])
   return <details className="project-browser" open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary aria-label="Project files">
       <Files aria-hidden="true"/>Project files

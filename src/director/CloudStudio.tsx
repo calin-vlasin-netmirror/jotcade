@@ -303,7 +303,7 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
         {!record?<>{!advanced?<div className="cb-ready">
           <Cloud aria-hidden="true"/>
           <div><strong>Autonomous Build</strong>
-            <p>Play your private draft as soon as it passes simulation. Studio tests it in a browser and checks screenshots in the background.</p>
+            <p>Play your first private draft while Studio tests gameplay, checks visuals and makes repairs in the background.</p>
             <button className="cb-link" onClick={()=>expand(true)}>Choose how to build</button></div>
         </div>:<div className="cb-modes" role="group" aria-label="Build mode">
           {modes.map(({id,name,icon:Icon,hint})=><button key={id} aria-pressed={mode===id} onClick={()=>choose(id)}>
@@ -366,7 +366,8 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
             <div>{playable.tested?<><strong><ShieldCheck aria-hidden="true"/> Tested v{playable.version}</strong>
               <small>{running?'Play while Studio works on the next change.':'This version passed its checks and is ready to play.'}</small></>:
               <><strong>Private draft v{playable.version} saved</strong>
-              <small>Simulation passed. {running?'You can play while checks continue.':'Browser review is incomplete. You can still play.'}</small></>}
+              <small>{running?'Play while checks continue in the background.':
+                record.phase==='review'?'Browser review is incomplete. You can still play.':'Checks are incomplete. You can still play.'}</small></>}
             </div>
             <a className="play-build" onClick={openBuild} href={playable.href}><Play aria-hidden="true"/>Play draft</a>
           </div>}
@@ -398,7 +399,8 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
             {design&&record.index+1<design.steps.length&&<button className="outline" onClick={()=>void act('run',{all:true})}>Run remaining</button>}
             <button className="primary" onClick={()=>void act('run')}><Sparkles aria-hidden="true"/>Build step {record.index+1}</button></>}
           {stopped&&<button className="primary" onClick={()=>void act('retry',canGuide&&guidance.trim()?{guidance:guidance.trim()}:{})}>
-            <RefreshCw aria-hidden="true"/>{record.phase==='design'?'Retry planning':record.phase==='review'?'Retry review':'Retry step'}
+            <RefreshCw aria-hidden="true"/>{record.phase==='design'?'Retry planning':record.phase==='review'?'Retry review':
+              record.phase==='verify'||record.phase==='contract'?'Retry checks':'Retry step'}
           </button>}
           {running&&<button className={playable?'outline':'primary'} onClick={close}>Continue in background</button>}
         </BuildActions>}

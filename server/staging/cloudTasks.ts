@@ -5,6 +5,7 @@ import type { DedicatedEngine } from '../../src/director/engines'
 import type { PlaytestReport } from '../../src/creative/playtest'
 import type { VisualReview } from '../vision'
 export type CloudTask = {
+  preview?:boolean; deferMechanics?:boolean
   responseProbe?:ResponseProbe
   appearance?:Pick<import('../../src/projects').Draft,'artwork'|'kit'>
   files?:Record<string,string>
@@ -13,5 +14,5 @@ export type CloudTask = {
   directorBrief?:string; witnesses?:Witness[]
   retryAssembly?:boolean; runtimeRepair?:boolean; sampleAgain?:boolean; index:number; base?:GameConfig; engine?:DedicatedEngine; art?:number|null; repair?:string; recovery?:string
 }
-export type Candidate={responseProbe?:ResponseProbe;needsChallengeRepair?:boolean;balance?:import('../../src/director/balance').BalanceReport;witnesses?:Witness[];config:GameConfig;art?:number|null;playtest:PlaytestReport;memory:DesignMemory;repaired:boolean}
-export type TaskOutput = {design?:GameDesign;candidate?:Candidate;visual?:VisualReview;error?:string;rebuild?:boolean;outputLimit?:boolean;diagnostic?:string}
+export type Candidate={provisional?:boolean;responseProbe?:ResponseProbe;needsChallengeRepair?:boolean;balance?:import('../../src/director/balance').BalanceReport;witnesses?:Witness[];config:GameConfig;art?:number|null;playtest:PlaytestReport;memory:DesignMemory;repaired:boolean}
+export type TaskOutput = {pendingMechanics?:import('../director/design').PendingMechanics;design?:GameDesign;candidate?:Candidate;visual?:VisualReview;error?:string;rebuild?:boolean;outputLimit?:boolean;diagnostic?:string}

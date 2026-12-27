@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Palette, FlaskConical, Bot, Box, Camera, ChevronsRight, ChevronsUp, Clock3, Coins, Crosshair, Crown, Gamepad2, Magnet, Map, Maximize, Minimize, Moon, MoveHorizontal, RotateCcw, Shield, Sparkles, Square, Store, Undo2, Volume2, Waves } from 'lucide-react'
 import { worldGame, type Game } from './catalog'
 import {controlGuide} from './creative/free/controlGuide'
@@ -30,6 +30,7 @@ const LookEditor=lazy(()=>import('./creative/free/LookEditor'))
 const PlayLab=lazy(()=>import('./creative/PlayLab'))
 
 type Props = { bench?:import('react').ReactNode; draft: Draft; hidden?: boolean; onStyle?:(style:ArtStyle)=>void; busy?:boolean; project?:PlayerProps['project']; playtest?:PlaytestReport
+  onOccupied?:(occupied:boolean)=>void
   onLook?:(next:import('./creative/types').CreativeProject)=>void; pinScope?:string; onReview?:(message:string)=>void; initialStage?:number; onStageChange?:(index:number)=>void; previewScenery?:boolean }
 
 function StagePicker({stages,index,choose,shop,quests,npcChat,scene}:{stages:StageSpec[];index:number;choose:(i:number)=>void;shop?:boolean;quests?:boolean;npcChat?:boolean;scene?:Scene3D}) {
@@ -108,7 +109,7 @@ function PreviewSession(props:Props){
   return <Panel key={props.hidden?'hidden':'visible'} {...props} recording={recording}/>
 }
 
-function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest, initialStage, onStageChange, previewScenery, pinScope, onReview, recording }: Props & Capture) {
+function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest, initialStage, onStageChange, previewScenery, pinScope, onReview, recording, onOccupied }: Props & Capture) {
   const scope = useRef<HTMLElement>(null)
   const unlockAudio = usePreviewAudio(scope)
   const poster = useRef<HTMLButtonElement>(null)
@@ -117,6 +118,12 @@ function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest,
   const [testing,test]=useState(false)
 
   const [expanded, setExpanded] = useState(false)
+  const occupied=!!session||expanded||testing||styling
+  useLayoutEffect(()=>{
+    if(!occupied||!onOccupied)return
+    onOccupied(true)
+    return ()=>onOccupied(false)
+  },[occupied,onOccupied])
   const { title, description, config, art } = draft
   const kit=activeKit(draft)
   const world = worldGame(config)

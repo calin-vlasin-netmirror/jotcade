@@ -29,6 +29,7 @@ import type {PlaytestReport} from '../../src/creative/playtest'
 
 import {buildDedicated} from '../director/dedicated'
 import {isDedicated} from '../../src/director/engines'
+import {repairMechanics} from '../director/design'
 import {buildStage, designGame, repairDiagnostic} from '../director'
 import type {BrowserWorker} from '@cloudflare/puppeteer'
 import type {PlayerAssets} from '../vision/browser'
@@ -224,9 +225,18 @@ export default {
           const world=base&&'kind' in base?base:undefined
           if(kind==='design'){
             const brief={prompt,format,memory,directorBrief,prior:revision?design:undefined,revision,inferredPlan:task.inferredPlan}
-            return result({design:await designGame(engine?{...brief,engine,base,art}:{...brief,base:world,autoRoute:task.autoRoute===true&&!base&&!revision},key,fetch,record)})
+            let pendingMechanics:TaskOutput['pendingMechanics']
+            const plan=await designGame(engine?{...brief,engine,base,art}:{...brief,base:world,autoRoute:task.autoRoute===true&&!base&&!revision},
+              key,fetch,record,task.deferMechanics&&!engine&&!base&&!revision&&task.inferredPlan?
+                reason=>{pendingMechanics=reason}:undefined)
+            return result({design:plan,pendingMechanics})
           }
           if(!design?.steps[index])return failure(400,'Choose a design step.')
+          if(kind==='contract'){
+            if(engine||index!==0||!task.inferredPlan||design.mechanics)
+              return failure(400,'Choose an initial automatic design.')
+            return result({design:await repairMechanics(prompt,design,key,fetch,record)})
+          }
           if(kind==='review'){
             if(!base||!engine&&!world?.creative)return failure(400,'The preview is missing.')
             const step=design.steps[index]
@@ -243,25 +253,28 @@ export default {
             if(!visual.providerAttempted&&meter==='unknown')record({inputTokens:0,outputTokens:0,cachedTokens:0})
             return result({visual})
           }
-          if(kind!=='build'&&kind!=='repair')return failure(400,'Unknown build stage.')
+          if(kind!=='build'&&kind!=='repair'&&kind!=='verify')return failure(400,'Unknown build stage.')
+          if(kind==='verify'&&(engine||!world?.creative||!task.inferredPlan||index!==0||repair))
+            return failure(400,'The saved preview is missing.')
           const input={prompt,design,index,memory,repair,directorBrief,recovery:task.recovery,runtimeRepair:task.runtimeRepair,inferredPlan:task.inferredPlan}
           return result({candidate:engine?
             await buildDedicated(engine,{...input,base,art},key,fetch,record):
-            await buildStage({...input,base:world,witnesses,retryAssembly:task.retryAssembly,components:true},key,fetch,record)})
+            await buildStage({...input,base:kind==='verify'?undefined:world,resume:kind==='verify'?world?.creative:undefined,
+              preview:kind==='build'&&task.preview,witnesses,retryAssembly:task.retryAssembly,components:true},key,fetch,record)})
         }catch(error){
           // A fully metered but unusable AI output can use the existing
           // bounded recovery policy. The queue rechecks billing, version,
           // mode and attempt count. Never retry unknown delivery or refusals.
           if(error instanceof OutputLimitError||error instanceof InvalidPlaytest){
             const reason=error instanceof OutputLimitError?'The generated response reached its output limit.':'The AI playtest report was invalid.'
-            const recover=(task.kind==='build'||task.kind==='repair')&&!task.engine&&meter!=='unknown'
+            const recover=(task.kind==='build'||task.kind==='repair'||task.kind==='verify')&&!task.engine&&meter!=='unknown'
             return result({error:reason+' Your last saved version is safe.',...(recover?{rebuild:true}:{}),
               ...(recover&&error instanceof OutputLimitError?{outputLimit:true}:{})},recover?422:502)
           }
           if(error instanceof PreviewError && (error.status===422||error.status===400||error.status===413))
             return result({error:error.message.slice(0,320),
               // Other provider failures and unsupported requests are terminal.
-              ...((task.kind==='build'||task.kind==='repair')&&error.status===422&&
+              ...((task.kind==='build'||task.kind==='repair'||task.kind==='verify')&&error.status===422&&
                 (error.issue==='playtest'||error.issue==='no_change'||error.issue==='rules')?
                 {rebuild:true,diagnostic:repairDiagnostic(error)}:{})},error.status)
           return result({error:error instanceof PreviewError&&error.issue==='format'?

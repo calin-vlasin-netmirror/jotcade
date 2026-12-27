@@ -2,6 +2,8 @@ import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {afterEach,beforeEach,expect,test,vi} from 'vitest'
 import {BuildNotice,noticeHandles,playableDraft,playDuringBuild} from './BuildNotice'
+import {previewTarget,BuildPreviewStatus} from './BuildPreview'
+import type {Project} from '../projects'
 import type {BuildRecord} from './jobs'
 
 function storage(){
@@ -78,6 +80,28 @@ function notice(job:BuildRecord){
   const noop=()=>{}
   return renderToStaticMarkup(createElement(BuildNotice,{job,change:noop,open:noop,dismiss:noop}))
 }
+
+test('the inline preview follows only versions from the active autonomous job',()=>{
+  expect(previewTarget({...first,phase:'verify'})).toEqual({id:first.projectId,version:1,verified:false})
+  expect(previewTarget(complete)).toEqual({id:first.projectId,version:1,verified:true})
+  for(const patch of [{projectId:undefined},{mode:'professional'} as const,{currentVersion:2},{version:2},{playableVersion:undefined}]){
+    expect(previewTarget({...first,...patch})).toBeUndefined()
+  }
+  expect(previewTarget({...complete,index:0,status:'running'})).toBeUndefined()
+})
+
+test('a playable version comes before full verification and is distinct from an upgrade waiting for play to stop',()=>{
+  const game={id:first.projectId,version:1,reviewPending:true} as Project
+  const render=(job:BuildRecord)=>renderToStaticMarkup(createElement(BuildPreviewStatus,{job,game,editor:true,open:()=>{}}))
+  const provisional:BuildRecord={...first,phase:'verify'}
+  expect(notice(provisional)).toContain('Testing in background')
+  expect(notice({...provisional,status:'stopped'})).toContain('Checks paused')
+  expect(render(provisional)).toContain('Private v1 · Checks pending')
+  expect(render({...provisional,status:'stopped'})).toContain('Checks paused')
+  expect(render({...first,phase:'repair'})).toContain('Repairing')
+  expect(render(complete)).toContain('Verified')
+  expect(render({...first,version:2,playableVersion:2})).toContain('Private v1 · v2 ready when you finish')
+})
 
 test('the first simulated version can be played without waiting for a verified milestone',()=>{
   const html=notice(first)

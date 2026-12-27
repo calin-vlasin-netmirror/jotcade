@@ -59,6 +59,12 @@ test('timing evidence requires a real positive target and an idle comparison and
     .toContain('"actions":["a","wait 30"]')
   expect(measure('if(i.right)s.x++;if(tick===48&&s.x===0)lose();',{actions:'wait 25',field:'lost',op:'eq',value:1}))
     .toContain('tick 48 while idle')
+  const late={...score,actions:'right 20;wait 10;left 10;wait 20',value:100}
+  const race='if(i.right)s.x++;if(tick===220){if(s.x>0){score(100);win();}else lose();}'
+  expect(measure(race,late)).toContain('"actions":["right 20","wait 10","left 10","wait 560"]')
+  expect(measure(race,late,[late])).toBeUndefined()
+  expect(measure('if(i.right)s.x++;if(tick===220){score(100);win();}',late)).toBeUndefined()
+  expect(measure(race,{...late,value:101})).toBeUndefined()
   expect(score.actions).toBe('right 2')
 })
 

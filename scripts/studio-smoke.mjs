@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {chooseQuickBuild} from './studio-controls.mjs'
+import {chooseQuickBuild,openCreateOptions} from './studio-controls.mjs'
 import { checkReleases } from './check-releases.mjs'
 import { runPlayers } from './player-smoke.mjs'
 import { randomBytes, randomInt } from 'node:crypto'
@@ -104,7 +104,7 @@ export async function runStudio({ origin = staging, username, password }) {
     phase = 'edit a prompt and open chat without requesting an AI response'
     const idea = 'O navă mică strânge cinci stele. Cum facem jocul mai interesant?'
     await label(owner, 'Game idea').fill('First idea')
-    await button(owner, 'Create game').click()
+    await openCreateOptions(owner)
     await label(dialog(owner), 'Edit game idea').fill(idea)
     await button(dialog(owner), 'Open Studio chat').click()
     const message = label(owner, 'Message Jotcade AI')
@@ -123,7 +123,7 @@ export async function runStudio({ origin = staging, username, password }) {
     phase = 'save manual preview'
     const prompt = 'A private test idea for a fox on the rooftops.'
     await label(owner, 'Game idea').fill(prompt)
-    await button(owner, 'Create game').click()
+    await openCreateOptions(owner)
     await button(owner, 'Runner').click()
     await button(owner, 'Preview settings').click()
     await button(owner, 'Save game').click()

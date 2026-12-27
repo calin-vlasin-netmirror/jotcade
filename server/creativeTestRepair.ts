@@ -101,7 +101,10 @@ function timedPredictions(test:Interaction){
   if(!active&&test.field!=='lost')return []
   const commands=providerInteraction(test).actions
   const last=commands.at(-1)!.split(' ')[0]
-  const extra=terminal?remaining:Math.min(remaining,HZ)
+  // A reward at the end of a course may be many seconds after the
+  // final user action. Keep the same input path and the same trial count.
+  // Extend only an already released score prediction through the horizon.
+  const extra=terminal||test.field==='score'&&last==='wait'?remaining:Math.min(remaining,HZ)
   const paths=new Set<string>()
   const extend=(by:number)=>{
     if(last==='tap'||/^[abc]$/.test(last)&&steps.at(-1)!.duration===1)paths.add(test.actions+';wait '+by)

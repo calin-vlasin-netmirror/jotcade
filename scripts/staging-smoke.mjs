@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {openCreateOptions} from './studio-controls.mjs'
 import limits from '../src/staging-limits.json' with { type: 'json' }
 import { randomBytes } from 'node:crypto'
 import { readFileSync, existsSync, mkdirSync } from 'node:fs'
@@ -113,7 +114,7 @@ try {
   await page.goto(origin)
   if (live) await page.getByRole('link', {name:'My Games'}).waitFor()
   await page.getByLabel('Game idea').fill('Make a slow 30-second fox runner with double jump and sparse gaps.')
-  await page.getByText('Create game').click()
+  await openCreateOptions(page)
   const button = page.getByRole('button', { name: 'Generate with OpenAI' })
   if (enabled && !live) await page.getByRole('button',{name:'Log in to generate'}).waitFor()
   else if (enabled) await button.waitFor()

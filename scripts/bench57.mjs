@@ -121,9 +121,14 @@ async function run(slot){
       assert(job?.id&&job.prompt===t.prompt&&job.mode==='autonomous','Missing or ambiguous job')
       for(;;){
         if(row.events.at(-1)?.seq!==job.seq){
-          const {seq,status,index,phase,costMicros,automaticCostMicros,calls,unknown,version,verifiedVersion,playableVersion,repairs,progress,recovery}=job
-          row.events.push({seq,status,index,phase,calls,version,verifiedVersion,playableVersion,costMicros,automaticCostMicros,unknown,repairs,progress,recovery,ms:Date.now()-start})
+          const {seq,status,index,phase,costMicros,automaticCostMicros,calls,unknown,version,verifiedVersion,playableVersion,
+            repairs,progress,recovery,firstPlayable,verificationCalls=0}=job
+          // These counts are cumulative. The cost at first play and the
+          // verification calls already belong to the job's total receipt.
+          row.events.push({seq,status,index,phase,calls,version,verifiedVersion,playableVersion,firstPlayable,
+            verificationCalls,costMicros,automaticCostMicros,unknown,repairs,progress,recovery,ms:Date.now()-start})
           Object.assign(row,{status,index,phase,calls,version,verifiedVersion,costMicros,automaticCostMicros,unknown,repairs,
+            mode:job.mode,firstPlayable,verificationCalls,
             engine:job.engine??job.design?.assembly??'creative',format:job.design?.format,steps:job.design?.steps.length,
             title:job.design?.title,goal:job.design?.steps?.at(-1)?.check,mechanics:job.design?.mechanics,
             milestones:job.milestones,error:job.error,review:job.review,elapsedMs:job.updated-job.created})

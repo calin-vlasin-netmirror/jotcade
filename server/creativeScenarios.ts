@@ -235,6 +235,22 @@ export function playScenarios(project:CreativeProject,tests:Scenario[]){
   return results
 }
 
+// A reviewer may guess when an unattended game ends. Only a new reviewer
+// prediction can use this evidence. Creator checks, inherited assertions,
+// and the real survival, victory and mechanic gates are independent.
+export function compareIdleLoss(trial:Trial,sample:Trial|undefined,brief:string):Trial{
+  const {test}=trial
+  if(!sample||sample.result!=='observed'||sample.status!=='lost'||sample.ticks<=trial.ticks||
+    sample.test.actions!=='wait 600'||trial.result!=='miss'||trial.status!=='running'||
+    test.expect!=='lost'||test.atTick!==undefined||test.finalScore!==undefined||test.perGate!==undefined||
+    !/^wait(?: +\d+)?$/i.test(test.actions.trim()))return trial
+  // Fail closed on timing, numeric or prescribed inputs. Ignore dimension tags.
+  const words=normalize(brief+' '+test.name).replace(/\b[23]d\b/g,'')
+  if(/\d|\b(?:ticks?|frames?|cadre|seconds?|secs?|minutes?|mins?|secund\w*|minut\w*|deadline|exact\w*|within|before|after|dupa|inainte|asteapta|wait|idle|fara comenzi|without input)\b/.test(words))return trial
+  return {...sample,test:{...test,actions:'wait '+sample.ticks},result:'matched',
+    outcome:trial.outcome+'. Continued without input: '+sample.outcome}
+}
+
 // A short opening probe is poor evidence for a racing game. Sample a
 // sustained drive and, where available, a drive with Space held. Both
 // start from spawn and share one bounded simulation budget. A collision

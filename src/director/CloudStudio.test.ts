@@ -63,6 +63,17 @@ const reviewing:Partial<BuildRecord>={
   index:0,milestones:[],status:'running',phase:'review',version:1,playableVersion:1,projectId:'first-game',
 }
 
+test('a provisional preview is playable without claiming simulation passed',()=>{
+  const job={...reviewing,phase:'verify'} as const
+  const running=render({},'runner',job)
+  expect(running).toContain('Play while checks continue in the background.')
+  expect(running).not.toContain('Simulation passed')
+  const paused=render({},'runner',{...job,status:'stopped'})
+  expect(paused).toContain('Checks paused')
+  expect(paused).toContain('Retry checks')
+  expect(paused).not.toContain('Retry review')
+})
+
 test.each([undefined,'runner','arena','fps'] as const)('a %s draft can open before browser review without claiming a verified step',engine=>{
   const html=render({},engine,{...reviewing,engine})
   expect(html).toContain('Testing in background · 0 of 1 verified')

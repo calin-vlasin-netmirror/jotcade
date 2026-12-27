@@ -3,8 +3,8 @@ import {Cloud,Play,X} from 'lucide-react'
 import type {BuildRecord} from './jobs'
 import {api} from '../projects'
 
-type Props={job:BuildRecord;change:(job:BuildRecord)=>void;open:()=>void;dismiss:()=>void}
-const phases={design:'Planning',build:'Building & testing',review:'Checking visuals',repair:'Repairing'}
+type Props={job:BuildRecord;change:(job:BuildRecord)=>void;open:()=>void;dismiss:()=>void;showing?:boolean}
+const phases={design:'Planning',build:'Building your game',contract:'Preparing checks',verify:'Testing gameplay',review:'Checking visuals',repair:'Repairing'}
 const status={complete:'Draft ready',ready:'Plan ready',stopped:'Build paused',cancelled:'Stopped'}
 
 type NoticeState={job?:BuildRecord;active:boolean}
@@ -46,14 +46,30 @@ export function useBuildNotices(owner:string|undefined,thread:string,projectId:s
     const token=++generation.current
     setState({scope,active:false})
     if(!handles)return
-    void handles.restore(async id=>
-      (await api<{build:BuildRecord}>('/api/builds',{action:'status',id})).build
-    ).then(result=>{
-      if(result&&token===generation.current)setState({...result,scope})
-    }).catch(()=>{/* The creator can still open My builds. */})
-    return ()=>{generation.current++}
+    let timer:number,attempt=0
+    const restore=async()=>{
+      if(token!==generation.current)return
+      try{
+        const result=await handles.restore(async id=>
+          (await api<{build:BuildRecord}>('/api/builds',{action:'status',id})).build)
+        if(result&&token===generation.current)setState({...result,scope})
+      }catch(error){
+        if(token!==generation.current||attempt>=2||error instanceof Error&&'status' in error&&
+          [401,403,404].includes(Number(error.status)))return
+        timer=window.setTimeout(restore,1500*2**attempt++)
+      }
+    }
+    void restore()
+    return ()=>{generation.current++;window.clearTimeout(timer)}
   },[scope,handles])
   const cloudJob=scope&&state.scope===scope?state.job:undefined
+  useEffect(()=>{
+    // An inline preview can open its editor even after another conversation
+    // changed the account's most recent build.
+    if(!owner||projectId||!cloudJob?.projectId)return
+    const project=noticeHandles(owner,cloudJob.projectId)
+    try{if(sessionStorage.getItem(project.key)===null)project.save(cloudJob.id)}catch{/* Optional. */}
+  },[owner,projectId,cloudJob?.projectId,cloudJob?.id])
   const setCloudActive=useCallback((active:boolean)=>{
     setState(prev=>prev.scope===scope&&prev.active!==active?{...prev,active}:prev)
   },[scope])
@@ -98,8 +114,8 @@ export function playDuringBuild(job:BuildRecord){
 
 export function buildLabel(job:BuildRecord){
   if(job.currentVersion!==undefined&&job.currentVersion!==job.version)return 'Draft changed'
-  if(playableDraft(job)&&(job.phase==='repair'||job.phase==='review')){
-    if(job.status==='stopped')return job.phase==='repair'?'Repair paused':'Review paused'
+  if(playableDraft(job)&&job.phase!=='design'&&job.phase!=='build'){
+    if(job.status==='stopped')return job.phase==='repair'?'Repair paused':job.phase==='review'?'Review paused':'Checks paused'
     if(job.status==='running')return job.phase==='repair'?'Repairing in background':'Testing in background'
   }
   if(job.status==='ready'&&job.index>0)return 'Paused'
@@ -120,16 +136,16 @@ export function useBuildStatus(job:BuildRecord|undefined,change:(job:BuildRecord
   useEffect(()=>{
     setProblem('')
     if(!job||job.status!=='running')return
-    let active=true,timeout:number
+    let active=true,reading=false,timeout:number
     const poll=async()=>{
-      if(!active)return
-      if(document.hidden){timeout=window.setTimeout(poll,4500);return}
+      if(!active||document.hidden||reading)return
+      reading=true
       try{
         const {build}=await api<{build:BuildRecord}>('/api/builds',{action:'status',id:job.id})
         if(!active)return
         if(build.id!==job.id||build.seq<job.seq){timeout=window.setTimeout(poll,interval);return}
         setProblem('')
-        if(build.seq>job.seq||build.status!==job.status||build.currentVersion!==job.currentVersion||
+        if(build.seq>job.seq||build.status!==job.status||build.currentVersion!==job.currentVersion||build.projectId!==job.projectId||
           build.verifiedVersion!==job.verifiedVersion||build.playableVersion!==job.playableVersion)change(build)
         else timeout=window.setTimeout(poll,interval)
       }catch(error){
@@ -140,10 +156,15 @@ export function useBuildStatus(job:BuildRecord|undefined,change:(job:BuildRecord
         }
         setProblem('Reconnecting…')
         timeout=window.setTimeout(poll,5000)
-      }
+      }finally{reading=false}
     }
+    const resume=()=>{
+      window.clearTimeout(timeout)
+      if(!document.hidden)void poll()
+    }
+    document.addEventListener('visibilitychange',resume)
     timeout=window.setTimeout(poll,interval)
-    return ()=>{active=false;window.clearTimeout(timeout)}
+    return ()=>{active=false;window.clearTimeout(timeout);document.removeEventListener('visibilitychange',resume)}
   },[job,change,interval])
   return problem
 }
@@ -158,19 +179,19 @@ export function openBuild(event:MouseEvent<HTMLAnchorElement>){
   location.reload()
 }
 
-export function BuildNotice({job,change,open,dismiss}:Props){
-  const problem=useBuildStatus(job,change,3200)
+export function BuildNotice({job,change,open,dismiss,showing}:Props){
+  const problem=useBuildStatus(job,change,job.mode==='autonomous'&&!job.projectId?1000:2400)
   const playable=playDuringBuild(job)
   const stale=job.currentVersion!==undefined&&job.version!==job.currentVersion
   const label=!stale&&job.status==='running'&&job.pauseRequested?'Pausing after this step':buildLabel(job)
   const count=job.design&&job.index+'/'+job.design.steps.length+' verified'
-  return <div className="flow-background" data-playable={!!playable}>
+  return <div className="flow-background" data-playable={!!playable&&!showing}>
     <button onClick={open}><Cloud aria-hidden="true"/><span role="status">{problem||label}
       {playable?<small>v{playable.version} {playable.tested?'tested':'saved'}{count&&' · '+count}</small>:!problem&&!stale&&count?' · '+count:''}</span></button>
-    {playable&&<a className="play-build" onClick={openBuild} href={playable.href}><Play aria-hidden="true"/>Play draft</a>}
+    {playable&&!showing&&<a className="play-build" onClick={openBuild} href={playable.href}><Play aria-hidden="true"/>Play draft</a>}
     {job.projectId&&job.verifiedVersion&&job.verifiedVersion!==(job.currentVersion??job.version)?
       <a onClick={openBuild} href={'/studio/'+job.projectId+'#versions'}>Tested v{job.verifiedVersion}</a>:
-      !playable&&job.projectId&&(stale||job.index>0||job.verifiedVersion)&&
+      !playable&&(!showing||stale)&&job.projectId&&(stale||job.index>0||job.verifiedVersion)&&
         <a onClick={openBuild} href={'/studio/'+job.projectId+'#preview'}>{stale?'Open latest draft':'Open draft'}</a>}
     <button aria-label="Hide build status" title="Hide status. Any running build continues." onClick={dismiss}><X aria-hidden="true"/></button>
   </div>

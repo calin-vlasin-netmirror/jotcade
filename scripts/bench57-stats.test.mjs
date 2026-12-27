@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {classify,stats,groups,verifiedGameplay} from './bench57-stats.mjs'
+import {benchmarkEvidence,benchmarkKPIs,classify,stats,groups,verifiedGameplay} from './bench57-stats.mjs'
 import {benchmarkPaths} from './bench57-paths.mjs'
 
 test('each paid rerun uses an isolated directory and the immediately preceding baseline',()=>{
@@ -87,4 +87,81 @@ test('report checks still pending human review separately from a successful auto
   const r=classify({...clean,milestones:[{...stage,issues:['Unverified'],issueCount:1}]})
   assert.equal(stats([r]).unverified,1)
   assert.equal(r.complete,true)
+})
+
+const evidence=['Prompt coverage','Repeatable victory','Visual response','Browser response',
+  'Mechanic 1 · won','Mechanic 2 · lost'].map(role=>({role,passed:true,note:role}))
+const finalStage={...stage,version:1,won:true,evidence,browser:{...stage.browser,response:{tick:9,pixels:40}}}
+const early={...clean,mode:'autonomous',calls:4,verificationCalls:1,repairs:0,goal:'win',
+  firstPlayable:{version:1,early:true,elapsedMs:8000,repairs:0,costMicros:6000},
+  mechanics:[{effect:'won'},{effect:'lost'}],milestones:[finalStage]}
+const measure=row=>benchmarkEvidence(classify(row))
+
+test('one early verification operation is planned, extra attempts and contract repairs are not',()=>{
+  const approved=classify({...early,events:[{phase:'verify',verificationCalls:1},{phase:'review',verificationCalls:1}]})
+  assert.equal(approved.first,true)
+  assert.equal(approved.verificationRetries,0)
+  assert.equal(stats([approved]).calls,4)
+  assert.equal(stats([approved]).cost,12000)
+  const extra=classify({...early,calls:5,verificationCalls:2})
+  assert.equal(extra.outcome,'rechecked')
+  assert.equal(extra.verificationRetries,1)
+  assert.equal(classify({...early,calls:4,verificationCalls:2}).first,false)
+  assert.equal(classify({...early,verificationCalls:0}).first,false)
+  assert.equal(classify({...early,events:[{phase:'contract'},{phase:'verify'}]}).outcome,'repaired')
+  const regular={...early,calls:3,verificationCalls:0,firstPlayable:{...early.firstPlayable,early:false}}
+  assert.equal(classify(regular).first,true)
+  assert.equal(classify({...regular,calls:4,verificationCalls:1}).outcome,'rechecked')
+  assert.equal(benchmarkKPIs([classify(clean)]),undefined)
+})
+
+test('a real private playable checkpoint survives later repairs or a failed review, never proving completion',()=>{
+  const stopped={...early,status:'stopped',index:0,verifiedVersion:undefined,milestones:[],persisted:false,repairs:1}
+  assert.deepEqual(measure(stopped),{playableOnce:true,playableWithoutRepair:true,
+    firstPlayableMs:8000,firstPlayableCostMicros:6000,autonomousComplete:false,strictAdherence:false,technicalIntervention:true})
+  const fixed=measure({...stopped,firstPlayable:{...early.firstPlayable,repairs:1}})
+  assert.equal(fixed.playableOnce,true)
+  assert.equal(fixed.playableWithoutRepair,false)
+  for(const patch of [{starts:2},{saved:false},{savedFormat:'3d'},{mode:'professional'},{firstPlayable:undefined},
+    ...[{version:2},{costMicros:13000},{elapsedMs:-1},{elapsedMs:17000},{repairs:2}].map(r=>({firstPlayable:{...early.firstPlayable,...r}}))]){
+    assert.equal(measure({...stopped,...patch}).playableOnce,false)
+  }
+})
+
+test('strict adherence needs every independent final receipt and no unresolved issues',()=>{
+  assert.equal(measure(early).strictAdherence,true)
+  for(const removed of evidence){
+    const incomplete=measure({...early,milestones:[{...finalStage,evidence:evidence.filter(e=>e!==removed)}]})
+    assert.equal(incomplete.autonomousComplete,true)
+    assert.equal(incomplete.strictAdherence,false)
+  }
+  for(const patch of [{mechanics:undefined},{mechanics:[]},{inspection:'mismatch'},{inspection:'simplified'},
+    ...[{evidence:[...evidence,evidence[0]]},{issueCount:1},{won:false},{version:2},{browser:stage.browser}]
+      .map(m=>({milestones:[{...finalStage,...m}]}))])
+    assert.equal(measure({...early,...patch}).strictAdherence,false)
+  const open={...early,goal:'controls',mechanics:[{effect:'change'}],milestones:[{...finalStage,won:false,
+    evidence:[evidence[0],evidence[2],evidence[3],{role:'Mechanic 1 · change',passed:true,note:'Moved'}]}]}
+  assert.equal(measure(open).strictAdherence,true)
+  assert.equal(verifiedGameplay(classify(open)).verifiedAll,false)
+})
+
+test('goals use the entire cohort and a strict intervention threshold even at exactly two percent',()=>{
+  const stopped={...early,status:'stopped',index:0,milestones:[]}
+  const conflict={...stopped,status:'ready',conflicts:['Two mutually exclusive endings']}
+  const sample=[...Array(90).fill(early),...Array(5).fill(conflict),
+    ...Array(3).fill({...conflict,saved:false}),...Array(2).fill({...stopped,saved:false})].map(classify)
+  const rates=benchmarkKPIs(sample)
+  assert.deepEqual(rates.playableOnce,{count:95,percent:95,op:'>=',target:95,met:true})
+  assert.equal(rates.playableWithoutRepair.count,95)
+  assert.equal(rates.autonomousComplete.met,true)
+  assert.deepEqual(rates.strictAdherence,{count:90,percent:90,op:'>=',target:90,met:true})
+  assert.deepEqual(rates.technicalIntervention,{count:2,percent:2,op:'<',target:2,met:false})
+  assert.deepEqual(rates.firstPlayableMs,{p50:8000,p95:8000})
+  sample[99]=classify(conflict)
+  assert.equal(benchmarkKPIs(sample).technicalIntervention.met,true)
+  const partial=benchmarkKPIs(sample.slice(0,90),100)
+  assert.equal(partial.finished,90)
+  assert.equal(partial.autonomousComplete.percent,90)
+  assert.equal(partial.autonomousComplete.met,null)
+  assert.equal(partial.technicalIntervention.met,null)
 })

@@ -81,7 +81,8 @@ try{
   await screen(page,'modes')
   report.stage='start'
   await button(professional?'Create design':'Start cloud build').click()
-  await button('Continue in background').waitFor()
+  if(professional)await button('Continue in background').waitFor()
+  else await page.locator('.flow-background').waitFor()
   await page.close()
   const {recent}=await action('history')
   assert.equal(recent.length,1)

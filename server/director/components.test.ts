@@ -70,6 +70,66 @@ function generate(s:ReturnType<typeof service>){
   return buildStage({prompt:brief,design:plan,index:0,inferredPlan:true,components:true},'test',s.send,s.record)
 }
 
+const fresh={prompt:brief,design:plan,index:0,inferredPlan:true,components:true}
+test('a real playable preview precedes QA, which reopens the exact files without rebuilding',async()=>{
+  const stage=service(garden(true),view)
+  const draft=await buildStage({...fresh,preview:true},'test',stage.send,stage.record)
+  expect(stage.send).toHaveBeenCalledTimes(2)
+  expect(draft).toMatchObject({provisional:true,playtest:{status:'partial'},memory:{verified:[]}})
+  expect(draft.playtest.checks.map(c=>c.requirement)).toEqual(['Visual response'])
+  const check=service(audit)
+  const tested=await buildStage({...fresh,resume:draft.config.creative},'test',check.send,check.record)
+  expect(check.send).toHaveBeenCalledTimes(1)
+  expect(tested.config).toEqual(draft.config)
+  expect(tested.provisional).toBeUndefined()
+  expect(tested.playtest.checks.map(c=>c.requirement)).toContain('Mechanic 3 · lost')
+  expect(tested.playtest.checks.map(c=>c.requirement)).toContain('Prompt coverage')
+})
+test('an early reviewer estimate is checked against actual idle defeat before asking for new files',async()=>{
+  const scenario=garden(true)
+  scenario.composition.systems[1].update=['if(i.pressB||tick>=188)lose();else '+finish]
+  const design:GameDesign={...plan,steps:[{...plan.steps[0],proofs:[{label:'Avoid the trap',control:'any',effect:'survive'}]}]}
+  const stage=service(scenario,view)
+  const draft=await buildStage({...fresh,design,preview:true},'test',stage.send,stage.record)
+  const check=service({...audit,tests:[{name:'Captured',actions:'wait 90',expect:'lost',score:0}]})
+  const tested=await buildStage({...fresh,design,resume:draft.config.creative},'test',check.send,check.record)
+  expect(check.send).toHaveBeenCalledTimes(1)
+  expect(check.payload(0).previous.join(' ')).toContain('lost, score 0 after 188 ticks')
+  expect(tested.config).toEqual(draft.config)
+  expect(tested.playtest.checks.find(c=>c.requirement==='Captured')).toMatchObject({
+    status:'matched',evidence:expect.stringMatching(/running.*90 ticks.*lost.*188 ticks/),
+  })
+  expect(tested.playtest.checks.some(c=>c.requirement==='Repeatable victory')).toBe(true)
+  expect(tested.playtest.checks.some(c=>c.requirement==='Mechanic 3 · lost')).toBe(true)
+})
+test('a background correction uses the running files, protects the original and replays every goal',async()=>{
+  const stage=service(garden(false),view)
+  const draft=await buildStage({...fresh,preview:true},'test',stage.send,stage.record)
+  const original=structuredClone(draft.config)
+  const check=service(audit,
+    {result:'inspect',edits:[],probes:[{actions:'right 10;a+b',field:'won'}]},
+    {result:'patch',probes:[],edits:[{id:'finish',before:finish+'else '+trap,after:trap+'else '+finish}]},audit)
+  const tested=await buildStage({...fresh,resume:draft.config.creative},'test',check.send,check.record)
+  expect(check.send).toHaveBeenCalledTimes(4)
+  expect(check.wire(1).text.format.name).toBe('jotcade_workspace_v1')
+  expect(check.payload(1).diagnostic).toContain('Mechanic 3 · lost')
+  expect(check.payload(2).observed[0].observed).toContain('Observed 1')
+  expect(tested.config).not.toEqual(original)
+  expect(draft.config).toEqual(original)
+  expect(tested.playtest.repaired).toBe(true)
+})
+test('a static picture cannot earn early access, and a damaged checkpoint cannot trigger a paid call',async()=>{
+  const stage=service(garden(true),{...view,draw:["circle(450,285,80,'#ffcc00');"]})
+  await expect(buildStage({...fresh,preview:true},'test',stage.send,stage.record)).rejects.toThrow()
+  expect(stage.send.mock.calls.length).toBeGreaterThan(2)
+  const source=service(garden(true),view)
+  const draft=await buildStage({...fresh,preview:true},'test',source.send,source.record)
+  draft.config.creative!.scripts[1].source='while(true){}'
+  const check=service()
+  await expect(buildStage({...fresh,resume:draft.config.creative},'test',check.send,check.record)).rejects.toThrow()
+  expect(check.send).not.toHaveBeenCalled()
+})
+
 test('a reviewer win route can disprove a bad builder prediction without a second generation',async()=>{
   const good=garden(true)
   const guessed={...good,composition:{...good.composition,tests:[idle,{...win,actions:['right 5','a']}]}}

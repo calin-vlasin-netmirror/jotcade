@@ -19,6 +19,7 @@ import {clearRecovery,expensiveRecovery,finishFragment,rebuildNote,repeatedRevie
 
 export type CloudEnv={ART_BUCKET?:R2Bucket;GENERATOR?:{fetch(request:Request):Promise<Response>};STAGING_TEST_MODE?:string}
 type Job=BuildRecord & RecoveryState & {
+  pendingMechanics?:TaskOutput['pendingMechanics']
   autoRoute?:boolean; manualRun?:boolean; inferredPlan?:boolean
   witnesses?:Witness[]; directorBrief?:string; guidance?:string
   draft?:Candidate; revision?:string; retryFeedback?:string; stepStarted?:number; fault?:string;resampled?:boolean;runtimeRepair?:boolean
@@ -59,7 +60,7 @@ export function remember(db:SqlStorage,id?:string):DesignMemory|undefined{
   return memory
 }
 function present(job:Job){
-  const {draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,witnesses,directorBrief,guidance,manualRun,autoRoute,
+  const {pendingMechanics,draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,witnesses,directorBrief,guidance,manualRun,autoRoute,
     inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,...build}=job
   return Response.json({build})
 }
@@ -174,6 +175,7 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
   const base=getBase(db,owner,job.projectId,job.version)
   if(base instanceof Response)return base
   if(action==='revise'&&job.design&&!job.index&&text(body.revision,900)){
+    delete job.pendingMechanics
     job.phase='design';job.revision=body.revision.trim();job.mode='professional'
     delete job.draft;delete job.retryFeedback;delete job.review;delete job.fault;delete job.runtimeRepair
     clearRecovery(job);delete job.guidance;delete job.stepStarted;delete job.resampled;delete job.autoRoute;delete job.inferredPlan
@@ -185,6 +187,7 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     job.design={...body.design}
     delete job.design.assembly
     delete job.design.mechanics
+    delete job.pendingMechanics
     // A new plan after a paused subtask is a creator edit. Retain its
     // verified base, but never reuse the old recovery budget or credit.
     clearRecovery(job);delete job.guidance;delete job.stepStarted;delete job.inferredPlan
@@ -193,7 +196,7 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
   }else if(action==='run'&&job.status==='ready'&&job.design){
     if(job.design.architecture?.conflicts.length)return fail('Review the conflicting requirements before you start.',409)
     job.mode=body.all===true?'autonomous':'professional'
-    delete job.inferredPlan
+    delete job.inferredPlan;delete job.pendingMechanics
     job.phase='build'
   }else if(action==='retry'&&job.status==='stopped'){
     job.manualRun=true
@@ -236,8 +239,11 @@ function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
   const user=userLimit(db,owner)
   if(!env.GENERATOR||user.suspended)return stop(db,owner,job,now,'Cloud builds are unavailable.')
   const kind=job.phase
+  if((kind==='verify'||kind==='contract')&&(!job.draft?.provisional||!!job.pendingMechanics!==(kind==='contract')||job.engine||job.index||!job.projectId||
+     !job.inferredPlan||!job.version||job.playableVersion!==job.version))
+    return stop(db,owner,job,now,'The private preview is no longer available.')
   const request=crypto.randomUUID()
-  const automatic=!job.manualRun&&(!!job.recovery||!!job.resampled||kind==='repair'||kind==='review'&&!!job.retryFeedback)
+  const automatic=!job.manualRun&&(kind==='contract'||!!job.recovery||!!job.resampled||kind==='repair'||kind==='review'&&!!job.retryFeedback)
   // Check again at dispatch: pause may have arrived between alarms. Always
   // let a newly simulated candidate reach its first required browser check.
   if(automatic&&(kind!=='review'||job.resampled)){
@@ -245,13 +251,19 @@ function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
     if(job.unknown)return stop(db,owner,job,now,'Check pending usage before retrying.')
     if(expensiveRecovery(job))return stop(db,owner,job,now,'Automatic repairs cost more than twice the initial build for this step. Review the results before retrying.')
   }
-  // Only a follow-up to a saved private result may share its creator credit.
-  const covered=automatic&&(job.playableVersion===job.version||job.intermediateVersion===job.version)
+  // The first verification belongs to the saved preview, even if its
+  // contract had to be retried. Repeating a dispatched verification can
+  // generate new repairs and needs the usual creator allowance.
+  const covered=kind==='verify'?!job.verificationCalls:
+    automatic&&(job.playableVersion===job.version||job.intermediateVersion===job.version)
   const result=reserve(db,owner,request,user.allowance??policy(db).defaultAllowance,now,
-    kind==='review'||kind==='design'?'creativeDiscuss':covered?'creativeRecovery':'creative',env.STAGING_TEST_MODE==='open')
+    kind==='review'||kind==='design'||kind==='contract'?'creativeDiscuss':covered?'creativeRecovery':'creative',env.STAGING_TEST_MODE==='open')
   if(!result.ok)return stop(db,owner,job,now,result.error)
   const task:CloudTask={kind,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
     inferredPlan:job.inferredPlan,
+    preview:kind==='build'&&job.mode==='autonomous'&&!!job.inferredPlan&&!job.engine&&
+      !job.projectId&&!job.index&&!job.pauseRequested,
+    deferMechanics:kind==='design'&&!job.projectId&&!job.engine&&!!job.inferredPlan&&!job.revision,
     autoRoute:kind==='design'&&!!job.autoRoute&&!job.revision,
     directorBrief:kind==='review'?undefined:job.directorBrief,
     witnesses:kind==='repair'?job.draft?.witnesses:kind==='build'?job.witnesses:undefined,
@@ -263,7 +275,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
     // Only a measured failure can retry the compact compiler. A capability
     // mismatch or the alternative strategy must go to the full engine.
     retryAssembly:kind==='build'&&!base&&!!job.design?.assembly&&!!job.diagnostic&&job.progress?.strategy==='targeted',
-    engine:job.engine,base:kind==='review'||kind==='repair'?job.draft?.config:base?.config,
+    engine:job.engine,base:kind==='review'||kind==='repair'||kind==='verify'?job.draft?.config:kind==='contract'?undefined:base?.config,
     art:job.engine==='runner'?(kind==='review'||kind==='repair'?job.draft?.art:base?.art):undefined}
   if(kind==='review'&&job.projectId){
     const {artwork,kit,art}=JSON.parse(db.exec<{contents:string}>(
@@ -272,14 +284,24 @@ function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
     if(job.engine==='runner'&&job.draft?.art===undefined)task.art=art
   }
   job.calls++
+  if(kind==='verify')job.verificationCalls=(job.verificationCalls??0)+1
   delete job.manualRun
   if(kind==='build'){
     job.stepStarted??=now
     if(task.recovery)job.repairs++
   }
-  if(kind==='repair')job.repairs++
+  if(kind==='repair'||kind==='contract')job.repairs++
   save(db,owner,job,now,request)
   return {id:job.id,owner,request,task,automatic}
+}
+
+function validPreview(candidate:Candidate){
+  const p=candidate.playtest,sample=candidate.responseProbe
+  return candidate.provisional===true&&!candidate.needsChallengeRepair&&p?.status==='partial'&&
+    Number.isSafeInteger(p.runs)&&p.runs>=3&&Number.isSafeInteger(p.ticks)&&p.ticks>0&&
+    Array.isArray(p.checks)&&p.checks.some(c=>c.origin==='proof'&&c.requirement==='Visual response'&&
+      c.status==='matched'&&text(c.evidence,1000))&&sample&&text(sample.actions,200)&&
+    Number.isSafeInteger(sample.tick)&&sample.tick>=4&&sample.tick<=600
 }
 
 function validSimulation(candidate:Candidate,job:Job,plan:GameDesign){
@@ -334,7 +356,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     return reject('Your draft changed while building. Open the latest version. No changes were overwritten.')
   if(output.error){
     const reason=output.error.slice(0,400)
-    if((task.kind==='build'||task.kind==='repair')&&output.rebuild===true&&billed&&
+    if((task.kind==='build'||task.kind==='repair'||task.kind==='verify')&&output.rebuild===true&&billed&&
        scheduleRecovery(job,reason,output.diagnostic,output.outputLimit))return save(db,owner,job,now)
     if(output.rebuild&&job.recovery)job.recovery.reason=reason
     return reject(reason)
@@ -348,14 +370,30 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       job.engine=output.design.engine
       job.format=nativeDimension(job.engine)
     }
+    if(output.pendingMechanics&&(!task.deferMechanics||job.engine||output.design.mechanics))
+      return reject('The original requirements could not be confirmed.')
+    job.pendingMechanics=output.pendingMechanics
     job.design=output.design
     delete job.autoRoute
     job.phase='build';delete job.revision
     if(job.mode==='professional'||job.pauseRequested||output.design.architecture?.conflicts.length)job.status='ready'
     delete job.pauseRequested
-  }else if(task.kind==='build'||task.kind==='repair'){
+  }else if(task.kind==='contract'){
+    // This worker may attach new checks only. Never let it revise the
+    // creator's request, plan, files or the expected outcome.
+    const mechanics=output.design?.mechanics
+    if(!job.pendingMechanics||!job.design||!isGameDesign(output.design)||!mechanics?.length||
+       !mechanics.every(m=>job.prompt.includes(m.quote))||
+       JSON.stringify({...output.design,mechanics:undefined})!==JSON.stringify({...job.design,mechanics:undefined})||
+       !isGameDesign({...job.design,mechanics}))return reject('Could not confirm the gameplay checks. The playable preview is safe.')
+    job.design={...job.design,mechanics}
+    delete job.pendingMechanics
+    job.phase='verify'
+  }else if(task.kind==='build'||task.kind==='repair'||task.kind==='verify'){
     const candidate=output.candidate
-    if(!candidate?.config||!job.design||!task.design||!validSimulation(candidate,job,task.design)||!isDesignMemory(candidate.memory)||candidate.memory.format!==job.design.format)
+    if(!candidate?.config||!job.design||!task.design||!isDesignMemory(candidate.memory)||candidate.memory.format!==job.design.format||
+       (candidate.provisional!==undefined?(!task.preview||task.kind!=='build'||job.projectId||job.engine||!validPreview(candidate)):
+         !validSimulation(candidate,job,task.design)))
       return reject('Simulation did not confirm a playable step.')
     if(job.engine){
       const proof=candidate.playtest.checks
@@ -365,6 +403,21 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         return reject('The game engine or measured gameplay checks did not match the plan.')
     }else if(!('creative' in candidate.config)||candidate.config.creative?.format!==job.design.format||candidate.config.creative.studio)
       return reject('Simulation did not confirm a playable step.')
+    if(candidate.provisional||job.pendingMechanics){
+      if(job.pendingMechanics&&(!task.inferredPlan||job.projectId||job.engine||task.kind!=='build'))
+        return reject('The required gameplay checks could not be confirmed.')
+      // Separate committed transaction before any semantic review or repair.
+      // Neither simulation nor browser approvals can be earned by this receipt.
+      const project=checkpoint(db,owner,job,candidate)
+      if(!project)return reject('Could not save the playable draft. Check project capacity and version.')
+      requireReview(db,project,job.version)
+      job.playableVersion=job.version
+      job.draft={...candidate,provisional:true}
+      job.phase=job.pendingMechanics?'contract':'verify'
+      job.repairs+=candidate.playtest.repairCount??Number(candidate.playtest.repaired)
+      job.firstPlayable={version:job.version,elapsedMs:now-job.created,repairs:job.repairs,costMicros:job.costMicros,early:true}
+      return save(db,owner,job,now)
+    }
     const pendingChallenge=candidate.needsChallengeRepair===true
     if(pendingChallenge&&(job.fragment||job.engine||job.index!==0||job.projectId||task.kind!=='build'||
         !job.design.steps[0].proofs?.some(p=>p.effect==='survive')||
@@ -393,7 +446,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     }
     // Do not pay for another browser review of the same rejected game. A
     // missing challenge proof can be fixed with new evidence alone.
-    if(job.playableVersion===job.version&&!job.draft?.needsChallengeRepair&&
+    if(task.kind!=='verify'&&job.playableVersion===job.version&&!job.draft?.needsChallengeRepair&&
        (job.engine!=='runner'||candidate.art===undefined||(candidate.art??null)===(task.art??null))&&
        JSON.stringify(candidate.config)===JSON.stringify(task.base))
       return reject('The repair repeated the same playable draft. Your saved game is unchanged.')
@@ -414,10 +467,11 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       job.retryFeedback='The playable prototype did not demonstrate a real loss when the defensive action was omitted. Repair gameplay and drawing together. From spawn, idle must lose through the actual hazard before reaching the goal. Supply an active path through the hazard that survives and reaches the requested goal. Keep existing control checks and use the same coordinates for actors, collisions and the finish line.'
     }else job.phase='review'
     job.repairs+=candidate.playtest.repairCount??Number(candidate.playtest.repaired)
+    job.firstPlayable??={version:job.version,elapsedMs:now-job.created,repairs:job.repairs,costMicros:job.costMicros,early:false}
   }else{
     const {draft,design}=job
     const visual=output.visual
-    if(!draft||!design||draft.needsChallengeRepair)return reject('Missing checkpoint. Start again from your last saved game.')
+    if(!draft||!design||draft.provisional||draft.needsChallengeRepair)return reject('Missing checkpoint. Start again from your last saved game.')
     // A known pre-model browser failure may be retried once. Never replay an
     // ambiguous paid request, a quota failure, or an explicit gameplay failure.
     if(visual?.status==='unverified'&&visual.reason==='capture'&&visual.providerAttempted===false&&
@@ -480,7 +534,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       }
       const issues=[...visual.issues,...playtest.checks.filter(c=>c.status==='unverified').map(c=>c.requirement)]
       job.milestones.push({title:design.steps[job.index].title,version:job.version,
-        repaired:!!job.retryFeedback||draft.repaired||!!job.recovery||!!job.guidance,rebuilds:job.recovery?.attempt,
+        repaired:!!job.retryFeedback||draft.repaired||!!job.recovery||!!job.guidance||(!job.index&&!!job.firstPlayable?.repairs),rebuilds:job.recovery?.attempt,
         intermediateVersion:job.intermediateVersion,
         browserMs:visual.browserMs,browser:visual.browser,balance:draft.balance,
         evidence:playtest.checks.filter(c=>c.origin==='specialist'||c.origin==='proof'||c.origin==='creator').map(c=>({

@@ -1,6 +1,6 @@
 // Local Studio to both Workers to game player. The AI response is the only fixture.
 import assert from 'node:assert/strict'
-import {chooseQuickBuild,assertCreativeFormat,chooseGameType,openStudioTool} from './studio-controls.mjs'
+import {chooseQuickBuild,assertCreativeFormat,chooseGameType,openStudioTool,openCreateOptions} from './studio-controls.mjs'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { creativeLocal } from './creative-local.mjs'
@@ -188,7 +188,7 @@ try{
   phase='Creative from Home, format selection'
   await page.goto('/')
   await page.getByLabel('Game idea').fill(prompt)
-  await btn('Create game').click()
+  await openCreateOptions(page)
   await btn('Open Creative Studio').click()
   await btn('Try Orbit').waitFor()
   await assertCreativeFormat(page,'auto')

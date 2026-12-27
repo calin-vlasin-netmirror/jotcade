@@ -31,6 +31,12 @@ export function needsPlan(text:string){
     || (text.length>=1000&&text.split(/[\n;•]/).filter(x=>x.trim()).length>=5)
 }
 
+// An autonomous or multi-step build can start directly. Keep an explicit
+// request to review the plan or approve steps on the guided route.
+export function asksForReview(text:string){
+  return /\b(?:professional build|step by step|(?:review|approve) (?:the |each )?(?:plan|design|step)|pas cu pas|aprob\w* (?:planul|fiecare pas))\b/.test(plain(text))
+}
+
 // Only a creator's own messages may introduce executable play checks. Also
 // strip the Developer plan's "| test" suffix from assistant suggestions.
 function proposalText(text:string){

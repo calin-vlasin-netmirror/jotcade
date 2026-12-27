@@ -1,5 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import { joinBrief, readComposer, saveComposer } from './studioJourney'
+import {homeBuild} from './studioHandoff'
+
+it('uses automatic routing from Home unless a creator picked a format',()=>{
+  const prompt='Collect five fireflies in a moonlit forest.'
+  expect(homeBuild(prompt)).toEqual({action:'start',mode:'autonomous',prompt,engine:'creative',format:'auto',autoRoute:true})
+  expect(homeBuild(prompt,'world')).toMatchObject({engine:'creative',format:'2d'})
+  expect(homeBuild(prompt,'runner')).toMatchObject({engine:'runner',format:'2d'})
+  expect(homeBuild(prompt,'3d')).toMatchObject({engine:'creative',format:'3d'})
+})
+
+it.each(['','What should I build?','Search the web for puzzle ideas','Review the plan first',
+  'Fă un joc pas cu pas','Option 2','Build a puzzle\nPlay check 2D: left','Create offline only live multiplayer'])(
+  'leaves discussion, ambiguity and review in Studio for %j',prompt=>expect(homeBuild(prompt)).toBeUndefined())
 
 function createTab() {
   const values = new Map<string, string>()

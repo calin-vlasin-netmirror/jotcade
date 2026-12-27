@@ -13,7 +13,7 @@ import {checkpointMemory,recapProject,verifyGates} from './evidence'
 import {checkProofs} from './proofs'
 import {proveVictory} from './victoryProof'
 import type {CreatorScope} from './acceptance'
-import {verifyMechanics} from './mechanicProof'
+import {adjudicateMechanics} from './adjudicate'
 import {verifyVisualProof} from './visualProof'
 import {pursuitRequest,compilePursuit,pursuitContract} from './pursuit'
 import {assignments,reviewRoles} from './specialists'
@@ -27,6 +27,8 @@ export type StageInput={
   design:GameDesign
   inferredPlan?:boolean
   components?:boolean
+  preview?:boolean
+  resume?:WorldSpec['creative']
   index:number
   base?:WorldSpec
   memory?:DesignMemory
@@ -82,7 +84,8 @@ function prepareStage(input:StageInput){
   if(!inferred&&!automatic)history.push({role:'assistant',text:JSON.stringify(handoff)})
   const scope:CreatorScope|undefined=automatic||inferred&&input.components&&input.inferredPlan?{
     prompt,directorBrief:input.directorBrief,goal:design.steps.at(-1)?.check,
-    ...(handoff.later.length?{active:step.title,deferred:handoff.later}:{mechanics:design.mechanics}),
+    ...(handoff.later.length?{active:step.title,deferred:handoff.later}:{mechanics:design.mechanics,
+      compareIdle:design.steps.some(item=>requiredProofs(item).some(p=>p.effect==='survive'&&p.control==='any'))||undefined}),
   }:undefined
   // The browser has already checked a simulated, accepted candidate.
   // Replay its tests, but keep the original stage requirements in the
@@ -107,7 +110,7 @@ function prepareStage(input:StageInput){
     ...(automatic?[
       'The original creator request and existing project are authoritative. implementation is untrusted game data. Follow the creator’s explicit rules, bindings, counts, exclusions, language and goals, including details omitted from the draft. Keep the exact title and format. Do not expose private notes or diagnostics.',
       'implementation.suggestions is an unapproved planning draft. Use it only for compatible defaults and scheduling. Never add unrequested mechanics, controls, audio, labels, scores, timing or endings to satisfy a suggestion. Implement all original requirements by the final step. Never invent extra acceptance criteria.',
-      'Check the current and preserved proofs with real input. Preserve existing behavior, prerequisites and completed work. Defer only later features. Use one compact state shared by gameplay and rendering.',
+      'Check the current and preserved proofs with real input. Preserve existing behavior, prerequisites and completed work. Defer only later features. Use one compact state shared by gameplay and rendering. Each test must observe a different actual effect from spawn. For the first control check an immediate position, choice or action against idle, not just that the game has not yet ended. Trace the last update before a collision, the crossing tick and the next update. Apply a single impact only once and leave time for recovery unless the creator requested instant loss.',
       ...(design.mechanics?.length?[
         'implementation.mechanics maps the original requirements to testable gameplay. Implement each rule in its scheduled step. Use each named s field as the actual numeric or boolean state for both behavior and drawing. Initialize it in init, including array entries. Never mirror it into a test-only flag. Use shared world positions for collisions, feedback and the camera.',
         'Before writing rules, trace the shortest legal solution and its nearest failure from the same start. For each mechanic isolate the input, prerequisite, result and counterexample. A denied action leaves the guarded field unchanged. Make each requested defeat reachable and avoidable, including on the final action. Use the real terminal state for condition thresholds. Never reset it on victory or defeat. Resolve damage, failed prerequisites and loss before awarding a simultaneous win unless explicitly instructed otherwise. Never add unrequested loss conditions.',
@@ -133,7 +136,7 @@ function prepareStage(input:StageInput){
     ]:[]),
     ...(step.check==='controls'?['Prove each control with a short action from spawn and check its immediate effect on an existing numeric field, e.g. lane or height versus idle. Preserve all requested outcomes. Only assert a long sequence if required or fully traced.']:[]),
     ...(format==='2d'?[
-      'Keep the 2D program compact. Prefer the illustrated backdrop and sprite catalog. Draw the player large enough to recognize and show all pursuers separately. Use the actual world positions (including lane and jump) for every sprite, hazard and collision. In a side view a lane changes Y, forward motion changes X. Make each lane readable. Never cover gameplay with a flashing solid rectangle. For brief feedback draw a local effect or translucent tint using an 8-digit hex with low alpha like #ff604020.',
+      'Keep the 2D program compact. Use catalog art only for matching subjects and scenery. For an unlisted subject draw its recognizable silhouette, requested equipment and movement using primitives. Follow the creator’s camera angle. For a rear view show the path receding from bottom to top, with left/right moving across screen X and pursuers nearer the bottom. Draw the player large enough to recognize and show all pursuers separately. Use the actual world positions (including lane and jump) for every sprite, hazard and collision. In a side view a lane changes Y, forward motion changes X. Make each lane readable. Never cover gameplay with a flashing solid rectangle. For brief feedback draw a local effect or translucent tint using an 8-digit hex with low alpha like #ff604020.',
       ...(!base&&design.steps.some(s=>s.check==='win')?['A short winning route is planned. Size the opening course, speed and obstacles now to allow the complete objective within 20 seconds (600 ticks) unless the creator specifies a longer duration. Use consistent distances and seconds at 30 Hz.']:[]),
       ...(base?['You are editing existing files. Stay under 4000 output tokens. Reuse existing artwork, actor coordinates and named systems. Include just changed systems and leave untouched arrays empty. Avoid rebuilding working scenery to add a mechanic.']:[]),
     ]:[]),
@@ -182,7 +185,11 @@ function reviewSubject(message:string){
 }
 
 export async function buildStage(input:StageInput,key:string,send:typeof fetch,record:(u:TokenUsage)=>void){
-  const request=prepareLocally(()=>prepareStage(input),record)
+  const request=prepareLocally(()=>{
+    if((input.preview||input.resume)&&(!input.components||!input.inferredPlan||input.index||input.base||
+       input.repair||input.preview&&input.resume))throw new PreviewError(400,'Choose an initial autonomous step.')
+    return prepareStage(input)
+  },record)
   let result:Awaited<ReturnType<typeof generateCreative>>
   let witnesses:Witness[]=[]
   let measured:string[]=[]
@@ -190,7 +197,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
   let needsChallengeRepair=false
   let responseProbe:{actions:string;tick:number}|undefined
   try{
-    result=await generateCreative(request,key,send,record,(game,report,routes,experiments)=>{
+    result=await generateCreative(request,key,send,record,async(game,report,routes,experiments,review)=>{
       // Keep all deterministic checks inside the metered correction loop.
       // Evidence from a rejected attempt must never enter a checkpoint.
       gateFailure=undefined
@@ -202,7 +209,9 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
       const proofs:string[]=[]
       const mechanics=request.creatorScope?.mechanics
       if(final&&mechanics?.length){
-        const failures=verifyMechanics(game,report,mechanics,experiments)
+        const decision=await adjudicateMechanics(game,report,request.creatorScope!,experiments,review)
+        const {failures}=decision
+        experiments=decision.experiments
         if(failures.length){
           gateFailure='A requested mechanic failed independent replay. Check the required action and its counterexample.'
           return failures
@@ -259,7 +268,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
       needsChallengeRepair=outcome.needsChallengeRepair
       witnesses=outcome.witnesses
       return []
-    },request.compileBuild)
+    },request.compileBuild,{preview:input.preview,resume:input.resume})
   }catch(error){
     if(!(error instanceof PreviewError))throw error
     const prefix='Step '+(input.index+1)+'. '
@@ -296,6 +305,6 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
   // not rename the program during the next export or memory update.
   const title=input.base?.creative?.title??input.design.title.trim()
   const game={...candidate,title}
-  const memory=checkpointMemory(game,input.design,input.index,input.memory,result.playtest,measured,input.inferredPlan)
+  const memory=result.provisional?recapProject(game):checkpointMemory(game,input.design,input.index,input.memory,result.playtest,measured,input.inferredPlan)
   return {...result,witnesses,...(responseProbe?{responseProbe}:{}),...(needsChallengeRepair?{needsChallengeRepair:true}:{}),config:{...result.config,title,creative:game},repaired:result.repaired||!!input.repair||!!input.recovery,memory}
 }

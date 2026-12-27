@@ -1,7 +1,8 @@
 import {expect,test,vi} from 'vitest'
 import {isMechanics,MAX_MECHANICS,type Mechanic} from '../../src/director/mechanics'
 import {isGameDesign,type GameDesign} from '../../src/director/types'
-import {designGame,type DesignInput} from './design'
+import {planningSources} from './acceptance'
+import {designGame,repairMechanics,type DesignInput,type PendingMechanics} from './design'
 
 const prompt='Move right. Space opens the gate only with a key. Reach the exit to win. If the clock hits zero you lose, even at the exit.'
 const move:Mechanic={quote:'Move right',rule:'Right advances the hero',effect:'increase',control:'right',field:'s.hero.x'}
@@ -20,37 +21,44 @@ const legacy:GameDesign={
   steps:[{title:'Play',prompt:'Implement the gate',acceptance:'The hero escapes',check:'controls',roles:['gameplay','qa']}],
 }
 const automatic={prompt,inferredPlan:true}
-function plan(input:DesignInput,rows?:unknown,outcome='finite'){
-  const response={result:'design',outcome,assembly:'custom',hazardGoal:'none',...legacy,mechanics:rows}
+function plan(input:DesignInput,rows?:unknown,outcome='finite',overrides:Record<string,unknown>={},pending?:(reason:PendingMechanics)=>void){
+  const response={result:'design',outcome,assembly:'custom',hazardGoal:'none',...legacy,mechanics:rows,...overrides}
   const send=vi.fn<typeof fetch>().mockResolvedValue(Response.json({
     status:'completed',usage:{input_tokens:120,output_tokens:150},
     output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(response)}]}],
   }))
-  const result=designGame(input,'test',send,vi.fn())
+  const result=designGame(input,'test',send,vi.fn(),pending)
   return {result,send,request:()=>JSON.parse(String(send.mock.calls[0][1]?.body))}
 }
 
 test('the original planner call commits distinct rules, including an idle loss and a boundary loss',async()=>{
-  const service=plan(automatic,mechanics)
+  const refs=[1,2,2,3,4,4]
+  const service=plan(automatic,mechanics.map(({quote,...m},i)=>({...m,sourceId:refs[i]})),'finite',{constraints:[1,2,2,4]})
   const design=await service.result
   expect(service.send).toHaveBeenCalledTimes(1)
   const request=service.request(),schema=request.text.format.schema
   expect(request.text.format.strict).toBe(true)
   expect(schema.required).toContain('mechanics')
   expect(schema.properties.mechanics.maxItems).toBe(MAX_MECHANICS)
-  const variants=schema.properties.mechanics.items.anyOf
-  const first=new Set<string>()
-  for(const variant of variants){
-    first.add(variant.required[0])
-    expect(variant.additionalProperties).toBe(false)
-    const terminal=['won','lost'].includes(variant.properties.effect.enum[0])
-    expect([...variant.required].sort()).toEqual(['quote','rule','effect','control','field',...terminal?['condition']:[]].sort())
-    if(terminal)expect(variant.properties.condition.anyOf).toMatchObject([
-      {type:'null'},{required:['field','op','value'],additionalProperties:false},
-    ])
-  }
-  expect(first.size).toBe(variants.length)
-  expect(design.mechanics).toEqual(mechanics)
+  expect(schema.properties.constraints.items).toEqual({type:'integer',minimum:1,maximum:4})
+  expect(JSON.parse(request.input)).toMatchObject({request:prompt,sourceStarts:{1:'Move right.',3:'Reach the exit to win.'}})
+  const row=schema.properties.mechanics.items
+  expect(row.required).toEqual(['sourceId','rule','probe'])
+  expect(row.additionalProperties).toBe(false)
+  expect(row.properties.sourceId).toEqual({type:'integer',minimum:1,maximum:4})
+  const [measure,outcome,blocked,cycle]=row.properties.probe.anyOf
+  expect(measure.required).toEqual(['measure','control','field'])
+  expect(measure.properties.measure.enum).toEqual(['increase','decrease','change'])
+  expect(outcome.required).toEqual(['outcome','control','condition'])
+  expect(outcome.properties.outcome.enum).toEqual(['won','lost'])
+  expect(blocked.properties.control.enum).not.toContain('idle')
+  expect(cycle.required).toEqual(['cycle'])
+  expect(outcome.properties.condition.anyOf).toMatchObject([
+    {type:'null'},{required:['field','op','value'],additionalProperties:false},
+  ])
+  const sources=planningSources(prompt)
+  expect(design.mechanics).toEqual(mechanics.map((m,i)=>({...m,quote:sources[refs[i]-1]})))
+  expect(design.constraints).toEqual([sources[0],sources[1],sources[3]])
   expect(design.steps[0].check).toBe('win')
   expect(isGameDesign(JSON.parse(JSON.stringify(design)))).toBe(true)
 })
@@ -78,10 +86,197 @@ test('only endings accept scalar thresholds with a bounded value and a real fiel
     expect(isMechanics([{...loss,condition:{...condition,op}}])).toBe(true)
 })
 
-test('custom automatic planning cannot silently skip the contract or substitute a paraphrase',async()=>{
-  for(const rows of [undefined,[],null,[move],[move,loss,loss],[loss,{...move,quote:'Go to the right.'}],[{...loss,control:'idle'}]]){
+test('custom automatic planning still rejects missing, ambiguous or invalid gameplay rules',async()=>{
+  for(const rows of [undefined,[],null,[move],[move,loss,{...loss,control:'invalid'}],[{...loss,control:'idle'}],
+    [move,{...loss,quote:undefined,sourceId:42}],[move,{...loss,sourceId:4}],[loss,{...move,field:'s.__proto__.x'}]]){
     await expect(plan(automatic,rows).result).rejects.toMatchObject({status:422,issue:'format'})
   }
+})
+
+test('a sparse Romanian chase binds inferred actions to the original scene in one call',async()=>{
+  const prompt='Vreau sa imi faci un joc cu un urs pe patine - care e alergat de niste coioti pe un drum de gheata cu obstacole.'
+  const slide={rule:'Ursul evită obstacolele pe patine',control:'any',effect:'change',field:'s.lane'}
+  const caught={rule:'Coioții prind ursul la ciocniri repetate',control:'idle',effect:'lost',field:'lost'}
+  for(const rows of [
+    [{...slide,sourceId:1},{...caught,sourceId:1,condition:null}],
+    [{...slide,quote:'Ursul pe patine'},{...caught,quote:'coioți pe un drum de gheață'}],
+  ]){
+    const service=plan({prompt,autoRoute:true},rows,'finite',{constraints:[1],hazardGoal:'avoidDefeatAndWin'})
+    const result=await service.result
+    expect(service.send).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(service.request().input).request).toBe(prompt)
+    expect(result.assembly).toBeUndefined()
+    expect(result.engine).toBeUndefined()
+    expect(result.mechanics).toEqual([{...slide,quote:prompt},{...caught,quote:prompt}])
+    expect(result.constraints).toEqual([prompt])
+    expect(result.steps[0]).toMatchObject({check:'win',proofs:[{effect:'survive',control:'any'}]})
+    expect(isGameDesign(result)).toBe(true)
+  }
+})
+
+test('automatic repairs deduplicate identical rows while preserving negative cases and thresholds',async()=>{
+  const threshold={field:'s.clock',op:'lte',value:0}
+  const rows=[...mechanics.slice(0,-1),{...loss,condition:threshold},{...loss,condition:threshold}]
+  const result=await plan(automatic,rows).result
+  expect(result.mechanics).toEqual(rows.slice(0,-1))
+})
+
+test('the provider cannot generate a blank label or a deeply nested or overlong field',async()=>{
+  const service=plan(automatic,mechanics)
+  await service.result
+  const variant=service.request().text.format.schema.properties.mechanics.items.properties
+  expect(new RegExp(variant.rule.pattern).test('  ')).toBe(false)
+  const path=new RegExp(variant.probe.anyOf[0].properties.field.pattern)
+  for(const name of ['s.x','s.hero.lane','s.items[8].count','score','stage'])expect(path.test(name)).toBe(true)
+  for(const name of ['won','lost','s.'+'z'.repeat(80),'s'+'.nested'.repeat(26),'s.x[01]','s.x()'])expect(path.test(name)).toBe(false)
+})
+
+test('typed probes map to real measurements or endings and reject mixed evidence',async()=>{
+  const condition={field:'s.clock',op:'lte',value:0}
+  const rows=[
+    {sourceId:1,rule:'Move',probe:{measure:'change',control:'right',field:'s.x'}},
+    {sourceId:2,rule:'Locked',probe:{blocked:'s.x',control:'right'}},
+    {sourceId:2,rule:'Timer cycles',probe:{cycle:'s.gate'}},
+    {sourceId:3,rule:'Finish',probe:{outcome:'won',control:'any',condition:null}},
+    {sourceId:4,rule:'Timeout',probe:{outcome:'lost',control:'idle',condition}},
+  ]
+  const result=await plan(automatic,rows).result
+  expect(result.mechanics?.map(({field,control,effect,condition})=>[field,control,effect,condition])).toEqual([
+    ['s.x','right','change',undefined],['s.x','right','blocked',undefined],['s.gate','idle','cycle',undefined],
+    ['won','any','won',undefined],['lost','idle','lost',condition],
+  ])
+  const deferred=await plan(automatic,[],'finite',{},vi.fn()).result
+  const [action,...remaining]=rows
+  const repaired=await recover(deferred,{result:'design',mechanics:{action,remaining}}).result
+  expect(repaired.mechanics).toEqual(result.mechanics)
+  for(const probe of [{...rows[0].probe,condition},{...rows[3].probe,field:'s.lost'},
+    {measure:'lost',field:'s.x',control:'any'},{cycle:'s.__proto__'},{blocked:'s.y',control:'idle'}]){
+    await expect(plan(automatic,[...rows,{sourceId:2,rule:'Invalid',probe}]).result).rejects.toMatchObject({issue:'format'})
+  }
+})
+
+test('a flat proposal still needs an actual ending, a compatible control and a real field',async()=>{
+  for(const patch of [{field:'won'},{field:'lost'},{effect:'won',field:'lost'},{effect:'cycle',control:'any'}]){
+    await expect(plan(automatic,[{...move,...patch},loss]).result).rejects.toMatchObject({issue:'format'})
+  }
+  const service=plan(automatic,mechanics.map(m=>({...m,condition:null})))
+  expect((await service.result).mechanics).toEqual(mechanics)
+  expect(service.request().instructions).toContain('Never turn static facts into state-change experiments')
+})
+
+test('duplicate Romanian labels, whitespace and null metadata preserve every independent gameplay check',async()=>{
+  const prompt='Vreau sa imi faci un joc cu un urs pe patine - care e alergat de niste coioti pe un drum de gheata cu obstacole. Vederea 2D din spate.'
+  const left={sourceId:1,rule:' Schimbă   banda ',control:' left ',effect:' change ',field:' s . hero . lane ',condition:null}
+  const right={...left,control:'right',rule:'schimbă banda'}
+  const caught={sourceId:1,rule:'Coioții prind ursul',effect:'lost',field:null,control:'idle',condition:null}
+  const pending=vi.fn()
+  const rows=[left,right,{...right,control:' right '},{...left,effect:'blocked'},caught,{...caught,control:'any'}]
+  const service=plan({prompt,autoRoute:true},rows,'finite',{hazardGoal:'avoidDefeatAndWin'},pending)
+  const result=await service.result
+  expect(pending).not.toHaveBeenCalled()
+  expect(service.send).toHaveBeenCalledTimes(1)
+  expect(isMechanics(result.mechanics)).toBe(true)
+  expect(result.mechanics?.map(({control,effect,field})=>[control,effect,field])).toEqual([
+    ['left','change','s.hero.lane'],['right','change','s.hero.lane'],['left','blocked','s.hero.lane'],
+    ['idle','lost','lost'],['any','lost','lost'],
+  ])
+  expect(new Set(result.mechanics?.map(r=>r.rule.toLowerCase())).size).toBe(5)
+})
+
+test('automatic reconciliation never guesses a state field, drops a condition, or repairs an unsafe path',async()=>{
+  for(const patch of [{field:null},{field:'s . __proto__ . x'},{field:'s. hero . constructor '},
+    {condition:{field:'s.clock',op:'eq',value:5}},{control:null},{control:'idle',effect:'blocked'}]){
+    await expect(plan(automatic,[{...move,...patch},loss]).result).rejects.toMatchObject({issue:'format'})
+  }
+})
+
+test.each(['unsafe','unsupported','rights'])('a %s result stops before any source repairs',async result=>{
+  const pending=vi.fn()
+  const service=plan(automatic,[],'finite',{result},pending)
+  await expect(service.result).rejects.toMatchObject({issue:result})
+  expect(service.send).toHaveBeenCalledTimes(1)
+  expect(pending).not.toHaveBeenCalled()
+})
+
+test('only a valid, fresh automatic plan can defer its entire mechanic contract for first play',async()=>{
+  const cases:[PendingMechanics,unknown,string][]=[
+    ['missing',[],prompt],
+    ['invalid',[move,{...loss,condition:{field:'s.__proto__.clock',op:'eq',value:0}}],prompt],
+    ['source',[move,{...loss,quote:undefined,sourceId:99}],prompt],
+    ['loss',[move],prompt],
+    ['excludedLoss',[move,{...loss,quote:'Nu poți pierde.'}],'Move right. Nu poți pierde.'],
+  ]
+  for(const [reason,rows,prompt] of cases){
+    const pending=vi.fn()
+    const service=plan({prompt,inferredPlan:true},rows,'finite',{},pending)
+    const design=await service.result
+    expect(isGameDesign(design)).toBe(true)
+    expect(design.mechanics).toBeUndefined()
+    expect(design.steps[0].check).toBe('win')
+    expect(service.send).toHaveBeenCalledTimes(1)
+    expect(pending).toHaveBeenCalledExactlyOnceWith(reason)
+  }
+  const pending=vi.fn()
+  await plan(automatic,mechanics,'finite',{},pending).result
+  await expect(plan(automatic,[],'finite',{steps:[]},pending).result).rejects.toMatchObject({issue:'format'})
+  await expect(plan({prompt:'A non-interactive light show.',inferredPlan:true},[null],'passive',{},pending).result)
+    .rejects.toMatchObject({issue:'format'})
+  const manual={prompt,prior:{...legacy,mechanics},revision:'Change the gate color.'}
+  await expect(plan(manual,[],'finite',{},pending).result).rejects.toMatchObject({issue:'format'})
+  expect(pending).not.toHaveBeenCalled()
+})
+
+function recover(design:GameDesign,response:unknown){
+  const record=vi.fn()
+  const send=vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+    status:'completed',usage:{input_tokens:80,output_tokens:121},
+    output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(response)}]}],
+  }))
+  return {result:repairMechanics(prompt,design,'test',send,record),send,record}
+}
+test('a metered recovery can add validated rules only, without rewriting the plan or copying candidate code',async()=>{
+  const design=await plan(automatic,[move],'finite',{},vi.fn()).result
+  const original=JSON.stringify(design)
+  const refs=[1,2,2,3,4,4]
+  const [action,...remaining]=mechanics.map(({quote,...m},i)=>({...m,sourceId:refs[i],condition:null}))
+  const service=recover(design,{result:'design',mechanics:{action,remaining},
+    title:'Replacement',steps:[]})
+  const updated=await service.result
+  expect(isGameDesign(updated)).toBe(true)
+  expect(updated).toEqual({...design,mechanics:mechanics.map((m,i)=>({...m,quote:planningSources(prompt)[refs[i]-1]}))})
+  expect(JSON.stringify(design)).toBe(original)
+  expect(service.send).toHaveBeenCalledTimes(1)
+  expect(service.record).toHaveBeenCalledExactlyOnceWith({inputTokens:80,outputTokens:121,cachedTokens:0})
+  const body=JSON.parse(String(service.send.mock.calls[0][1]?.body))
+  expect(body.text.format).toMatchObject({name:'jotcade_game_mechanics_v1',strict:true,schema:{required:['result','mechanics']}})
+  const shape=body.text.format.schema.properties.mechanics
+  expect(shape.required).toEqual(['action','remaining'])
+  const actions=shape.properties.action.properties.probe.anyOf
+  expect(actions).toHaveLength(3)
+  for(const row of actions)expect(row.properties.control.enum).not.toContain('idle')
+  expect(shape.properties.remaining.items.properties.probe.anyOf[1].properties.control.enum).toContain('idle')
+  expect(shape.properties.remaining.maxItems).toBe(MAX_MECHANICS-1)
+  expect(JSON.parse(body.input)).toEqual({request:prompt,design,sourceStarts:expect.any(Object),creatorChecks:[]})
+})
+test('a failed recovery cannot approve missing or excluded requirements, bypass refusal or overwrite committed mechanics',async()=>{
+  for(const result of ['rights','unsafe','unsupported','design']){
+    const service=recover(legacy,{result,mechanics:[move]})
+    await expect(service.result).rejects.toMatchObject({issue:result==='design'?'format':result})
+    expect(service.send).toHaveBeenCalledTimes(1)
+  }
+  const service=recover({...legacy,mechanics},{result:'design',mechanics:[move]})
+  await expect(service.result).rejects.toMatchObject({status:400})
+  expect(service.send).not.toHaveBeenCalled()
+  expect(service.record).toHaveBeenCalledExactlyOnceWith({inputTokens:0,outputTokens:0,cachedTokens:0})
+})
+
+test('every automatic interactive checkpoint requires live input, including a provisional first step',async()=>{
+  const steps=Array(2).fill({...legacy.steps[0],check:'play'})
+  const service=plan({...automatic,format:'2d'},mechanics,'finite',{steps})
+  const result=await service.result
+  expect(result.steps.map(step=>step.check)).toEqual(['controls','win'])
+  expect(result.steps.every(step=>Array.isArray(step.proofs))).toBe(true)
+  expect(service.request().text.format.schema.properties.format.enum).toEqual(['2d'])
 })
 
 test.each(['Pierzi dacă se termină timpul.','La zero pierd.','Game over on contact.','You lose after three misses.',
@@ -97,6 +292,16 @@ test('an explicit exclusion of losing cannot be replaced with defeat',async()=>{
   const input={prompt:'Move right. You cannot lose.',inferredPlan:true}
   await expect(plan(input,[move,{...loss,quote:'You cannot lose'}],'openEnded').result).rejects.toThrow('excludes')
 })
+test('a generated hazard suggestion cannot force a forbidden idle defeat',async()=>{
+  const input={prompt:'Move right. You cannot lose.',inferredPlan:true}
+  const action={label:'Move',control:'right',effect:'change'}
+  const service=plan(input,[move],'openEnded',{hazardGoal:'avoidDefeatAndWin',constraints:[2],
+    steps:[{...legacy.steps[0],proofs:[action,{label:'Survive',control:'any',effect:'survive'}]}]})
+  const result=await service.result
+  expect(result.constraints).toEqual(['You cannot lose.'])
+  expect(result.steps[0]).toMatchObject({check:'controls',proofs:[action]})
+  expect(result.mechanics).toEqual([move])
+})
 
 test('passive scenes can have no rules or a timed cycle without adding controls',async()=>{
   const input={prompt:'A non-interactive show. A light blinks.',inferredPlan:true}
@@ -110,8 +315,11 @@ test('legacy plans and ordinary approved planning keep their schema, revisions o
   expect((await manual.result).mechanics).toBeUndefined()
   expect(manual.request().text.format.schema.properties.mechanics).toBeUndefined()
   const revision='Reverse the gate color.'
-  const revised=plan({prompt,revision,prior:{...legacy,mechanics}},mechanics)
+  const input={prompt,revision,prior:{...legacy,mechanics}}
+  const revised=plan(input,mechanics)
   expect((await revised.result).mechanics).toEqual(mechanics)
+  expect(revised.request().text.format.schema.properties.mechanics.items.anyOf[0].required).toContain('quote')
+  await expect(plan(input,[{...move,quote:'Go to the right.'},loss]).result).rejects.toMatchObject({issue:'format'})
 })
 test('the shared reader bounds each rule and accepts only replayable fields, controls and effects',()=>{
   const dozen=Array.from({length:12},(_,i)=>({...move,rule:'Rule '+i}))
@@ -133,4 +341,18 @@ test('automatic planning leaves room for the entire creator brief',async()=>{
   const request=service.request()
   expect(JSON.parse(request.input).request).toHaveLength(6000)
   expect(request.max_output_tokens).toBeLessThanOrEqual(4000)
+})
+
+test('the long brief index retains exact, bounded passages across Unicode boundaries',async()=>{
+  const tail='Fără arme sau muzică.'
+  const prompt='x'.repeat(239)+'🐻'+' Pe gheață cu obstacole'.repeat(240)+'. '+tail
+  const sources=planningSources(prompt)
+  expect(sources.join('').replace(/\s/g,'')).toBe(prompt.replace(/\s/g,''))
+  expect(sources.every(s=>s.length<=240&&s.trim()&&prompt.includes(s)&&!/[\uD800-\uDBFF]$/.test(s))).toBe(true)
+  expect(sources.at(-1)).toBe(tail)
+  const service=plan({prompt,autoRoute:true},[{...move,quote:'Pe gheata cu obstacole!'}],'finite',{constraints:[sources.length]})
+  const result=await service.result
+  expect(result.mechanics?.[0].quote).toContain('Pe gheață cu obstacole')
+  expect(result.constraints).toEqual([tail])
+  expect(JSON.parse(service.request().input).request).toBe(prompt)
 })

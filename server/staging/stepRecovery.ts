@@ -13,14 +13,14 @@ export type RecoveryState={
   fragment?:DesignStep
 }
 type State=BuildRecord & RecoveryState & {
-  draft?:unknown; retryFeedback?:string; runtimeRepair?:boolean; resampled?:boolean; fault?:string; inferredPlan?:boolean
+  pendingMechanics?:string; draft?:unknown; retryFeedback?:string; runtimeRepair?:boolean; resampled?:boolean; fault?:string; inferredPlan?:boolean
 }
 type Progress=NonNullable<BuildRecord['progress']>
 
 function firstPart(job:State):DesignStep|undefined {
   const design=job.design
   const step=design?.steps[job.index]
-  if(!step||!design||job.engine||job.playableVersion||job.intermediateVersion||
+  if(!step||!design||job.engine||job.pendingMechanics||job.playableVersion||job.intermediateVersion||
     design.assembly||job.index+1>=MAX_BUILD_STEPS)return
   // Split on an independently testable behavior, never on individual frames,
   // timer values, controls vs drawing, or a hazard vs its consequence.
@@ -90,7 +90,11 @@ export function scheduleRecovery(job:State,reason:string,diagnostic?:string,outp
   const key=outputLimit?'output-limit':failureKey(diagnostic||reason)
   // A second full-size request cannot fix truncation. Narrow the scope up
   // front when possible, and never pay to run the same split twice.
-  const split=!!fragment&&!job.fragment&&(outputLimit||attempt===2)
+  // Nothing is playable yet. Spend the first recovery on an executable
+  // slice before another full implementation can consume the repair budget.
+  // Retain targeted recovery when an editable or verified base already exists.
+  const firstDraft=job.inferredPlan&&!job.projectId&&job.index===0&&attempt===1
+  const split=!!fragment&&!job.fragment&&(outputLimit||firstDraft||attempt===2)
   const changeEngine=job.design?.assembly&&!job.projectId&&job.progress?.strategy==='targeted'&&!!job.diagnostic
   if(job.progress?.strategy==='alternative'||outputLimit&&job.fragment)return false
   if(failures.includes(key)&&!split&&!changeEngine)return false

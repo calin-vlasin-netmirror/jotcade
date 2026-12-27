@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import react from '@vitejs/plugin-react'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
-import { chooseQuickBuild } from './studio-controls.mjs'
+import { chooseQuickBuild,openCreateOptions } from './studio-controls.mjs'
 
 const server = await createServer({
   configFile: false, envDir: false, plugins: [react()], cacheDir: '.tmp/studio-journey-vite',
@@ -29,7 +29,7 @@ try {
   const balance = { enabled: true, remaining: 12, personalRemaining: 4, unlimited: true }
   const history = { messages: [], cursor: 0 }
   const builds=[]
-  let username = 'studio_tester', game
+  let username = 'studio_tester', game, background, dropStatus=false
   page.on('pageerror', e => issues.push(e.message))
   await page.route('**/*', async route => {
     const req = route.request()
@@ -44,6 +44,8 @@ try {
       if(body.action==='history')return reply({recent:[]})
       builds.push(body)
       const done=body.action==='status'
+      if(done&&dropStatus){dropStatus=false;return reply({error:'Temporary connection failure.'},503)}
+      if(done&&background)return reply({build:background})
       if(done&&game?.reviewPending)return reply({build:{id:'sample',seq:2,mode:'autonomous',
         projectId:game.id,phase:'review',status:'running',index:0,playableVersion:1,version:1,currentVersion:1,
         prompt:'Review this game',milestones:[],calls:2,repairs:0,unknown:0,costMicros:1}})
@@ -255,7 +257,7 @@ try {
   await page.locator('.chat-buttons[data-intent=chat]').waitFor()
   assert.equal(turns.length,3)
   await box.fill('Aleg varianta 2. Construiește jocul 3D în cloud.')
-  await box.press('Enter')
+  await button('Review build').click()
   const brief=page.locator('#cloud-prompt')
   await brief.waitFor()
   const proposal=await brief.inputValue()
@@ -272,7 +274,8 @@ try {
   await button('Review build').click()
   assert((await brief.inputValue()).endsWith(long))
   await button('Start cloud build').click()
-  await button('Continue in background').click()
+  await page.getByRole('dialog').waitFor({state:'hidden'})
+  await tab('Chat').click()
   await page.locator('.flow-background').filter({hasText:'Draft ready'}).waitFor()
   assert.equal(builds.filter(b=>b.action==='start').length,1)
   assert.equal(builds[0].format,'3d')
@@ -294,8 +297,18 @@ try {
   assert.equal(await page.locator('.flow-background').count(),0,'A different chat cannot claim the previous draft')
   await snap('choice-small',320,640)
   await snap('choice-desktop',1440,900)
+  game={...game,id:randomUUID(),version:1,reviewPending:true}
+  background={id:'sample',seq:2,mode:'autonomous',projectId:game.id,phase:'verify',status:'running',
+    index:0,playableVersion:1,version:1,currentVersion:1,prompt:'Review this game',
+    milestones:[],calls:2,repairs:0,unknown:0,costMicros:1}
+  const threadURL=page.url()
   await button('Build game').dblclick()
-  await button('Continue in background').waitFor()
+  await button('Play preview').waitFor()
+  assert.equal(await page.getByRole('dialog').count(),0,'No modal blocks the first playable draft')
+  assert.equal(new URL(page.url()).pathname,new URL(threadURL).pathname,'Stay in this conversation')
+  const ribbon=page.locator('.build-preview-status')
+  await ribbon.filter({hasText:'Private v1 · Checks pending'}).waitFor()
+  await snap('inline-desktop',1440,900)
   const started=builds.filter(b=>b.action==='start')
   assert.equal(started.length,2,'One start per explicit build, even with a double click')
   const selected=started.at(-1)
@@ -307,16 +320,36 @@ try {
   assert.match(selected.prompt,/poarta oazei/)
   assert.doesNotMatch(selected.prompt,/power-up|strategic|castel/)
   assert.equal(turns.length,3,'No Quick generation for a short Creative reply')
-  await button('Continue in background').click()
+  await button('Play preview').click()
+  await button('Stop preview').waitFor()
+  await page.waitForFunction(()=>Number(document.querySelector('[data-testid="free-play"]')?.dataset.tick)>0)
+  const canvas=await page.getByTestId('free-play').elementHandle()
+  const playing=await button('Stop preview').elementHandle()
+  game={...game,version:2,title:'Second draft',config:{...game.config,title:'Second draft'}}
+  background={...background,seq:3,phase:'repair',version:2,currentVersion:2,playableVersion:2}
+  await ribbon.filter({hasText:'v2 ready when you finish'}).waitFor()
+  assert(await playing.evaluate(n=>n.isConnected),'Do not remount the running game for a repair')
+  assert(await canvas.evaluate(n=>n.isConnected),'The original playable canvas stays mounted')
+  assert.equal(await page.locator('.preview-metadata h3').innerText(),'Dawn Vault')
+  await button('Stop preview').click()
+  await ribbon.filter({hasText:'Private v2 · Repairing'}).waitFor()
+  assert.equal(await page.locator('.preview-metadata h3').innerText(),'Second draft')
+  game={...game,reviewPending:undefined,verifiedVersion:2}
+  background={...background,seq:4,index:1,status:'complete',playableVersion:undefined,verifiedVersion:2}
+  await ribbon.filter({hasText:'Private v2 · Verified'}).waitFor()
   await page.reload()
   await ready()
   await page.locator('.flow-background').filter({hasText:'Draft ready'}).waitFor()
+  await button('Play preview').waitFor()
   assert.equal(builds.filter(b=>b.action==='start').length,2,'Reload only checks status')
   // Restore an in-flight review on a small screen and play before the browser reports back.
-  game={...game,id:randomUUID(),version:1,reviewPending:true}
+  background=undefined
+  game={...game,id:randomUUID(),version:1,reviewPending:true,verifiedVersion:undefined}
   await page.setViewportSize({width:320,height:640})
   await page.reload()
-  await ready()
+  await button('Play preview').waitFor()
+  await snap('inline-phone',320,640)
+  await tab('Chat').click()
   const notice=page.locator('.flow-background')
   const playDraft=notice.getByRole('link',{name:'Play draft'})
   await playDraft.waitFor()
@@ -337,6 +370,57 @@ try {
   await button('Publish game').waitFor()
   await button('Keep as draft').click()
   assert.equal(builds.filter(b=>b.action==='start').length,2)
+  // Home starts exactly one job. Studio only reads its status, even on reload.
+  history.messages=[];history.cursor=0
+  await page.setViewportSize({width:390,height:844})
+  await page.goto('/')
+  const ideaBox=page.getByRole('textbox',{name:'Game idea'})
+  await ideaBox.fill('How should the controls work?')
+  await button('Open in Studio').waitFor()
+  const homePrompt='A small fox catches fireflies in a forest at dusk.'
+  await ideaBox.fill(homePrompt)
+  await button('Build game').waitFor()
+  await page.screenshot({path:'.tmp/studio50-home.png',animations:'disabled'})
+  await openCreateOptions(page)
+  await page.keyboard.press('Escape')
+  assert.equal(builds.filter(b=>b.action==='start').length,2,'The manual creation dialog is still a free opt-in')
+  game={...game,id:randomUUID(),reviewPending:true,verifiedVersion:undefined}
+  dropStatus=true
+  await button('Build game').click()
+  await button('Play preview').waitFor()
+  assert.equal(dropStatus,false,'The failed initial status read was retried')
+  assert.equal(await tab('Preview').getAttribute('aria-selected'),'true')
+  assert.equal(await page.getByRole('dialog').count(),0)
+  await page.reload()
+  await button('Play preview').waitFor()
+  const homeStarts=builds.filter(b=>b.action==='start')
+  assert.equal(homeStarts.length,3)
+  assert.deepEqual(homeStarts.at(-1),{action:'start',mode:'autonomous',prompt:homePrompt,engine:'creative',format:'auto',autoRoute:true})
+  await ribbon.getByRole('link',{name:'Open editor'}).click()
+  await page.waitForURL(url=>url.pathname==='/studio/'+game.id)
+  await page.setViewportSize({width:1366,height:768})
+  await ready()
+  await ribbon.filter({hasText:'Private v1 · Checks pending'}).waitFor()
+  const unsent='Keep my notes for the next revision.'
+  await box.fill(unsent)
+  game={...game,version:2,title:'Next revision',verifiedVersion:2,reviewPending:false}
+  background={id:'sample',seq:3,mode:'autonomous',projectId:game.id,phase:'build',status:'running',
+    index:1,version:2,currentVersion:2,verifiedVersion:2,prompt:homePrompt,
+    milestones:[],calls:3,repairs:0,unknown:0,costMicros:1}
+  await ribbon.filter({hasText:'v2 ready when you finish'}).waitFor()
+  await expectInput(unsent)
+  assert.equal(await page.locator('.preview-metadata h3').innerText(),'Second draft')
+  await box.fill('')
+  await ribbon.filter({hasText:'Private v2 · Verified'}).waitFor()
+  assert.equal(await page.locator('.preview-metadata h3').innerText(),'Next revision')
+  // A different save from another tab must not be adopted as the job's new revision.
+  game={...game,version:3,title:'Unrelated manual edit'}
+  background={...background,seq:4,status:'stopped',currentVersion:3}
+  await page.locator('.flow-background').filter({hasText:'Draft changed'}).waitFor()
+  assert.equal(await page.locator('.preview-metadata h3').innerText(),'Next revision')
+  assert.equal(await ribbon.count(),0,'Unrelated manual edits cannot inherit the verified label')
+  assert.equal(builds.filter(b=>b.action==='start').length,3)
+  assert.equal(saves.length,2,'Following a cloud revision must never trigger an autosave')
   assert.deepEqual(issues, [])
   console.log('Studio passed. Editable linked prompts, isolated recovery, explicit retry, private save, play and approval at four widths.')
 } finally {

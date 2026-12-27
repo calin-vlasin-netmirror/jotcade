@@ -1,5 +1,5 @@
 import type { DesignMemory, GameDesign } from './types'
-export type BuildPhase = 'design'|'build'|'review'|'repair'
+export type BuildPhase = 'design'|'build'|'contract'|'verify'|'review'|'repair'
 export type BuildMode = 'professional'|'autonomous'
 export type BuildStatus = 'running'|'ready'|'stopped'|'complete'|'cancelled'
 export type ResponseProbe={actions:string;tick:number}
@@ -18,6 +18,9 @@ export type BuildRecord = {
   projectId?:string; version:number; index:number; milestones:Milestone[]
   created:number; updated:number; error?:string; review?:string
   costMicros:number; calls:number; unknown:number; repairs:number
+  /** First private version and its measured latency, retained after promotion. */
+  firstPlayable?:{version:number;elapsedMs:number;repairs:number;costMicros:number;early:boolean}
+  verificationCalls?:number
   /** Private simulation checkpoint. Only browser-approved steps advance index and verifiedVersion. */
   playableVersion?:number; verifiedVersion?:number; currentVersion?:number; pauseRequested?:boolean
   recovery?:{attempt:number;limit:number;reason:string}

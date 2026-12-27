@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict'
 
+// Tests for manual settings and single generations must never submit the
+// autonomous action when an eligible staging account has a prompt.
+export async function openCreateOptions(page){
+  await page.getByRole('button',{name:/^(?:Create game|More options)$/}).click()
+  await page.getByRole('dialog',{name:'Create game'}).waitFor()
+}
+
 // Keep one-shot tests and metered benchmarks on the single-generation path.
 // Selecting the mode must not submit the prompt or start a cloud job.
 export async function chooseQuickBuild(page){

@@ -48,7 +48,8 @@ beforeAll(async()=>{
           if(action==='game')return storage.transactionSync(()=>games(db,body.method||'GET','/api/games/'+body.id+(body.path||''),body.data,owner))
           if(action!=='advance')return run({action,...body})
           let calls=0,schedules=0,task,key
-          const env={STAGING_TEST_MODE:'open',GENERATOR:{fetch:async request=>{
+          if(body.allowance!==undefined)db.exec('UPDATE ai_policy SET daily=1000000, allowance=? WHERE id=1',body.allowance)
+          const env={STAGING_TEST_MODE:body.allowance===undefined?'open':'limited',GENERATOR:{fetch:async request=>{
             if(++calls>1)throw Error('Unexpected repeat')
             task=await request.json()
             key=request.headers.get('Idempotency-Key')
@@ -112,7 +113,7 @@ type Stats={
   memory:{version:number;data:string}[]
   due:number|null
 }
-function fixture(){
+function fixture(allowance?:number){
   const url='https://fixture.invalid/'+crypto.randomUUID()
   const call=async<T>(action:string,body:object={},status=200,owner='fox',output?:object,interrupt?:string)=>{
     const response=await mf.dispatchFetch(url,{method:'POST',body:JSON.stringify({action,body,owner,output,interrupt})})
@@ -122,10 +123,138 @@ function fixture(){
   }
   const job=async(action:string,body:object)=>(await call<{build:BuildRecord}>(action,body)).build
   const advance=(output:object={},id?:string,interrupt?:string)=>
-    call<{task?:CloudTask;key?:string;calls:number;schedules:number}>('advance',{id},200,'fox',output,interrupt)
+    call<{task?:CloudTask;key?:string;calls:number;schedules:number}>('advance',{id,allowance},200,'fox',output,interrupt)
   const stats=()=>call<Stats>('stats')
   return {call,job,advance,stats}
 }
+
+const preview:Candidate={...original,provisional:true,playtest:{...original.playtest,status:'partial',
+  won:false,runs:5,checks:original.playtest.checks.filter(c=>c.requirement==='Visual response')}}
+test.each([false,true])('commits a private preview before independent QA and browser review (changed: %s)',async changed=>{
+  const {job,advance,stats,call}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  expect((await advance({candidate:preview})).task).toMatchObject({kind:'build',preview:true})
+  const early=await job('status',{id})
+  expect(early).toMatchObject({status:'running',phase:'verify',index:0,playableVersion:1,
+    firstPlayable:{early:true,version:1,costMicros:2400,repairs:0},milestones:[]})
+  expect(early).not.toHaveProperty('draft')
+  expect(await call('game',{id:early.projectId})).toMatchObject({game:{version:1,reviewPending:true}})
+  expect((await advance({candidate:changed?{...repaired,repaired:true,playtest:{...repaired.playtest,repaired:true}}:original})).task)
+    .toMatchObject({kind:'verify',base:original.config,index:0,preview:false})
+  expect(await job('status',{id})).toMatchObject({phase:'review',playableVersion:1,index:0})
+  expect((await stats()).memory).toEqual([])
+  expect((await stats()).revisions).toHaveLength(1)
+  expect((await stats()).ledger[2].prompt_version).toBe('jotcade_recovery_v1')
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'complete',index:1,verificationCalls:1,
+    calls:4,repairs:Number(changed),costMicros:4800,verifiedVersion:changed?2:1})
+  expect((await stats()).revisions).toHaveLength(changed?2:1)
+})
+test.each([1,2])('a manual verification retry checks the remaining creator allowance (%i per day)',async allowance=>{
+  const {job,advance,stats}=fixture(allowance)
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:preview})
+  await advance({error:'Review interrupted.'})
+  const stopped=await job('status',{id})
+  expect(stopped).toMatchObject({status:'stopped',phase:'verify',verificationCalls:1})
+  expect((await stats()).ledger.at(-1)?.prompt_version).toBe('jotcade_recovery_v1')
+  await job('retry',{id,seq:stopped.seq})
+  const retry=await advance({candidate:original})
+  const {ledger}=await stats()
+  if(allowance===1){
+    expect(retry.calls).toBe(0)
+    expect(ledger).toHaveLength(3)
+    expect(await job('status',{id})).toMatchObject({status:'stopped',playableVersion:1,verificationCalls:1,
+      error:expect.stringContaining('No generation allowance')})
+  }else{
+    expect(retry.task?.kind).toBe('verify')
+    expect(ledger.at(-1)?.prompt_version).toBe('jotcade_creative_v1')
+    expect(await job('status',{id})).toMatchObject({phase:'review',verificationCalls:2})
+  }
+})
+test('retrying the contract preserves the first verification under the original build credit',async()=>{
+  const {job,advance,stats}=fixture(1)
+  const {id}=await job('start',start)
+  await advance({design,pendingMechanics:'source'})
+  await advance({candidate:preview})
+  await advance({error:'Missing contract.'})
+  const stopped=await job('status',{id})
+  expect(stopped).toMatchObject({status:'stopped',phase:'contract'})
+  await job('retry',{id,seq:stopped.seq})
+  await advance({design:{...design,mechanics:[{quote:'Space',rule:'Delivery',control:'a',effect:'won',field:'won'}]}})
+  const first=await advance({candidate:{...original,playtest:{...original.playtest,checks:[
+    ...original.playtest.checks,{origin:'proof',status:'matched',requirement:'Mechanic 1 · won',evidence:'Won on Space'}]}}})
+  expect(first.task?.kind).toBe('verify')
+  expect((await stats()).ledger.at(-1)?.prompt_version).toBe('jotcade_recovery_v1')
+  expect(await job('status',{id})).toMatchObject({phase:'review',verificationCalls:1})
+})
+test('the preview can launch even when QA needs to recover a missing independent contract',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  const rules=[{quote:'la apăsarea Space',rule:'Complete delivery',control:'a',effect:'won',field:'won'}]
+  expect((await advance({design,pendingMechanics:'source'})).task?.deferMechanics).toBe(true)
+  await advance({candidate:preview})
+  const pending=await job('status',{id})
+  expect(pending).toMatchObject({phase:'contract',playableVersion:1,index:0})
+  expect(pending).not.toHaveProperty('pendingMechanics')
+  const recovery=await advance({design:{...design,mechanics:rules}})
+  expect(recovery.task).toMatchObject({kind:'contract',prompt:start.prompt})
+  expect(recovery.task).not.toHaveProperty('base')
+  expect((await job('status',{id})).phase).toBe('verify')
+  await advance({candidate:{...original,playtest:{...original.playtest,checks:[
+    ...original.playtest.checks,{origin:'proof',status:'matched',requirement:'Mechanic 1 · won',evidence:'Won on Space'}]}}})
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'complete',index:1,version:1,repairs:1,calls:5})
+  expect((await stats()).revisions).toHaveLength(1)
+})
+test('recovering a contract cannot change the original design or skip evidence',async()=>{
+  for(const change of [true,false]){
+    const {job,advance,stats}=fixture()
+    const {id}=await job('start',start)
+    await advance({design,pendingMechanics:'invalid'})
+    await advance({candidate:preview})
+    await advance({design:{...design,...(change?{goal:'Change goal'}:{}),mechanics:[
+      {quote:'Space',rule:'Delivery',control:'a',effect:'won',field:'won'}]}})
+    if(!change)await advance({candidate:original})
+    expect(await job('status',{id})).toMatchObject({status:'stopped',playableVersion:1,index:0})
+    expect((await stats()).memory).toEqual([])
+  }
+})
+test.each(['cancel','change','disconnect'])('no duplicate or overwritten preview on %s during verification',async interrupt=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:preview})
+  await advance({candidate:repaired},id,interrupt)
+  expect(await job('status',{id})).toMatchObject({status:interrupt==='cancel'?'cancelled':'stopped',index:0})
+  expect((await advance()).calls).toBe(0)
+  expect((await stats()).memory).toEqual([])
+  expect((await stats()).revisions).toHaveLength(interrupt==='change'?2:1)
+})
+test('incomplete or repeated preview checks cannot earn a milestone',async()=>{
+  for(const bad of [preview,{...original,playtest:{...original.playtest,won:false}}]){
+    const {job,advance,stats}=fixture()
+    const {id}=await job('start',start)
+    await advance({design})
+    await advance({candidate:preview})
+    await advance({candidate:bad})
+    expect(await job('status',{id})).toMatchObject({status:'stopped',phase:'verify',playableVersion:1,index:0})
+    expect((await stats()).memory).toEqual([])
+  }
+})
+test('a preview needs control evidence and cannot bypass an author-approved plan',async()=>{
+  for(const manual of [false,true]){
+    const {job,advance,stats}=fixture()
+    const {id}=await job('start',{...start,mode:manual?'professional':'autonomous'})
+    await advance({design})
+    if(manual)await job('run',{id,seq:(await job('status',{id})).seq,all:true})
+    await advance({candidate:manual?preview:{...preview,responseProbe:undefined}})
+    expect(await job('status',{id})).toMatchObject({status:'stopped',index:0})
+    expect((await stats()).projects).toEqual([])
+  }
+})
 
 test('a win and matching model text cannot substitute for the independent losing replay',async()=>{
   const {job,advance,stats}=fixture()
@@ -447,12 +576,52 @@ async function failingSecondStep(){
   return {...f,id}
 }
 
+test('a first failed autonomous build saves a small preview before retrying the complete game',async()=>{
+  const {job,advance,call}=fixture()
+  const {id}=await job('start',start)
+  const full={...design,steps:[complex.steps[1]]}
+  await advance({design:full})
+  await advance(failedCheck)
+  expect(await job('status',{id})).toMatchObject({progress:{strategy:'split',part:1},recovery:{attempt:1}})
+  const partial=await advance({candidate:preview})
+  expect(partial.task).toMatchObject({kind:'build',preview:true})
+  expect(partial.task?.design?.steps[0].proofs).toEqual([complex.steps[1].proofs![0]])
+  const saved=await job('status',{id})
+  expect(saved).toMatchObject({status:'running',phase:'verify',playableVersion:1,index:0,
+    firstPlayable:{early:true,version:1},milestones:[],design:full})
+  expect(await call('game',{id:saved.projectId})).toMatchObject({game:{version:1,reviewPending:true}})
+  const verify=await advance({candidate:{...original,witnesses:[{step:0,proof:0,actions:'a'}]}})
+  expect(verify.task?.kind).toBe('verify')
+  expect(verify.task?.design).toEqual(partial.task?.design)
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'running',verifiedVersion:1,index:0,
+    progress:{strategy:'split',part:2},milestones:[]})
+  const integrated=await advance({candidate:{...repaired,witnesses:proven.map(w=>({...w,step:0}))}})
+  expect(integrated.task?.base).toEqual(original.config)
+  expect(integrated.task?.design).toEqual(full)
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'complete',verifiedVersion:2,index:1})
+})
+
+test('an expensive first fragment stays playable without authorizing another automatic expense',async()=>{
+  const {job,advance,call}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:{...design,steps:[complex.steps[1]]}})
+  await advance(failedCheck)
+  await advance({candidate:preview},id,'expensive')
+  expect((await advance()).calls).toBe(0)
+  const saved=await job('status',{id})
+  expect(saved).toMatchObject({status:'stopped',error:expect.stringContaining('twice'),
+    playableVersion:1,index:0,firstPlayable:{early:true},milestones:[]})
+  expect(await call('game',{id:saved.projectId})).toMatchObject({game:{version:1,reviewPending:true}})
+})
+
 test('a creator edit after pausing an intermediate review starts a new billable step with its saved base',async()=>{
   const {job,advance,stats}=fixture()
   const {id}=await job('start',start)
   await advance({design:{...design,steps:[complex.steps[1]]}})
   await advance(failedCheck)
-  await advance(failedCheck)
+  expect((await job('status',{id})).progress?.strategy).toBe('split')
   await advance({candidate:{...original,witnesses:[{step:0,proof:0,actions:'a'}]}})
   await advance(passed,id,'pause')
   const ready=await job('status',{id})

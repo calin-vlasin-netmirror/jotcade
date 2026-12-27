@@ -1,3 +1,7 @@
+import {repairWorkspace} from './director/workspace'
+import type {MechanicReview} from './director/adjudicate'
+import type {PlaytestReport} from '../src/creative/playtest'
+import {verifyVisualProof} from './director/visualProof'
 import type {BuildRetry} from '../src/creative/buildRetry'
 import {graphicsBrief,lightingEdit,visualEditOnly} from '../src/graphicsDirector'
 import {authoringSnapshot,mechanicLabels,readComposition,storeRetest} from './creativeComposition'
@@ -35,7 +39,7 @@ import {layoutFailure,needsPartition,roomPlan,withRoomPlan} from './creativeLayo
 import {repairDivider} from './creativeDivider'
 import {compileMission,missionIntent,missionRequest,missionRuns} from './creativeMission'
 import {checkExit} from './creativeExit'
-import {playScenarios,requiredRun,raceIntent,sampleDrives,checkDriveTime,type Scenario,type Trial} from './creativeScenarios'
+import {playScenarios,requiredRun,raceIntent,sampleDrives,checkDriveTime,compareIdleLoss,type Scenario,type Trial} from './creativeScenarios'
 import {concerns,makeReport,readReview,reviewRequest,reviewOutput,reviewTopic,trialFailure} from './creativeReview'
 
 // Send only measured, numeric state and ordinary player inputs to the UI.
@@ -283,8 +287,9 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
 
 export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean;creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
   record:(usage:TokenUsage)=>void,
-  checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[])=>string[],
-  compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>){
+  checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[],review?:MechanicReview)=>string[]|Promise<string[]>,
+  compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>,
+  checkpoint?:{preview?:boolean;resume?:CreativeProject}){
   const started=Date.now()
   const usage={inputTokens:0,outputTokens:0,cachedTokens:0}
   let complete=true
@@ -318,6 +323,15 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     }finally{
       if(!measured)complete=false
     }
+  }
+  // At most one dispute per operation, within the existing metered pool.
+  let disputed=false
+  const dispute:MechanicReview=async body=>{
+    if(disputed||!complete||!components||timeLeft()<15000||
+       remaining<encoder.encode(body).length+20*1024||
+       outputLeft(usage.outputTokens,reserveReview)<JSON.parse(body).max_output_tokens)return
+    disputed=true
+    return pass(body,reserveReview)
   }
   let rebound=false
   function applyFiles(response:Record<string,unknown>):CreativeProject{
@@ -394,7 +408,16 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       if(view.result!=='project')return view
       return {...rules,...view}
     }
-    let candidate=await assemble()
+    // Reopen only the private snapshot supplied by the queue. Its exact
+    // compiled bytes are tested. The editable file view is for corrections.
+    let resume=checkpoint?.resume
+    if(resume&&(!checkCandidate||request.project||resume.studio||resume.format!==request.format||checkProject(resume).length))
+      throw new PreviewError(400,'Reopen a valid private preview for verification.')
+    const snapshot=resume&&authoringSnapshot(resume,programSnapshot(resume))
+    let candidate:Record<string,unknown>=snapshot?{
+      result:'project',modules:[],...snapshot,...(resume?.environments?{environments:resume.environments}:{})
+    }:await assemble()
+    if(snapshot)delete candidate.audio
     const inherited=programmable?readComposition(request.project)?.tests??[]:[]
     const canRepairRoute=programmable&&!request.creatorChecks.length&&!request.required.length&&
       !fixedVictoryRoute(request.victoryBrief??request.intent)
@@ -422,7 +445,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       let findings:string[]=[]
       let recoveredArt=false
       rebound=false
-      try{project=apply(candidate)}
+      try{project=resume??apply(candidate);resume=undefined}
       catch(error){
         if(!(error instanceof PreviewError)||!['rules','no_change'].includes(error.issue??''))throw error
         let validation=error
@@ -527,6 +550,23 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         const targets=request.mission?[...required,...missionRuns(project)]:required
         const objective=probe.issues.length?[]:playScenarios(project,targets)
         const missedGoal=objective.find(t=>t.result==='miss'||t.result==='error')
+        // A runnable preview is not an endorsement of the model's guessed
+        // assertions. Require real input, drawing and error-free sandbox runs.
+        // If inconclusive, keep the full build/repair path instead of guessing.
+        if(checkpoint?.preview&&checkCandidate&&!request.project&&project.format&&!project.studio&&
+           !probe.issues.length&&!interactionError&&!objective.some(t=>t.result==='error')&&
+           !layout&&probe.runs>0&&probe.ticks>0){
+          const playtest:PlaytestReport={status:'partial',ticks:probe.ticks,runs:probe.runs,won:probe.won,
+            repaired:!!reason||!!exit?.fixed||!!correctedWindow||localRepair||recoveredArt||rebound,checks:[]}
+          if(attempts.size>1)playtest.repairCount=attempts.size
+          try{
+            const {actions,tick}=verifyVisualProof(project,playtest,interactions.map(t=>t.actions))
+            return {config:creativeWorld(project),repaired:playtest.repaired,playtest,
+              provisional:true as const,responseProbe:{actions,tick}}
+          }catch(error){
+            if(!(error instanceof PreviewError&&error.issue==='playtest'))throw error
+          }
+        }
         if(probe.issues.length){
           repairReason='simulation'
           findings=probe.issues
@@ -579,14 +619,36 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           }
           const keyboard=request.notes?.press&&!request.creatorChecks.length&&project.format
             ?checkPress(project,request.notes.press,replayed,request.notes.sequence):undefined
+          // Find the actual unattended outcome before asking for estimates.
+          // Do not spend another model call to guess a defeat deadline.
+          const idle=components&&request.creatorScope?.compareIdle&&canRepairRoute&&timeLeft()>5000
+            ?playScenarios(project,[{name:'Unattended run',actions:'wait 600',expect:'observe',score:0}])[0]:undefined
+          if(idle)evidence.unshift('Measured from spawn with no player input: '+idle.outcome+
+            '. Use the actual terminal tick when testing un-timed defeat. Idle victory contradicts the survival objective. Preserve explicit timing.')
           const review=reviewRequest(request,project,probe,evidence,remaining,objective,combination,replayed.length?replayed:undefined,keyboard?.evidence,
             stage?.absent?stage.index:undefined)
           const verdict=readReview(await pass(review.body))
           const checked=[...objective,...reruns]
           const newTests=verdict.tests.filter(t=>!checked.some(({test})=>
             test.actions===t.actions&&test.expect===t.expect&&test.score===t.score))
-          const fresh=playScenarios(project,newTests).map(t=>checkDriveTime(t,drives,brief))
+          let usedIdle=false
+          const fresh=playScenarios(project,newTests).map(t=>{
+            const trial=checkDriveTime(t,drives,brief)
+            const corrected=compareIdleLoss(trial,usedIdle?undefined:idle,request.victoryBrief??brief)
+            if(corrected!==trial){
+              // Count the original short run as well as the measured replay.
+              usedIdle=true
+              probe.ticks+=trial.ticks
+              probe.runs++
+            }
+            return corrected
+          })
           const all=[...checked,...fresh]
+          if(idle?.result==='error')all.push(idle)
+          else if(idle&&!usedIdle){
+            probe.ticks+=idle.ticks
+            if(idle.ticks)probe.runs++
+          }
           const misses=all.filter(t=>t.result==='error'||t.result==='miss')
           const gaps=[...(keyboard?.gaps??[]),...concerns(verdict,request.creatorScope)]
           let playerProof:{index:number;test:Interaction}|undefined
@@ -680,7 +742,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             if(attempts.size>1)report.repairCount=attempts.size
             // Director checks are planned before code generation. Failing one
             // uses this same reservation, deadline and bounded repair loop.
-            const failures=checkCandidate?.(project,report,all.map(t=>t.test.actions),verdict.experiments??[])
+            const failures=await checkCandidate?.(project,report,all.map(t=>t.test.actions),verdict.experiments??[],components?dispute:undefined)
             if(!failures?.length){
               if(request.creatorScope?.goal&&!request.creatorScope.deferred)
                 report.checks.push({origin:'proof',requirement:'Prompt coverage',status:'matched',
@@ -719,6 +781,19 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         const fingerprint=JSON.stringify(candidate)
         if(seen.has(fingerprint))throw problem
         seen.add(fingerprint)
+      }
+      // A verified executable gives the developer a better starting point
+      // than a fresh generation. Inspect it and edit only the implicated files.
+      if(snapshot&&components&&project&&attempts.size===1&&!request.scenery&&timeLeft()>20000){
+        const patch=await repairWorkspace(project,request.body,repair.diagnostic,async body=>{
+          if(!complete||timeLeft()<15000||remaining<encoder.encode(body).length+32*1024||
+            outputLeft(usage.outputTokens,reserveReview)<1000)return
+          return pass(body,reserveReview)
+        })
+        if(patch){
+          candidate=patch
+          continue
+        }
       }
       const frameFault=components&&(problem.message.startsWith('Playtest requirement mismatch. Visual response')||
         problem.message==='Playtest runtime failure.'&&

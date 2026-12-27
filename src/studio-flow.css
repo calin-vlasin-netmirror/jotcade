@@ -29,7 +29,19 @@
 .flow-background a {color:var(--lime); display:inline-flex;align-items:center}
 .flow-background[data-playable=true] {display:grid;grid-template-columns:minmax(0,1fr) auto auto;padding-block:.4rem;row-gap:0}
 .flow-background[data-playable=true] button:first-child {line-height:1.3;overflow-wrap:anywhere}
-.flow-background[data-playable=true] small {display:block;color:#c6cad7;font-size:.92em;margin-top:.15rem}
+.flow-background small {display:block;color:#c6cad7;font-size:.92em;margin-top:.15rem}
+.build-preview-status,.build-preview-status :is(button,a) {display:flex;align-items:center;gap:.45rem}
+.build-preview-status {justify-content:space-between;flex-wrap:wrap;gap:0 .65rem;padding:.2rem clamp(14px,2vw,40px);
+  color:#d2ccf6;background:#171920;border-bottom:1px solid var(--edge);font-size:.91rem;line-height:1.35}
+.build-preview-status :is(button,a) {min-height:40px;text-align:left;font-weight:570}
+.build-preview-status svg {width:1rem;height:1rem;flex-shrink:0}
+.build-preview-status a,.build-preview-status[data-verified=true] button {color:var(--lime)}
+.build-preview-status :is(button,a):is(:hover,:focus-visible) {text-decoration:underline}
+@media(max-width:430px){
+  .build-preview-status {font-size:.8rem;gap:0 .4rem;padding-inline:.65rem}
+  .build-preview-status button {flex:1;gap:.3rem}
+  .build-preview-status a {gap:.12rem}
+}
 .flow-background[data-playable=true] button:last-child {grid-area:1/3}
 .flow-background .play-build+a {grid-area:2/1/auto/-1;justify-self:start}
 :is(.flow-background,.cloud-build) a.play-build {display:inline-flex;align-items:center;justify-content:center;gap:.38rem;

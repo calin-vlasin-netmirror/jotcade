@@ -8,7 +8,9 @@ import type { RatingSummary } from './reviewTypes'
 import { Brand, Modal, playIcon } from './ui'
 import {GameLibrary} from './GameLibrary'
 import {catalogPath} from './creatorBrowse'
-import {openStudio} from './studioHandoff'
+import {homeBuild,openStudio} from './studioHandoff'
+import {noticeHandles} from './director/BuildNotice'
+import type {BuildRecord} from './director/jobs'
 import './home.css'
 import './catalog-access.css'
 
@@ -152,6 +154,11 @@ export function Home({ explore }: { explore: boolean }) {
   const [panel, setPanel] = useState<Panel>()
   const [preview, setPreview] = useState<Game>()
   const [owner, setOwner] = useState<string>()
+  const [developer,setDeveloper]=useState(false)
+  const [starting,setStarting]=useState(false)
+  const [started,setStarted]=useState('')
+  const [startError,setStartError]=useState('')
+  const submitting=useRef(false)
   const [admin, setAdmin] = useState(false)
   const [loading,setLoading]=useState(hosted&&explore)
   const [attempt,retry]=useState(0)
@@ -179,9 +186,43 @@ export function Home({ explore }: { explore: boolean }) {
     }
     return () => { current = false }
   },[explore,attempt])
+  useEffect(()=>{
+    if(import.meta.env.MODE!=='staging'||!owner||explore)return
+    let active=true
+    void api<{enabled:boolean;unlimited?:boolean}>('/api/preview').then(r=>{
+      if(active)setDeveloper(r.enabled&&!!r.unlimited)
+    }).catch(()=>{/* The normal creation and Studio actions remain available. */})
+    return ()=>{active=false}
+  },[owner,explore])
+  const build=developer&&owner&&!startError&&!started&&homeBuild(idea,engine)
+  async function start(){
+    if(!build||!owner||submitting.current)return
+    const thread=crypto.randomUUID()
+    const handles=noticeHandles(owner,thread)
+    // Submit only from the explicit action here. Opening, duplicating or
+    // reloading the resulting Studio URL can only read an existing build.
+    try{sessionStorage.setItem(handles.key,'')}catch{setBlocked(true);return}
+    submitting.current=true
+    setStarting(true)
+    try{
+      const result=await api<{build:BuildRecord}>('/api/builds',build)
+      handles.save(result.build.id,true)
+      const href='/studio#thread='+thread+'&preview=1'
+      if(!document.hidden){location.assign(href);return}
+      setStarted(href)
+      setStarting(false)
+      submitting.current=false
+    }catch(error){
+      setStartError((error instanceof Error?error.message:'Could not confirm the build.')+' Check My builds in Studio before trying again.')
+      setStarting(false)
+      submitting.current=false
+    }
+  }
   const field = useRef<HTMLTextAreaElement>(null)
   const update = (value: string) => {
     setBlocked(false)
+    setStartError('')
+    setStarted('')
     setIdea(value)
     try { sessionStorage.setItem(draftKey, value) } catch { /* In-memory draft still works. */ }
   }
@@ -260,11 +301,15 @@ export function Home({ explore }: { explore: boolean }) {
           <p>{hosted?'Describe a 2D or 3D game. Build it with AI and share a playable link.':'Customize a rooftop runner and play it right in your browser.'}</p>
           <form className="composer" onSubmit={event=>{
             event.preventDefault()
+            if(starting)return
+            if(started){location.assign(started);return}
+            if(build){void start();return}
+            if(developer&&idea.trim()){setBlocked(!openStudio(idea,engine));return}
             if (!idea.trim()) update(engine==='3d'?'A 3D maze with two keys, a locked exit and patrolling robots.':engine==='runner'?examples[0].prompt:ideas[0])
             setPanel('Create game')
           }}>
             <textarea ref={field} aria-label="Game idea" placeholder={hosted?'Describe your game idea…':'Describe your rooftop run…'}
-              maxLength={hosted?2400:500} rows={2} value={idea} onChange={e=>{remember(undefined);update(e.target.value)}}
+              maxLength={hosted?2400:500} rows={2} value={idea} disabled={starting} onChange={e=>{remember(undefined);update(e.target.value)}}
               onKeyDown={e=>{
                 if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){
                   e.preventDefault()
@@ -276,24 +321,30 @@ export function Home({ explore }: { explore: boolean }) {
                 }
               }}/>
             {blocked&&<p className="handoff-alert" role="alert">Copy your idea, then open <a href="/studio">Studio</a> and paste it there. Your browser blocked the transfer.</p>}
-            {(previous||hosted&&idea.trim()||idea.length>300)&&<div className="prompt-tools">
+            {startError&&<p className="handoff-alert" role="alert">{startError}</p>}
+            {started&&<p role="status">Your build is running in the background.</p>}
+            {!starting&&(previous||hosted&&idea.trim()||idea.length>300)&&<div className="prompt-tools">
               {previous&&<button type="button" onClick={()=>{
                 update(previous.idea);setEngine(previous.engine);remember(undefined);field.current?.focus()
               }}><Undo2 aria-hidden/>Undo example</button>}
-              {hosted&&!!idea.trim()&&<button type="button" onClick={()=>setBlocked(!openStudio(idea,engine))}
+              {hosted&&!!idea.trim()&&(!developer||build)&&<button type="button" onClick={()=>setBlocked(!openStudio(idea,engine))}
                 title="Ctrl or ⌘ + Enter" aria-keyshortcuts="Control+Enter Meta+Enter">Open in Studio <ArrowRight aria-hidden/></button>}
+              {developer&&!!idea.trim()&&<button type="button" onClick={()=>setPanel('Create game')}>More options</button>}
               <span>{idea.length} / {hosted?2400:500}</span>
             </div>}
             <div className="actions">
               {hosted&&<label className="home-format">{engine==='3d'?<Box/>:<Layers/>}
                 {formats.find(f=>f[0]===(engine??''))?.[1]}<ChevronDown/>
-                <select aria-label="Preferred game format" value={engine??''} onChange={e=>setEngine(e.target.value ? e.target.value as Mode : undefined)}>
+                <select disabled={starting} aria-label="Preferred game format" value={engine??''} onChange={e=>setEngine(e.target.value ? e.target.value as Mode : undefined)}>
                   {formats.map(([key,name])=><option value={key} key={key}>{name}</option>)}
                 </select>
               </label>}
-              <button className="surprise" type="button" onClick={surprise} aria-label="Surprise me" title="Fill in an example idea"><Dices/><span>Surprise me</span></button>
-              <button className="primary" type="submit" title={hosted?'Enter to review · Ctrl or ⌘ + Enter for Studio':undefined}><Sparkles/>Create game</button>
+              <button className="surprise" type="button" disabled={starting} onClick={surprise} aria-label="Surprise me" title="Fill in an example idea"><Dices/><span>Surprise me</span></button>
+              <button key={build?'build':'open'} className="primary" type="submit" disabled={starting} aria-describedby={build?'home-cost':undefined}
+                title={build?'Enter to build · Ctrl or ⌘ + Enter to review in Studio':hosted?'Enter to review · Ctrl or ⌘ + Enter for Studio':undefined}>
+                <Sparkles/>{starting?'Starting…':started?'View build':build?'Build game':developer&&idea.trim()?'Open in Studio':'Create game'}</button>
             </div>
+            {build&&<small id="home-cost">AI Developer · Multiple paid requests. Tests and repairs run in the background.</small>}
           </form>
           <div className="idea-shortcuts">
             <span>Try</span>
@@ -303,7 +354,7 @@ export function Home({ explore }: { explore: boolean }) {
               ['Puzzle',ideas[2],'world'],
               ['FPS maze','Explore a 3D first-person maze. Find the key, unlock the door and sneak past two guards.','3d'],
             ]:[['Slow run',ideas[1]],['Double jump',ideas[2]],['Speed run',ideas[3]]]).map(([name,prompt,mode])=>
-              <button key={name} type="button" onClick={()=>fillExample(prompt,mode as Mode)}>{name}</button>)}
+              <button key={name} type="button" disabled={starting} onClick={()=>fillExample(prompt,mode as Mode)}>{name}</button>)}
           </div>
           {hosted&&<div className="home-try" role="group" aria-label="Free playground">
             <a href="/try" aria-label="Remix a 3D game with Northlight Keeper"><Box aria-hidden="true"/>Remix 3D</a>

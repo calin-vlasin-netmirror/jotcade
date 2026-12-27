@@ -1,5 +1,6 @@
 // Explicit, single-attempt staging check. Never called by the normal test suite.
 import assert from 'node:assert/strict'
+import {openCreateOptions} from './studio-controls.mjs'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
@@ -56,7 +57,7 @@ try{
   await page.goto('/')
   await button(page,'Log out').waitFor()
   await page.getByLabel('Game idea').fill(prompt)
-  await button(page,'Create game').click()
+  await openCreateOptions(page)
   assert.equal(await button(page,'Custom 2D').getAttribute('aria-pressed'),'true')
   const generate=button(page,'Generate with OpenAI')
   await generate.waitFor()

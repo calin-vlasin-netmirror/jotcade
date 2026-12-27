@@ -307,6 +307,7 @@ export function Studio({ initial, username }: { initial: Project; username: stri
   const [copy, setCopy] = useState('')
   const [impact, setImpact] = useState<'checking' | 'first' | 'unknown' | 'compatible' | 'changed'>('checking')
   const [busy, setBusy] = useState(false)
+  const [opening, setOpening] = useState(false)
   const lock = useRef(false)
   const [error, setError] = useState('')
   const changed = JSON.stringify(draft) !== JSON.stringify(pickDraft(game))
@@ -314,19 +315,24 @@ export function Studio({ initial, username }: { initial: Project; username: stri
   const valid = Boolean(draft.title.trim()) && !badText
   const path = '/api/games/' + game.id
   const publishNew = game.live?.version !== game.version
+  const followBuild=useCallback((next:Project)=>{
+    if(lock.current||changed||manual||panel||busy||opening||next.id!==game.id||next.version<game.version)return
+    setGame(next)
+    setDraft(pickDraft(next))
+  },[game,changed,manual,panel,busy,opening])
   const [reviewMessage,setReviewMessage]=useState('')
   // A creator can spend the whole review playing the draft. Re-read the gate
   // when they open Publish, without replacing an active session or local edits.
   useEffect(()=>{
     if(panel!=='publish'||!game.reviewPending)return
     let active=true
-    setReviewMessage('Checking browser review…')
+    setReviewMessage('Checking review status…')
     void api<{game:Project}>(path).then(({game:latest})=>{
       if(!active)return
       if(latest.version!==game.version){
         setReviewMessage('There is a newer draft. Open the latest version in My Games before publishing.')
       }else if(latest.reviewPending){
-        setReviewMessage('You can play v'+game.version+' privately. Check the browser review in AI Game Developer before publishing.')
+        setReviewMessage('You can play v'+game.version+' privately. Check progress in AI Game Developer before publishing.')
       }else setGame(current=>current===game?latest:current)
     }).catch(()=>{if(active)setReviewMessage('Could not check review status. Reopen Publish to try again.')})
     return ()=>{active=false}
@@ -383,7 +389,6 @@ export function Studio({ initial, username }: { initial: Project; username: stri
     return () => { active = false }
   }, [game, path, panel, publishNew])
 
-  const [opening, setOpening] = useState(false)
   async function open(which: Dialog) {
     if (lock.current || !valid) return
     setOpening(true)
@@ -460,7 +465,7 @@ export function Studio({ initial, username }: { initial: Project; username: stri
       </button>
     </header>
     {!panel && error && <div className="studio-error" role="alert">{error} <button onClick={() => location.reload()}>Reload</button></div>}
-    <ChatStudio owner={username} game={game} hidden={manual} suspended={!!panel} busy={opening || busy || changed}
+    <ChatStudio owner={username} game={game} hidden={manual} suspended={!!panel} busy={opening || busy || changed} followBuild={followBuild}
       settings={()=>switchView(true)} lock={setChatLocked}
       save={(candidate,chatCursor)=>save({...game,...candidate},chatCursor)}/>
     {manual && <><button className="return-chat" disabled={busy || opening || !valid || !!ai.proposal} onClick={async()=>{
