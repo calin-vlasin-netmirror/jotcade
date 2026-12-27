@@ -1,0 +1,119 @@
+<!doctype html><html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Jotcade · 100 de jocuri dintr-un prompt</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151e;color:#eff4fb;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1250px;margin:auto;padding:40px 5vw 80px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #354151;padding-bottom:20px;font-size:14px;color:#c4d3e7;gap:14px}header b{color:#c5f667;letter-spacing:.5px;font-weight:800;font-size:20px}h1{letter-spacing:-.04em;font-size:clamp(32px,4vw,54px);margin:34px 0 6px;line-height:1.1}h2{letter-spacing:-.03em;font-size:26px;margin:35px 0 10px}p,small{color:#bdcada}p{margin:8px 0 12px}small{display:block;font-size:13px}strong,b{color:#fff}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(186px,1fr));gap:12px;margin:26px 0}
+.cards div,details{background:#19212f;border:1px solid #344151;border-radius:12px;padding:19px}.cards strong{display:block;font:700 31px/1.55 system-ui;letter-spacing:-1px}.cards span{color:#dae9ff;font-weight:500}.cards div:nth-child(2){border-color:#89bf47}.cards div:nth-child(2) strong{color:#c5f667}
+.wrap{overflow:auto;border:1px solid #354151;border-radius:12px;margin:15px 0}table{width:100%;border-collapse:collapse;color:#edf1fd;font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:14px 13px;border-bottom:1px solid #303949;text-align:right;white-space:nowrap}th{background:#202838;color:#d3e0f5;font-weight:600;font-size:13px}td:first-child,th:first-child{text-align:left}tr:last-child td{border-bottom:none}.track{background:#344151;border-radius:4px;overflow:hidden;display:flex;min-width:145px;height:12px}.track span{display:block}
+.first{color:#b7ef5e}.repaired{color:#69d5fc}.rechecked{color:#ccafff}.failed{color:#ffae91}.legend{display:flex;gap:5px 19px;flex-wrap:wrap;font-size:14px;font-weight:550}.legend span:before{content:"● ";font-size:14px}summary{cursor:pointer;font-weight:600;color:#e1ebff}summary:hover{color:#c5f667}details{margin:17px 0}details p{font-size:14px;max-width:920px}code{word-break:break-all;font-family:ui-monospace,monospace;color:#b4c9df}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 10px}select,input{background:#192435;border:1px solid #495975;border-radius:8px;color:#f3f6ff;padding:10px;font:inherit;font-size:14px;min-width:0}input{flex:1;min-width:175px}.rowdata{max-width:575px;white-space:normal;text-align:left;min-width:255px}.rowdata details{margin:0;border:none;background:none;padding:0}.rowdata p{color:#d0dbeb}.rowdata summary{font-size:14px}.rowdata small{margin:5px 0}.rowdata summary::marker{color:#8b9cb4}#list td{vertical-align:top}#list th:nth-child(2){text-align:left}#list table{min-width:870px}#list tr:hover{background:#19212f}.caution{padding:10px 16px;border-left:3px solid #ffc482;background:#222936;color:#f4d6bb;font-size:14px}.reason{display:flex;justify-content:space-between;gap:18px;border-bottom:1px solid #39465c;padding:9px 0;font-size:14px}.reason b{white-space:nowrap}section{display:grid;grid-template-columns:1fr 1fr;gap:34px}footer{border-top:1px solid #37475c;margin-top:30px;padding-top:12px;color:#a6b6ce;font-size:13px}label{font-size:14px;line-height:42px}button{cursor:pointer}.wide{min-width:175px}
+@media(max-width:710px){main{padding:24px 4vw 50px}.cards{grid-template-columns:1fr 1fr}.cards div{padding:12px}.cards strong{font-size:24px}.cards span{font-size:14px}section{grid-template-columns:1fr;gap:0}header span{text-align:right}h2{font-size:22px}}
+</style>
+<main><header><b>Jotcade</b><span id="label"></span></header>
+<h1>100 de jocuri dintr-un prompt</h1>
+<p>OpenAI pe staging · AI Game Developer în modul Auto · 50 de idei 2D și 50 de idei 3D · 60 în română, 40 în engleză</p>
+<div id="kpis" class="cards"></div>
+<p id="headline"></p><p id="warning" class="caution"></p>
+<div id="compare" hidden><h2>Aceleași 100 de prompturi</h2><div class="wrap" id="comparison"></div><p id="difference"></p><p id="proofs" class="caution" hidden></p><small>Comparația folosește aceleași criterii de raportare. Generarea și verificările interne au evoluat. O singură rulare pe versiune nu izolează efectul fiecărei schimbări. Setul a fost folosit pentru diagnostic, deci rezultatul nu estimează succesul pe idei complet noi.</small></div>
+<h2>Ce a funcționat în fiecare grup</h2>
+<div class="legend"><span class="first">Din prima</span><span class="repaired">După reparare</span><span class="rechecked">Doar reverificare</span><span class="failed">Neîncheiat</span></div>
+<div id="breakdown" class="wrap"></div>
+<small>Fiecare grup are 25 de prompturi. Procentul final include jocurile reușite din prima, pe cele reparate și pe cele care au necesitat doar o nouă verificare.</small>
+<details><summary>Vezi rezultatele pe dimensiuni, dificultăți, limbi și motoare</summary><div class="wrap" id="extra"></div></details>
+<section><div><h2>Unde s-au oprit încercările</h2><div id="errors"></div><p><small>Clasificare după ultimul mesaj primit. Oprirea poate surveni după mai multe probleme succesive. Deschide promptul pentru mesajul original.</small></p></div>
+<div><h2>Costul estimat OpenAI</h2><div id="money"></div><p><small>Sumele includ planificarea, generarea, repararea și verificările cu modelul. Costul operațiunilor automate suplimentare este inclus în total. Corecțiile făcute în cadrul aceleiași operațiuni nu sunt facturate separat în raport. Infrastructura Cloudflare nu este inclusă.</small></p></div></section>
+<details><summary>Cum am măsurat</summary>
+<p>Am fixat setul înainte de începerea testului. Fiecare caz a pornit într-un proiect nou, cu același mod automat. Trei conturi de test au lucrat în paralel. Nu am relansat manual niciun prompt. Etichetele de dificultate au fost stabilite înaintea rulării. Cazurile complexe combină mai multe mecanici și condiții care depind una de alta.</p>
+<p><b>Din prima</b> înseamnă un joc complet cu exact operațiunile planificate, fără reparații raportate, reconstrucții sau verificări suplimentare. O etapă de construcție poate implica mai multe apeluri la model. Reparațiile detectabile includ și corecțiile semnalate în cadrul aceleiași operațiuni.</p>
+<p><b>Finalizat</b> înseamnă că toate etapele planificate au trecut simulările și verificarea în browser, formatul salvat corespunde dimensiunii cerute, iar ultima versiune verificată coincide cu cea redeschisă din istoric. Un prototip sau o versiune intermediară nu intră în rata de succes. Reverificarea repetă controlul unui joc fără o reparație detectată.</p>
+<p id="supplement"></p>
+<p>Verificarea locală suplimentară încearcă traseele salvate și caută altele cu cel mult 160 de încercări și 600 de pași per traseu. Numărăm o victorie numai dacă se repetă la același pas și jocul fără comenzi nu câștigă până atunci. În testele salvate comparăm și rezultatul comenzilor cu așteptarea, inclusiv instrucțiunile de desenare la aceiași pași, fără text. Lipsa unei diferențe sau a unui traseu este un semnal de verificat. Jocurile fără final și comenzile intenționat blocate au nevoie de evaluare separată.</p>
+<p>Rezultatul măsoară cât de des platforma încheie procesul automat. Verificarea în browser eșantionează cadre și acțiuni. Nu certifică echilibrul, calitatea artistică sau fiecare detaliu cerut. Timpii includ așteptarea în coadă. Comparația între limbi este descriptivă, deoarece prompturile nu sunt traduceri pereche.</p>
+<p id="hash"></p></details>
+<h2>Rezultatul fiecărui prompt</h2>
+<p>Deschide titlul pentru textul exact, observațiile din browser și erorile raportate.</p>
+<div class="filters">
+<input type="search" id="query" placeholder="Caută joc, gen, eroare…" aria-label="Caută">
+<select id="dimension" aria-label="Dimensiune"><option value="">2D și 3D</option><option value="2d">2D</option><option value="3d">3D</option></select>
+<select id="complex" aria-label="Dificultate"><option value="">Toate dificultățile</option><option value="false">Standard</option><option value="true">Complex</option></select>
+<select id="lang" aria-label="Limbă"><option value="">Ambele limbi</option><option value="ro">Română</option><option value="en">Engleză</option></select>
+<select id="outcome" aria-label="Rezultat"><option value="">Toate rezultatele</option><option value="first">Din prima</option><option value="repaired">După reparare</option><option value="rechecked">Reverificare</option><option value="failed">Neîncheiat</option></select>
+<select id="change" hidden aria-label="Evoluție"><option value="">Toate evoluțiile</option><option value="gained">Acum reușite</option><option value="lost">Acum neîncheiate</option><option value="both">Reușite în ambele</option><option value="neither">Neîncheiate în ambele</option></select>
+<select id="proof" hidden aria-label="Verificare suplimentară"><option value="">Toate verificările</option><option value="verified">Victorie reprodusă</option><option value="visible">Victorie și reacție vizuală</option><option value="unconfirmed">Victorie neconfirmată</option></select>
+<select id="order" aria-label="Sortare"><option value="id">După ID</option><option value="costMicros">Cost descrescător</option><option value="elapsedMs">Durată descrescătoare</option></select></div>
+<small id="count"></small><div id="list" class="wrap"></div>
+<footer id="foot"></footer></main>
+<script id="results" type="application/json">__RESULTS__</script>
+<script>
+const $=id=>document.getElementById(id), data=JSON.parse($('results').textContent),s=data.all,rows=data.rows
+const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const fmt=(n,d)=>n.toLocaleString('ro-RO',{minimumFractionDigits:d,maximumFractionDigits:d})
+const money=(n,d=4)=>n==null?'—':fmt(n/1e6,d)+' $'
+const pct=(x,n)=>n?fmt(100*x/n,0)+'%':'—'
+const duration=ms=>ms==null?'—':Math.round(ms/1000)+' s'
+const outcomes={first:'Din prima',repaired:'Reparat',rechecked:'Reverificat',failed:'Neîncheiat'}
+const reasons={recovery:'Oprire la pragul de cost',planning:'Planificare',output:'Limită de răspuns sau context',simulation:'Simulare sau comenzi',requirements:'Cerințe neîndeplinite',browser:'Verificarea în browser',validation:'Validarea jocului',dimension:'Format diferit',evidence:'Confirmare insuficientă',service:'Serviciu sau conexiune',capacity:'Cotă de utilizare',clarification:'Necesită intervenție',other:'Alte cauze'}
+const table=(heads,body)=>'<table><thead><tr>'+heads.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+const lines=a=>a.map(([name,val])=>'<div class="reason"><span>'+esc(name)+'</span><b>'+esc(val)+'</b></div>').join('')
+$('label').textContent='Staging v'+data.versions[0].site+' · AI v'+data.versions[0].ai
+$('kpis').innerHTML=[['Din prima',pct(s.first,s.n),s.first+' jocuri fără corecții'],['Flux finalizat',pct(s.success,s.n),s.success+' din '+s.n+' jocuri'],['Cost per prompt',money(s.perPrompt),'Inclusiv eșecurile'],['Cost per joc finalizat',money(s.perSuccess),'Cost raportat ÷ jocuri finalizate']].map(([k,v,d])=>'<div><span>'+k+'</span><strong>'+v+'</strong><small>'+d+'</small></div>').join('')
+$('headline').textContent=s.repaired+' jocuri au trecut după reparații automate, iar '+s.rechecked+' după reverificare. Dintre cele '+s.failed+' cazuri neîncheiate, '+s.partial+' au produs totuși o versiune parțială, iar '+(s.failed-s.partial)+' nu au salvat niciun joc.'
+const missing=rows.filter(r=>r.unknown).map(r=>r.id.toUpperCase()).join(', ')
+$('warning').textContent='În '+s.unverified+' dintre cele '+s.success+' jocuri finalizate au rămas detalii de confirmat manual. '+(s.unknown?'Consum neconfirmat la '+missing+'. Toate costurile sunt estimări parțiale, fără operațiunile neconfirmate.':'Toate operațiunile au consum raportat.')
+const palette={first:'#b7ef5e',repaired:'#69d5fc',rechecked:'#ccafff',failed:'#ffae91'}
+const bar=x=>'<div class="track" aria-hidden="true">'+Object.keys(palette).map(k=>'<span style="background:'+palette[k]+';width:'+x[k]*100/x.n+'%"></span>').join('')+'</div>'
+$('breakdown').innerHTML=table(['Grup','Rezultate','Din prima','Reparate','Reverificate','Finalizate','Cost / prompt','Cost / joc'],[...data.byGroup.sort((a,b)=>a.name.slice(0,2).localeCompare(b.name.slice(0,2))||b.name.localeCompare(a.name)),{...s,name:'Total'}].map(x=>['<b>'+esc(x.name.replace('d ','D '))+'</b>',bar(x),x.first,x.repaired,x.rechecked,'<b>'+x.success+'/'+x.n+' · '+pct(x.success,x.n)+'</b>',money(x.perPrompt),money(x.perSuccess)]))
+const sections={ro:'Română',en:'Engleză',complex:'Complex',standard:'Standard',creative:'Creative','2d':'2D','3d':'3D'}
+$('extra').innerHTML=table(['Segment','Prompturi','Din prima','Reparate','Succes final','Total USD','USD / prompt','USD / joc finalizat'],[...data.byDimension,...data.byDifficulty,...data.byLanguage,...data.byEngine].map(x=>[esc(sections[x.name]||x.name),x.n,x.first,x.repaired,x.success+' · '+pct(x.success,x.n),fmt(x.cost/1e6,6),money(x.perPrompt),money(x.perSuccess)]))
+$('errors').innerHTML=lines(data.failures.map(x=>[reasons[x.name],x.n+' · '+money(x.cost)]))
+$('money').innerHTML=lines([['Total raportat',money(s.cost,6)],['Încercări neîncheiate',money(s.failedCost,6)],['Operațiuni automate suplimentare',money(s.auto,6)],['Media doar a rulărilor reușite',money(s.successOnly)],...(data.comparison?.objectives?.after?[['Pe joc cu victorie reprodusă',money(s.cost/data.comparison.objectives.after)]]:[]),['Consum neconfirmat',s.unknown]])
+$('supplement').textContent='Am trimis prompturile prin API-ul folosit de Studio. Motorul Creative a procesat '+rows.filter(x=>x.engine==='creative').length+' dintre cele '+s.n+' solicitări. În '+rows.filter(x=>x.verifiedVersion&&!x.complete).length+' cazuri neîncheiate exista deja cel puțin o etapă verificată. Am marcat separat '+rows.filter(x=>x.error?.includes('(sound)')).length+' opriri în care ultimul mesaj menționează sunetul. Costul fiecărei categorii de oprire include toată rularea, indiferent de etapa care a produs mesajul final.'
+$('hash').textContent='Amprenta SHA-256 a listei ordonate este '+data.digest+'.'
+$('foot').textContent='Durata mediană a jocurilor finalizate a fost de '+duration(s.p50)+'. Percentila 95 a fost de '+duration(s.p95)+'. În etapele verificate s-au înregistrat '+s.runs+' simulări și '+s.frames+' cadre din browser.'
+if(data.comparison){
+  const c=data.comparison
+  $('compare').hidden=$('change').hidden=false
+  $('proof').hidden=!c.objectives
+  const line=(release,b,failed)=>[esc(release),pct(b.first,b.n),pct(b.success,b.n),b.partial,failed.find(g=>g.name==='output')?.n??0,money(b.cost,2),money(b.perPrompt),money(b.perSuccess)]
+  $('comparison').innerHTML=table(['Versiune AI','Din prima','Succes final','Doar schiță','Limită de răspuns / context','Total','Pe prompt','Pe joc finalizat¹'],[
+    line('v'+c.versions[0].ai,c.baseline,c.failures),
+    line('v'+data.versions[0].ai,s,data.failures)
+  ])
+  if(c.objectives){
+    const o=c.objectives
+    $('proofs').hidden=false
+    const visible=rows.filter(r=>r.visualResponse>0)
+    const both=visible.filter(r=>r.objectiveProof==='verified')
+    const falsePositives=rows.filter(r=>r.manualFinding?.startsWith('Fals pozitiv confirmat')).map(r=>r.id.toUpperCase())
+    $('proofs').textContent='Victorie reprodusă offline în '+o.after+' din '+s.success+' jocuri finalizate, față de '+o.before+' din '+c.baseline.success+' anterior. Am repetat comenzile de două ori și am verificat că așteptarea nu câștigă în același interval. Căutarea limitată poate rata soluții sau jocuri fără final. Acest test suplimentar nu schimbă rata de finalizare. '+both.length+' jocuri au atât o victorie reprodusă, cât și o schimbare de imagine în afara textului la testele salvate.'+(falsePositives.length?' Obiective imposibile confirmate la '+falsePositives.join(', ')+'. Vezi verificările individuale mai jos.':'')
+  }
+  const n=k=>c.transitions.find(t=>t.name===k)?.n??0
+  $('difference').textContent=n('gained')+' jocuri au trecut acum pentru prima dată, '+n('lost')+' au trecut doar anterior, '+n('both')+' au trecut în ambele rulări și '+n('neither')+' în niciuna. ¹ Costul pe joc finalizat include și încercările neîncheiate. Media etapelor planificate a trecut de la '+fmt(c.plannedBefore/s.n,2)+' la '+fmt(c.plannedAfter/s.n,2)+' pe prompt. Un proiect cu mai puține etape are mai puține verificări între etape.'
+}
+const strip=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+function show(){
+  const q=strip($('query').value)
+  const proof=$('proof').value
+  const a=rows.filter(r=>(!proof||(proof==='visible'?r.objectiveProof==='verified'&&r.visualResponse>0:r.objectiveProof===proof))&&['dimension','complex','lang','outcome','change'].every(k=>!$(k).value||String(r[k])===$(k).value)&&
+    strip([r.id,r.title,r.genre,r.prompt,r.error,reasons[r.failure]].join(' ')).includes(q))
+  const sort=$('order').value
+  a.sort((x,y)=>sort==='id'?x.id.localeCompare(y.id):y[sort]-x[sort])
+  const n=a.filter(r=>r.complete).length, sum=a.reduce((v,r)=>v+r.costMicros,0)
+  $('count').textContent=a.length+' cazuri · '+n+' finalizate · '+(a.length?pct(n,a.length)+' succes · ':'')+money(sum,6)
+  $('list').innerHTML=table(['Caz','Joc și cerință','Rezultat','Etape','Reparații','Timp','USD'],a.map(r=>{
+    const review=[...new Set((r.milestones??[]).flatMap(m=>m.issues??[]))]
+    const proof=r.objectiveProof==='verified'?'Victorie reprodusă la pasul '+r.winningTicks+' · '+r.winningInputs:
+      r.objectiveProof==='idle-win'?'Și așteptarea a dus la victorie':r.objectiveProof==='unsupported'?'Fără test de victorie compatibil':r.objectiveProof?'Victorie neconfirmată în căutarea locală':null
+    const evidence=r.inputSensitive!==undefined?'Teste salvate sensibile la comenzi · '+r.inputSensitive+' · cu modificări vizibile în afara textului · '+r.visualResponse:null
+    const facts=[r.manualFinding,proof,evidence,r.previousOutcome?'Anterior · '+outcomes[r.previousOutcome]+' · '+r.previousCostUSD+' USD · diferență '+r.deltaUSD+' USD':null,r.error,r.review,...(r.conflicts??[]),review.length?'Observații de verificat — '+review.join(' · '):''].filter(v=>typeof v==='string'&&v)
+    const info='<div class="rowdata"><details><summary>'+esc(r.title||r.genre)+'</summary><p>'+esc(r.prompt)+'</p><small>'+esc(r.engine)+' · '+r.calls+' operațiuni · '+r.runs+' simulări în etapele verificate · '+r.frames+' cadre</small>'+
+      (r.saved?'<small>Versiune salvată v'+r.version+' · '+(r.verifiedVersion?'verificată v'+r.verifiedVersion:'neverificată')+'</small>':'')+
+      facts.map(f=>'<small>'+esc(f)+'</small>').join('')+'</details><small>'+esc(r.genre)+' · '+(r.complex?'complex':'standard')+' · '+esc(r.lang.toUpperCase())+'</small></div>'
+    return [esc(r.id.toUpperCase()),info,'<b class="'+r.outcome+'">'+outcomes[r.outcome]+'</b><small>'+esc(reasons[r.failure]??(r.checks?'Verificări rămase':''))+'</small>',r.index+'/'+(r.steps??'—'),r.repairs,duration(r.elapsedMs),fmt(r.costMicros/1e6,6)]
+  }))
+}
+document.querySelectorAll('select,input').forEach(el=>el.addEventListener('input',show))
+show()
+</script></html>

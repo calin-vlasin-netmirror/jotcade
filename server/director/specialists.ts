@@ -94,10 +94,10 @@ export function reviewRoles(game:CreativeProject,design:GameDesign,index:number,
     throw new PreviewError(422,'An explicit creator check could not be verified. Review the requested inputs.','playtest')
   add('director',true,design.format.toUpperCase()+' format confirmed. '+(explicit.length?explicit.length+' creator replays passed.':'No explicit creator replay requested.'))
   add('design',report.won,report.won?'A winning route ran in the simulation.':'No winning route observed. Check the ending manually.')
-  const effect=tested.find(t=>t.field!=='running'&&inputs(t.actions)?.some(s=>s.bits&255))
-  add('gameplay',!!effect,effect?
-    'Input replay · '+effect.actions.slice(0,80)+' · '+(effect.field.startsWith('s.')?'state':effect.field)+' · '+effect.outcome.slice(0,100):
-    'No replay checked a game-state target after player input.')
+  // A passing "score = 0" after a keypress is not a measured effect. Only
+  // VM comparisons carry proof origin. Prefer the specific named control.
+  const effect=report.checks.findLast(c=>c.origin==='proof'&&c.status==='matched')
+  add('gameplay',!!effect,effect?.evidence??'No player effect was verified against an input-removed replay.')
   const missing=report.checks.filter(c=>c.status==='unverified').length
   add('qa',!!tested.length&&!missing,tested.length+' deterministic checks passed. '+missing+' review items remain unverified.')
   if(owners.some(({role})=>['ai','art','level','performance','audio'].includes(role))){

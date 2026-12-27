@@ -73,7 +73,12 @@ export function diagnose(reason:string,format:unknown){
 // A correction is against the rejected candidate only inside this metered
 // operation. Save, replay and review always use the fully reassembled patch
 // against the original checkpoint. Ignore unrelated regenerated files.
-export function isolateRepair(candidate:Patch,reason:string){
+type Focus={
+  scope:string
+  target:{part:'file'|'rules'|'view'|'metadata';fields:string[];system?:string}
+  merge:(fix:Patch)=>Patch|undefined
+}
+export function isolateRepair(candidate:Patch,reason:string,components=false):Focus|undefined{
   if(candidate.result!=='project'||!['2d','3d'].includes(String(candidate.format)))return
   const composition=candidate.composition
   const id=/^Composition: (?:Check syntax (?:inside|of the (?:trigger condition and effects|trigger rule|hold) for)|Supply the complete nonempty body for) ([a-z][a-z0-9_]{0,23})\b/.exec(reason)?.[1]
@@ -82,6 +87,7 @@ export function isolateRepair(candidate:Patch,reason:string){
     const target=(v:unknown):v is Patch=>record(v)&&v.id===id
     if(systems.filter(target).length!==1)return
     return {
+      target:{part:'rules',fields:[],system:id},
       scope:'Repair only the update of system '+id+' from rejectedPatch. Keep its id and dependencies. Return [] for unrelated files.',
       merge:(fix:Patch)=>{
         if(fix.result!=='project'||fix.format!==candidate.format)return
@@ -96,8 +102,28 @@ export function isolateRepair(candidate:Patch,reason:string){
   }
   const filename=/^(init|draw|update)\.js: (?:Unexpected token|Unterminated|Invalid number|Identifier .* has already been declared)/.exec(reason)?.[1]
   const file=filename??(/^(?:An opaque rectangle|Draw a visible|Draw one backdrop)/.test(reason)?'draw':undefined)
+  if(!file&&components){
+    const part=/^Playtest prompt mismatch\. appearance$|^draw\.js: |^Supply the complete draw file/.test(reason)?'view':
+      /^Check title/.test(reason)?'metadata':
+      /^(?:Playtest (?:behavior|requirement) mismatch\.|Playtest prompt mismatch\. (?:trigger|points|input|ending|sound)$|Composition: |(?:init|update)\.js: |Game ends )/.test(reason)?'rules':undefined
+    if(!part)return
+    const fields=part==='view'?['draw']:part==='metadata'?['title','objective','memory']:
+      ['init','composition','update','modules']
+    if(fields.some(f=>!Object.hasOwn(candidate,f)))return
+    return {
+      target:{part,fields},
+      scope:part==='view'?'Repair rendering only. Keep gameplay, state and tests locked.':
+        part==='metadata'?'Correct only title, objective and memory. Keep the approved name and actual controls.':
+        'Correct the responsible gameplay rules. Preserve all working systems, test targets and the state interface used by draw. Do not regenerate visual files.',
+      merge:fix=>{
+        if(fix.result!=='project'||fix.format!==candidate.format||fields.some(f=>!Object.hasOwn(fix,f)))return
+        return {...candidate,...Object.fromEntries(fields.map(f=>[f,fix[f]]))}
+      },
+    }
+  }
   if(!file||!Array.isArray(candidate[file])||!candidate[file].length)return
   return {
+    target:{part:'file',fields:[file]},
     scope:'Return the complete corrected '+file+' from rejectedPatch. Keep the other files unchanged and return [] for them.',
     merge:(fix:Patch)=>{
       if(fix.result!=='project'||fix.format!==candidate.format||!Array.isArray(fix[file])||!fix[file].length)return

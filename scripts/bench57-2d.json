@@ -1,0 +1,402 @@
+[
+  {
+    "id": "2d-01",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "precision",
+    "prompt": "Vreau un joc 2D la un bâlci de toamnă. Aleg unghiul și forța cu care arunc un săculeț cu fasole. Am cinci încercări să nimeresc de două ori gaura dintr-o scândură înclinată."
+  },
+  {
+    "id": "2d-02",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "puzzle",
+    "prompt": "Fă un puzzle 2D într-o baie turcească părăsită. Împing blocuri de marmură care alunecă până dau de ceva. Dacă un bloc se oprește pe o dală cu simbol, ține deschis grilajul cu același semn. Pot opri un bloc cu altul. Trebuie să ajung la ieșire cu ambele grilaje deschise. Pierd dacă împing vreunul dintre cele două blocuri în bazinul adânc."
+  },
+  {
+    "id": "2d-03",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "stealth",
+    "prompt": "Într-un joc 2D văzut de sus sunt un șoricel care traversează o cămară. Mă strecor printre borcane până la gaura din perete. Dacă intru în raza de lumină a lanternei paznicului, o iau de la intrare."
+  },
+  {
+    "id": "2d-04",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "runner",
+    "prompt": "O cârtiță aleargă singură printr-o livadă într-un runner 2D văzut din lateral. Sar peste cioturi sau sap pe sub garduri cât mă ține aerul. Sub pământ trebuie să ies la suprafață înainte de rădăcinile groase, iar la aer mi se umplu iar plămânii. Câștig la vizuină. Dacă rămân fără aer ori mă izbesc de un obstacol, pierd cursa."
+  },
+  {
+    "id": "2d-05",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "memory",
+    "prompt": "Fă-mi un joc 2D de memorie cu șosete desperecheate ascunse sub douăsprezece prosoape. Ridic câte două prosoape, iar șosetele identice rămân la vedere. Vreau să găsesc toate cele șase perechi în cât mai puține ture."
+  },
+  {
+    "id": "2d-06",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "strategy",
+    "prompt": "Aș vrea un joc 2D de strategie pe ture cu un mușuroi în mijlocul unei poieni. În fiecare tură împart cele șase furnici între cules, apărare și săpat. Fiecare culegătoare aduce un bob, iar fiecare săpătoare consumă două boabe ca să termine o cameră. Văd dinainte câți gândaci vin la finalul turei. Fiecare apărătoare oprește unul, iar fiecare intrus rămas strică o cameră. Pornesc cu două camere și pierd dacă le distrug pe toate. Câștig dacă am șase camere după un atac."
+  },
+  {
+    "id": "2d-07",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "mini-golf",
+    "prompt": "Transformă un birou dezordonat într-un teren de minigolf 2D văzut de sus. Trag de bilă și îi dau drumul ca să ricoșeze din rigle. Vreau s-o bag în cana culcată din celălalt capăt în cel mult patru lovituri."
+  },
+  {
+    "id": "2d-08",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "platformer",
+    "prompt": "Creează un joc 2D cu platforme într-o bibliotecă uriașă. Sar de pe un raft pe altul și pot scoate cărți din perete ca să fac trepte. Am doar două cărți la dispoziție, dar pot chema oricare dintre ele înapoi, chiar dacă stau pe ea. Apa urcă încet printre rafturi. Câștig dacă iau pana de aur de pe un raft lateral și ies prin luminator. Pierd dacă mă ajunge apa."
+  },
+  {
+    "id": "2d-09",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "balance",
+    "prompt": "Vreau un joc de echilibru 2D în care un ursuleț merge pe o minge de circ ce se rostogolește singură. Îl înclin la stânga sau la dreapta ca să compensez denivelările pistei. Câștig dacă ajunge în arenă fără să cadă."
+  },
+  {
+    "id": "2d-10",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "arena",
+    "prompt": "Într-o arenă 2D văzută de sus mă urmăresc șase soldăței de tablă. Au scuturi în față și pot fi doborâți doar din spate. Arunc un singur bumerang și mă mut cât e în aer ca să-i schimb drumul la întoarcere. Pot arunca din nou când îl prind. Vreau să-i dobor pe toți înainte să mă lovească de trei ori."
+  },
+  {
+    "id": "2d-11",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "rowing",
+    "prompt": "Fă o întrecere 2D de canotaj pe un lac cu stuf. Trag de vâsle când indicatorul trece prin zona verde, iar o tragere prea devreme sau prea târziu îmi încetinește barca. Scopul e să întrec echipajul de pe culoarul vecin."
+  },
+  {
+    "id": "2d-12",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "time-management",
+    "prompt": "Vreau să conduc o clătitărie 2D cu două tigăi care se încing separat. Torn aluat, întorc fiecare clătită când se rumenește și o scot înainte să se ardă. Aleg gem sau miere după bon și pot servi clienții în orice ordine. O clătită arsă trebuie aruncată, iar cei care așteaptă prea mult pleacă. Câștig după opt comenzi corecte și pierd dacă pleacă trei clienți neserviți."
+  },
+  {
+    "id": "2d-13",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "hidden-object",
+    "prompt": "Desenează o piață de vechituri pentru un joc 2D de căutat obiecte. Am pe margine siluetele a cinci ceainice ascunse între tarabe. Le aleg pe cele potrivite din mulțime ca să completez colecția înainte de închiderea pieței."
+  },
+  {
+    "id": "2d-14",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "flight",
+    "prompt": "Fă un joc de zbor 2D în care conduc un stol de șapte rândunele printr-un canion. Schimb formația din evantai în șir ca să trec prin locuri înguste. În evantai pot prinde curenții calzi care ne ridică, iar în șir pierdem încet altitudine. Fiecare pasăre care atinge stâncile rămâne în urmă. Trebuie să ajung la lac cu cel puțin patru păsări, altfel pierd."
+  },
+  {
+    "id": "2d-15",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "packing",
+    "prompt": "Aș vrea un puzzle 2D în care fac bagajul pentru vacanță. Mut și rotesc haine împăturite în forme de L, T și dreptunghiuri pe grila unei valize. Valiza se închide când încap toate fără să se suprapună."
+  },
+  {
+    "id": "2d-16",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "cards",
+    "prompt": "Creează un joc 2D de cărți cu scafandri care caută monede. La fiecare extragere găsesc monede, o perlă sau o caracatiță. Două perle dublează prada turei, iar a doua caracatiță mă face să scap tot ce am adunat în acea tură. Pot reveni oricând la suprafață ca să pun prada la adăpost și să închei tura. Arată ce cărți au rămas în pachet și amestecă-l din nou între scufundări. Câștig dacă strâng 25 de monede în patru scufundări, altfel pierd."
+  },
+  {
+    "id": "2d-17",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "parking",
+    "prompt": "Vreau să parchez o rulotă într-un camping 2D văzut de sus. Conduc încet înainte sau în marșarier și iau viraje printre corturi. Câștig dacă opresc rulota cu totul în locul marcat, fără să ating corturile."
+  },
+  {
+    "id": "2d-18",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "tower-defense",
+    "prompt": "Apăr un picnic într-un joc 2D cu trei poteci pe care vin valuri de melci. Cheltuiesc firimituri pe ventilatoare care îi împing înapoi și pe broaște care îi scot de pe potecă unul câte unul. Pot muta un apărător între poteci, dar cât îl mut stă pe tușă. Primesc firimituri pentru fiecare melc oprit. Câștig după cinci valuri dacă mai am măcar un sandviș. Fiecare melc ajuns la pătură ia unul și pierd când dispar toate trei."
+  },
+  {
+    "id": "2d-19",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "path-drawing",
+    "prompt": "Fă un puzzle 2D cu o croitoreasă care coase o constelație. Trasez un singur fir de la stea la stea pe liniile punctate. Pot reveni la orice stea, dar trebuie să acopăr fiecare linie o singură dată ca să termin broderia."
+  },
+  {
+    "id": "2d-20",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "puzzle-platformer",
+    "prompt": "Vreau un joc 2D cu o picătură de gelatină într-un laborator. Când e întreagă sare sus și apasă întrerupătoarele grele. O pot despărți în două picături mici care încap prin țevi, schimb controlul între ele și le reunesc când se ating. O picătură poate ține o ușă deschisă pentru cealaltă pe un buton ușor. Câștig dacă ajung întreg în eprubeta verde și pierd dacă vreo parte cade în acid."
+  },
+  {
+    "id": "2d-21",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "reaction",
+    "prompt": "Imaginează un joc 2D pe o plajă cu crabi care ies puțin din nisip și se ascund la loc. Ating doar crabii cu un inel albastru pe clește. Vreau să marchez zece înainte de flux, iar fiecare crab greșit îmi scade timpul rămas."
+  },
+  {
+    "id": "2d-22",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "stealth",
+    "prompt": "Sunt o vulpe într-un joc 2D pe ture și trebuie să-mi scot puiul dintr-o curte păzită de gâște. La fiecare pas al meu se mișcă și gâștele pe traseele lor. Tufele ne ascund, iar cu cele două mere pe care le am pot atrage gâștele în altă parte pentru câteva ture. După ce găsesc puiul, el calcă pe urmele mele la un pas în spate. Câștig când ieșim amândoi pe poartă și pierd dacă o gâscă îl vede pe oricare dintre noi."
+  },
+  {
+    "id": "2d-23",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "runner",
+    "prompt": "Fă un runner 2D cu un bob de porumb care sare printr-o bucătărie în timp ce blatul se derulează. Cu cât țin apăsat mai mult, cu atât sare mai departe. Trebuie să ajung în bolul de floricele fără să cad între mese."
+  },
+  {
+    "id": "2d-24",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "puzzle",
+    "prompt": "Creează un puzzle 2D văzut de sus cu un zar care se rostogolește câte un pătrat. După fiecare pas se schimbă fața de sus așa cum s-ar roti un zar adevărat. Aprind dalele numerotate dacă ajung pe ele cu numărul cerut în sus. Dalele crăpate dispar când plec de pe ele. Trebuie să aprind toate cele trei dale și să ajung pe coroana din colț înainte să epuizez mutările. Dacă mă blochez sau rămân fără mutări, pierd."
+  },
+  {
+    "id": "2d-25",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "physics",
+    "prompt": "Aș vrea un joc de fizică 2D pe o foaie de caiet. Desenez cel mult trei rampe cu creionul, apoi dau drumul unei bile din partea de sus. Câștig când bila se rostogolește în ascuțitoare. Pot șterge și redesena rampele după o ratare."
+  },
+  {
+    "id": "2d-26",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "racing",
+    "prompt": "Fă o cursă 2D de karturi văzută de sus pe un circuit cu viraje strânse. Concurez cu doi piloți. Dacă derapez controlat în curbe, încarc rezerva de viteză pe care o pot folosi pe liniile drepte. Pe pietriș pierd viteză și mi se golește rezerva. Trebuie să trec prin toate punctele de control la fiecare tur. Câștig dacă termin primul după trei tururi, altfel pierd."
+  },
+  {
+    "id": "2d-27",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "arcade",
+    "prompt": "Într-un joc 2D de circ mișc o trambulină sub doi acrobați care sar pe rând de la înălțimi diferite. Vreau să reușesc douăsprezece prinderi la rând fără să ajungă vreunul pe salteaua de jos."
+  },
+  {
+    "id": "2d-28",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "resource-management",
+    "prompt": "Vreau un joc 2D văzut de sus în care o albină face miere într-o poiană. Fiecare floare dă nectar și polen. Dacă duc polenul la o altă floare de același fel, aceasta dă nectar dublu. Cu cât car mai mult nectar, cu atât zbor mai încet. La stup descarc tot și îmi recapăt energia pentru zbor. Trebuie să umplu trei faguri până la apus. Pierd dacă se lasă noaptea prea devreme sau rămân fără energie departe de stup."
+  },
+  {
+    "id": "2d-29",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "ro",
+    "genre": "curling",
+    "prompt": "Fă un joc 2D de curling cu nasturi pe o masă lustruită. Aleg direcția și puterea pentru fiecare dintre cei trei nasturi ai mei. Pot împinge nasturii adversarului din țintă. La final câștig dacă un nasture de-al meu e cel mai aproape de centru."
+  },
+  {
+    "id": "2d-30",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "ro",
+    "genre": "space-simulation",
+    "prompt": "Pilotez un remorcher spațial într-un joc 2D cu inerție. Rotesc nava și pornesc propulsoarele în rafale scurte. Prind câte o capsulă în derivă cu un cablu elastic și o las în plasa stației. Dacă întind prea tare cablul se desprinde, iar eu trebuie să prind capsula din nou. Asteroizii îmi avariază nava la impact. Câștig când am salvat toate cele trei capsule și pierd la a treia avarie."
+  },
+  {
+    "id": "2d-31",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "en",
+    "genre": "climbing",
+    "prompt": "Make a 2D climbing game on a wall of giant buttons. Swing from one button by a thread and let go to catch the next one within reach. Get to the collar of the coat without falling off."
+  },
+  {
+    "id": "2d-32",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "en",
+    "genre": "billiards",
+    "prompt": "Build a top-down 2D pool game on a crooked tavern table. I can line up a shot and set its strength. Each colored ball has a matching pocket, and the brass bumpers turn a quarter turn after every shot. A ball in the wrong pocket comes back to the table and costs an extra shot. Sink all four colors in ten shots to win. Lose if the cue ball goes in a pocket or the shots run out."
+  },
+  {
+    "id": "2d-33",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "en",
+    "genre": "maze",
+    "prompt": "I'd like a 2D maze inside a watch. Turn the whole maze left or right so a loose screw rolls downhill through the passages. Get it into the empty screw hole without letting it fall out through a gap in the rim."
+  },
+  {
+    "id": "2d-34",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "en",
+    "genre": "city-building",
+    "prompt": "Let me build a tiny seaside town on a 2D grid. Each turn I choose a road, a house, a well or a fish market to place. Roads must connect to the pier. A house holds two people if it touches both a road and a well, otherwise it stays empty. A fish market doubles the population of neighboring houses. I win by housing 12 people in 18 turns. If I run out of turns or building space below that target, I lose."
+  },
+  {
+    "id": "2d-35",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "en",
+    "genre": "racket-sport",
+    "prompt": "Give me a 2D squash court viewed from above. Slide my racket along the back line to return a bouncing ball. Hitting with the edge of the racket sends it off at an angle. Keep a rally going for fifteen returns to win."
+  },
+  {
+    "id": "2d-36",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "en",
+    "genre": "runner",
+    "prompt": "Make a 2D runner set on a strip of old film. A stunt performer runs automatically, jumping tears and sliding under giant staples. Picking up spare frames lets me rewind a few seconds even just after a crash. The rewind spends those frames for good, so collecting the same ones twice won't work. Reach the last frame of the reel to win. A crash with no rewind left ends the take."
+  },
+  {
+    "id": "2d-37",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "en",
+    "genre": "gliding",
+    "prompt": "In a side-view 2D game, help a dandelion seed cross a garden. Hold to open its fluffy canopy and drift upward in a breeze, then release to dive under branches. Land in the flowerpot on the far windowsill to win."
+  },
+  {
+    "id": "2d-38",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "en",
+    "genre": "logic-puzzle",
+    "prompt": "Design a 2D puzzle about wiring a puppet stage. Draw cables between three matching pairs of sockets on a square grid. Cables can't share squares except at a bridge, where one must cross straight over the other. Every bend costs a clip from a shared supply. I can pull up a cable to get its clips back. Light all three puppets before the curtain rises to win, or lose when the countdown ends."
+  },
+  {
+    "id": "2d-39",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "en",
+    "genre": "matching",
+    "prompt": "Create a 2D puzzle with painted beads on a circular bracelet. Swap neighboring beads, including across the clasp, to make runs of three or more of one color. Matching runs pop and the loop closes up. Clear the whole bracelet to win."
+  },
+  {
+    "id": "2d-40",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "en",
+    "genre": "platformer",
+    "prompt": "I'd like a 2D platformer in a theater after dark. I can walk and jump on real scenery or switch into a shadow that walks on the shapes cast on the backdrop. Moving a spotlight with a floor lever changes where those shadow ledges reach. I can only switch back where a ledge overlaps solid scenery. Collect both halves of a ticket and get to the balcony to win. Falling into the orchestra pit costs a life, and I lose on the third fall."
+  },
+  {
+    "id": "2d-41",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "en",
+    "genre": "target-shooting",
+    "prompt": "Make a 2D carnival shooting gallery with tin ducks moving at different speeds. Aim a cork gun and lead the ducks because the cork takes time to travel. Knock down six ducks with ten corks to win a ribbon."
+  },
+  {
+    "id": "2d-42",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "en",
+    "genre": "naval-action",
+    "prompt": "I want a top-down 2D skirmish between wind-up boats in a bathtub. Steer around floating sponges and fire from either side of my boat. Each side needs time to reload, and firing pushes me sideways. I can drop anchor to resist the recoil, but then I can't dodge enemy shots. Disable the three rival boats to win. Four hits to my own hull sink me and end the round."
+  },
+  {
+    "id": "2d-43",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "en",
+    "genre": "fishing",
+    "prompt": "Give me a side-on 2D fishing game at a lily pond. Lower the hook to a passing fish and reel it in, easing off whenever the line tension gets too high. Land three fish before all five lines snap."
+  },
+  {
+    "id": "2d-44",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "en",
+    "genre": "logistics",
+    "prompt": "Run a little 2D ski resort with one gondola serving three stops. Choose where to stop and who gets into the four seats. Skiers get off at their requested stop, and a skier carrying a sled takes two seats. People waiting in line lose patience while the gondola travels. Deliver twelve passengers to win. If four people walk away from the queues, the resort closes and I lose."
+  },
+  {
+    "id": "2d-45",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "en",
+    "genre": "observation",
+    "prompt": "Make a 2D spot-the-difference game with two drawings of the same treehouse side by side. Let me tap a difference in either picture to circle it in both. Find all seven changes before sunset to win."
+  },
+  {
+    "id": "2d-46",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "en",
+    "genre": "turn-based-tactics",
+    "prompt": "Build a 2D turn-based game on a spiderweb. Move my spider along one strand per turn or spend the turn repairing a broken strand next to me. Three beetles advance toward the center along the shortest intact paths after each turn. I can cut the strand I just crossed to force a detour, but I need a route home too. Catch all three by landing on their knots and return to the center to win. If a beetle reaches the center first, I lose."
+  },
+  {
+    "id": "2d-47",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "en",
+    "genre": "exploration",
+    "prompt": "In a dark 2D cave, let me fly a bat and send out a pulse that briefly reveals nearby walls. Find the way from the roost to the moonlit exit before dawn."
+  },
+  {
+    "id": "2d-48",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "en",
+    "genre": "brick-breaker",
+    "prompt": "Make a 2D brick breaker with a split paddle. The left half turns the ball orange and the right half turns it blue. The ball only breaks bricks of its own color. Striped bricks need one hit of each color, and a moving gate above the paddle flips the ball's color as it passes through. Clear the mosaic to win. Each missed catch costs a ball and losing all three ends the game."
+  },
+  {
+    "id": "2d-49",
+    "dimension": "2d",
+    "complex": false,
+    "lang": "en",
+    "genre": "stacking",
+    "prompt": "I want a one-button 2D game about stacking teacups. Release each cup as it swings over the saucer. The stack leans toward off-center landings. Balance eight cups before the tower tips over."
+  },
+  {
+    "id": "2d-50",
+    "dimension": "2d",
+    "complex": true,
+    "lang": "en",
+    "genre": "action-puzzle",
+    "prompt": "Create a 2D action puzzle in a clockwork junkyard. Drive a little magnet between moving conveyor belts. Switch polarity to pull loose red gears toward me and push blue ones away, or reverse both effects. I can shut the magnet off to travel without disturbing the gears. The belts carry anything resting on them toward a crusher. Get two gears of each color into their matching chutes to win. I start with just those four gears, so losing even one to the crusher ends the game."
+  }
+]

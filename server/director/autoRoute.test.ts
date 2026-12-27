@@ -20,7 +20,7 @@ async function route(input:DesignInput,reply:unknown){
   const design=await designGame(input,'test',send,vi.fn())
   expect(send).toHaveBeenCalledTimes(1)
   const request=JSON.parse(String(send.mock.calls[0][1]?.body))
-  return {design,options:request.text.format.schema.properties.assembly?.enum??[]}
+  return {design,options:request.text.format.schema.properties.assembly?.enum??[],suggested:JSON.parse(request.input).suggestedAssembly}
 }
 
 test.each([
@@ -41,11 +41,37 @@ test.each([
 })
 
 test.each([
+  ['arena','A 3v3 MOBA with no fog, two lanes and a 10 minute timer.'],
+  ['runner','O vulpe pe acoperișuri, cu monede, fără inamici.'],
+  ['fps','Collect two keycards and reach the exit with no guards.'],
+] as const)('Auto suggests a compatible %s while the planner keeps the final choice',async(engine,prompt)=>{
+  const input={prompt,autoRoute:true}
+  const reply=response(engine,prompt)
+  const native=await route(input,reply)
+  expect(native.suggested).toBe(engine)
+  expect(native.design.engine).toBe(engine)
+  const custom=await route(input,{...reply,assembly:'custom'})
+  expect(custom.design.engine).toBeUndefined()
+  expect(custom.design.constraints).toEqual([prompt])
+})
+
+test.each([
   ['runner','Runner with three lanes and moving enemies.'],
   ['runner','Make a rooftop runner lasting 85 seconds.'],
   ['fps','Un FPS cu arme noi, mitralieră și truse de viață.'],
   ['arena','MOBA 2D cu eroi personalizați.'],
   ['runner','Runner fără monede.'],
+  ['runner','A rooftop runner. No enemies and no coins.'],
+  ['runner','A fox runner with 7 points per coin.'],
+  ['runner','A fox runner seen from overhead.'],
+  ['runner','Make a runner with triple jump.'],
+  ['arena','Make a MOBA with 6v6 teams.'],
+  ['arena','A MOBA with 4 lanes and a neutral boss.'],
+  ['arena','A MOBA with 3-minute matches.'],
+  ['fps','Make a 14×14 FPS bunker with keycards.'],
+  ['fps','A 3D FPS maze with 5 locked doors and 5 keycards.'],
+  ['fps','A turn-based FPS maze with 2 doors.'],
+  ['fps','A 3D FPS maze with no guards but without any locked doors.'],
 ] as const)('Auto excludes an incompatible %s even if the model proposes it',async(engine,prompt)=>{
   const {design,options}=await route({prompt,autoRoute:true},response(engine,prompt))
   expect(options).not.toContain(engine)

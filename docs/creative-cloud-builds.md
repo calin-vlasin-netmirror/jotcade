@@ -77,6 +77,15 @@ You may close the tab once the design or build is running. Reopen **Build modes*
 | 57E–G | A compound Creative step can be split around an independently testable action. The intermediate version receives simulation and browser checks. Integration replays the entire original step and previous requirements. A smaller check cannot complete the parent. A different implementation is available for unresolved failures. |
 | 57H | Generated routes are checked for impossible input windows and contradictory outcomes. A corrected route must demonstrate its original goal. Explicit creator checks remain binding. On a fresh compiled course, a layout correction can replace engine-generated inputs only when all assertions retain the same field, comparison and value in the same order. |
 | 57I–J | Additional automatic recovery costs are included in the total, with a separate subtotal for extra operations. Internal corrections inside a single call remain part of that call. Automatic follow-ups to a playable version share the step’s creator generation credit. Editing the plan after pausing an intermediate review starts a new step budget and retains the verified base. OpenAI charges and account budgets still apply. The progress panel links to playable versions and shows the active strategy. |
+| 58 | The server selects compatible engines, separates unattended plan suggestions from creator requirements, generates rules and drawing separately, scopes repairs, checks control effects against counterexamples and stops repetitive recovery. |
+
+### Incremental generation and evidence
+
+The creator's request, exclusions and explicit tests take priority. Accepted plans remain binding. Unattended planning can fill gaps, but a suggested sound, score or deadline does not create a new creator requirement. An engine suggestion cannot override an incompatible format, view or setting.
+
+A regular cloud Creative program with enough room for both contexts generates a rules patch first. A second structured call receives those fields and can write only the drawing and any selected environment recipe. Compiler paths, precision edits, art-only requests and large focused contexts keep their dedicated schemas. The server validates and plays the assembly before saving. It never saves truncated JSON. A metered output limit can trigger one compact rewrite of just the interrupted component. File, system, metadata and gameplay corrections use restricted schemas when the fault is localized. All passes share the original 320 KiB, 13,000 output token and 115 second limits. A cloud operation may contain multiple provider calls.
+
+The simulator compares physically equivalent input sequences including automatic releases. A suggested timing correction must satisfy the same target under replay and reviewer checks. Explicit creator routes and inherited assertions retain their original constraints. Optional recovery pauses when its settled cost since the checkpoint exceeds twice the initial step build cost. This is a check before more work, not a cap on the price of the last request. Required verification, manual retry and verified integration remain available.
 
 An alarm claims at most three eligible jobs with one running job per creator. Each phase has a unique request identifier, a metered reservation and a deadline. A lost acknowledgment stops the job for manual review. Ownership, account eligibility, revision and suspension are checked before commit. Trashing a game drops its jobs. Deleting a project permanently removes its design memory. Job details expire 30 days after the last update. Project memory survives job expiration. Changing a project while it is being built invalidates the pending write.
 
@@ -91,6 +100,23 @@ The queue keeps input sequences private. It runs earlier requirements again on e
 An open-ended builder can use `emitEvent("sandbox",s.builtCount)` in update with a real scalar state property. Use a play or control gate and test a construction or movement action. There is no need to add points or a victory. The 30-minute technical replay limit still applies.
 
 To check attribution locally, run `node scripts/quality-causal.mjs`. It evaluates 1,024 pairs of 2D and 3D simulations with matching inputs, missing causal links and incorrect thresholds. The report is saved to `local-report/quality/causal.json`. This synthetic test does not contact a model or measure browser rendering.
+
+## Matched staging benchmark
+
+Use the same fixed prompt files for both runs. The matched run requires the original local manifest and uses a separate output directory. Validation and reporting are offline. The metered option starts real paid builds on staging and removes the test accounts when finished. A case with an ambiguous receipt is never submitted again automatically.
+
+```powershell
+$env:JOTCADE_BENCHMARK = '58'
+node scripts/bench57.mjs --validate
+node --test scripts/bench57-stats.test.mjs
+node scripts/bench57.mjs --metered-staging
+node scripts/bench57-objectives.mjs
+node scripts/bench57-report.mjs --final
+node scripts/bench57-verify.mjs
+node scripts/bench57-games.mjs
+```
+
+The report compares identical IDs and prompt text in order against the previous results. A pass requires completed milestones, format, browser evidence and saved revision history. A first pass also requires only planned cloud operations, no reported corrections and fully measured usage. Divide total estimated OpenAI spend by all attempts for cost per prompt or by completed games for effective cost per game. Automatic follow-ups are already included.
 
 ## Repeatable checks
 

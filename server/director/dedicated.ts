@@ -19,13 +19,22 @@ export async function buildDedicated(engine:DedicatedEngine,input:DedicatedInput
     (base?dedicatedEngine(base)!==engine:index>0||!!input.repair)||
     memory&&(!isDesignMemory(memory)||memory.format!==design.format))
     throw new PreviewError(400,'Reopen this project and review its engine and plan.')
-  const {config,playtest,mechanics,art,balance}=await steps[engine](input,key,send,onUsage)
+  // The native patch generators consume the current step directly, including
+  // its settings for local target verification and balancing. For unattended
+  // single steps use the original brief throughout, leaving the plan intact.
+  const inferred=input.inferredPlan&&design.steps.length===1
+  const task=inferred?{...input,design:{
+    ...design,concept:design.title,art:'Follow the creator brief.',
+    constraints:design.constraints.filter(text=>input.prompt.includes(text)),
+    steps:[{...step,title:design.title,prompt:input.prompt,acceptance:'Verify the requested settings in the native simulation.'}],
+  }}:input
+  const {config,playtest,mechanics,art,balance}=await steps[engine](task,key,send,onUsage)
   if(dedicatedEngine(config)!==engine||!playtest.runs||!playtest.ticks||step.check==='win'&&!playtest.won)
     throw new PreviewError(422,'The required native game simulation did not pass.','playtest')
   const verified=playtest.checks.filter(c=>c.status==='matched').map(c=>clean(c.evidence,240)).filter(Boolean)
   return {config,art,balance,playtest,repaired:!!input.repair||playtest.repaired,
-    memory:{format:design.format,title:design.title,objective:design.goal,architecture:design.architecture,
-      decisions:[clean(step.title+' · '+step.prompt,360),...memory?.decisions??[]].slice(0,16),
+    memory:{format:design.format,title:design.title,objective:design.goal,architecture:inferred?memory?.architecture:design.architecture,
+      decisions:[...(inferred?task.design.constraints:[clean(step.title+' · '+step.prompt,360)]),...memory?.decisions??[]].slice(0,16),
       mechanics:mechanics.map(m=>clean(m,120)).filter(Boolean).slice(0,24),
       // Only observations from this exact build can appear under Verified.
       verified:verified.slice(0,12)}}

@@ -65,6 +65,7 @@ beforeAll(async()=>{
             }
             if(interrupt==='disconnect')throw Error('Unknown metering')
             return Response.json(output,{status:output?.error?422:200,headers:{'X-Jotcade-Metering':
+              interrupt==='expensive'?JSON.stringify({inputTokens:3000,cachedTokens:0,outputTokens:1000}):
               interrupt==='free'?JSON.stringify({inputTokens:0,cachedTokens:0,outputTokens:0}):interrupt==='unmetered'?'unknown':JSON.stringify({inputTokens:1000,cachedTokens:0,outputTokens:100})}})
           }}}
           await advanceBuild(storage,env,async()=>{schedules++})
@@ -493,9 +494,9 @@ test('a failing smaller behavior falls back to one alternative using the saved g
   expect((await stats()).revisions).toHaveLength(1)
 })
 
-test('changed failures use a bounded alternative and unknown usage never advances the queue',async()=>{
+test('different proof IDs use a bounded alternative and unknown usage never advances the queue',async()=>{
   const {id,advance,job}=await failingSecondStep()
-  for(const tick of [14,33])await advance({...failedCheck,diagnostic:'Missing dependency at tick '+tick})
+  for(const proof of [1,2])await advance({...failedCheck,diagnostic:'[requirement 2.'+proof+'] Replay failed'})
   expect((await job('status',{id})).progress?.strategy).toBe('alternative')
   await advance({...failedCheck,diagnostic:'No change'})
   expect((await job('status',{id})).status).toBe('stopped')
@@ -505,6 +506,125 @@ test('changed failures use a bounded alternative and unknown usage never advance
   await f.advance({design},task.id,'unmetered')
   expect(await f.job('status',task)).toMatchObject({unknown:1,status:'stopped'})
   expect((await f.advance()).calls).toBe(0)
+})
+
+test('a truncated step goes straight to a smaller proof and never repeats a truncated subtask',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:{...design,steps:[complex.steps[1]]}})
+  const truncated={error:'Incomplete response',outputLimit:true,rebuild:true}
+  await advance(truncated)
+  expect(await job('status',{id})).toMatchObject({recovery:{attempt:1,limit:2},progress:{strategy:'split',part:1}})
+  const {task}=await advance(truncated)
+  expect(task?.design?.steps[0].proofs).toEqual([complex.steps[1].proofs![0]])
+  expect(task?.recovery).toContain('truncated')
+  expect(await job('status',{id})).toMatchObject({status:'stopped',calls:3,costMicros:3600,automaticCostMicros:1200})
+  expect((await advance()).calls).toBe(0)
+  expect((await stats()).ledger).toHaveLength(3)
+})
+
+test('a repeated failure with only a different tick stops when there is no smaller behavior to test',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:twoSteps})
+  await advance({candidate:original})
+  await advance(passed)
+  for(const tick of [12,44])await advance({...failedCheck,diagnostic:'Missing dependency at tick '+tick})
+  expect(await job('status',{id})).toMatchObject({status:'stopped',verifiedVersion:1,calls:5,automaticCostMicros:1200})
+  expect((await advance()).calls).toBe(0)
+  expect((await stats()).revisions).toHaveLength(1)
+})
+
+test('a costly failed retry pauses before another reservation and leaves explicit retry available',async()=>{
+  const {id,advance,job,stats}=await failingSecondStep()
+  await advance({...failedCheck,diagnostic:'Dependency cycle'},id,'expensive')
+  expect((await advance()).calls).toBe(0)
+  const paused=await job('status',{id})
+  expect(paused).toMatchObject({status:'stopped',error:expect.stringContaining('twice'),calls:5,
+    verifiedVersion:1,costMicros:11550,automaticCostMicros:6750})
+  expect(paused).not.toHaveProperty('recoveryCost')
+  const {ledger,revisions}=await stats()
+  expect(revisions).toHaveLength(1)
+  expect(ledger).toHaveLength(5)
+  expect(ledger.at(-1)).toMatchObject({held:0,cost:6750,success:0})
+  await job('retry',{id,seq:paused.seq})
+  expect((await advance({candidate:{...repaired,witnesses:changes}})).task?.base).toEqual(original.config)
+  expect((await advance(passed)).task?.kind).toBe('review')
+  expect((await advance({candidate:{...candidate('#116622'),witnesses:proven}})).task?.base).toEqual(repaired.config)
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'complete',verifiedVersion:3,costMicros:16350,automaticCostMicros:10350})
+})
+
+test('an expensive playable result still gets its browser check and the next step starts fresh',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:twoSteps})
+  await advance(failedCheck)
+  await advance({candidate:original},id,'expensive')
+  expect((await advance(passed)).task?.kind).toBe('review')
+  await advance(failedCheck)
+  expect((await advance({candidate:repaired})).task?.kind).toBe('build')
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'complete',index:2,automaticCostMicros:10350})
+})
+
+test('no second paid browser check for a repair that repeats the same rejected draft',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  await advance(rejected)
+  await advance({candidate:{...original,repaired:true}})
+  expect(await job('status',{id})).toMatchObject({status:'stopped',phase:'repair',calls:4,
+    playableVersion:1,automaticCostMicros:1200,error:expect.stringContaining('same playable draft')})
+  expect((await advance()).calls).toBe(0)
+  expect((await stats()).revisions).toHaveLength(1)
+})
+
+test('rebuilding after a failed repair cannot restart a cycle of identical browser findings',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original},id,'expensive')
+  const finding=(tick:number)=>({visual:{...rejected.visual,summary:'Obstacle hidden at tick '+tick}})
+  await advance(finding(42))
+  expect((await advance(failedCheck)).task?.kind).toBe('repair')
+  expect((await advance({candidate:repaired})).task?.kind).toBe('build')
+  await advance(finding(53))
+  const stopped=await job('status',{id})
+  expect(stopped).toMatchObject({status:'stopped',phase:'review',calls:6,playableVersion:1,automaticCostMicros:3600})
+  expect(stopped).not.toHaveProperty('failures')
+  expect((await advance()).calls).toBe(0)
+  expect((await stats()).revisions).toHaveLength(1)
+  await job('retry',{id,seq:stopped.seq})
+  expect((await advance({candidate:candidate('#64ccea')})).task?.base).toEqual(repaired.config)
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'complete',verifiedVersion:2})
+})
+
+test('unknown automatic usage retains the hold without inventing a price or another paid retry',async()=>{
+  const {id,advance,job,stats}=await failingSecondStep()
+  await advance({error:'Truncated',rebuild:true,outputLimit:true},id,'unmetered')
+  const stopped=await job('status',{id})
+  expect(stopped).toMatchObject({status:'stopped',calls:5,costMicros:4800,unknown:1,verifiedVersion:1})
+  expect(stopped.automaticCostMicros).toBeUndefined()
+  expect((await advance()).calls).toBe(0)
+  const {ledger}=await stats()
+  expect(ledger).toHaveLength(5)
+  expect(ledger.at(-1)?.held).toBeGreaterThan(0)
+  expect(ledger.at(-1)?.success).toBe(0)
+})
+
+test('a pause between alarms prevents a queued repair from reserving another call',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:twoSteps})
+  await advance({candidate:original})
+  await advance(rejected)
+  await job('pause',{id})
+  expect((await advance()).calls).toBe(0)
+  expect(await job('status',{id})).toMatchObject({status:'stopped',phase:'repair',calls:3,playableVersion:1})
+  expect((await stats()).ledger).toHaveLength(3)
 })
 
 test('three identical failures stop before paying for another strategy, with no lost checkpoint',async()=>{
@@ -565,7 +685,8 @@ test('autonomous recovery rebuilds only the failed step from the last passing dr
   const next=await advance({candidate:repaired})
   expect(next.task).toMatchObject({kind:'build',base:original.config,index:1,design:twoSteps})
   expect(next.task?.recovery).toContain(mismatch.error)
-  expect(next.task?.recovery).toContain(design.steps[0].acceptance)
+  expect(next.task?.inferredPlan).toBe(true)
+  expect(next.task?.recovery).not.toContain(design.steps[0].acceptance)
   expect(next.key).not.toBe(failed.key)
   expect((await stats()).revisions).toHaveLength(2)
   expect(await job('status',{id})).toMatchObject({version:2,verifiedVersion:1,playableVersion:2,index:1})
@@ -581,6 +702,19 @@ test('autonomous recovery rebuilds only the failed step from the last passing dr
   expect(ledger.every(row=>row.held===0)).toBe(true)
   expect(revisions).toHaveLength(2)
   expect(JSON.stringify(revisions)).not.toContain(mismatch.error)
+})
+
+test('only the server marks a plan inferred and explicit approval pins its acceptance criteria',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',{...start,format:'2d',inferredPlan:false})
+  expect((await advance({design})).task?.inferredPlan).toBe(true)
+  const paused=await job('pause',{id})
+  expect(paused).not.toHaveProperty('inferredPlan')
+  await job('run',{id,seq:paused.seq,all:true,inferredPlan:true})
+  expect((await advance(mismatch)).task?.inferredPlan).toBeUndefined()
+  const {task}=await advance({candidate:original})
+  expect(task?.inferredPlan).toBeUndefined()
+  expect(task?.recovery).toContain(design.steps[0].acceptance)
 })
 
 test('stops at the retry limit, accepts a private hint and preserves the first-step contract',async()=>{

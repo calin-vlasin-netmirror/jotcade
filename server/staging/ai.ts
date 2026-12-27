@@ -223,14 +223,16 @@ export default {
           if(!engine&&base&&!('kind' in base))return failure(400,'Select Runner for this game.')
           const world=base&&'kind' in base?base:undefined
           if(kind==='design'){
-            const brief={prompt,format,memory,directorBrief,prior:revision?design:undefined,revision}
+            const brief={prompt,format,memory,directorBrief,prior:revision?design:undefined,revision,inferredPlan:task.inferredPlan}
             return result({design:await designGame(engine?{...brief,engine,base,art}:{...brief,base:world,autoRoute:task.autoRoute===true&&!base&&!revision},key,fetch,record)})
           }
           if(!design?.steps[index])return failure(400,'Choose a design step.')
           if(kind==='review'){
             if(!base||!engine&&!world?.creative)return failure(400,'The preview is missing.')
             const step=design.steps[index]
-            const intent=[design.title,design.concept,design.art,step.title,step.prompt,step.acceptance].join('\n')
+            const intent=task.inferredPlan
+              ? (index+1<design.steps.length?'Work in progress. Check visible requirements in the current part only. Scope hint: '+step.title+'\n':'')+prompt
+              : [design.title,design.concept,design.art,step.title,step.prompt,step.acceptance].join('\n')
             if(!env.BROWSER||!env.QA_ASSETS)return failure(503,'Browser playtesting is unavailable.')
             const game={title:design.title,description:'description' in base?base.description:design.concept,
               config:base,art:art??undefined,artwork:task.appearance?.artwork,kit:task.appearance?.kit}
@@ -242,10 +244,10 @@ export default {
             return result({visual})
           }
           if(kind!=='build'&&kind!=='repair')return failure(400,'Unknown build stage.')
-          const input={prompt,design,index,memory,repair,directorBrief,recovery:task.recovery,runtimeRepair:task.runtimeRepair}
+          const input={prompt,design,index,memory,repair,directorBrief,recovery:task.recovery,runtimeRepair:task.runtimeRepair,inferredPlan:task.inferredPlan}
           return result({candidate:engine?
             await buildDedicated(engine,{...input,base,art},key,fetch,record):
-            await buildStage({...input,base:world,witnesses,retryAssembly:task.retryAssembly},key,fetch,record)})
+            await buildStage({...input,base:world,witnesses,retryAssembly:task.retryAssembly,components:true},key,fetch,record)})
         }catch(error){
           // A fully metered but unusable AI output can use the existing
           // bounded recovery policy. The queue rechecks billing, version,
@@ -253,7 +255,8 @@ export default {
           if(error instanceof OutputLimitError||error instanceof InvalidPlaytest){
             const reason=error instanceof OutputLimitError?'The generated response reached its output limit.':'The AI playtest report was invalid.'
             const recover=(task.kind==='build'||task.kind==='repair')&&!task.engine&&meter!=='unknown'
-            return result({error:reason+' Your last saved version is safe.',...(recover?{rebuild:true}:{})},recover?422:502)
+            return result({error:reason+' Your last saved version is safe.',...(recover?{rebuild:true}:{}),
+              ...(recover&&error instanceof OutputLimitError?{outputLimit:true}:{})},recover?422:502)
           }
           if(error instanceof PreviewError && (error.status===422||error.status===400||error.status===413))
             return result({error:error.message.slice(0,320),

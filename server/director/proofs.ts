@@ -19,6 +19,26 @@ function observable(run:Sim){
   return JSON.stringify([run.state.score,run.state.status,run.currentStage(),rows,ecs])
 }
 
+// Independent probes for a control omitted from the supplied tapes, or one
+// that only works after an earlier action. A prefix comes from a real replay,
+// never from names, script literals, private fields or the proposed label.
+function variations(control:Proof['control'],effect:Proof['effect'],routes:string[]){
+  if(effect!=='change'&&effect!=='score'&&effect!=='won')return []
+  if(control==='any')return effect==='won'?['right 90','up 90','a;wait 89']:[]
+  const single=control==='tap'?'tap 480 270':control
+  const probes=new Set<string>([single])
+  if(control==='tap')for(const action of ['tap 240 270','tap 720 270','tap 480 405'])probes.add(action)
+  for(const route of routes){
+    if(probes.size>=5)break
+    const moves=inputs(route)
+    if(!moves?.some(m=>m.bits&255)||moves.some(m=>m.bits&masks[control]))continue
+    const combined=route+';'+single
+    if(combined.length<=200&&inputs(combined))probes.add(combined)
+  }
+  if(control!=='tap'&&probes.size<5)probes.add(control+' 30')
+  return [...probes]
+}
+
 function requirements(design:GameDesign,index:number){
   return design.steps.slice(0,index+1).flatMap((item,step)=>{
     return requiredProofs(item).map((spec,proof)=>({step,proof,...spec}))
@@ -35,9 +55,10 @@ function compare(game:CreativeProject,actions:string,control:Proof['control'],bu
   budget.pairs++
   report.runs+=2
   const seen=new Set([active.currentStage()]),baseline=new Set([without.currentStage()])
-  let used=false
+  let used=false,firstChange=0
   for(const {bits,duration} of steps){
     for(let n=0;n<duration&&active.state.status==='running';n++){
+      const first=!used&&!!(bits&mask)
       used ||= !!(bits&mask)
       budget.work+=active.step(bits)
       seen.add(active.currentStage())
@@ -48,6 +69,10 @@ function compare(game:CreativeProject,actions:string,control:Proof['control'],bu
         report.ticks++
       }
       if(budget.work>=MAX_WORK)return
+      // A held control can release before the end of a long route. Sample
+      // its first applied tick as well as the final outcome. Never infer
+      // score, survival, a stage or an ending from this transient change.
+      if(first&&observable(active)!==observable(without))firstChange=active.state.tick
     }
   }
   if(!used)return // the named button might only occur after the ending
@@ -61,7 +86,15 @@ function compare(game:CreativeProject,actions:string,control:Proof['control'],bu
   // Measure the actual defeat on the baseline, never infer it from score or time.
   if(active.state.status!=='lost'&&without.state.status==='lost')
     effects.set('survive',active.state.status+' vs lost at tick '+without.state.tick)
-  if(effects.size||observable(active)!==observable(without))effects.set('change','game state differed')
+  if(firstChange)effects.set('change','game state differed at tick '+firstChange)
+  else if(effects.size||observable(active)!==observable(without))effects.set('change','game state differed')
+  // An independently discovered route may be absent from every drawn test.
+  // A broken result screen on either branch cannot become replay evidence.
+  if(effects.size)for(const sim of [active,without]){
+    const frame=sim.frame()
+    budget.work+=sim.drawCost()+frame.commands.length*12
+    if(budget.work>=MAX_WORK)return
+  }
   return {effects,tick:active.state.tick,score:active.state.score,stages:seen.size,
     active:active.state.status,baseline:without.state.status,baselineTick:without.state.tick}
 }
@@ -110,6 +143,7 @@ export function checkProofs(game:CreativeProject,design:GameDesign,index:number,
         if(++extended===4)break
       }
     }
+    for(const route of variations(control,effect,routes))candidates.add(route)
     let evidence='',diagnostic='',furthest=0
     for(const actions of candidates){
       if(!actions||actions.length>200)continue

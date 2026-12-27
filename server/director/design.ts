@@ -1,4 +1,4 @@
-import {dedicatedEngine,isDedicated,nativeDimension,nativeGate,nativeNames,nativePlan,needsRunnerScripts,type DedicatedEngine} from '../../src/director/engines'
+import {dedicatedEngine,isDedicated,nativeDimension,nativeGate,nativeNames,nativePlan,type DedicatedEngine} from '../../src/director/engines'
 import type {GameConfig} from '../../src/catalog'
 import {authorChecks} from '../../src/creative/authorChecks'
 import {readBrief} from '../../src/creative/brief'
@@ -11,11 +11,14 @@ import {parseInteraction} from '../creativeInteractions'
 import {programCapabilities} from '../creativeProgram'
 import {buildContext,PreviewError,requestStructured,structuredBody} from '../openai'
 import {pursuitCatalog} from './pursuit'
+import {nativeOptions} from './routing'
 
 export type DesignInput = {
   prompt:string
   /** Opt in only on fresh unattended builds with the engine picker set to Auto. */
   autoRoute?:boolean
+  /** Server-owned. A creator has not signed off on this plan. */
+  inferredPlan?:boolean
   format?:GameDesign['format']|'auto'
   base?:WorldSpec
   memory?:DesignMemory
@@ -49,7 +52,7 @@ const proofSchema={anyOf:[
   record({effect:choice(['stage']),...proofIdentity,minimum:minimum(MAX_PROOF_STAGES)}),
   record({...proofIdentity,effect:choice(proofEffects.filter(effect=>effect!=='stage')),minimum:minimum(MAX_PROOF_SCORE)}),
 ]}
-const planSchema=(count?:number,engine?:DedicatedEngine,course=false,natives:DedicatedEngine[]=[])=>record({
+const planSchema=(count?:number,engine?:DedicatedEngine,course=false,natives:DedicatedEngine[]=[],automatic=false)=>record({
   ...(course||natives.length?{assembly:choice(['custom',...course?['lanePursuit']:[],...natives])}:{}),
   ...(natives.length?{nativeGaps:list(prose(120),4,0)}:{}),
   result:choice(['design','rights','unsafe','unsupported']),
@@ -64,7 +67,7 @@ const planSchema=(count?:number,engine?:DedicatedEngine,course=false,natives:Ded
   roles:list(record({role:choice(directorRoles),brief:prose(300)}),directorRoles.length),
   steps:list(record({title:prose(90),prompt:prose(900),acceptance:prose(300),
     ...(engine?{}:{proofs:list(proofSchema,2,0)}),
-    check:choice(engine?[nativeGate(engine)]:stageChecks),roles:list(choice(directorRoles),directorRoles.length)}),count??MAX_BUILD_STEPS,count??1),
+    check:choice(engine?[nativeGate(engine)]:stageChecks),roles:list(choice(directorRoles),directorRoles.length)}),count??(automatic?2:MAX_BUILD_STEPS),count??1),
 })
 
 export function validateContext(input:Pick<DesignInput,'base'|'memory'|'prompt'|'directorBrief'>){
@@ -126,11 +129,17 @@ const direction=[
   'Keep the plan compact. Aim for 1–2 sentences per step, 1 line per role and compact architecture notes and under 2,000 output tokens in total.',
 ].join('\n')
 
+const automaticDirection=[
+  'This is an unattended build. Use one step for a cohesive game, including its complete mechanics, difficulty, outcomes and presentation. Use two only for a large game with an independent extension. Keep each playable alone. Never split out sound, art, feedback, tests, win/loss or a quantity as a separate build. An explicit exactBuildCount overrides this default.',
+  'Use ONLY exact short quotations from request for constraints. Other design choices are implementation suggestions. If audio is unspecified say optional in the creator language. Never make unrequested audio, art details, UI, points, timing or key bindings part of acceptance or proofs.',
+  'For custom interactive games default to check controls with one immediate, measurable proof. Use control any for an unspecified binding. Keep requested victories and losses in gameplay. Require a win replay only when the route is short, deterministic and clear. Never assume a hazard causes idle defeat unless that follows from the requested gameplay. Preserve all creator checks.',
+].join('\n')
+
 type NativeDesignInput=Omit<DesignInput,'base'>&{base?:GameConfig;art?:number|null;engine:DedicatedEngine}
 const capabilities={
   runner:'Native 2D side-scrolling auto-runner. A fox jumps rooftop gaps and collects coins. Finish before falling. Exactly 1 or 2 jumps, slow/normal/fast speed, sparse/normal obstacles, 5/10/15/20 points per coin, 30/45/60/90/120 seconds. Scenes sunset, coast, blossom, moonlight or lanterns. No custom enemy or weapon systems.',
   fps:'Native first-person maze. One bunker with odd size 11 to 25, 1–3 locked doors with matching cards, 0–8 stationary or patrolling guards, 12–96 rounds, ammo pickups, gun, exit and optional scenery. Use WASD, aim, shoot and reload. Do not invent extra weapons, health pickups or custom objectives.',
-  arena:'Native 3D MOBA, 1v1 through 5v5, 1–3 lanes, 5–45 minutes. Themes forest/desert/ice/volcanic/neon, day and weather, bots easy/normal/hard. Supports heroes, abilities, gear, boss, 50–200% tower power, waves every 12–45 seconds, 0–3000 starting gold. Destroy the rival core.',
+  arena:'Native 3D MOBA, solo with bots or multiplayer, 1v1 through 5v5, 1–3 lanes with one tower per side per lane, 5–45 minutes. Themes forest/desert/ice/volcanic/neon, day and weather, fog, bots easy/normal/hard. Supports custom heroes, gear, optional boss, 50–200% tower power, waves every 12–45 seconds, 0–3000 starting gold. Skills only bolt/dash/nova/mend/frost/stun/haste/poison/meteor/drain/shield/blink. No bespoke minion models. Destroy the rival core.',
 }
 function nativeInventory(input:NativeDesignInput){
   const {base,art}=input
@@ -149,9 +158,11 @@ function prepareNative(input:NativeDesignInput){
      base&&dedicatedEngine(base)!==engine||memory&&(!base||!isDesignMemory(memory)||memory.format!==format)||
      (prior||revision)&&(!isGameDesign(prior)||!revision?.trim()||revision.length>2400))
     throw new PreviewError(400,'Review the brief and reopen the current game before planning.')
-  const count=stepCount(revision??'')??stepCount(prompt)
+  const automatic=!!input.inferredPlan&&!prior&&!revision
+  const count=stepCount(revision??'')??stepCount(prompt)??(automatic?1:undefined)
   if(count!==undefined&&count>MAX_BUILD_STEPS)throw new PreviewError(400,'Plan up to eight build steps at a time.')
   const instructions=[...commonDirection,capabilities[engine],
+    ...(automatic?['Only use verbatim quotations from the request for constraints. Omitted settings can use the engine defaults.']:[]),
     'Plan only actions supported by this engine. If a requested mechanic is unavailable, record a conflict with a supported alternative for creator approval. Keep the game in this engine.',
     'Include gameplay and qa on every step. Use the creator language. Honor exactBuildCount. Default to one step for a small request. Never split by level or lane. Start with a fully playable version. Each further step must make an observable change to a supported setting.',
     'Each step.prompt goes to a separate engineer. Specify every requested setting for THIS step and its exact value, with no reference to future values. Preserve everything else. Put observations the tester should see in acceptance. No placeholder, test-only or renaming steps. Do not claim testing has already passed.',
@@ -159,7 +170,7 @@ function prepareNative(input:NativeDesignInput){
   const body=structuredBody({name:'jotcade_native_design_v1',schema:planSchema(count,engine),maxOutput:count&&count<=4?2600:3600,
     instructions,input:JSON.stringify({request:prompt,engine:nativeNames[engine],format,exactBuildCount:count,current:nativeInventory(input),directorBrief,memory,prior,revision})})
   if(new TextEncoder().encode(body).length>40*1024)throw new PreviewError(413,'Shorten the brief or revision.','context')
-  return {body,format,count}
+  return {body,format,count,automatic}
 }
 
 // One planner call both completes a sparse brief and selects a compatible
@@ -173,23 +184,11 @@ const assemblyGuide=[
 function courseConflict(t:string){
   return /\b(?:3[ -]?d|first.person|third.person|persoana|top.down|de sus|isometric|levels|niveluri|nivele|stages|stagii|power.ups?|collect\w*|colect\w*|shop|magazin|boss|shoot\w*|combat|weapons?|arme|invent\w*|multi.?player|endless|infinit\w*|without|no|not|never|fara|nu|puzzle|maze|labirint|sandbox|fps|moba|wasd|music|muzic\w*|soundtrack|ambien\w*|silent|silence|voice\w*)\b/.test(t)
 }
-// These checks can only *exclude* a route. Positive decisions come from the
-// semantic planner and require separate evidence of full coverage.
-function eligibleNatives(t:string):DedicatedEngine[]{
-  if(/\b(?:without|no|not|never|fara|nu|sandbox|endless|infinit\w*|open.world|vr|puzzle|custom controls)\b/.test(t))return []
-  const engines:DedicatedEngine[]=[]
-  if(!/\b2[ -]?d\b/.test(t)){
-    if(!/\b(?:first.person|persoana intai|fps|maze|labirint)\b/.test(t))engines.push('arena')
-    if(!/\b(?:moba|third.person|top.down|multi.?player|co.?op|boss|levels|nivele|niveluri|health|viata|medkits?|truse|documents?|documente\w*|weapons|arme|mitralier\w*|machine.?gun|shotguns?|grenades?|grenade)\b/.test(t))engines.push('fps')
-  }
-  if(!needsRunnerScripts(t)&&!/\b(?:3[ -]?d|moba|fps|maze|labirint|multi.?player|shop|magazin|invent\w*|power.ups?)\b/.test(t)&&
-    !Array.from(t.matchAll(/\b(\d+)[ -]*(?:de )?(?:s|sec|seconds?|secunde)\b/g)).some(m=>![30,45,60,90,120].includes(+m[1])))engines.push('runner')
-  return engines
-}
 function nativeGuide(engines:DedicatedEngine[]){
   if(!engines.length)return ''
   return '\n'+[
-    'For Auto, match the player goal and mechanics in any language to a dedicated assembly only when EVERY requested fact is supported. For any mismatch or uncertainty use custom and preserve the full brief. nativeGaps lists up to four details outside the nearest dedicated engine, [] only for an exact fit or no relevant candidate. A similar genre alone is insufficient.',
+    'Decide assembly BEFORE inventing defaults. Match the original request in its own language by player role, core action, objective, camera, subjects, quantities, bindings, visuals, sound and exclusions. Prefer a dedicated assembly whenever it implements every explicit fact. It can supply any omitted settings, including a complete loop for a sparse genre request. A compatible omission is never a gap. Do not require the creator to name an engine or request every default.',
+    'A genre word or suggestedAssembly is only a hint. Use custom for uncertainty or any mismatch. nativeGaps lists up to four unsupported facts from the request verbatim, [] only for an exact fit or no relevant candidate. Never replace a requested character, rule, location, action or objective to make a template fit.',
     ...engines.map(name=>name+' — '+capabilities[name]),
     'For a dedicated assembly put all chosen settings and absolute values in one step.prompt. Use gameplay and qa, hazardGoal none, proofs=[] (dedicated tests run automatically), check controls for arena or win for runner/fps. Do not invent unsupported options. The runner is specifically a fox jumping rooftop gaps, never a pursuit.',
   ].join('\n')
@@ -227,16 +226,19 @@ function prepareDesign(input:DesignInput|NativeDesignInput){
   const fresh=!base&&!prior&&!revision&&!checks.tests.length&&(!requested||requested===1)
   const chooseAssembly=fresh&&format!=='3d'&&!courseConflict(normalized)
   const integrated=chooseAssembly&&!input.directorBrief&&coupledChase(normalized)
-  const natives=input.autoRoute===true&&fresh&&!format&&!input.directorBrief&&!integrated?eligibleNatives(normalized):[]
+  const automatic=!!(input.inferredPlan||input.autoRoute)&&!prior&&!revision
+  const {engines:natives,suggested}=input.autoRoute===true&&fresh&&!format&&!input.directorBrief&&!integrated?
+    nativeOptions(normalized):{engines:[],suggested:undefined}
   const count=integrated?1:requested
   const body=structuredBody({
-    name:'jotcade_game_design_v1',schema:planSchema(count,undefined,chooseAssembly,natives),maxOutput:count&&count<=4?2600:3600,
-    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+nativeGuide(natives),
-    input:JSON.stringify({request:prompt,format,exactBuildCount:count,suggestedAssembly:integrated?'lanePursuit':undefined,directorBrief:input.directorBrief,current:projectInventory(base),memory,prior,revision,creatorChecks:checks.tests}),
+    name:'jotcade_game_design_v1',schema:planSchema(count,undefined,chooseAssembly,natives,automatic),maxOutput:count&&count<=4?2600:3600,
+    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+nativeGuide(natives)+
+      (automatic?'\n'+automaticDirection:''),
+    input:JSON.stringify({request:prompt,format,exactBuildCount:count,suggestedAssembly:integrated?'lanePursuit':suggested,directorBrief:input.directorBrief,current:projectInventory(base),memory,prior,revision,creatorChecks:checks.tests}),
   })
   if(new TextEncoder().encode(body).length>40*1024)
     throw new PreviewError(413,'Shorten the design notes or revision to leave room for the project inventory.','context')
-  return {body,format,count,integrated,chooseAssembly,natives}
+  return {body,format,count,integrated,chooseAssembly,natives,automatic}
 }
 
 // A rejected local request has a known zero cost. After dispatch, only
@@ -291,6 +293,10 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
     throw new PreviewError(422,'The plan did not preserve the required '+format.toUpperCase()+' format. Retry planning.','format')
   if('engine' in input&&!nativePlan(input.engine,design))
     throw new PreviewError(422,'The plan did not include the required engine checks. Retry planning.','format')
+  // Never promote a model paraphrase to a creator constraint. The complete
+  // original brief travels independently, even if no quotation survives.
+  if('automatic' in prepared&&prepared.automatic)
+    design.constraints=design.constraints.filter(text=>input.prompt.includes(text))
   if('natives' in prepared&&isDedicated(assembly)&&prepared.natives.includes(assembly)&&
     Array.isArray(nativeGaps)&&!nativeGaps.length&&hazardGoal==='none'&&!design.architecture?.conflicts.length&&
     design.format===nativeDimension(assembly)&&design.steps.length===1&&!design.steps[0].proofs?.length){

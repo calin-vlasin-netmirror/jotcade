@@ -6,12 +6,14 @@ import type {BuildRecord} from '../../src/director/jobs'
 export type RecoveryState={
   diagnostic?:string
   failures?:string[]
+  /** Settled cost of the original step and automatic spend at its last checkpoint. */
+  recoveryCost?:{basis:number;start:number}
   intermediateVersion?:number
   /** A subtask is not a replacement for its parent. */
   fragment?:DesignStep
 }
 type State=BuildRecord & RecoveryState & {
-  draft?:unknown; retryFeedback?:string; runtimeRepair?:boolean; resampled?:boolean; fault?:string
+  draft?:unknown; retryFeedback?:string; runtimeRepair?:boolean; resampled?:boolean; fault?:string; inferredPlan?:boolean
 }
 type Progress=NonNullable<BuildRecord['progress']>
 
@@ -50,20 +52,49 @@ const labels={
   split:'Testing a smaller change',
   alternative:'Trying a different implementation',
 }
-export function scheduleRecovery(job:State,reason:string,diagnostic?:string){
+// Only compare settled extra work with the actual cost of this step. Once it
+// has cost more than two full attempts, leave further retries to the creator.
+// A verified fragment earns a fresh window to integrate the parent step.
+export function expensiveRecovery(job:State){
+  const cost=job.recoveryCost
+  return !!cost&&(job.automaticCostMicros??0)-cost.start>2*cost.basis
+}
+
+function failureKey(message:string){
+  // Timing and source positions change between builds. Proof IDs and target
+  // values distinguish different requirements even in otherwise identical text.
+  return message.toLowerCase().replace(/\s+/g,' ').trim()
+    .replace(/\b(tick|line|column) \d+/g,'$1 #').slice(0,220)
+}
+
+// Rebuilding after a failed repair clears its prompt. Remember the original
+// browser finding until a checkpoint passes, even across that rebuild.
+export function repeatedReview(job:State,runtime:boolean,feedback:string){
+  const key=(runtime?'runtime-review:':'art-review:')+failureKey(feedback)
+  const failures=job.failures??[]
+  if(failures.includes(key))return true
+  job.failures=[...failures,key]
+  return false
+}
+
+export function scheduleRecovery(job:State,reason:string,diagnostic?:string,outputLimit=false){
   const step=job.design?.steps[job.index]
   if(!step||job.mode!=='autonomous'||job.pauseRequested||job.unknown)return false
   const attempt=(job.recovery?.attempt??0)+1
   const fragment=firstPart(job)
   // Old workers may only have a generic error. One retry is sufficient when
   // neither a more precise diagnosis nor an independent test is available.
-  const limit=job.recovery?.limit??(fragment?3:diagnostic?2:1)
+  const limit=job.recovery?.limit??(fragment?(outputLimit?2:3):diagnostic?2:1)
   if(attempt>limit||attempt>3)return false
   const failures=job.failures??[]
-  const key=(diagnostic||reason).toLowerCase().replace(/\d+/g,'#').replace(/\s+/g,' ').slice(0,220)
-  const repeated=failures.filter(f=>f===key).length
-  if(repeated>=2||job.progress?.strategy==='alternative')return false
-  const strategy:Progress['strategy']=attempt===1?'targeted':attempt===2&&fragment?'split':'alternative'
+  const key=outputLimit?'output-limit':failureKey(diagnostic||reason)
+  // A second full-size request cannot fix truncation. Narrow the scope up
+  // front when possible, and never pay to run the same split twice.
+  const split=!!fragment&&!job.fragment&&(outputLimit||attempt===2)
+  const changeEngine=job.design?.assembly&&!job.projectId&&job.progress?.strategy==='targeted'&&!!job.diagnostic
+  if(job.progress?.strategy==='alternative'||outputLimit&&job.fragment)return false
+  if(failures.includes(key)&&!split&&!changeEngine)return false
+  const strategy:Progress['strategy']=split?'split':attempt===1?'targeted':'alternative'
   job.failures=[...failures,key]
   job.diagnostic=diagnostic
   job.recovery={attempt,limit,reason}
@@ -82,6 +113,7 @@ export function scheduleRecovery(job:State,reason:string,diagnostic?:string){
 }
 
 export function finishFragment(job:State){
+  if(job.recoveryCost)job.recoveryCost.start=job.automaticCostMicros??0
   job.intermediateVersion=job.version
   job.progress={strategy:'split',part:2,parts:2,label:'Integrating the remaining mechanics'}
   delete job.fragment
@@ -89,6 +121,7 @@ export function finishFragment(job:State){
   delete job.failures
 }
 export function clearRecovery(job:State){
+  delete job.recoveryCost
   delete job.intermediateVersion
   delete job.progress
   delete job.diagnostic
@@ -99,7 +132,7 @@ export function clearRecovery(job:State){
 
 export function rebuildNote(job:State & {guidance?:string}){
   if(!job.recovery&&!job.guidance)return
-  const step=job.design?.steps[job.index]
+  const step=job.fragment??job.design?.steps[job.index]
   const strategy=job.progress?.strategy
   const direction=strategy==='split'?(job.fragment?
     'Build only the current smaller playable part. The original step remains scheduled. Keep prior checks.':
@@ -109,9 +142,11 @@ export function rebuildNote(job:State & {guidance?:string}){
       'Patch only the faulty behavior and its immediate dependencies. Trace the failing control from spawn. Keep working files, goals and tests.'
   return [
     direction,
+    job.failures?.at(-1)==='output-limit'?
+      'The last response was truncated. Use compact data and loops. Reuse existing files and assets. Omit unchanged bodies and comments. Fit every required rule and proof in one complete response.':'',
     job.diagnostic?'Measured failure: '+job.diagnostic:'',
     job.recovery&&!job.fragment&&!job.diagnostic&&job.progress?.part!==2?'Previous attempt failed validation: '+job.recovery.reason:'',
     job.guidance?'Creator guidance: '+job.guidance:'',
-    step?'Required result: '+step.acceptance:'',
+    step&&!job.inferredPlan?'Required result: '+step.acceptance:'',
   ].filter(Boolean).join('\n').slice(0,1400)
 }

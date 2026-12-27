@@ -22,9 +22,10 @@ import {inputNotes,chordTrial,withKeyCode,withArrowTaps} from './creativeControl
 import {precisionChange,precisionRequest,applyPrecision} from './creativeTuning'
 import {repairAdvice} from './creativeBindings'
 import {isolateRepair,rememberRuntime} from './creativeRepair'
-import {conflictingPrediction,sameCheck,trimTerminalWait} from './creativeTestRepair'
+import {componentPlan,outputLeft,repairPlan} from './creativeComponents'
+import {conflictingPrediction,measuredPrediction,sameCheck,sameInputs,trimTerminalWait} from './creativeTestRepair'
 import { applyProgram, programCapabilities, programSnapshot, programRequest, focusedProgram } from './creativeProgram'
-import { buildContext, PreviewError, requestStructured, structuredBody, type ChatHistory } from './openai'
+import { buildContext, OutputLimitError, PreviewError, requestStructured, structuredBody, type ChatHistory } from './openai'
 import {creativeLimits as limits} from '../src/creative/limits'
 import type {RepairReason} from '../src/creative/playtest'
 import {probeCreative} from './creativeProbe'
@@ -279,7 +280,7 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
   return {project,format,converting,course,mission,intent,fromChat,required,codePoints,history,floorPlan,body,build,scenery,protectedIds,racing,precision,notes,artOnly,creatorChecks:plan.tests} as const
 }
 
-export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string},key:string,send:typeof fetch,
+export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean},key:string,send:typeof fetch,
   record:(usage:TokenUsage)=>void,
   checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[])=>string[],
   compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>){
@@ -288,7 +289,16 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   let complete=true
   let remaining=limits.totalKiB*1024
   const timeLeft=()=>limits.deadlineMs-(Date.now()-started)
-  async function pass(body:string) {
+  const programmable=!!checkCandidate&&!compileBuild&&!request.course&&!request.mission&&
+    !request.precision&&!request.artOnly&&request.format!=='fps'
+  const components=programmable&&request.components===true
+  async function pass(body:string,reserve=0) {
+    if(components){
+      const wire=JSON.parse(body)
+      const left=outputLeft(usage.outputTokens,reserve)
+      if(!complete||left<500)throw new PreviewError(502,'Insufficient measured allowance for a complete pass.','incomplete')
+      if(wire.max_output_tokens>left)body=JSON.stringify({...wire,max_output_tokens:left})
+    }
     const size=encoder.encode(body).length
     if(size>remaining)throw new PreviewError(413,'Playtest context is too large for this build.','context')
     if(timeLeft()<1000)throw new PreviewError(502,'The playtest deadline expired.','timeout')
@@ -322,7 +332,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         const tests=[...request.creatorChecks]
         for(const test of data.tests){
           if(tests.length>=4)break
-          if(!tests.some(c=>c.actions===test.actions&&(c.field===test.field||
+          if(!tests.some(c=>sameInputs(c.actions,test.actions)&&(c.field===test.field||
             ['won','running','lost'].includes(c.field)&&['won','running','lost'].includes(test.field))))tests.push(test)
         }
         storeRetest(updated,tests)
@@ -356,9 +366,31 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       levelData=response
       return compiled
     }
-    let candidate=await implementation(request.body)
-    const programmable=!!checkCandidate&&!compileBuild&&!request.course&&!request.mission&&
-      !request.precision&&!request.artOnly&&request.format!=='fps'
+    const parts=components?componentPlan(request.body):undefined
+    let compactRetry=false
+    async function component(part:{body:string;read:(value:Record<string,unknown>)=>Record<string,unknown>},reserve:number){
+      try{return part.read(await pass(part.body,reserve))}
+      catch(error){
+        // Never concatenate partial JSON or blindly replay a timeout. Recover
+        // only this component, once, inside the existing measured allowance.
+        if(!(error instanceof OutputLimitError)||!complete||compactRetry||timeLeft()<25000||
+          outputLeft(usage.outputTokens,reserve)<1800||remaining<encoder.encode(part.body).length+48*1024)throw error
+        compactRetry=true
+        const wire=JSON.parse(part.body)
+        wire.reasoning={effort:'none'}
+        wire.instructions+='\nThe previous component exceeded the output limit. Rewrite this component compactly. Use small data arrays, loops and short expressions. No repeated object literals or comments. Target 1500 tokens. Preserve all mandatory behaviors.'
+        return part.read(await pass(JSON.stringify(wire),reserve))
+      }
+    }
+    async function assemble(){
+      if(!parts)return implementation(request.body)
+      const rules=await component(parts.rules,limits.reviewOutput+2200)
+      if(rules.result!=='project')return rules
+      const view=await component(parts.view(rules),limits.reviewOutput)
+      if(view.result!=='project')return view
+      return {...rules,...view}
+    }
+    let candidate=await assemble()
     const inherited=programmable?readComposition(request.project)?.tests??[]:[]
     const canRepairRoute=programmable&&!request.creatorChecks.length&&!request.required.length&&
       !fixedVictoryRoute(request.victoryBrief??request.intent)
@@ -377,6 +409,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     // for a changed candidate with a measured replay failure. The creator's
     // checks and all previous failures remain pinned.
     const attempts=new Set<RepairReason|'replay'>()
+    if(compactRetry){reason='validation';attempts.add('replay')}
+    const seen=new Set<string>()
     for(;;){
       let project:CreativeProject|undefined
       let problem:PreviewError|undefined
@@ -506,6 +540,10 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           if(conflict)evidence.unshift('Builder assertion '+conflict.index+' conflicts with passed assertion '+conflict.other+
             ' on identical inputs. Keep both outcomes. If the request and code are correct, propose a retest of only the mistaken generated route from spawn. Preserve the field, operator and value. Never change gameplay to satisfy contradictory tests.')
           const brief=[request.intent,...request.history.map(turn=>turn.text)].join('\n')
+          if(canRepairRoute&&pinned&&timeLeft()>5000){
+            const hint=measuredPrediction(project,pinned,interactions,inherited,observations,probe)
+            if(hint)evidence.unshift(hint)
+          }
           const protectStage=request.project||request.converting||request.creatorChecks.length||required.length||fixedStageTiming(brief)
           const stage=pinned&&!protectStage&&timeLeft()>5000?stageDiagnosis(project,brief,pinned,interactions,observations):undefined
           if(stage?.actions)evidence.push('Observed the exact requested stage at '+stage.actions+' from spawn. If timing was not requested and the game is correct, suggest these inputs for retest '+stage.index+' with unchanged target.')
@@ -518,7 +556,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           const newEnding=winIndex>=0&&checkCandidate&&request.project&&!request.precision&&!request.artOnly&&
             !request.creatorChecks.length&&!required.length&&!request.converting&&
             !readComposition(request.project)?.tests.some(t=>t.field==='won'&&t.op==='eq'&&t.value===1&&
-              t.actions.replace(/\s/g,'').toLowerCase()===interactions[winIndex].actions.replace(/\s/g,'').toLowerCase())
+              sameInputs(t.actions,interactions[winIndex].actions))
           const fixedWin=winIndex>=0&&(!(newGame||newEnding)||interactions.some((r,i)=>i!==winIndex&&!r.passed)||
             fixedVictoryRoute(checkCandidate?request.victoryBrief??brief:brief))
           if(pinned&&(newGame||newEnding)&&!fixedWin&&timeLeft()>5000){
@@ -559,6 +597,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
                 continue
               }
               if(prior.op!==test.op||prior.value!==test.value)continue
+              if(checkCandidate&&!canRepairRoute&&!(observed.outcome.startsWith('Missing numeric')&&
+                prior.field!==test.field&&sameInputs(prior.actions,test.actions)))continue
               if(prior.field!==test.field&&!(observed.outcome.startsWith('Missing numeric')&&test.field.startsWith('s.')))continue
               rerun.set(index,test)
             }
@@ -649,7 +689,15 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       previous=findings.slice(0,6).map(e=>e.slice(0,360))
       reason=repairReason
       const repair={diagnostic:previous.join('\n').slice(0,1400),reason}
-      let isolated=programmable&&repairReason==='validation'?isolateRepair(candidate,problem.message):undefined
+      if(components){
+        const fingerprint=JSON.stringify(candidate)
+        if(seen.has(fingerprint))throw problem
+        seen.add(fingerprint)
+      }
+      const frameFault=components&&problem.message==='Playtest runtime failure.'&&
+        findings.some(f=>/^(?:start|mixed|interact|idle|tap|up|advance \+ fire) frame at tick \d+: /.test(f))
+      let isolated=programmable&&(repairReason==='validation'||components)?
+        isolateRepair(candidate,frameFault?'draw.js: frame fault':problem.message,components):undefined
       let body:string
       try{
         body=request.build({...repair,...(isolated?{scope:isolated.scope}:{}),rejectedPatch:levelData??candidate})
@@ -668,9 +716,11 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         if(!complete||left<1000||!Number.isSafeInteger(left))throw problem
         body=JSON.stringify({...JSON.parse(body),max_output_tokens:Math.min(left,limits.buildOutput)})
       }
-      const fix=await implementation(body)
+      const focus=components&&isolated?repairPlan(body,isolated,candidate):undefined
+      const fix=focus?await pass(focus.body,limits.reviewOutput):
+        components?await pass(body,limits.reviewOutput):await implementation(body)
       if(isolated&&fix.result==='project'){
-        const merged=isolated.merge(fix)
+        const merged=focus?focus.merge(fix):isolated.merge(fix)
         if(!merged)throw problem
         candidate=merged
       }else{

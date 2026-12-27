@@ -121,17 +121,22 @@ test('cloud only flags a confirmed gameplay failure for rebuilding and never reu
     method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':id},
     body:JSON.stringify({kind:'build',prompt:'Press Space to win.',design,index:0,format:'2d',...extra})
   }),env)
-  for(const reply of [idle,review,idle])provider.mockImplementationOnce(async()=>edited(reply))
+  const {draw,...logic}=idle
+  const {result,format,init,composition,update,modules}=logic
+  for(const reply of [logic,{result,format,draw},review,{result,format,init,composition,update,modules}])
+    provider.mockImplementationOnce(async()=>edited(reply))
   const id=crypto.randomUUID()
   const failed=await request(id)
   expect(failed.status).toBe(422)
   expect(await failed.json()).toMatchObject({rebuild:true,error:expect.stringMatching(/no change from idle/)})
-  expect(JSON.parse(failed.headers.get('X-Jotcade-Metering')!)).toMatchObject({inputTokens:1500,outputTokens:255})
+  expect(JSON.parse(failed.headers.get('X-Jotcade-Metering')!)).toMatchObject({inputTokens:2000,outputTokens:340})
   expect((await request(id)).status).toBe(409)
   const malformed=await request(crypto.randomUUID(),{recovery:' '})
   expect(malformed.status).toBe(400)
   expect(await malformed.json()).not.toHaveProperty('rebuild')
-  expect(provider).toHaveBeenCalledTimes(3)
+  expect(provider).toHaveBeenCalledTimes(4)
+  expect(provider.mock.calls.map(([,init])=>JSON.parse(String(init?.body)).text.format.name))
+    .toEqual(['jotcade_rules_v1','jotcade_view_v1','jotcade_review_v1','jotcade_rules_v1'])
 })
 
 test.each(['cap','unknown-cost','content_filter','unknown','failure','invalid-review'])(
@@ -142,10 +147,12 @@ test.each(['cap','unknown-cost','content_filter','unknown','failure','invalid-re
       steps:[{title:'Flight',prompt:'Space launches the ship.',acceptance:'Press Space to win.',check:'win',roles:['gameplay','qa']}]}
     if(scenario==='invalid-review'){
       provider.mockResolvedValueOnce(edited({result:'project',format:'2d',title:'Launch',objective:'Press Space to win',memory:'',
-        init:['s.x=10;'],draw:["circle(s.x,200,80,'#ffcc00');"],update:[],modules:[],
+        init:['s.x=10;'],update:[],modules:[],
         composition:{systems:[{id:'finish',label:'Flight',dependsOn:[],update:['if(i.pressA){s.x=100;win();}']}],
-          tests:[{actions:['a'],field:'won',op:'eq',value:1}],remove:[]}})).mockResolvedValueOnce(edited({checks:[],problems:[],tests:[]}))
-    }else provider.mockResolvedValueOnce(Response.json({
+          tests:[{actions:['a'],field:'won',op:'eq',value:1}],remove:[]}}))
+        .mockResolvedValueOnce(edited({result:'project',format:'2d',draw:["circle(s.x,200,80,'#ffcc00');"]}))
+        .mockResolvedValueOnce(edited({checks:[],problems:[],tests:[]}))
+    }else provider.mockImplementation(async()=>Response.json({
       status:scenario==='failure'?'failed':'incomplete',
       incomplete_details:scenario==='unknown'?undefined:{reason:scenario==='content_filter'?'content_filter':'max_output_tokens'},
       usage:scenario==='unknown-cost'?undefined:{input_tokens:20,output_tokens:5600},
@@ -162,7 +169,11 @@ test.each(['cap','unknown-cost','content_filter','unknown','failure','invalid-re
       expect(response.status).toBe(502)
       expect(data).not.toHaveProperty('rebuild')
     }
-    expect(provider).toHaveBeenCalledTimes(scenario==='invalid-review'?2:1)
+    if(scenario==='cap'){
+      expect(data).toHaveProperty('outputLimit',true)
+      expect(JSON.parse(response.headers.get('X-Jotcade-Metering')!)).toMatchObject({inputTokens:40,outputTokens:11200})
+    }else expect(data).not.toHaveProperty('outputLimit')
+    expect(provider).toHaveBeenCalledTimes(scenario==='invalid-review'?3:scenario==='cap'?2:1)
   })
 
 test('production request ceiling is separate from open staging and fails closed',async()=>{

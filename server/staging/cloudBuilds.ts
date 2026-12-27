@@ -15,11 +15,11 @@ import {userLimit} from './admin'
 import {pruneChangedRecoveries} from './buildRecovery'
 import {markVerified,requireReview,verifiedVersion} from './verifiedBuild'
 
-import {clearRecovery,finishFragment,rebuildNote,scheduleRecovery,workingDesign,type RecoveryState} from './stepRecovery'
+import {clearRecovery,expensiveRecovery,finishFragment,rebuildNote,repeatedReview,scheduleRecovery,workingDesign,type RecoveryState} from './stepRecovery'
 
 export type CloudEnv={ART_BUCKET?:R2Bucket;GENERATOR?:{fetch(request:Request):Promise<Response>};STAGING_TEST_MODE?:string}
 type Job=BuildRecord & RecoveryState & {
-  autoRoute?:boolean; manualRun?:boolean
+  autoRoute?:boolean; manualRun?:boolean; inferredPlan?:boolean
   witnesses?:Witness[]; directorBrief?:string; guidance?:string
   draft?:Candidate; revision?:string; retryFeedback?:string; stepStarted?:number; fault?:string;resampled?:boolean;runtimeRepair?:boolean
 }
@@ -60,7 +60,7 @@ export function remember(db:SqlStorage,id?:string):DesignMemory|undefined{
 }
 function present(job:Job){
   const {draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,witnesses,directorBrief,guidance,manualRun,autoRoute,
-    fragment,intermediateVersion,failures,diagnostic,...build}=job
+    inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,...build}=job
   return Response.json({build})
 }
 function save(db:SqlStorage,owner:string,job:Job,now:number,request:string|null=null){
@@ -127,7 +127,7 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     if(dimension&&format!=='auto'&&dimension!==format)return fail('Check the dimension for the selected engine.')
     if(active(db,owner))return fail('You already have a cloud build running. Open it in Recent builds.',409)
     const job:Job={id:crypto.randomUUID(),seq:0,mode,status:'running',phase:'design',
-      prompt:prompt.trim(),engine,index:0,
+      prompt:prompt.trim(),engine,index:0,inferredPlan:mode==='autonomous',
       autoRoute:!base&&!engine&&format==='auto'&&mode==='autonomous'&&(requested===undefined||body.autoRoute===true),
       format:dimension??(base&&'creative' in base.config?base.config.creative?.format:undefined)??format as Job['format'],
       projectId:project,version:project?Number(version):0,memory,milestones:[],
@@ -176,7 +176,7 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
   if(action==='revise'&&job.design&&!job.index&&text(body.revision,900)){
     job.phase='design';job.revision=body.revision.trim();job.mode='professional'
     delete job.draft;delete job.retryFeedback;delete job.review;delete job.fault;delete job.runtimeRepair
-    clearRecovery(job);delete job.guidance;delete job.stepStarted;delete job.resampled;delete job.autoRoute
+    clearRecovery(job);delete job.guidance;delete job.stepStarted;delete job.resampled;delete job.autoRoute;delete job.inferredPlan
   }else if(action==='edit'&&job.design&&!job.index&&job.status==='ready'){
     if(!isGameDesign(body.design)||/[<>]/.test(body.design.title)||body.design.format!==job.design.format||
         (body.design.engine!==undefined&&body.design.engine!==job.engine)||(job.engine&&!nativePlan(job.engine,body.design))||
@@ -186,12 +186,13 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     delete job.design.assembly
     // A new plan after a paused subtask is a creator edit. Retain its
     // verified base, but never reuse the old recovery budget or credit.
-    clearRecovery(job);delete job.guidance;delete job.stepStarted
+    clearRecovery(job);delete job.guidance;delete job.stepStarted;delete job.inferredPlan
     save(db,owner,job,now)
     return present(job)
   }else if(action==='run'&&job.status==='ready'&&job.design){
     if(job.design.architecture?.conflicts.length)return fail('Review the conflicting requirements before you start.',409)
     job.mode=body.all===true?'autonomous':'professional'
+    delete job.inferredPlan
     job.phase='build'
   }else if(action==='retry'&&job.status==='stopped'){
     job.manualRun=true
@@ -236,12 +237,20 @@ function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
   const kind=job.phase
   const request=crypto.randomUUID()
   const automatic=!job.manualRun&&(!!job.recovery||!!job.resampled||kind==='repair'||kind==='review'&&!!job.retryFeedback)
+  // Check again at dispatch: pause may have arrived between alarms. Always
+  // let a newly simulated candidate reach its first required browser check.
+  if(automatic&&(kind!=='review'||job.resampled)){
+    if(job.pauseRequested)return stop(db,owner,job,now,'Paused before further automatic work.')
+    if(job.unknown)return stop(db,owner,job,now,'Check pending usage before retrying.')
+    if(expensiveRecovery(job))return stop(db,owner,job,now,'Automatic repairs cost more than twice the initial build for this step. Review the results before retrying.')
+  }
   // Only a follow-up to a saved private result may share its creator credit.
   const covered=automatic&&(job.playableVersion===job.version||job.intermediateVersion===job.version)
   const result=reserve(db,owner,request,user.allowance??policy(db).defaultAllowance,now,
     kind==='review'||kind==='design'?'creativeDiscuss':covered?'creativeRecovery':'creative',env.STAGING_TEST_MODE==='open')
   if(!result.ok)return stop(db,owner,job,now,result.error)
   const task:CloudTask={kind,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
+    inferredPlan:job.inferredPlan,
     autoRoute:kind==='design'&&!!job.autoRoute&&!job.revision,
     directorBrief:kind==='review'?undefined:job.directorBrief,
     witnesses:kind==='repair'?job.draft?.witnesses:kind==='build'?job.witnesses:undefined,
@@ -310,6 +319,8 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
   if(billed){
     job.costMicros+=billed.costMicros
     if(ticket.automatic)job.automaticCostMicros=(job.automaticCostMicros??0)+billed.costMicros
+    else if(task.kind==='build'&&billed.costMicros>0)
+      job.recoveryCost??={basis:billed.costMicros,start:job.automaticCostMicros??0}
   }
   else job.unknown++
   if(job.status==='cancelled')return save(db,owner,job,now)
@@ -322,7 +333,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
   if(output.error){
     const reason=output.error.slice(0,400)
     if((task.kind==='build'||task.kind==='repair')&&output.rebuild===true&&billed&&
-       scheduleRecovery(job,reason,output.diagnostic))return save(db,owner,job,now)
+       scheduleRecovery(job,reason,output.diagnostic,output.outputLimit))return save(db,owner,job,now)
     if(output.rebuild&&job.recovery)job.recovery.reason=reason
     return reject(reason)
   }
@@ -364,6 +375,12 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
          !candidate.witnesses?.some(w=>w.step===step&&w.proof===proof&&text(w.actions,200))))
         return reject('The build did not return replay evidence for a required control. Your previous draft is safe.')
     }
+    // Do not pay for another browser review of the same rejected game. A
+    // missing challenge proof can be fixed with new evidence alone.
+    if(job.playableVersion===job.version&&!job.draft?.needsChallengeRepair&&
+       (job.engine!=='runner'||candidate.art===undefined||(candidate.art??null)===(task.art??null))&&
+       JSON.stringify(candidate.config)===JSON.stringify(task.base))
+      return reject('The repair repeated the same playable draft. Your saved game is unchanged.')
     // Expose the simulated game immediately. Repairs remain isolated until their
     // own browser pass, so an incomplete repair cannot displace a playable draft.
     if(!job.playableVersion){
@@ -416,7 +433,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       const already=!!job.retryFeedback&&!allowArtwork
       job.runtimeRepair=runtime
       job.retryFeedback=[visual.summary,...visual.issues].join('\n').slice(0,1400)
-      if(already){
+      if(already||repeatedReview(job,runtime,job.retryFeedback)){
         job.fault='visual'
         return reject('The visual review still found a problem. '+job.retryFeedback.slice(0,300))
       }
@@ -516,7 +533,7 @@ export async function advanceBuild(storage:DurableObjectStorage,env:CloudEnv,sch
     const data=await response.json() as TaskOutput
     if(response.ok&&data)output={...data,rebuild:false}
     else if(typeof data?.error==='string')output={error:data.error,rebuild:response.status===422&&data.rebuild===true,
-      diagnostic:text(data.diagnostic,480)?data.diagnostic:undefined}
+      diagnostic:text(data.diagnostic,480)?data.diagnostic:undefined,outputLimit:data.outputLimit===true}
   }catch{/* Do not blindly replay an interrupted provider call. */}
   storage.transactionSync(()=>finish(db,ticket,output,usage,Date.now()))
 }
