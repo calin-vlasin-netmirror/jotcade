@@ -1,9 +1,10 @@
 import {isDedicated,nativePlan,type DedicatedEngine} from './engines'
+import {isMechanics,proofControls,type Mechanic} from './mechanics'
+export {proofControls}
 
 /** Shared wire format. Only the owner can read the director's design and memory. */
 export const MAX_BUILD_STEPS = 8
 export const MAX_CLOUD_BRIEF = 6000
-export const proofControls = ['any','left','right','up','down','a','b','c','tap'] as const
 export const proofEffects = ['change','score','stage','won','lost','survive','manual'] as const
 export const MAX_PROOF_STAGES = 256
 export const MAX_PROOF_SCORE = 999999999
@@ -33,6 +34,8 @@ export type GameDesign = {
   engine?:DedicatedEngine
   /** An optional authoring strategy. The result is still an editable Creative program. */
   assembly?:'lanePursuit'
+  /** Automatic Creative plans only. Existing designs retain their original checks. */
+  mechanics?:Mechanic[]
   architecture?:Architecture
   title: string
   format: '2d' | '3d'
@@ -88,7 +91,8 @@ export function isArchitecture(value:unknown):value is Architecture{
     value.conflicts.every(item=>object(item,['problem','resolution'])&&line(item.problem,160)&&line(item.resolution,160))
 }
 export function isGameDesign(value:unknown):value is GameDesign{
-  if(!object(value,['title','format','concept','controls','goal','art','audio','constraints','roles','steps','architecture','assembly','engine']) ||
+  if(!object(value,['title','format','concept','controls','goal','art','audio','constraints','roles','steps','architecture','assembly','engine','mechanics']) ||
+    (value.mechanics!==undefined&&(value.engine!==undefined||value.assembly!==undefined||!isMechanics(value.mechanics)))||
     (value.assembly!==undefined&&(value.assembly!=='lanePursuit'||value.format!=='2d'||!Array.isArray(value.steps)||value.steps.length!==1))||
     (value.architecture!==undefined&&!isArchitecture(value.architecture))||
     !line(value.title,60)||!dimension(value.format)||!line(value.concept,420)||

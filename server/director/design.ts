@@ -3,6 +3,7 @@ import type {GameConfig} from '../../src/catalog'
 import {authorChecks} from '../../src/creative/authorChecks'
 import {readBrief} from '../../src/creative/brief'
 import {mechanicCatalog,usedMechanics} from '../../src/creative/free/mechanics'
+import {MAX_MECHANICS,MAX_MECHANIC_QUOTE,MAX_MECHANIC_RULE,mechanicControls,mechanicFieldPattern,mechanicOperators,stateEffects,isMechanics} from '../../src/director/mechanics'
 import {MAX_BUILD_STEPS,MAX_CLOUD_BRIEF,MAX_PROOF_SCORE,MAX_PROOF_STAGES,proofControls,proofEffects,directorRoles,isDesignMemory,isGameDesign,stageChecks,type DesignMemory,type GameDesign} from '../../src/director/types'
 import type {WorldSpec} from '../../src/game2d/rules'
 import type {TokenUsage} from '../../src/admin-types'
@@ -53,7 +54,20 @@ const proofSchema={anyOf:[
   record({effect:choice(['stage']),...proofIdentity,minimum:minimum(MAX_PROOF_STAGES)}),
   record({...proofIdentity,effect:choice(proofEffects.filter(effect=>effect!=='stage')),minimum:minimum(MAX_PROOF_SCORE)}),
 ]}
-const planSchema=(count?:number,engine?:DedicatedEngine,course=false,natives:DedicatedEngine[]=[],automatic=false)=>record({
+const mechanicIdentity={quote:prose(MAX_MECHANIC_QUOTE),rule:prose(MAX_MECHANIC_RULE)}
+const stateField={type:'string',pattern:mechanicFieldPattern}
+const condition={anyOf:[{type:'null'},record({field:stateField,op:choice(mechanicOperators),
+  value:{type:'number',minimum:-Number.MAX_SAFE_INTEGER,maximum:Number.MAX_SAFE_INTEGER}})]}
+// Distinct leading keys let strict structured output select a branch
+// before emitting the rest of the row. Terminal field and effect must agree.
+const mechanicSchema={anyOf:[
+  record({...mechanicIdentity,effect:choice(stateEffects),control:choice(mechanicControls),field:stateField}),
+  record({effect:choice(['blocked']),...mechanicIdentity,control:choice(proofControls),field:stateField}),
+  record({control:choice(['idle']),...mechanicIdentity,effect:choice(['cycle']),field:stateField}),
+  record({field:choice(['won']),...mechanicIdentity,effect:choice(['won']),control:choice(mechanicControls),condition}),
+  record({rule:mechanicIdentity.rule,quote:mechanicIdentity.quote,effect:choice(['lost']),control:choice(mechanicControls),field:choice(['lost']),condition}),
+]}
+const planSchema=(count?:number,engine?:DedicatedEngine,course=false,natives:DedicatedEngine[]=[],automatic=false,mechanics=false)=>record({
   ...(course||natives.length?{assembly:choice(['custom',...course?['lanePursuit']:[],...natives])}:{}),
   ...(natives.length?{nativeGaps:list(prose(120),4,0)}:{}),
   result:choice(['design','rights','unsafe','unsupported']),
@@ -61,6 +75,7 @@ const planSchema=(count?:number,engine?:DedicatedEngine,course=false,natives:Ded
   ...(engine?{}:{hazardGoal:choice(['none','avoidDefeat','avoidDefeatAndWin'])}),
   title:prose(60),format:choice(engine?[nativeDimension(engine)]:['2d','3d']),concept:prose(420),controls:prose(340),goal:prose(340),
   art:prose(340),audio:prose(340),constraints:list(prose(240),12,0),
+  ...(mechanics?{mechanics:list(mechanicSchema,MAX_MECHANICS,0)}:{}),
   architecture:record({
     actors:prose(220),layout:prose(220),progression:prose(220),economy:prose(220),
     systems:list(record({name:prose(70),input:prose(140),output:prose(140)}),8),
@@ -136,6 +151,14 @@ const automaticDirection=[
   'Use constraints as a checklist of exact, contiguous short quotations from request in its original language. Cover each explicit mechanic, relationship, quantity, deadline, exclusion and outcome. Keep negation, units and qualifiers with the fact. Never quote implementation suggestions. If audio is unspecified say optional in the creator language. Never make unrequested audio, art details, UI, points, timing or key bindings part of acceptance or proofs.',
   'Classify outcome by the creator intent in any language BEFORE estimating difficulty. This overrides all earlier short-test guidance for unattended builds. Default to finite for games, competitions and puzzles, including implicit success such as fitting every piece, beating a rival, reaching a destination, matching a target, surviving a fixed duration or succeeding within limited attempts. The final check MUST be win even if solving is hard, long or uncertain. Give one proof of the actual player action and require full success from an ordinary unsolved start. Preserve real challenge, counts, deadlines and prerequisites. Never simplify a request for a replay.',
   'Use openEnded with controls only for genuine free play, endless survival, high score chasing or an interaction without a completion target. Use passive with play only for an explicitly noninteractive experience. Use presentation with play only for presentation-only edits to an existing project. For other edits prove the requested change without adding a new ending. Use control any for an unspecified binding. Never assume a hazard causes idle defeat unless that follows from the requested gameplay. Preserve all creator checks.',
+].join('\n')
+
+const mechanicDirection=[
+  'For a custom game commit to 1–12 distinct, independently testable mechanics before implementation, separate from step proofs. Use [] for dedicated engines, lanePursuit, refusals or a passive scene with no testable changes. For each row quote a short exact contiguous fragment of request in its original language. For revisions preserve unaffected rows and quote changes from revision.',
+  'Cover EACH requested action, automatic behavior, prerequisite, blocked or wrong action, cost, limit and outcome. Give each distinct positive and negative case its own rule, one short observable cause and result with exact quantities. Include what happens just below a threshold, at the boundary and which outcome takes priority on a tie when applicable. Separate every way to lose, including timeouts and exhausted attempts. Never invent loss, deadlines, rewards or other rules.',
+  'For interactive games include a real player action. control is the tested route, including the wrong input if denied. Use idle for waiting only, any for an unspecified or mixed active input. Use won or lost as BOTH effect and field for an ending, including idle losses. Earlier restrictions on short proofs do not apply to mechanics.',
+  'For won/lost with an explicit threshold, set condition on the real field at game over. For example, if arrival with at least four items wins and fewer loses, use won s.count gte 4 and lost s.count lt 4. Zero health may mean s.hp lte 0. Keep the correct units and strictness. Use null when there is no stated threshold. Never guess one.',
+  'For increase/decrease/change name the actual numeric or boolean field used in gameplay and drawing, e.g. s.x, s.hero.x, s.items[0].active, score or stage (80 chars max). Never use proxy flags or test counters. blocked means the denied action leaves that field unchanged while a legal alternative changes it. cycle means an automatic change then return over time, idle only.',
 ].join('\n')
 
 type NativeDesignInput=Omit<DesignInput,'base'>&{base?:GameConfig;art?:number|null;engine:DedicatedEngine}
@@ -230,18 +253,21 @@ function prepareDesign(input:DesignInput|NativeDesignInput){
   const chooseAssembly=fresh&&format!=='3d'&&!courseConflict(normalized)
   const integrated=chooseAssembly&&!input.directorBrief&&coupledChase(normalized)
   const automatic=!!(input.inferredPlan||input.autoRoute)&&!prior&&!revision
+  const mechanics=automatic&&!base||!!prior?.mechanics
   const {engines:natives,suggested}=input.autoRoute===true&&fresh&&!format&&!input.directorBrief&&!integrated?
     nativeOptions(normalized):{engines:[],suggested:undefined}
   const count=integrated?1:requested
   const body=structuredBody({
-    name:'jotcade_game_design_v1',schema:planSchema(count,undefined,chooseAssembly,natives,automatic),maxOutput:count&&count<=4?2600:3600,
+    name:'jotcade_game_design_v1',schema:planSchema(count,undefined,chooseAssembly,natives,automatic,mechanics),
+    // 40 KiB input and 4,000 output tokens still fit the plan reservation.
+    maxOutput:mechanics?4000:count&&count<=4?2600:3600,
     instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+nativeGuide(natives)+
-      (automatic?'\n'+automaticDirection:''),
+      (automatic?'\n'+automaticDirection:'')+(mechanics?'\n'+mechanicDirection:''),
     input:JSON.stringify({request:prompt,format,exactBuildCount:count,suggestedAssembly:integrated?'lanePursuit':suggested,directorBrief:input.directorBrief,current:projectInventory(base),memory,prior,revision,creatorChecks:checks.tests}),
   })
   if(new TextEncoder().encode(body).length>40*1024)
     throw new PreviewError(413,'Shorten the design notes or revision to leave room for the project inventory.','context')
-  return {body,format,count,integrated,chooseAssembly,natives,automatic}
+  return {body,format,count,integrated,chooseAssembly,natives,automatic,mechanics}
 }
 
 // A rejected local request has a known zero cost. After dispatch, only
@@ -278,10 +304,40 @@ function alignAssignments(plan:Record<string,unknown>){
   plan.roles=Array.from(briefs,([role,brief])=>({role,brief}))
 }
 
+// The planner and reviewer read the full brief in its original language.
+// Pin unambiguous terminal losses even if planning omitted them altogether.
+// Losing a point, item or life need not end the game.
+function lossRequirement(prompt:string){
+  const source=prompt.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[’]/g,"'").replace(/\s+/g,' ')
+  const text=source.replace(/\b(?:never|can ?not|can't|don't|doesn't|do not|does not|without|no|nu(?: poti| pot| se)?|fara|sin|sans|ohne) (?:a |any |ever |conditie de )?(?:lose|losing|loss|die|game over|pierzi|pierd|pierde|mori|infrangere|derrota|defaite|niederlage)\b/g,' ')
+  if(/\b(?:game over|loss condition|losing condition|you die|player dies|you are defeated|you are eliminated|infrangere|jocul (?:se pierde|e pierdut)|perdu si|pierdes si|verlierst wenn)\b/.test(text)||
+    /\b(?:loses?|pierzi|pierd|pierde|mor|mori)(?=$|[.!?,;:]| (?:the (?:game|round|match)|if|when|unless|on|at|after|by|upon|immediately|instantly|as soon as|daca|cand|la|dupa|imediat|instant|jocul|runda|partida)\b)/.test(text))return 'required'
+  if(/\b(?:(?:no|without) (?:a |any )?(?:loss|losing) condition|(?:never|can't|can ?not) lose|fara conditie de (?:pierdere|infrangere)|nu poti pierde)\s*(?:[.!?;]|$)/.test(source))return 'forbidden'
+}
+
+function commitMechanics(design:GameDesign,input:DesignInput,rows:unknown){
+  const {prompt,prior,revision}=input
+  const interactive=design.steps.at(-1)?.check!=='play'
+  const loss=lossRequirement(revision??prompt)
+  if(!interactive&&loss!=='required'&&Array.isArray(rows)&&rows.length===0)return
+  if(Array.isArray(rows))for(const row of rows)
+    if((row?.effect==='won'||row?.effect==='lost')&&row.condition===null)delete row.condition
+  if(!isMechanics(rows)||interactive&&!rows.some(row=>row.control!=='idle'))
+    throw new PreviewError(422,'The plan did not identify distinct, testable gameplay rules. Retry planning.','format')
+  if(rows.some(({quote})=>!prompt.includes(quote)&&!revision?.includes(quote)&&!prior?.mechanics?.some(m=>m.quote===quote)))
+    throw new PreviewError(422,'Each mechanic must quote the original request or revision. Retry planning.','format')
+  const hasLoss=rows.some(row=>row.effect==='lost')
+  if(loss==='required'&&!hasLoss)
+    throw new PreviewError(422,'The plan omitted a requested loss condition. Retry planning.','format')
+  if(loss==='forbidden'&&hasLoss)
+    throw new PreviewError(422,'The plan added a loss condition that the request excludes. Retry planning.','format')
+  design.mechanics=rows
+}
+
 export async function designGame(input:DesignInput|NativeDesignInput,key:string,send:typeof fetch,recordUsage:(u:TokenUsage)=>void):Promise<GameDesign>{
   const prepared=prepareLocally(()=>prepareDesign(input),recordUsage)
   const {body,format,count}=prepared
-  const {result,hazardGoal,assembly,nativeGaps,outcome,...design}=await requestStructured(body,65_000,key,send,recordUsage)
+  const {result,hazardGoal,assembly,nativeGaps,outcome,mechanics,...design}=await requestStructured(body,65_000,key,send,recordUsage)
   if(result==='unsafe'||result==='rights'||result==='unsupported')
     throw new PreviewError(422,'Try an original 2D or 3D game concept with in-game rules.',result)
   if(result!=='design')throw new PreviewError(422,'The planner did not return a design. Retry planning.','format')
@@ -300,7 +356,8 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
   // original brief travels independently, even if no quotation survives.
   if('automatic' in prepared&&prepared.automatic)
     design.constraints=creatorConstraints(input.prompt,design.constraints)
-  if('natives' in prepared&&isDedicated(assembly)&&prepared.natives.includes(assembly)&&
+  const programmable=mechanics!==undefined&&(!Array.isArray(mechanics)||mechanics.length>0)
+  if(!programmable&&'natives' in prepared&&isDedicated(assembly)&&prepared.natives.includes(assembly)&&
     Array.isArray(nativeGaps)&&!nativeGaps.length&&hazardGoal==='none'&&!design.architecture?.conflicts.length&&
     design.format===nativeDimension(assembly)&&design.steps.length===1&&!design.steps[0].proofs?.length){
     // The current native simulator supplies its own gate. Never erase an
@@ -315,7 +372,7 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
     // "lost with any input" proof reverses the requested causal comparison.
     // A multi-key victory also need not depend on one arbitrarily chosen key.
     const tests=authorChecks(input.prompt).tests
-    if('chooseAssembly' in prepared&&prepared.chooseAssembly&&(assembly==='lanePursuit'||assembly===undefined&&prepared.integrated)&&
+    if(!programmable&&'chooseAssembly' in prepared&&prepared.chooseAssembly&&(assembly==='lanePursuit'||assembly===undefined&&prepared.integrated)&&
         design.format==='2d'&&design.steps.length===1&&!design.architecture?.conflicts.length){
       design.assembly='lanePursuit'
       const step=design.steps[0]
@@ -362,5 +419,7 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
     last.check=creatorGoal(input.prompt,inferred)
     last.proofs??=[]
   }
+  if('mechanics' in prepared&&prepared.mechanics&&!('engine' in input)&&!design.assembly)
+    commitMechanics(design,input,mechanics)
   return design
 }

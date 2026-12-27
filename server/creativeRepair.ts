@@ -50,6 +50,10 @@ export function diagnose(reason:string,format:unknown){
   }
   if(problem.startsWith('Playtest requirement mismatch. Visual response'))
     return '[response] Bind visible playfield geometry to actual live state. Compare with idle play at the same ticks. Labels and scores do not count.'
+  const mechanic=/^Playtest requirement mismatch\. Mechanic ([1-9]|1[0-2]) · (lost|won|blocked|cycle|increase|decrease|change) · /.exec(problem)
+  if(mechanic)return '[mechanic '+mechanic[1]+' '+mechanic[2]+'] Replay the requested trigger and its nearest counterexample. '+
+    (mechanic[2]==='lost'?'Make this specific defeat reachable, including on the last action. Verify the legal path survives.':
+      'Use the actual game state before and after the trigger. Preserve every other rule.')
   if(problem.startsWith('Playtest requirement mismatch. Victory check.'))
     return '[victory] Trace a complete solution from spawn. Fix unreachable targets and shortcuts. Idle play must fail to win. Supply a winning replay and preserve all requirements.'
   const proof=/^Playtest requirement mismatch\. Requirement (\d{1,2})\.(\d{1,2})\b/.exec(problem)

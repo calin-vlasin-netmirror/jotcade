@@ -25,6 +25,11 @@ const data={messages:[{role:'user',text:'A spaceship',action:'build'},{role:'ass
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks()})
 
 describe('Creative playtest in Studio',()=>{
+  it('keeps full mechanic evidence alongside creator, specialist and replay checks within a bounded report',()=>{
+    const rows=Array.from({length:44},(_,i)=>({...report.checks[0],requirement:'Rule '+i}))
+    expect(readPlaytest({...report,checks:rows})?.checks).toEqual(rows)
+    expect(readPlaytest({...report,checks:[...rows,...rows]})).toBeUndefined()
+  })
   it('keeps only the report fields, including unverified evidence',()=>{
     expect(readPlaytest({...report,prompt:'private',checks:report.checks.map(c=>({...c,script:'unused'}))})).toEqual(report)
     for(const change of [{ticks:-1},{status:'ok'},{runs:0.5},{repairReason:'unknown'},{won:1},{checks:[null]},

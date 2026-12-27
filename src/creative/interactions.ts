@@ -87,7 +87,7 @@ function gameRow(snapshot:FreeSnapshot){
   }
   return row
 }
-function readState(snapshot:FreeSnapshot,field:string){
+export function readState(snapshot:FreeSnapshot,field:string){
   const rows=snapshot.rows
   let row=gameRow(snapshot)
   const path=field.slice(2).replace(/\[/g,'.').replace(/\]/g,'').split('.')
@@ -100,7 +100,7 @@ function readState(snapshot:FreeSnapshot,field:string){
   }
 }
 
-function compare(actual:number,op:Interaction['op'],target:number){
+export function compare(actual:number,op:Interaction['op'],target:number){
   switch(op){
     case 'eq':return actual===target
     case 'gte':return actual>=target
@@ -161,7 +161,8 @@ function repairTrace(sim:ReturnType<typeof createFree>,field:string,fields:strin
 // Use ordinary player input on a fresh simulation per check. No test can
 // write state, inject commands, or reuse progress from an earlier check.
 export function runInteractions(project:CreativeProject,checks:Interaction[],onWin?:()=>void,onMismatch?:(note:string,detail:Mismatch)=>void,
-  observe?:(frame:FreeFrame,checkIndex:number,mask:number,bits?:number)=>void):InteractionResult[]{
+  observe?:(frame:FreeFrame,checkIndex:number,mask:number,bits?:number)=>void,
+  observeEnd?:(snapshot:FreeSnapshot,checkIndex:number)=>void):InteractionResult[]{
   let work=0
   const tests=checks.slice(0,4).map(parseInteraction)
   const fields=tests.flatMap(t=>t?.field.startsWith('s.')?[t.field]:[])
@@ -197,6 +198,7 @@ export function runInteractions(project:CreativeProject,checks:Interaction[],onW
       }
       if(work>=maxWork)return {...result,outcome:'Simulation budget reached.'}
       const snapshot=sim.snapshot()
+      observeEnd?.(snapshot,checkIndex)
       // Report only terminal outcomes actually reached in a valid run,
       // independently of whether the proposed numeric assertion matched.
       if(sim.state.status==='won')onWin?.()

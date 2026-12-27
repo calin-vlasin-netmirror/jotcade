@@ -10,15 +10,21 @@ Check **Build engine** before starting. For a new project, Studio can suggest MO
 
 For autonomous Creative 2D and 3D games, the planner classifies the goal as finite, open-ended or passive. A separate evaluator reviews the complete original request against the current implementation and measured results. It must agree on the goal, cover every source group and report no missing or uncertain requirements. This is a model judgment. A match can still miss details of the request. Earlier steps can defer work to a later step.
 
+* **Independent mechanics** apply to new autonomous custom Creative games. Before writing code the planner commits up to 12 atomic rules. Each records a quotation, the requested effect, the trigger and a real field or ending. A negative case such as opening a gate without the key has its own entry. A numeric condition on an ending can require, for example, fewer than four survivors when the player loses. The generator and artist receive these rules before implementing the game.
+* **Counterexamples** come from the separate review of the original prompt and finished implementation. For each rule the server runs fresh, bounded input sequences, compares against an alternate action at the same time and removes the named control when needed. A blocked action must keep the field unchanged while its legal counterpart changes it. A timed cycle must change and return while still playing. Each requested defeat needs an actual losing run and a contrasting run without that defeat. The simulator reads numeric conditions at the ending tick. The reviewer checks semantic coverage, field relevance and whether the final action overrides a loss. A label alone cannot supply a replay receipt.
 * **Repeatable victory** requires a finite game to reach its winning state twice from spawn with the same input, tick and score. Waiting the same time must not win. The simulator also probes for one-press shortcuts unless the request calls for one. Search is bounded to 600 ticks per route and a fixed amount of simulation work. Failure to find a solution can mean that a longer solution exists.
 * **Visual response** compares live play to idle at matching times. At two separated samples, interactive gameplay must change state and visible geometry. Changing only text, score or the background does not qualify.
 * **Browser response** uses the actual player to exercise a key, chord or tap, then reproduces the measured route in the isolated QA page. It compares a 480 × 270 rendering against idle at the same tick, ignoring text and outer HUD strips. It requires at least four changed pixels, with a second baseline render to filter noise. The live screenshots still go through a separate visual review. A confirmed static scene is returned for repair before paying for screenshot analysis.
 
 A game with no finish does not need a victory. Passive scenes and presentation-only edits do not require player movement. Manual plans keep their chosen gates. Native engines use their own checks below. A saved preview may still be awaiting browser review. The final revision and evidence are recorded together.
 
+The current simulation accepts up to 32 commands, 200 characters and 600 ticks per input sequence. The verifier shares a work budget across all rules. Long scenarios can be inconclusive. Reviewers can miss a condition, choose a poor route or misinterpret a field. These checks provide evidence on sampled paths. They do not prove correctness for every input. Legacy plans, existing project edits, compiled pursuit levels and dedicated engines retain their own verification paths.
+
+If only a new builder's guessed winning inputs fail, the reviewer can propose a winning experiment. The simulator must reproduce it, pass the idle comparison and all remaining gates. The original outcome and any creator or inherited routes stay fixed. Planning and review use the existing provider calls. The number of output tokens and actual costs can vary.
+
 ### Reproduce the fixed-cohort comparison
 
-Set `JOTCADE_BENCHMARK=59` in the shell for all commands. The launcher checks the digest and exact ordered list against run 58. Results go to `local-report/quality/bench59`. The metered command runs real OpenAI calls against staging and uses disposable accounts. Omit that command to work entirely offline with existing results.
+Set `JOTCADE_BENCHMARK=60` in the shell for all commands. The launcher checks the digest and exact ordered list against run 59. Results go to `local-report/quality/bench60`. The metered command runs real OpenAI calls against staging and uses disposable accounts. Omit that command to work entirely offline with existing results.
 
 ```sh
 node scripts/bench57.mjs --validate
@@ -29,7 +35,9 @@ node scripts/bench57-report.mjs --final
 node scripts/bench57-verify.mjs
 ```
 
-The historical completion metric checks saved revisions and browser receipts. The report counts the three stricter proofs separately on the final revision. Its independent offline replay searches for solutions using saved tests and generic inputs. That search may miss routes found by the cloud reviewer.
+The historical completion metric checks saved revisions and browser receipts. The report counts the prompt, win and visual proofs separately on the final revision. For games with a mechanic plan, it also counts required and verified mechanics and losses. A missing or duplicate receipt prevents a full pass. Missing historical data stays unknown. Its independent offline replay searches for solutions using saved tests and generic inputs. That search may miss routes found by the cloud reviewer.
+
+To characterize the historic samples without provider calls, run `node scripts/bench59-regression.mjs` with the local bench59 results and saved game JSONs available. It replays the 16 existing wins and 26 targeted scenarios, including four known discrepancies. The test expects those four rejections on the original files. This checks the verifier against selected examples. Measuring generation rates requires a new cohort run.
 
 ### Dedicated engine checks
 

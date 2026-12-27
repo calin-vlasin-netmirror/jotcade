@@ -9,6 +9,7 @@ import {createFree,packFree} from '../../src/creative/free/game'
 
 const prompt='Iepure pe role, urmărit de lupi în deșert. Evită obstacolele, sari și ajungi la oază.'
 const short='Un iepure cu patine cu rotile in picioare urmarit de lupi care alearga pe un drum asfaltat in desert.'
+const mechanics=(quote:string)=>[{quote,rule:'Dodge the pursuers',effect:'change',control:'any',field:'s.lane'}]
 const design={result:'design',format:'2d',assembly:'lanePursuit',hazardGoal:'avoidDefeatAndWin',title:'Sprint',
   concept:'Scapă de lupi',controls:'Stânga, dreapta și Space',goal:'Ajungi la final',art:'Deșert',audio:'Efecte',
   constraints:[],roles:['director','design','gameplay','qa','ai','art','audio'].map(role=>({role,brief:'Build and test the escape'})),
@@ -37,6 +38,7 @@ test('a single brief plans, builds and independently proves working controls, a 
   expect(request.text.format.schema.properties.assembly.enum).toEqual(['custom','lanePursuit'])
   expect(request.text.format.schema.properties.steps).toMatchObject({minItems:1,maxItems:1})
   expect(plan.assembly).toBe('lanePursuit')
+  expect(plan.mechanics).toBeUndefined()
   const output=await buildStage({prompt:short,design:plan,index:0},'test',send,record)
   expect(names).toHaveLength(3)
   expect(names[1]).toBe('jotcade_pursuit_v1')
@@ -84,8 +86,8 @@ test('an inferred soundtrack never becomes a creator requirement, but the origin
 })
 
 test('a short escape can still require custom mechanics, regardless of the suggested route',async()=>{
-  const {send,record}=mock({...design,assembly:'custom'})
   const idea='A flying clock chased by origami cranes on a road.'
+  const {send,record}=mock({...design,assembly:'custom',mechanics:mechanics(idea)})
   const plan=await designGame({prompt:idea,autoRoute:true},'test',send,record)
   const request=JSON.parse(String(send.mock.calls[0][1]?.body))
   expect(JSON.parse(request.input)).toMatchObject({request:idea,suggestedAssembly:'lanePursuit',exactBuildCount:1})
@@ -104,7 +106,7 @@ test('semantic assembly is available even with no local match for the language',
 })
 
 test.each(['Nu vreau să sar.', 'Fără obstacole.', 'În 3D.', 'Vreau și un magazin.', 'Add a boss.', 'Use WASD.', 'Vreau muzică rock.', 'Ambient soundtrack.'])('the planner cannot override a conflicting requirement %s',async suffix=>{
-  const {send,record}=mock(design)
+  const {send,record}=mock({...design,mechanics:mechanics(short)})
   const plan=await designGame({prompt:short+' '+suffix,autoRoute:true},'test',send,record)
   expect(plan.assembly).toBeUndefined()
   const request=JSON.parse(String(send.mock.calls[0][1]?.body))

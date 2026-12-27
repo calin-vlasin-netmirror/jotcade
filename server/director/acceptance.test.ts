@@ -15,9 +15,10 @@ const design={
   steps:[{title:'Start',prompt:'Build the game',acceptance:'The controls work',check:'controls',proofs:[],roles:['gameplay','qa']}],
 }
 async function plan(prompt:string,outcome:string,inferredPlan=true){
+  const mechanics=inferredPlan?[{quote:prompt,rule:'Move right',control:'right',effect:'increase',field:'s.x'}]:undefined
   const send=vi.fn<typeof fetch>().mockResolvedValue(Response.json({
     status:'completed',usage:{input_tokens:110,output_tokens:80},
-    output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...design,outcome})}]}],
+    output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...design,outcome,mechanics})}]}],
   }))
   const result=await designGame({prompt,inferredPlan},'test',send,vi.fn())
   expect(isGameDesign(result)).toBe(true)

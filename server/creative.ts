@@ -1,6 +1,7 @@
 import type {BuildRetry} from '../src/creative/buildRetry'
 import {graphicsBrief,lightingEdit,visualEditOnly} from '../src/graphicsDirector'
 import {authoringSnapshot,mechanicLabels,readComposition,storeRetest} from './creativeComposition'
+import {readState} from '../src/creative/interactions'
 import {runInteractions,type Interaction} from './creativeInteractions'
 import type { TokenUsage } from '../src/admin-types'
 import {suggestEngine} from '../src/development/route'
@@ -35,7 +36,7 @@ import {repairDivider} from './creativeDivider'
 import {compileMission,missionIntent,missionRequest,missionRuns} from './creativeMission'
 import {checkExit} from './creativeExit'
 import {playScenarios,requiredRun,raceIntent,sampleDrives,checkDriveTime,type Scenario,type Trial} from './creativeScenarios'
-import {concerns,makeReport,readReview,reviewRequest,reviewTopic,trialFailure} from './creativeReview'
+import {concerns,makeReport,readReview,reviewRequest,reviewOutput,reviewTopic,trialFailure} from './creativeReview'
 
 // Send only measured, numeric state and ordinary player inputs to the UI.
 // No generated file contents, review prose, prompts or internal state names.
@@ -282,7 +283,7 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
 
 export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean;creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
   record:(usage:TokenUsage)=>void,
-  checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[])=>string[],
+  checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[])=>string[],
   compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>){
   const started=Date.now()
   const usage={inputTokens:0,outputTokens:0,cachedTokens:0}
@@ -292,6 +293,9 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   const programmable=!!checkCandidate&&!compileBuild&&!request.course&&!request.mission&&
     !request.precision&&!request.artOnly&&request.format!=='fps'
   const components=programmable&&request.components===true
+  // Reallocate from the existing two-pass pool. No extra provider call or
+  // higher allowance for a longer independent experiment list.
+  const reserveReview=reviewOutput(request.creatorScope)
   async function pass(body:string,reserve=0) {
     if(components){
       const wire=JSON.parse(body)
@@ -384,9 +388,9 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     }
     async function assemble(){
       if(!parts)return implementation(request.body)
-      const rules=await component(parts.rules,limits.reviewOutput+2200)
+      const rules=await component(parts.rules,reserveReview+2200)
       if(rules.result!=='project')return rules
-      const view=await component(parts.view(rules),limits.reviewOutput)
+      const view=await component(parts.view(rules),reserveReview)
       if(view.result!=='project')return view
       return {...rules,...view}
     }
@@ -497,12 +501,19 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         }
         const traces:string[]=[]
         const phases:string[]=[]
-        const observations:{status:string;score:number;ticks:number}[]=[]
+        const observations:{status:string;score:number;ticks:number;fields?:Record<string,number|null>}[]=[]
+        // Give the reviewer actual scalar values on already executed routes.
+        // No extra provider call, simulation or disclosure of unrelated state.
+        const tracked=new Set(request.creatorScope?.mechanics?.map(m=>m.condition?.field??m.field)
+          .filter(field=>field.startsWith('s.')))
         const interactions=pinned&&!probe.issues.length?runInteractions(project,pinned,()=>{probe.won=true},(note,detail)=>{
           phases.push(detail.late?'late':detail.status)
           traces.push(detail.late?'One tick late. Count whole ticks, starting on the first active update. '+note.slice(0,275):note)
         },(frame,index)=>{
           observations[index]={ticks:frame.tick,score:frame.score,status:frame.status}
+        },(snapshot,index)=>{
+          if(tracked.size&&observations[index])
+            observations[index].fields=Object.fromEntries([...tracked].map(field=>[field,readState(snapshot,field)??null]))
         }):[]
         const replayed=interactions.flatMap(({actions,ticks,outcome},i)=>
           observations[i]?.ticks===ticks&&ticks>0&&outcome.startsWith('Observed ')?[{actions,...observations[i]}]:[])
@@ -581,9 +592,19 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           let playerProof:{index:number;test:Interaction}|undefined
           // Real gameplay failures remain blocking. A nonexistent stage
           // prediction has a separate guard and requires a player win.
-          if(!request.precision&&!review.partial&&!gaps.length&&!fixedWin&&pinned&&verdict.retests?.length){
+          if(!request.precision&&!review.partial&&!gaps.length&&!fixedWin&&pinned){
             const rerun=new Map<number,Interaction>()
-            for(const {index,test} of verdict.retests){
+            // A separately designed win experiment can also correct a bad
+            // builder prediction. It must pass the same physical replay,
+            // idle control and all original mechanic checks below. Never
+            // replace a requested route, negative test or inherited check.
+            if(canRepairRoute&&winIndex>=0&&!misses.length&&interactions[winIndex].outcome.startsWith('Observed 0 ')){
+              const winning=verdict.experiments?.find(row=>request.creatorScope?.mechanics?.[row.id-1]?.effect==='won')
+              const path=winning&&parseInteraction({...pinned[winIndex],actions:winning.actions})
+              if(path&&!sameInputs(path.actions,pinned[winIndex].actions)&&
+                  !inherited.some(test=>sameCheck(pinned![winIndex],test)))rerun.set(winIndex,path)
+            }
+            for(const {index,test} of verdict.retests??[]){
               const prior=pinned[index],observed=interactions[index]
               if(index<request.creatorChecks.length)continue
               if(!prior||!observed||observed.passed||observed.outcome==='Simulation budget reached.')continue
@@ -659,7 +680,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             if(attempts.size>1)report.repairCount=attempts.size
             // Director checks are planned before code generation. Failing one
             // uses this same reservation, deadline and bounded repair loop.
-            const failures=checkCandidate?.(project,report,all.map(t=>t.test.actions))
+            const failures=checkCandidate?.(project,report,all.map(t=>t.test.actions),verdict.experiments??[])
             if(!failures?.length){
               if(request.creatorScope?.goal&&!request.creatorScope.deferred)
                 report.checks.push({origin:'proof',requirement:'Prompt coverage',status:'matched',
@@ -718,13 +739,13 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       if(attempts.size>1){
         // Reuse only measured, unspent output from the original two-build,
         // two-review reservation. Leave a full independent review in reserve.
-        const left=2*(limits.buildOutput+limits.reviewOutput)-usage.outputTokens-limits.reviewOutput
+        const left=2*(limits.buildOutput+limits.reviewOutput)-usage.outputTokens-reserveReview
         if(!complete||left<1000||!Number.isSafeInteger(left))throw problem
         body=JSON.stringify({...JSON.parse(body),max_output_tokens:Math.min(left,limits.buildOutput)})
       }
       const focus=components&&isolated?repairPlan(body,isolated,candidate):undefined
-      const fix=focus?await pass(focus.body,limits.reviewOutput):
-        components?await pass(body,limits.reviewOutput):await implementation(body)
+      const fix=focus?await pass(focus.body,reserveReview):
+        components?await pass(body,reserveReview):await implementation(body)
       if(isolated&&fix.result==='project'){
         const merged=focus?focus.merge(fix):isolated.merge(fix)
         if(!merged)throw problem

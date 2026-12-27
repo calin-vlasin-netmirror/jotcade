@@ -115,7 +115,7 @@ export function readPlaytest(value:unknown):PlaytestReport|undefined {
   if ((status!=='passed'&&status!=='partial') || !Number.isSafeInteger(runs) || runs<0 ||
     !Number.isSafeInteger(ticks) || ticks<0 || typeof won!=='boolean' || typeof repaired!=='boolean' ||
     (repairReason!==undefined && !['validation','simulation','prompt'].includes(repairReason)) ||
-    !Array.isArray(checks) || checks.length>32) return
+    !Array.isArray(checks) || checks.length>64) return
   const details:PlaytestReport['checks']=[]
   for(const check of checks){
     if(!check || typeof check.requirement!=='string' || check.requirement.length>600 ||

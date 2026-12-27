@@ -4,6 +4,7 @@ import {classify,stats,groups,verifiedGameplay} from './bench57-stats.mjs'
 import {benchmarkPaths} from './bench57-paths.mjs'
 
 test('each paid rerun uses an isolated directory and the immediately preceding baseline',()=>{
+  assert.equal(benchmarkPaths('60').previousRoot,benchmarkPaths('59').root)
   assert.equal(benchmarkPaths('59').previousRoot,benchmarkPaths('58').root)
   assert.equal(benchmarkPaths('58').previousRoot,benchmarkPaths('57').root)
   assert.notEqual(benchmarkPaths('59').root,benchmarkPaths('58').root)
@@ -18,6 +19,25 @@ test('all three checks require matching final evidence on a completed game',()=>
   for(const changed of [{won:false},{version:1},{evidence:evidence.slice(1)},{browser:{response:{tick:8,pixels:0}}}])
     assert(!verifiedGameplay({...row,milestones:[stage,{...stage,...changed}]}).verifiedAll)
   assert(!verifiedGameplay({...row,complete:false}).verifiedAll)
+})
+
+test('each branch needs its own proof on the final saved version, including each defeat',()=>{
+  const evidence=['Prompt coverage','Repeatable victory','Visual response','Browser response',
+    'Mechanic 1 · won','Mechanic 2 · lost','Mechanic 3 · lost'].map(role=>({role,passed:true,note:role}))
+  const stage={version:2,won:true,evidence,browser:{response:{tick:8,pixels:25}}}
+  const row={goal:'win',complete:true,verifiedVersion:2,milestones:[stage]}
+  assert.equal(verifiedGameplay(row).allMechanics,undefined)
+  const mechanics=['won','lost','lost'].map(effect=>({effect}))
+  const full=verifiedGameplay({...row,mechanics})
+  assert.equal(full.requiredMechanics,3)
+  assert.equal(full.passedLosses,2)
+  assert(full.verifiedAll)
+  for(const changed of [evidence.slice(0,-1),[...evidence,evidence.at(-1)]]){
+    const incomplete=verifiedGameplay({...row,mechanics,milestones:[stage,{...stage,evidence:changed}]})
+    assert.equal(incomplete.passedLosses,1)
+    assert(!incomplete.allMechanics)
+    assert(!incomplete.verifiedAll)
+  }
 })
 
 test('a bounded solver timeout is a simulation result, not an API spending limit',()=>{

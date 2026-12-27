@@ -4,6 +4,7 @@ import {buildStage,designGame} from '.'
 import {buildDedicated} from './dedicated'
 
 const prompt='Move right and press Space to deliver a parcel for 100 points. No music.\nPlay check 2D: right 10;a = 100 points'
+const mechanics=[{quote:'press Space to deliver a parcel for 100 points',rule:'Pay on delivery',control:'a',effect:'increase',field:'score'}] as const
 const guess='Add a harmonica soundtrack'
 const design:GameDesign={
   title:'Parcel',concept:'Make a delivery',controls:'Right and Space',goal:'Deliver',format:'2d',audio:guess,
@@ -34,8 +35,8 @@ function provider(...responses:unknown[]){
 
 test('unattended planning keeps source quotations and a full brief, including creator play checks',async()=>{
   const {draw,...logic}=project
-  const service=provider({result:'design',outcome:'finite',hazardGoal:'none',...design},logic,
-    {result:'project',format:'2d',draw},{...review,goal:'win',checks:[
+  const service=provider({result:'design',outcome:'finite',hazardGoal:'none',mechanics,...design},logic,
+    {result:'project',format:'2d',draw},{...review,goal:'win',experiments:[{id:1,actions:'right 10;a',comparison:'right 10;wait'}],checks:[
       {...review.checks[0],covers:[1,3]},{requirement:'No music',status:'matched',evidence:'There is no track.',covers:[2]},
     ]})
   const plan=await designGame({prompt,inferredPlan:true},'test',service.send,vi.fn())
@@ -45,13 +46,14 @@ test('unattended planning keeps source quotations and a full brief, including cr
   const output=await buildStage({prompt,design:plan,index:0,inferredPlan:true,components:true,recovery:'Recheck the delivery.'},'test',service.send,vi.fn())
   const builder=service.input(1),audit=service.input(3)
   expect(builder).toMatchObject({request:prompt,history:[],implementation:{
-    title:plan.title,suggestions:{step:plan.steps[0].prompt},discardedAttempt:'Recheck the delivery.',
+    title:plan.title,mechanics,suggestions:{step:plan.steps[0].prompt},discardedAttempt:'Recheck the delivery.',
   }})
   expect(builder.creatorChecks).toEqual([{actions:'right 10;a',field:'score',op:'eq',value:100}])
   expect(audit).toMatchObject({request:prompt,history:[],checklist:[
     {id:1,quote:'Move right and press Space to deliver a parcel for 100 points.'},{id:2,quote:'No music.'},{id:3,quote:'Play check 2D: right 10;a = 100 points'},
   ]})
   expect(JSON.stringify(audit)).not.toContain(guess)
+  expect(output.playtest.checks).toContainEqual(expect.objectContaining({origin:'proof',requirement:'Mechanic 1 · increase',status:'matched'}))
   expect(output.memory.decisions).toEqual(plan.constraints)
   expect(output.memory.architecture).toBeUndefined()
   expect(output.witnesses).toEqual([{step:0,proof:0,actions:'right 10;a'},{step:0,proof:1,actions:'right 10;a'}])
@@ -71,7 +73,7 @@ test('approved design decisions still reach the engineer and reviewer',async()=>
 
 test('an explicit build count takes priority over unattended defaults',async()=>{
   const request='Make this in four build steps. '+prompt
-  const service=provider({result:'design',...design,steps:Array(4).fill(design.steps[0])})
+  const service=provider({result:'design',...design,mechanics,steps:Array(4).fill(design.steps[0])})
   const plan=await designGame({prompt:request,inferredPlan:true},'test',service.send,vi.fn())
   expect(plan.steps).toHaveLength(4)
   expect(service.wire(0).text.format.schema.properties.steps).toMatchObject({minItems:4,maxItems:4})

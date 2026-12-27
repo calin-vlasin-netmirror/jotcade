@@ -3,9 +3,10 @@ import {isGameDesign} from '../../src/director/types'
 import {nativeDimension,nativeGate,nativePlan,type DedicatedEngine} from '../../src/director/engines'
 import {designGame,type DesignInput} from './design'
 
+const mechanics=(quote:string)=>[{quote,rule:'Move the player',effect:'change',control:'any',field:'s.x'}]
 function response(engine:DedicatedEngine,prompt:string){
   return {
-    result:'design',assembly:engine,nativeGaps:[],format:nativeDimension(engine),hazardGoal:'none',
+    result:'design',assembly:engine,nativeGaps:[],format:nativeDimension(engine),hazardGoal:'none',mechanics:[],
     title:'First steps',concept:prompt,controls:'Arrow keys',goal:'Reach the objective',
     art:'Low poly',audio:'Effects',constraints:[prompt],
     roles:[{role:'gameplay',brief:'Move'}],
@@ -31,6 +32,7 @@ test.each([
   const {design,options}=await route({prompt,format:'auto',autoRoute:true},response(engine,prompt))
   expect(options).toContain(engine)
   expect(design.engine).toBe(engine)
+  expect(design.mechanics).toBeUndefined()
   expect(design.steps[0]).toMatchObject({prompt,check:nativeGate(engine),roles:['gameplay','qa']})
   expect(design.constraints).toEqual([prompt])
   expect(nativePlan(engine,design)).toBe(true)
@@ -50,7 +52,7 @@ test.each([
   const native=await route(input,reply)
   expect(native.suggested).toBe(engine)
   expect(native.design.engine).toBe(engine)
-  const custom=await route(input,{...reply,assembly:'custom'})
+  const custom=await route(input,{...reply,assembly:'custom',mechanics:mechanics(prompt)})
   expect(custom.design.engine).toBeUndefined()
   expect(custom.design.constraints).toEqual([prompt])
 })
@@ -73,7 +75,7 @@ test.each([
   ['fps','A turn-based FPS maze with 2 doors.'],
   ['fps','A 3D FPS maze with no guards but without any locked doors.'],
 ] as const)('Auto excludes an incompatible %s even if the model proposes it',async(engine,prompt)=>{
-  const {design,options}=await route({prompt,autoRoute:true},response(engine,prompt))
+  const {design,options}=await route({prompt,autoRoute:true},{...response(engine,prompt),mechanics:mechanics(prompt)})
   expect(options).not.toContain(engine)
   expect(design.engine).toBeUndefined()
   expect(design.constraints).toEqual([prompt])
@@ -82,7 +84,8 @@ test.each([
 test('a fixed engine or dimension, manual checks, or notes prevent automatic native changes',async()=>{
   for(const input of [{},{autoRoute:true,format:'2d' as const},{autoRoute:true,directorBrief:'Keep the fox.'},
     {autoRoute:true,prompt:'Runner\nPlay check 2D: wait 4 = running'}]){
-    const {options,design}=await route({prompt:'Runner',...input},response('runner','Jump across rooftops.'))
+    const {options,design}=await route({prompt:'Runner',...input},{...response('runner','Jump across rooftops.'),
+      mechanics:input.autoRoute?mechanics('Runner'):undefined})
     expect(options).not.toContain('runner')
     expect(design.engine).toBeUndefined()
   }
@@ -94,9 +97,10 @@ test('unsupported mechanics or an active proof stay programmable',async()=>{
   const challenge={control:'a',effect:'change',label:'Jump'}
   for(const raw of [{...plan,nativeGaps:['Flight']},{...plan,nativeGaps:undefined},
     {...plan,steps:[{...plan.steps[0],proofs:[challenge]}]}]){
-    const {design}=await route(input,raw)
+    const {design}=await route(input,{...raw,mechanics:mechanics(input.prompt)})
     expect(design.engine).toBeUndefined()
     expect(design.steps[0].proofs).toEqual(raw.steps[0].proofs)
+    await expect(route(input,raw)).rejects.toMatchObject({status:422})
   }
   await expect(route(input,{...plan,engine:'runner'})).rejects.toMatchObject({status:422})
 })

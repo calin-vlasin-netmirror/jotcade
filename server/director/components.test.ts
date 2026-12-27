@@ -46,6 +46,57 @@ function service(...replies:unknown[]){
 
 const {draw,...logic}=game
 const view={result:'project',format:'2d',draw}
+const rules:GameDesign['mechanics']=[
+  {quote:'Move right',rule:'Advance',control:'right',effect:'increase',field:'s.x'},
+  {quote:'jump to win',rule:'Jump after reaching the line',control:'a',effect:'won',field:'won'},
+  {quote:'lose on contact',rule:'Touch the trap even when jumping',control:'b',effect:'lost',field:'lost'},
+]
+const brief='Move right, jump to win, lose on contact with a trap even on the last move.'
+const plan={...design,mechanics:rules}
+const audit={...review,goal:'win',checks:[{...review.checks[0],covers:[1]}],experiments:[
+  {id:1,actions:'right 4',comparison:'wait 4'},
+  {id:2,actions:'right 10;a',comparison:'right 10;wait'},
+  {id:3,actions:'right 10;a+b',comparison:'right 10;a'},
+]}
+const trap='if(i.pressB)lose();'
+const finish='if(i.pressA&&s.x>=460)win();'
+function garden(correct:boolean){
+  const [move,end]=logic.composition.systems
+  return {...logic,composition:{...logic.composition,systems:[
+    move,{...end,update:[correct?trap+'else '+finish:finish+'else '+trap]},
+  ]}}
+}
+function generate(s:ReturnType<typeof service>){
+  return buildStage({prompt:brief,design:plan,index:0,inferredPlan:true,components:true},'test',s.send,s.record)
+}
+
+test('a reviewer win route can disprove a bad builder prediction without a second generation',async()=>{
+  const good=garden(true)
+  const guessed={...good,composition:{...good.composition,tests:[idle,{...win,actions:['right 5','a']}]}}
+  const s=service(guessed,view,{...audit,retests:[]})
+  const result=await generate(s)
+  expect(s.send).toHaveBeenCalledTimes(3)
+  expect(s.wire(0).reasoning).toEqual({effort:'none'})
+  expect(s.payload(1).implementation.mechanics).toEqual(rules)
+  expect(s.payload(2).replayed[1].fields).toEqual({'s.x':455})
+  expect(readComposition(result.config.creative!)?.tests[1].actions).toBe('right 10;a')
+  expect(result.playtest.checks.filter(c=>c.origin==='proof'&&c.requirement.startsWith('Mechanic '))).toHaveLength(3)
+})
+
+test('a working win and an unrelated loss do not excuse winning on a simultaneous fatal hit',async()=>{
+  const {init,composition,update,modules}=garden(true)
+  const s=service(garden(false),view,audit,{result:'project',format:'2d',init,composition,update,modules},audit)
+  const result=await generate(s)
+  expect(result.repaired).toBe(true)
+  expect(s.payload(3).repair.diagnostic).toContain('Mechanic 3 · lost')
+  expect(s.payload(3).implementation.mechanics).toEqual(rules)
+  expect(s.wire(3).text.format.schema.required).not.toContain('draw')
+  expect(s.send).toHaveBeenCalledTimes(5)
+  expect(result.playtest.checks).toContainEqual(expect.objectContaining({
+    origin:'proof',requirement:'Mechanic 3 · lost',status:'matched',evidence:expect.stringContaining('lost vs won'),
+  }))
+})
+
 test('components share one receipt and review the real assembly before returning it',async()=>{
   const s=service(logic,view,review)
   const built=await s.build()

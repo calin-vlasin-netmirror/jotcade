@@ -184,6 +184,7 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     // A creator revision can introduce mechanics outside the original compiler.
     job.design={...body.design}
     delete job.design.assembly
+    delete job.design.mechanics
     // A new plan after a paused subtask is a creator edit. Retain its
     // verified base, but never reuse the old recovery budget or credit.
     clearRecovery(job);delete job.guidance;delete job.stepStarted;delete job.inferredPlan
@@ -380,6 +381,10 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       const final=task.design.steps[job.index]
       const measured=(name:string)=>candidate.playtest.checks.some(c=>
         c.origin==='proof'&&c.requirement===name&&c.status==='matched'&&text(c.evidence,1000))
+      // A semantic match, browser frames and one victory cannot substitute
+      // for a missing negative control or a distinct defeat path.
+      if(task.design.mechanics?.some(({effect},i)=>!measured('Mechanic '+(i+1)+' · '+effect)))
+        return reject('The final verification is missing independent mechanic evidence. Your previous draft is safe.')
       const sample=candidate.responseProbe
       if(!measured('Prompt coverage')||final.check==='win'&&!measured('Repeatable victory')||
           final.check!=='play'&&(!measured('Visual response')||!sample||!text(sample.actions,200)||
@@ -479,7 +484,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         intermediateVersion:job.intermediateVersion,
         browserMs:visual.browserMs,browser:visual.browser,balance:draft.balance,
         evidence:playtest.checks.filter(c=>c.origin==='specialist'||c.origin==='proof'||c.origin==='creator').map(c=>({
-          role:c.requirement.replace(/^Specialist · /,''),passed:c.status==='matched',note:c.evidence.slice(0,300)
+          role:c.requirement.replace(/^Specialist · /,''),passed:c.status==='matched',note:c.evidence.slice(0,c.requirement.startsWith('Mechanic ')?700:300)
         })),
         frames:visual.frames,summary:visual.summary,ticks:playtest.ticks,runs:playtest.runs,won:playtest.won,
         issueCount:issues.length,issues:issues.slice(0,12),

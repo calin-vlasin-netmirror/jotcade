@@ -125,7 +125,8 @@ async function run(slot){
           row.events.push({seq,status,index,phase,calls,version,verifiedVersion,playableVersion,costMicros,automaticCostMicros,unknown,repairs,progress,recovery,ms:Date.now()-start})
           Object.assign(row,{status,index,phase,calls,version,verifiedVersion,costMicros,automaticCostMicros,unknown,repairs,
             engine:job.engine??job.design?.assembly??'creative',format:job.design?.format,steps:job.design?.steps.length,
-            title:job.design?.title,goal:job.design?.steps?.at(-1)?.check,milestones:job.milestones,error:job.error,review:job.review,elapsedMs:job.updated-job.created})
+            title:job.design?.title,goal:job.design?.steps?.at(-1)?.check,mechanics:job.design?.mechanics,
+            milestones:job.milestones,error:job.error,review:job.review,elapsedMs:job.updated-job.created})
           save()
         }
         if(job.status!=='running')break

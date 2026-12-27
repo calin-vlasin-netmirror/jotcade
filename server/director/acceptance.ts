@@ -1,7 +1,12 @@
 import {authorChecks} from '../../src/creative/authorChecks'
 import type {StageCheck} from '../../src/director/types'
 
+import type {Mechanic} from '../../src/director/mechanics'
+
+export type MechanicExperiment={id:number,actions:string,comparison:string}
+
 export type CreatorScope={
+  mechanics?:Mechanic[]
   prompt:string
   directorBrief?:string
   active?:string

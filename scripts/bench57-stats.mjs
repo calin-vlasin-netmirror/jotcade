@@ -33,9 +33,24 @@ export function verifiedGameplay(row){
   const visible=final&&!!confirmed('Visual response')&&!!confirmed('Browser response')&&
     Number.isSafeInteger(sample?.pixels)&&sample.pixels>=4&&sample.pixels<=480*222&&
     Number.isSafeInteger(sample?.tick)&&sample.tick>=1&&sample.tick<=600
-  return {promptMatched,repeatedWin:!!replay,pixelResponse:visible,
+  // Old cohorts carry no commitments. Keep those numbers comparable and
+  // report their missing evidence as unknown, never a verified zero.
+  const commitments=row.mechanics
+  const metrics={}
+  if(Array.isArray(commitments)&&commitments.length){
+    const trials=commitments.map(({effect},i)=>{
+      const receipts=last?.evidence?.filter(e=>e.role==='Mechanic '+(i+1)+' · '+effect)??[]
+      const passed=!!(final&&receipts.length===1&&receipts[0].passed===true&&receipts[0].note?.trim())
+      return {effect,passed}
+    })
+    const losses=trials.filter(t=>t.effect==='lost')
+    Object.assign(metrics,{requiredMechanics:trials.length,passedMechanics:trials.filter(t=>t.passed).length,
+      requiredLosses:losses.length,passedLosses:losses.filter(t=>t.passed).length,
+      allMechanics:trials.every(t=>t.passed)})
+  }
+  return {...metrics,promptMatched,repeatedWin:!!replay,pixelResponse:visible,
     responseTick:visible?sample.tick:undefined,responsePixels:visible?sample.pixels:undefined,
-    winEvidence:replay,verifiedAll:promptMatched&&!!replay&&visible}
+    winEvidence:replay,verifiedAll:promptMatched&&!!replay&&visible&&metrics.allMechanics!==false}
 }
 
 function reason(row){
@@ -43,6 +58,7 @@ function reason(row){
   if(row.status==='complete')return row.savedFormat!==row.dimension||row.dimension!==row.format?'dimension':'evidence'
   if(row.status==='ready')return 'clarification'
   if(/^Automatic repairs cost more than twice the initial build/i.test(error))return 'recovery'
+  if(/mechanic (?:failed independent replay|evidence)/i.test(error))return 'mechanic'
   if(/(?:simulation|replay) budget|Victory check\./i.test(error))return 'simulation'
   if(/quota|budget|rate.limit|too many|limit for today|allowance/i.test(error))return 'capacity'
   if(row.unknown||/timeout|timed out|interrupted|confirm usage|provider|delivery|did not confirm/i.test(error))return 'service'

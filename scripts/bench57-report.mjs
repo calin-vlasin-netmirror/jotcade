@@ -93,6 +93,15 @@ const quality=rows.some(r=>r.goal)?{
   prompt:rows.filter(r=>r.promptMatched).length,won:rows.filter(r=>r.repeatedWin).length,
   response:rows.filter(r=>r.pixelResponse).length,all:rows.filter(r=>r.verifiedAll).length,
   first:rows.filter(r=>r.verifiedAll&&r.first).length,
+  ...(rows.some(r=>r.requiredMechanics)?{
+    gamesWithContracts:rows.filter(r=>r.requiredMechanics).length,
+    gamesWithLossRules:rows.filter(r=>r.requiredLosses).length,
+    gamesWithAllMechanics:rows.filter(r=>r.allMechanics).length,
+    requiredMechanics:rows.reduce((n,r)=>n+(r.requiredMechanics??0),0),
+    passedMechanics:rows.reduce((n,r)=>n+(r.passedMechanics??0),0),
+    requiredLosses:rows.reduce((n,r)=>n+(r.requiredLosses??0),0),
+    passedLosses:rows.reduce((n,r)=>n+(r.passedLosses??0),0),
+  }:{}),
 }:undefined
 for(const row of rows)if(row.manualFinding&&row.verifiedAll){
   row.inspection=row.manualFinding.startsWith('Abatere confirmată')?'mismatch':
@@ -110,7 +119,7 @@ const template=readFileSync(new URL('./bench57-template.html',import.meta.url),'
 writeFileSync(root+'/index.html',template.replace('__RESULTS__',()=>JSON.stringify({...payload,screenshots}).replaceAll('<','\\u003c')))
 const columns=['id','lang','dimension','complex','genre','prompt','title','engine','steps','index','version','verifiedVersion','starts','status','outcome','first','complete','saved','persisted','calls','repairs','runs','frames','checks','elapsedMs','costUSD','autoIncludedUSD','unknown','failure','error','review']
 if(comparison)columns.push('previousOutcome','previousCostUSD','deltaUSD','change','objectiveProof','winningInputs','winningTicks','inputSensitive','visualResponse','manualFinding')
-if(quality)columns.push('goal','promptMatched','repeatedWin','pixelResponse','verifiedAll','winEvidence','responseTick','responsePixels','inspection')
+if(quality)columns.push('goal','promptMatched','repeatedWin','pixelResponse','verifiedAll','winEvidence','responseTick','responsePixels','inspection','requiredMechanics','passedMechanics','requiredLosses','passedLosses','allMechanics')
 function cell(value){
   const text=String(value??'')
   return '"'+(/^[\s]*[-=+@]/.test(text)?"'":'')+text.replaceAll('"','""')+'"'

@@ -127,6 +127,21 @@ function fixture(){
   return {call,job,advance,stats}
 }
 
+test('a win and matching model text cannot substitute for the independent losing replay',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',{...start,prompt:'Win by delivering. Lose on timeout.'})
+  await advance({design:{...design,mechanics:[
+    {quote:'Win by delivering',rule:'Deliver on time',control:'a',effect:'won',field:'won'},
+    {quote:'Lose on timeout',rule:'Miss deadline',control:'idle',effect:'lost',field:'lost'},
+  ]}})
+  const checks=[...original.playtest.checks,
+    {origin:'proof',status:'matched',requirement:'Mechanic 1 · won',evidence:'Delivery'},
+    {status:'matched',requirement:'Mechanic 2 · lost',evidence:'Claimed by review'}]
+  await advance({candidate:{...original,playtest:{...original.playtest,checks}}})
+  expect((await job('status',{id})).error).toContain('missing independent mechanic')
+  expect((await stats()).projects).toHaveLength(0)
+})
+
 test.each(['Repeatable victory','Visual response','Prompt coverage'])('autonomous completion requires a measured %s receipt',async name=>{
   const {job,advance,stats}=fixture()
   const {id}=await job('start',start)
