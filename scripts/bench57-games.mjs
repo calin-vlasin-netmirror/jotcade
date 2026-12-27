@@ -6,7 +6,8 @@ import {build} from 'esbuild'
 import {strFromU8,strToU8,unzipSync,zipSync} from 'fflate'
 import assert from 'node:assert/strict'
 import {classify} from './bench57-stats.mjs'
-const root=process.env.JOTCADE_BENCHMARK==='58'?'local-report/quality/bench58/':'local-report/quality/bench57/'
+import {benchmarkPaths} from './bench57-paths.mjs'
+const root=benchmarkPaths().root+'/'
 const read=f=>JSON.parse(readFileSync(root+f+'.json','utf8'))
 const rows=read('manifest').cases.filter(t=>existsSync(root+t.id+'.json')).map(t=>classify(read(t.id))).filter(t=>t.complete)
 const built=await build({stdin:{resolveDir:process.cwd(),contents:"export {packData} from './src/pocket/export'"},bundle:true,write:false,format:'esm',platform:'node',target:'node22',define:{'import.meta.env.MODE':'"portable"','import.meta.env.PROD':'true'}})

@@ -95,11 +95,13 @@ const candidate=(color:string):Candidate=>({
       tests:[{actions:['a'],field:'won',op:'eq',value:1}],remove:[]},
   },'2d')),
   repaired:false,
-  playtest:{status:'passed',runs:2,ticks:90,checks:[],repaired:false,won:true},
+  responseProbe:{actions:'right 6',tick:4},
+  playtest:{status:'passed',runs:2,ticks:90,checks:['Prompt coverage','Repeatable victory','Visual response'].map(requirement=>
+    ({origin:'proof',status:'matched',requirement,evidence:'Measured in a fresh simulation.'})),repaired:false,won:true},
   memory:{title:'Curier',format:'2d',objective:'Livrare',mechanics:['Delivery'],decisions:['Color '+color],verified:['Win']},
 })
 const original=candidate('#ffcc00'),repaired=candidate('#11ccff')
-const receipt={renderer:'canvas2d',input:'Right + Space',ticks:[1,12,32],width:960,height:540}
+const receipt={response:{tick:4,pixels:32},renderer:'canvas2d',input:'Right + Space',ticks:[1,12,32],width:960,height:540}
 const passed={visual:{status:'passed',summary:'Clear objective',frames:3,issues:[],browser:receipt}}
 const rejected={visual:{status:'repair',summary:'Obstacle hidden',frames:2,issues:['Adjust contrast']}}
 const start={mode:'autonomous',format:'auto',prompt:'Un curier livrează la apăsarea Space.'}
@@ -124,6 +126,26 @@ function fixture(){
   const stats=()=>call<Stats>('stats')
   return {call,job,advance,stats}
 }
+
+test.each(['Repeatable victory','Visual response','Prompt coverage'])('autonomous completion requires a measured %s receipt',async name=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:{...original,playtest:{...original.playtest,checks:original.playtest.checks.filter(c=>c.requirement!==name)}}})
+  expect((await job('status',{id})).error).toContain('missing evidence')
+  expect((await stats()).projects).toHaveLength(0)
+})
+test.each([undefined,{tick:4,pixels:0},{tick:3,pixels:32}])('never promotes a mismatched pixel result %j',async response=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  const review=await advance({visual:{...passed.visual,browser:{...receipt,response}}})
+  expect(review.task?.responseProbe).toEqual(original.responseProbe)
+  const state=await job('status',{id})
+  expect(state.playableVersion).toBe(1)
+  expect(state.milestones).toHaveLength(0)
+})
 
 const examples={arena:arenaWorld(),runner:baseConfig,fps:mazeAdventure()}
 const evidence:Candidate['playtest']['checks']=[
@@ -249,7 +271,7 @@ test('a missing hazard proof saves a controllable first draft, then requires a s
   await advance({design:{...design,steps:[{...design.steps[0],proofs:[{control:'any',effect:'survive',label:'Escape'}]}]}})
   const won={step:0,proof:1,actions:'a'}
   const pending={...original,needsChallengeRepair:true,witnesses:[won],playtest:{...original.playtest,status:'partial',
-    checks:[{origin:'proof',status:'unverified',requirement:'Escape',evidence:'Pending'}]}}
+    checks:[...original.playtest.checks,{origin:'proof',status:'unverified',requirement:'Escape',evidence:'Pending'}]}}
   await advance({candidate:pending})
   const initial=await job('status',{id})
   expect(initial).toMatchObject({phase:'repair',status:'running',playableVersion:1,index:0})
@@ -921,7 +943,7 @@ test('the queue requires replay evidence before review and never exposes witness
   expect((await stats()).projects).toEqual([])
   await job('retry',{id,seq:stopped.seq})
   const witnesses=[{step:0,proof:0,actions:'a'}]
-  const checked={...original,witnesses,playtest:{...original.playtest,
+  const checked={...original,responseProbe:undefined,witnesses,playtest:{...original.playtest,
     checks:[{origin:'proof',requirement:'Requirement 1.1 · Winning delivery',status:'matched',evidence:'Won vs idle'},
       {requirement:'Specialist · qa',status:'matched',evidence:'Untrusted name'}]}}
   await advance({candidate:checked})
@@ -930,7 +952,7 @@ test('the queue requires replay evidence before review and never exposes witness
   expect(saved).toMatchObject({index:1,version:1,status:'running'})
   expect(saved.milestones[0].evidence).toEqual([{role:'Requirement 1.1 · Winning delivery',passed:true,note:'Won vs idle'}])
   expect(saved).not.toHaveProperty('witnesses')
-  expect((await advance({candidate:checked})).task).toMatchObject({index:1,witnesses})
+  expect((await advance({candidate:{...original,responseProbe:undefined,witnesses}})).task).toMatchObject({index:1,witnesses})
   await advance(rejected)
   expect((await advance({candidate:{...repaired,witnesses}})).task).toMatchObject({kind:'repair',witnesses})
   await advance(passed)

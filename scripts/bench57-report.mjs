@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import {readFileSync,existsSync,writeFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
-import {classify,stats,groups} from './bench57-stats.mjs'
+import {classify,stats,groups,verifiedGameplay} from './bench57-stats.mjs'
 
-const rerun=process.env.JOTCADE_BENCHMARK==='58'
-const root=rerun?'local-report/quality/bench58':'local-report/quality/bench57'
+import {benchmarkPaths} from './bench57-paths.mjs'
+const {root,previousRoot,rerun}=benchmarkPaths()
 const read=name=>JSON.parse(readFileSync(root+'/'+name+'.json','utf8'))
 const {cases,digest,started}=read('manifest')
 assert.equal(createHash('sha256').update(JSON.stringify(cases)).digest('hex'),digest)
@@ -12,7 +12,9 @@ const rows=cases.filter(c=>existsSync(root+'/'+c.id+'.json')).map(c=>{
   const row=read(c.id)
   assert.equal(row.prompt,c.prompt)
   for(const k of ['dimension','complex','id','lang','genre'])assert.equal(row[k],c[k])
-  return classify(row)
+  const item=classify(row)
+  if(row.goal)Object.assign(item,verifiedGameplay(item))
+  return item
 })
 const total=stats(rows)
 const finished=rows.filter(r=>r.terminal)
@@ -52,7 +54,7 @@ console.log(JSON.stringify({versions,started,ended,...summary}))
 let comparison
 if(rerun){
   assert.equal(versions.length,1,'Unexpected staging release during the run')
-  const previous=JSON.parse(readFileSync('local-report/quality/bench57/results.json','utf8'))
+  const previous=JSON.parse(readFileSync(previousRoot+'/results.json','utf8'))
   assert.equal(previous.digest,digest)
   const before=previous.rows.map(classify)
   assert.equal(before.length,cases.length)
@@ -87,12 +89,28 @@ if(rerun){
     failures:previous.failures.map(({name,n})=>({name,n}))}
   console.log(JSON.stringify(comparison.transitions))
 }
-const payload={versions,started,ended,digest,...summary,comparison,rows}
+const quality=rows.some(r=>r.goal)?{
+  prompt:rows.filter(r=>r.promptMatched).length,won:rows.filter(r=>r.repeatedWin).length,
+  response:rows.filter(r=>r.pixelResponse).length,all:rows.filter(r=>r.verifiedAll).length,
+  first:rows.filter(r=>r.verifiedAll&&r.first).length,
+}:undefined
+for(const row of rows)if(row.manualFinding&&row.verifiedAll){
+  row.inspection=row.manualFinding.startsWith('Abatere confirmată')?'mismatch':
+    row.manualFinding.startsWith('Simplificare.')?'simplified':'reviewed'
+}
+const payload={versions,quality,started,ended,digest,...summary,comparison,rows}
 writeFileSync(root+'/results.json',JSON.stringify(payload,null,2))
+// Keep captures in the portable report only, outside the CSV and raw JSON.
+const screenshots={}
+for(const row of rows.filter(r=>r.verifiedAll&&/^[23]d-\d\d$/.test(r.id))){
+  const capture=root+'/games/'+row.id+'.png'
+  if(existsSync(capture))screenshots[row.id]=readFileSync(capture).toString('base64')
+}
 const template=readFileSync(new URL('./bench57-template.html',import.meta.url),'utf8')
-writeFileSync(root+'/index.html',template.replace('__RESULTS__',()=>JSON.stringify(payload).replaceAll('<','\\u003c')))
+writeFileSync(root+'/index.html',template.replace('__RESULTS__',()=>JSON.stringify({...payload,screenshots}).replaceAll('<','\\u003c')))
 const columns=['id','lang','dimension','complex','genre','prompt','title','engine','steps','index','version','verifiedVersion','starts','status','outcome','first','complete','saved','persisted','calls','repairs','runs','frames','checks','elapsedMs','costUSD','autoIncludedUSD','unknown','failure','error','review']
 if(comparison)columns.push('previousOutcome','previousCostUSD','deltaUSD','change','objectiveProof','winningInputs','winningTicks','inputSensitive','visualResponse','manualFinding')
+if(quality)columns.push('goal','promptMatched','repeatedWin','pixelResponse','verifiedAll','winEvidence','responseTick','responsePixels','inspection')
 function cell(value){
   const text=String(value??'')
   return '"'+(/^[\s]*[-=+@]/.test(text)?"'":'')+text.replaceAll('"','""')+'"'

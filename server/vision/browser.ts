@@ -2,7 +2,8 @@ import type {BrowserWorker,Browser,Page,HTTPRequest} from '@cloudflare/puppeteer
 import {Buffer} from 'node:buffer'
 import {isModelSlot} from '../../src/artwork'
 import {dedicatedEngine} from '../../src/director/engines'
-import type {BrowserEvidence} from '../../src/director/jobs'
+import type {BrowserEvidence,ResponseProbe} from '../../src/director/jobs'
+import {inputs} from '../../src/creative/interactions'
 import type {Draft} from '../../src/projects'
 import {expectedRenderer,isBrowserEvidence} from './validation'
 
@@ -10,7 +11,7 @@ export type ViewGame=Omit<Draft,'prompt'>
 export type PlayerAssets={fetch:(request:Request)=>Promise<Response>}
 export type PlayerRun={
   game:ViewGame; files?:Record<string,string>; alternate?:boolean
-  assets:PlayerAssets; binding:BrowserWorker
+  assets:PlayerAssets; binding:BrowserWorker; responseProbe?:ResponseProbe
 }
 export type Capture={images:string[];browser:BrowserEvidence;browserMs:number}
 type State={
@@ -87,18 +88,37 @@ export async function playInBrowser(page:Page,run:PlayerRun){
   }
   await snap()
   const first=samples[0]
+  if(first.status!=='running')throw new PlayerError('The game ended before the browser could play.')
+  const probe=run.responseProbe
+  const keys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyE','KeyQ'] as const
+  const moves=probe&&probe.actions.length<=200?inputs(probe.actions):undefined
+  const command=moves?.find(move=>move.bits&255)
+  if(probe&&(!command||engine||!Number.isSafeInteger(probe.tick)||probe.tick<1||probe.tick>600))
+    throw new PlayerError('Invalid playfield response probe.')
+  const bits=command?.bits??0
+  const input=bits&128?'Tap':keys.filter((_,i)=>bits&(1<<i)).join(' + ')
   const key=engine==='runner'?'ArrowUp':engine==='fps'?'KeyW':engine==='arena'?'KeyA':alternate?'ArrowLeft':'ArrowRight'
   if(alternate&&engine)await new Promise(resolve=>setTimeout(resolve,450))
-  await page.keyboard.down(key)
+  const held:(typeof keys[number]|typeof key)[]=[]
   try{
+    if(bits&128){
+      await page.mouse.click(first.x+Math.min(first.width-1,first.width*((bits>>8)&255)/255),
+        first.y+Math.min(first.height-1,first.height*((bits>>16)&255)/255))
+    }else{
+      for(const button of probe?keys.filter((_,i)=>bits&(1<<i)):[key] as const){
+        await page.keyboard.down(button)
+        held.push(button)
+      }
+    }
     if(engine==='fps')await page.keyboard.press('KeyF',{delay:alternate?250:100})
-    if(!engine)await page.keyboard.press('Space',{delay:140})
+    if(!engine&&!probe)await page.keyboard.press('Space',{delay:140})
     if(engine==='arena')await new Promise(resolve=>setTimeout(resolve,alternate?750:320))
+    if(probe)await page.waitForFunction('window.jotcadeFrame().error || window.jotcadeFrame().lastInput',{polling:40,timeout:5000})
     await snap()
-  }finally{await page.keyboard.up(key)}
+  }finally{for(const button of held.reverse())await page.keyboard.up(button)}
   const middle=samples[1]
   if(!['won','lost','win','loss','finished'].includes(middle.status)){
-    if(!engine)await page.keyboard.press(alternate?'KeyQ':'KeyE',{delay:70})
+    if(!engine&&!probe)await page.keyboard.press(alternate?'KeyQ':'KeyE',{delay:70})
     if(engine==='runner'&&'jumpCount' in game.config&&game.config.jumpCount===2)await page.keyboard.press('ArrowUp',{delay:60})
     await snap()
   }
@@ -107,12 +127,22 @@ export async function playInBrowser(page:Page,run:PlayerRun){
   if(engine==='fps'&&!changed('z')&&!changed('keys')&&!changed('ammo'))throw new PlayerError('The browser could not verify FPS input.')
   if(engine==='runner'&&!changed('jumps'))throw new PlayerError('The browser could not verify a jump.')
   if(engine==='arena'&&!changed('heroX')&&!changed('heroY'))throw new PlayerError('The browser could not verify a hero move.')
-  if(!engine&&'kind' in game.config&&game.config.creative?.format&&!samples.slice(1).some(s=>s.lastInput))
+  if(!engine&&'kind' in game.config&&game.config.creative?.format&&!samples.slice(1).some(s=>
+      !!s.lastInput&&(!probe||(s.lastInput&(bits&255))===(bits&255))))
     throw new PlayerError('The game did not receive the browser controls.')
-  const browser={renderer,width:first.width,height:first.height,ticks:samples.map(s=>s.tick),
+  // Live delivery and deterministic pixel comparison are separate checks.
+  // A real-time screenshot alone cannot tell input apart from idle animation.
+  const browser:BrowserEvidence={renderer,width:first.width,height:first.height,ticks:samples.map(s=>s.tick),
     input:engine==='arena'?'A · push lane':engine==='fps'?'W + F · move and fire':engine==='runner'?'↑ · jump':
-      (alternate?'Left':'Right')+' + Space'+(samples.length>2?(alternate?' · Q':' · E'):'')}
+      input||(alternate?'Left':'Right')+' + Space'+(samples.length>2?(alternate?' · Q':' · E'):'')}
   if(!isBrowserEvidence(browser,game.config,images.length))throw new PlayerError('Browser ticks did not advance.')
+  if(probe){
+    const response=await page.evaluate((p:ResponseProbe)=>
+      (window as unknown as {jotcadeResponse:(p:ResponseProbe)=>{tick:number;pixels:number}}).jotcadeResponse(p),probe)
+    if(invalid||response?.tick!==probe.tick||!Number.isInteger(response.pixels)||response.pixels<0||response.pixels>480*222)
+      throw new PlayerError('The browser could not verify the response replay.')
+    browser.response=response
+  }
   return {images,browser,browserMs:Date.now()-started}
 }
 

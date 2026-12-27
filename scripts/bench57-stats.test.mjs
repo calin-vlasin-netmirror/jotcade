@@ -1,6 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {classify,stats,groups} from './bench57-stats.mjs'
+import {classify,stats,groups,verifiedGameplay} from './bench57-stats.mjs'
+import {benchmarkPaths} from './bench57-paths.mjs'
+
+test('each paid rerun uses an isolated directory and the immediately preceding baseline',()=>{
+  assert.equal(benchmarkPaths('59').previousRoot,benchmarkPaths('58').root)
+  assert.equal(benchmarkPaths('58').previousRoot,benchmarkPaths('57').root)
+  assert.notEqual(benchmarkPaths('59').root,benchmarkPaths('58').root)
+  assert.throws(()=>benchmarkPaths('../old'))
+})
+
+test('all three checks require matching final evidence on a completed game',()=>{
+  const evidence=['Prompt coverage','Repeatable victory','Visual response','Browser response'].map(role=>({role,passed:true,note:role}))
+  const stage={version:2,won:true,evidence,browser:{response:{tick:8,pixels:25}}}
+  const row={goal:'win',complete:true,verifiedVersion:2,milestones:[stage]}
+  assert(verifiedGameplay(row).verifiedAll)
+  for(const changed of [{won:false},{version:1},{evidence:evidence.slice(1)},{browser:{response:{tick:8,pixels:0}}}])
+    assert(!verifiedGameplay({...row,milestones:[stage,{...stage,...changed}]}).verifiedAll)
+  assert(!verifiedGameplay({...row,complete:false}).verifiedAll)
+})
+
+test('a bounded solver timeout is a simulation result, not an API spending limit',()=>{
+  assert.equal(classify({...clean,status:'stopped',error:'Victory check. The victory replay exceeded the simulation budget.'}).failure,'simulation')
+  assert.equal(classify({...clean,status:'stopped',error:'Staging budget exhausted.'}).failure,'capacity')
+})
 
 test('stopping costly follow-ups is a failed attempt with the known costs counted once',()=>{
   const failed=classify({...clean,status:'stopped',error:'Automatic repairs cost more than twice the initial build for this step.',automaticCostMicros:9000})

@@ -280,7 +280,7 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
   return {project,format,converting,course,mission,intent,fromChat,required,codePoints,history,floorPlan,body,build,scenery,protectedIds,racing,precision,notes,artOnly,creatorChecks:plan.tests} as const
 }
 
-export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean},key:string,send:typeof fetch,
+export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean;creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
   record:(usage:TokenUsage)=>void,
   checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[])=>string[],
   compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>){
@@ -577,7 +577,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           const fresh=playScenarios(project,newTests).map(t=>checkDriveTime(t,drives,brief))
           const all=[...checked,...fresh]
           const misses=all.filter(t=>t.result==='error'||t.result==='miss')
-          const gaps=[...(keyboard?.gaps??[]),...concerns(verdict)]
+          const gaps=[...(keyboard?.gaps??[]),...concerns(verdict,request.creatorScope)]
           let playerProof:{index:number;test:Interaction}|undefined
           // Real gameplay failures remain blocking. A nonexistent stage
           // prediction has a separate guard and requires a player win.
@@ -660,7 +660,12 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             // Director checks are planned before code generation. Failing one
             // uses this same reservation, deadline and bounded repair loop.
             const failures=checkCandidate?.(project,report,all.map(t=>t.test.actions))
-            if(!failures?.length)return {config:creativeWorld(project),repaired:report.repaired,playtest:report}
+            if(!failures?.length){
+              if(request.creatorScope?.goal&&!request.creatorScope.deferred)
+                report.checks.push({origin:'proof',requirement:'Prompt coverage',status:'matched',
+                  evidence:'An independent review matched the original request to the game files and replay evidence.'})
+              return {config:creativeWorld(project),repaired:report.repaired,playtest:report}
+            }
             findings=failures
             problem=new PreviewError(422,'Playtest requirement mismatch. '+failures[0].slice(0,260),'rules')
             repairReason='simulation'
@@ -694,8 +699,9 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         if(seen.has(fingerprint))throw problem
         seen.add(fingerprint)
       }
-      const frameFault=components&&problem.message==='Playtest runtime failure.'&&
-        findings.some(f=>/^(?:start|mixed|interact|idle|tap|up|advance \+ fire) frame at tick \d+: /.test(f))
+      const frameFault=components&&(problem.message.startsWith('Playtest requirement mismatch. Visual response')||
+        problem.message==='Playtest runtime failure.'&&
+        findings.some(f=>/^(?:start|mixed|interact|idle|tap|up|advance \+ fire) frame at tick \d+: /.test(f)))
       let isolated=programmable&&(repairReason==='validation'||components)?
         isolateRepair(candidate,frameFault?'draw.js: frame fault':problem.message,components):undefined
       let body:string

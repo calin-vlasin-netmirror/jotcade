@@ -60,9 +60,12 @@ function inspect(game){
 }
 
 const read=f=>JSON.parse(readFileSync(f,'utf8'))
-const previous=read('local-report/quality/bench57/manifest.json')
-for(const name of ['bench57','bench58']){
-  const base='local-report/quality/'+name+'/'
+import {benchmarkPaths} from './bench57-paths.mjs'
+const {root,previousRoot}=benchmarkPaths(process.env.JOTCADE_BENCHMARK??'58')
+assert(previousRoot,'Use a rerun to compare objective evidence')
+const previous=read(previousRoot+'/manifest.json')
+for(const name of [previousRoot,root]){
+  const base=name+'/'
   const manifest=read(base+'manifest.json')
   assert.deepEqual(manifest.cases,previous.cases)
   const audit=[]
@@ -80,6 +83,6 @@ for(const name of ['bench57','bench58']){
   const verified=audit.filter(t=>t.result==='verified')
   console.log(name,{activeChecks:audit.filter(t=>t.inputSensitive).length,sceneChange:audit.filter(t=>t.visualResponse).length,finished:audit.length,won:verified.length,wonFirst:verified.filter(t=>t.first).length,
     automatic:audit.filter(t=>t.result==='idle-win').length,unsupported:audit.filter(t=>t.result==='unsupported').length})
-  if(!progress&&name==='bench58')writeFileSync(base+'objective-audit.json',JSON.stringify(audit,null,2))
-  if(name==='bench57'&&!progress)writeFileSync('local-report/quality/bench58/objective-baseline.json',JSON.stringify(audit,null,2))
+  if(!progress&&name===root)writeFileSync(base+'objective-audit.json',JSON.stringify(audit,null,2))
+  if(name===previousRoot&&!progress)writeFileSync(root+'/objective-baseline.json',JSON.stringify(audit,null,2))
 }

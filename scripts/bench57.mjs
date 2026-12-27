@@ -12,8 +12,8 @@ import {verifiedSteps} from './verified-steps.mjs'
 const [option]=process.argv.slice(2)
 assert(process.argv.length===3&&['--validate','--metered-staging'].includes(option))
 const origin='https://staging.jotcade.com'
-const rerun=process.env.JOTCADE_BENCHMARK==='58'
-const root=rerun?'local-report/quality/bench58':'local-report/quality/bench57'
+import {benchmarkPaths} from './bench57-paths.mjs'
+const {root,previousRoot,rerun}=benchmarkPaths()
 const read=file=>JSON.parse(readFileSync(file,'utf8'))
 const canonical=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\d]+/gu,' ').trim()
 const seen=new Set([...Object.values(prior),...Object.values(baseline)].map(t=>canonical(t.prompt)))
@@ -40,7 +40,7 @@ for(let n=0;n<25;n++){
 }
 const digest=createHash('sha256').update(JSON.stringify(cases)).digest('hex')
 if(rerun){
-  const previous=read('local-report/quality/bench57/manifest.json')
+  const previous=read(previousRoot+'/manifest.json')
   assert.equal(digest,'4467f11f8382dff6c38190e1c6628760d99e6a627dc0b2ddade9008d6572811d')
   assert.equal(previous.digest,digest)
   assert.deepEqual(previous.cases,cases)
@@ -125,7 +125,7 @@ async function run(slot){
           row.events.push({seq,status,index,phase,calls,version,verifiedVersion,playableVersion,costMicros,automaticCostMicros,unknown,repairs,progress,recovery,ms:Date.now()-start})
           Object.assign(row,{status,index,phase,calls,version,verifiedVersion,costMicros,automaticCostMicros,unknown,repairs,
             engine:job.engine??job.design?.assembly??'creative',format:job.design?.format,steps:job.design?.steps.length,
-            title:job.design?.title,milestones:job.milestones,error:job.error,review:job.review,elapsedMs:job.updated-job.created})
+            title:job.design?.title,goal:job.design?.steps?.at(-1)?.check,milestones:job.milestones,error:job.error,review:job.review,elapsedMs:job.updated-job.created})
           save()
         }
         if(job.status!=='running')break
@@ -156,7 +156,9 @@ async function run(slot){
       if(job.status==='complete'&&!row.persisted)console.log('AUDIT',t.id,'Check saved history')
       save()
       console.log('END',slot,t.id,row.status,row.engine,row.costMicros,row.repairs,row.unknown,row.elapsedMs,(job.error??'').slice(0,110))
-      if(/budget|quota|account is suspended|builds are paused|daily limit|too many requests/i.test(job.error??'')){
+      // Simulation work is local to one candidate, unrelated to the spending limit.
+      const failure=(job.error??'').replace(/(?:simulation|replay) budget/gi,'simulation work limit')
+      if(/budget|quota|account is suspended|builds are paused|daily limit|too many requests/i.test(failure)){
         halt=true;throw Error('Check staging availability or budget before continuing.')
       }
     }

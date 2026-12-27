@@ -1,0 +1,45 @@
+import {authorChecks} from '../../src/creative/authorChecks'
+import type {StageCheck} from '../../src/director/types'
+
+export type CreatorScope={
+  prompt:string
+  directorBrief?:string
+  active?:string
+  deferred?:string[]
+  goal?:StageCheck
+}
+
+// Both models classify by meaning in the original language. These guards
+// pin explicit creator instructions even when a model chose a weaker check.
+// A time limit for the verifier must never change the type of the game.
+export function creatorGoal(prompt:string,fallback:StageCheck='win'):StageCheck{
+  if(authorChecks(prompt).tests.some(t=>t.field==='won'))return 'win'
+  const text=prompt.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ')
+  if(/\b(?:no (?:player )?(?:input|interaction|controls)|non[- ]interactive|spectator only|watch only|fara (?:comenzi|interactiune|controlul jucatorului)|doar de privit|sin (?:interaccion|controles)|sans interaction|ohne interaktion)\b/.test(text))return 'play'
+  if(/\b(?:(?:no|without) (?:a |any )?(?:win(?:ning)?(?: condition)?|victory|ending|end goal|finish line)|never ends?|fara (?:un |o )?(?:final|sfarsit|victorie|conditie de castig)|sin (?:victoria|final)|sans (?:victoire|fin)|ohne (?:sieg|ende))\b(?! (?:until|unless|before|without|screen|animation|sound|message|pana|inainte|fara))/.test(text))return 'controls'
+  if(/\b(?:to win|win (?:if|after|when|by)|wins? the (?:game|race|match)|reach the (?:exit|finish)|castig(?:i|a)? (?:la|daca|dupa|cand|prin)|ajung(?:i)? la (?:iesire|sosire)|para ganar|gano si|pour gagner|je gagne|um zu gewinnen|per vincere|para vencer)\b/.test(text))return 'win'
+  if(/\b(?:open[- ]ended|endless (?:game|runner|survival)|as long as (?:i|you) can|cat mai mult timp|joc (?:infinit|nelimitat)|runner infinit)\b/.test(text))return 'controls'
+  return fallback
+}
+
+// The design and its memory have a stricter size limit than the original
+// request. Keep only exact highlights here. Coverage uses the full source
+// below so that even a valid but cherry-picked quote cannot hide a negation.
+export function creatorConstraints(prompt:string,proposed:string[]){
+  return [...new Set(proposed.map(s=>s.trim()).filter(s=>s&&s.length<=240&&prompt.includes(s)))].slice(0,12)
+}
+
+// Preserve the creator's complete wording, including durations, exceptions,
+// alternatives and exclusions omitted by the planner. Group adjacent clauses
+// to fit the review's six rows, with up to two references per row.
+export function reviewChecklist(prompt:string){
+  const source=prompt.trim()
+  const starts=[0]
+  for(const m of source.matchAll(/(?<=[.!?;])\s+|[。！？；]\s*|[\r\n]+/gu)){
+    const next=m.index+m[0].length
+    if(next<source.length)starts.push(next)
+  }
+  const groups=Math.min(12,starts.length)
+  const offset=(i:number)=>starts[Math.floor(i*starts.length/groups)]??source.length
+  return Array.from({length:groups},(_,i)=>source.slice(offset(i),offset(i+1)).trim())
+}

@@ -18,12 +18,13 @@ const {outputFiles}=await build({
     import {lighthouse} from './src/creative/free/lighthouse'
     import {creativeWorld} from './src/creative/world'
     export {playInBrowser} from './server/vision/browser'
+    export {verifyVisualProof} from './server/director/visualProof'
     export const fixtures={runner:baseConfig,fps:mazeAdventure(),moba:arenaWorld(),frostveil:arenaWorld(frostSpec,'Frostveil'),
       creative2d:creativeWorld(pearlbound),creative3d:creativeWorld(lighthouse)}
   `,resolveDir:process.cwd()},
   bundle:true,write:false,platform:'node',format:'esm',target:'node22',external:['@cloudflare/puppeteer'],
 })
-const {fixtures,playInBrowser}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'))
+const {fixtures,playInBrowser,verifyVisualProof}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'))
 const viewport={width:960,height:720}
 const origin='https://game.invalid'
 const dir='local-report/qa-player'
@@ -63,7 +64,12 @@ async function integrationChecks(){
         const artwork=name==='runner'?{background:'test-background'}:undefined
         const files=artwork?{[artwork.background]:await readFile('public/art/sunset.webp','base64')}:undefined
         const game={title:name,description:'Local integration test',config,artwork}
-        const {images,browser:proof,browserMs}=await playInBrowser(page,{game,assets,files})
+        const responseProbe=config.creative?.format?verifyVisualProof(config.creative,{ticks:0,runs:0,checks:[]},['right 18','up 18']):undefined
+        const {images,browser:proof,browserMs}=await playInBrowser(page,{game,assets,files,responseProbe})
+        if(responseProbe){
+          assert.equal(proof.response.tick,responseProbe.tick)
+          assert(proof.response.pixels>=4,JSON.stringify(proof))
+        }
         assert(images.length>=2)
         for(const [n,src] of images.entries())await writeFile(dir+'/'+name+'-'+n+'.jpg',Buffer.from(src.split(',')[1],'base64'))
         results.push({name,proof,browserMs})

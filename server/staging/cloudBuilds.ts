@@ -256,6 +256,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
     witnesses:kind==='repair'?job.draft?.witnesses:kind==='build'?job.witnesses:undefined,
     runtimeRepair:kind==='repair'?job.runtimeRepair:undefined,
     sampleAgain:kind==='review'&&job.resampled,
+    responseProbe:kind==='review'?job.draft?.responseProbe:undefined,
     revision:job.revision,repair:kind==='repair'?job.retryFeedback:undefined,
     recovery:kind==='build'?rebuildNote(job):undefined,
     // Only a measured failure can retry the compact compiler. A capability
@@ -375,6 +376,16 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
          !candidate.witnesses?.some(w=>w.step===step&&w.proof===proof&&text(w.actions,200))))
         return reject('The build did not return replay evidence for a required control. Your previous draft is safe.')
     }
+    if(!job.engine&&task.inferredPlan&&job.index===task.design.steps.length-1){
+      const final=task.design.steps[job.index]
+      const measured=(name:string)=>candidate.playtest.checks.some(c=>
+        c.origin==='proof'&&c.requirement===name&&c.status==='matched'&&text(c.evidence,1000))
+      const sample=candidate.responseProbe
+      if(!measured('Prompt coverage')||final.check==='win'&&!measured('Repeatable victory')||
+          final.check!=='play'&&(!measured('Visual response')||!sample||!text(sample.actions,200)||
+            !Number.isSafeInteger(sample.tick)||sample.tick<1||sample.tick>600))
+        return reject('The final verification is missing evidence for the request, victory or controls. Your previous draft is safe.')
+    }
     // Do not pay for another browser review of the same rejected game. A
     // missing challenge proof can be fixed with new evidence alone.
     if(job.playableVersion===job.version&&!job.draft?.needsChallengeRepair&&
@@ -422,7 +433,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     if(!visual||visual.status==='unverified'||!Number.isSafeInteger(visual.frames)||visual.frames<2||
         !text(visual.summary,1200)||!Array.isArray(visual.issues))
       return reject(visual?.summary||visual?.reason||'No browser evidence was returned. Retry this review.')
-    if(visual.status==='passed'&&!isBrowserEvidence(visual.browser,draft.config,visual.frames))
+    if(visual.status==='passed'&&!isBrowserEvidence(visual.browser,draft.config,visual.frames,draft.responseProbe))
       return reject('The player did not return verified browser frames. Retry this review to keep the same draft.')
     job.review=visual.summary
     if(visual.status==='repair'){
@@ -456,6 +467,11 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         job.phase='build'
         if(job.pauseRequested){job.status='ready';delete job.pauseRequested}
         return save(db,owner,job,now)
+      }
+      if(visual.browser?.response&&draft.responseProbe){
+        const {pixels,tick}=visual.browser.response
+        playtest.checks.push({origin:'proof',status:'matched',requirement:'Browser response',
+          evidence:pixels+' playfield pixels differed from idle at tick '+tick+' using '+draft.responseProbe.actions+'.'})
       }
       const issues=[...visual.issues,...playtest.checks.filter(c=>c.status==='unverified').map(c=>c.requirement)]
       job.milestones.push({title:design.steps[job.index].title,version:job.version,

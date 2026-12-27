@@ -6,9 +6,10 @@ import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
-import {classify,stats} from './bench57-stats.mjs'
+import {classify,stats,verifiedGameplay} from './bench57-stats.mjs'
 
-const base=process.env.JOTCADE_BENCHMARK==='58'?'local-report/quality/bench58/':'local-report/quality/bench57/'
+import {benchmarkPaths} from './bench57-paths.mjs'
+const base=benchmarkPaths().root+'/'
 const read=file=>JSON.parse(readFileSync(base+file+'.json','utf8'))
 const live=process.argv[2]==='--progress'
 const rows=live?read('manifest').cases.filter(x=>existsSync(base+x.id+'.json')).map(x=>classify(read(x.id))).filter(r=>r.terminal):read('results').rows
@@ -26,6 +27,18 @@ for(const row of rows.filter(x=>x.saved)){
   audit.push(record)
   if(!game)continue
   record.projectIssues=checkProject(game)
+  const proof=verifiedGameplay(row)
+  if(proof.repeatedWin){
+    const match=/^([a-z0-9+; ]+) · won twice from spawn at tick (\d+) /.exec(proof.winEvidence)
+    if(match){
+      const test={actions:match[1],field:'won',op:'eq',value:1}
+      const [first]=runInteractions(game,[test])
+      const [second]=runInteractions(game,[test])
+      const [idle]=runInteractions(game,[{...test,actions:'wait '+match[2]}])
+      record.winningRoute=!!(first?.passed&&second?.passed&&first.ticks===Number(match[2])&&
+        second.ticks===first.ticks&&!idle?.passed&&idle?.outcome.startsWith('Observed '))
+    }else record.winningRoute=false
+  }
   const tests=readComposition(game)?.tests??[]
   if(tests.length){
     const one=runInteractions(game,tests)
@@ -39,6 +52,8 @@ const finished=audit.filter(x=>x.complete)
 console.log('Offline saved drafts',audit.length,'verified jobs',finished.length,'creative checks replayed',
   finished.reduce((n,x)=>n+(x.count??0),0),'tested games',finished.filter(x=>x.count).length,'mismatches',
   finished.filter(x=>x.reproduced===false||x.projectIssues?.length).map(x=>x.id))
+console.log('Winning receipts verified independently',finished.filter(x=>x.winningRoute).length,
+  'mismatches',finished.filter(x=>x.winningRoute===false).map(x=>x.id))
 if(live)process.exit(0)
 writeFileSync(base+'offline.json',JSON.stringify(audit,null,2))
 const browser=await chromium.launch()
@@ -46,6 +61,10 @@ try{
   const ctx=await browser.newContext({offline:true})
   const page=await ctx.newPage()
   const problems=[]
+  if(read('results').quality){
+    assert.equal(finished.filter(x=>x.winningRoute).length,read('results').quality.won)
+    assert.equal(rows.filter(x=>x.verifiedAll).length,read('results').quality.all)
+  }
   page.on('pageerror',e=>problems.push(e.message))
   await page.goto(pathToFileURL(resolve(base+'index.html')).href)
   assert.equal(await page.locator('#list tbody tr').count(),rows.length)
@@ -54,6 +73,12 @@ try{
       await page.selectOption('#proof',key)
       assert.equal(await page.locator('#list tbody tr').count(),rows.filter(r=>key==='visible'?
         r.objectiveProof==='verified'&&r.visualResponse>0:r.objectiveProof===key).length)
+    }
+    if(rows.some(r=>r.inspection)){
+      for(const key of ['mismatch','simplified','reviewed','allThree']){
+        await page.selectOption('#proof',key)
+        assert.equal(await page.locator('#list tbody tr').count(),rows.filter(r=>key==='allThree'?r.verifiedAll:r.inspection===key).length)
+      }
     }
     await page.selectOption('#proof','')
     await page.selectOption('#change','lost')

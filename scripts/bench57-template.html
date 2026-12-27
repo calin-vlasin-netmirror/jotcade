@@ -59,8 +59,24 @@ const table=(heads,body)=>'<table><thead><tr>'+heads.map(h=>'<th>'+esc(h)+'</th>
 const lines=a=>a.map(([name,val])=>'<div class="reason"><span>'+esc(name)+'</span><b>'+esc(val)+'</b></div>').join('')
 $('label').textContent='Staging v'+data.versions[0].site+' · AI v'+data.versions[0].ai
 $('kpis').innerHTML=[['Din prima',pct(s.first,s.n),s.first+' jocuri fără corecții'],['Flux finalizat',pct(s.success,s.n),s.success+' din '+s.n+' jocuri'],['Cost per prompt',money(s.perPrompt),'Inclusiv eșecurile'],['Cost per joc finalizat',money(s.perSuccess),'Cost raportat ÷ jocuri finalizate']].map(([k,v,d])=>'<div><span>'+k+'</span><strong>'+v+'</strong><small>'+d+'</small></div>').join('')
-$('headline').textContent=s.repaired+' jocuri au trecut după reparații automate, iar '+s.rechecked+' după reverificare. Dintre cele '+s.failed+' cazuri neîncheiate, '+s.partial+' au produs totuși o versiune parțială, iar '+(s.failed-s.partial)+' nu au salvat niciun joc.'
+$('headline').textContent=s.repaired+' jocuri au trecut după reparații automate'+(s.rechecked?', iar '+s.rechecked+' după reverificare':'')+'. Dintre cele '+s.failed+' cazuri neîncheiate, '+s.partial+' au produs totuși o versiune parțială, iar '+(s.failed-s.partial)+' nu au salvat niciun joc.'
 const missing=rows.filter(r=>r.unknown).map(r=>r.id.toUpperCase()).join(', ')
+if(data.quality){
+  const q=data.quality
+  const details=document.createElement('p')
+  details.className='caution'
+  details.textContent='Dintre cele '+s.n+' solicitări, '+q.all+' au trecut toate cele trei verificări pe versiunea finală, dintre care '+q.first+' din prima. Cerințe confirmate de evaluatorul AI · '+q.prompt+'. Victorii reproduse de două ori · '+q.won+'. Reacții vizibile în browser · '+q.response+'. Jocurile fără final și motoarele cu verificări proprii pot încheia fluxul fără toate cele trei dovezi. Interpretarea cerințelor de către AI poate greși.'
+  $('warning').before(details)
+  const inspected=rows.filter(r=>r.verifiedAll&&r.manualFinding)
+  const issues=inspected.filter(r=>r.inspection==='mismatch')
+  const simplified=inspected.filter(r=>r.inspection==='simplified')
+  $('proof').append(new Option('Trei verificări automate','allThree'),new Option('Abateri constatate','mismatch'),new Option('Simplificări','simplified'),new Option('Fără abatere observată','reviewed'))
+  if(inspected.length){
+    const review=document.createElement('p')
+    review.textContent='La inspecția individuală a celor '+inspected.length+' jocuri cu toate cele trei dovezi am găsit abateri în '+issues.length+' și simplificări în alte '+simplified.length+'. Deschide un prompt din tabel pentru observații. O victorie demonstrată și o reacție la comenzi nu garantează fidelitatea tuturor mecanicilor.'
+    details.after(review)
+  }
+}
 $('warning').textContent='În '+s.unverified+' dintre cele '+s.success+' jocuri finalizate au rămas detalii de confirmat manual. '+(s.unknown?'Consum neconfirmat la '+missing+'. Toate costurile sunt estimări parțiale, fără operațiunile neconfirmate.':'Toate operațiunile au consum raportat.')
 const palette={first:'#b7ef5e',repaired:'#69d5fc',rechecked:'#ccafff',failed:'#ffae91'}
 const bar=x=>'<div class="track" aria-hidden="true">'+Object.keys(palette).map(k=>'<span style="background:'+palette[k]+';width:'+x[k]*100/x.n+'%"></span>').join('')+'</div>'
@@ -96,7 +112,7 @@ const strip=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 function show(){
   const q=strip($('query').value)
   const proof=$('proof').value
-  const a=rows.filter(r=>(!proof||(proof==='visible'?r.objectiveProof==='verified'&&r.visualResponse>0:r.objectiveProof===proof))&&['dimension','complex','lang','outcome','change'].every(k=>!$(k).value||String(r[k])===$(k).value)&&
+  const a=rows.filter(r=>(!proof||(proof==='visible'?r.objectiveProof==='verified'&&r.visualResponse>0:proof==='allThree'?r.verifiedAll:r.inspection===proof||r.objectiveProof===proof))&&['dimension','complex','lang','outcome','change'].every(k=>!$(k).value||String(r[k])===$(k).value)&&
     strip([r.id,r.title,r.genre,r.prompt,r.error,reasons[r.failure]].join(' ')).includes(q))
   const sort=$('order').value
   a.sort((x,y)=>sort==='id'?x.id.localeCompare(y.id):y[sort]-x[sort])
@@ -104,14 +120,17 @@ function show(){
   $('count').textContent=a.length+' cazuri · '+n+' finalizate · '+(a.length?pct(n,a.length)+' succes · ':'')+money(sum,6)
   $('list').innerHTML=table(['Caz','Joc și cerință','Rezultat','Etape','Reparații','Timp','USD'],a.map(r=>{
     const review=[...new Set((r.milestones??[]).flatMap(m=>m.issues??[]))]
-    const proof=r.objectiveProof==='verified'?'Victorie reprodusă la pasul '+r.winningTicks+' · '+r.winningInputs:
+    const proof=r.objectiveProof==='unconfirmed'&&r.repeatedWin?'Căutarea generică a ratat soluția. Verifică separat ruta salvată de AI.':r.objectiveProof==='verified'?'Victorie reprodusă la pasul '+r.winningTicks+' · '+r.winningInputs:
       r.objectiveProof==='idle-win'?'Și așteptarea a dus la victorie':r.objectiveProof==='unsupported'?'Fără test de victorie compatibil':r.objectiveProof?'Victorie neconfirmată în căutarea locală':null
     const evidence=r.inputSensitive!==undefined?'Teste salvate sensibile la comenzi · '+r.inputSensitive+' · cu modificări vizibile în afara textului · '+r.visualResponse:null
-    const facts=[r.manualFinding,proof,evidence,r.previousOutcome?'Anterior · '+outcomes[r.previousOutcome]+' · '+r.previousCostUSD+' USD · diferență '+r.deltaUSD+' USD':null,r.error,r.review,...(r.conflicts??[]),review.length?'Observații de verificat — '+review.join(' · '):''].filter(v=>typeof v==='string'&&v)
+    const pixel=r.pixelResponse?r.responsePixels+' pixeli diferiți față de repaus la pasul '+r.responseTick+' în browser':null
+    const facts=[r.manualFinding,r.promptMatched?'Evaluatorul AI a confirmat acoperirea cerințelor':null,r.winEvidence,pixel,proof,evidence,r.previousOutcome?'Anterior · '+outcomes[r.previousOutcome]+' · '+r.previousCostUSD+' USD · diferență '+r.deltaUSD+' USD':null,r.error,r.review,...(r.conflicts??[]),review.length?'Observații de verificat — '+review.join(' · '):''].filter(v=>typeof v==='string'&&v)
+    const image=data.screenshots?.[r.id]
+    const capture=image?'<img loading="lazy" alt="Captură din jocul exportat" style="width:100%;height:auto;border-radius:8px" src="data:image/png;base64,'+image+'">':''
     const info='<div class="rowdata"><details><summary>'+esc(r.title||r.genre)+'</summary><p>'+esc(r.prompt)+'</p><small>'+esc(r.engine)+' · '+r.calls+' operațiuni · '+r.runs+' simulări în etapele verificate · '+r.frames+' cadre</small>'+
       (r.saved?'<small>Versiune salvată v'+r.version+' · '+(r.verifiedVersion?'verificată v'+r.verifiedVersion:'neverificată')+'</small>':'')+
-      facts.map(f=>'<small>'+esc(f)+'</small>').join('')+'</details><small>'+esc(r.genre)+' · '+(r.complex?'complex':'standard')+' · '+esc(r.lang.toUpperCase())+'</small></div>'
-    return [esc(r.id.toUpperCase()),info,'<b class="'+r.outcome+'">'+outcomes[r.outcome]+'</b><small>'+esc(reasons[r.failure]??(r.checks?'Verificări rămase':''))+'</small>',r.index+'/'+(r.steps??'—'),r.repairs,duration(r.elapsedMs),fmt(r.costMicros/1e6,6)]
+      capture+facts.map(f=>'<small>'+esc(f)+'</small>').join('')+'</details><small>'+esc(r.genre)+' · '+(r.complex?'complex':'standard')+' · '+esc(r.lang.toUpperCase())+'</small></div>'
+    return [esc(r.id.toUpperCase()),info,'<b class="'+r.outcome+'">'+outcomes[r.outcome]+'</b><small>'+esc(r.inspection==='mismatch'?'Abatere confirmată':r.inspection==='simplified'?'Simplificare':reasons[r.failure]??(r.checks?'Verificări rămase':''))+'</small>',r.index+'/'+(r.steps??'—'),r.repairs,duration(r.elapsedMs),fmt(r.costMicros/1e6,6)]
   }))
 }
 document.querySelectorAll('select,input').forEach(el=>el.addEventListener('input',show))

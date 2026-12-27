@@ -21,11 +21,29 @@ export function classify(row){
     runs:ms.reduce((s,m)=>s+m.runs,0),frames:ms.reduce((s,m)=>s+m.frames,0)}
 }
 
+// Preserve the historical completion metric. Count the new, stricter
+// evidence separately and only for the exact final verified revision.
+export function verifiedGameplay(row){
+  const last=row.milestones?.at(-1)
+  const confirmed=name=>last?.evidence?.find(e=>e.passed&&e.role===name)?.note
+  const final=!!(row.complete&&last&&last.version===row.verifiedVersion)
+  const sample=last?.browser?.response
+  const promptMatched=final&&!!confirmed('Prompt coverage')
+  const replay=final&&row.goal==='win'&&last.won?confirmed('Repeatable victory'):undefined
+  const visible=final&&!!confirmed('Visual response')&&!!confirmed('Browser response')&&
+    Number.isSafeInteger(sample?.pixels)&&sample.pixels>=4&&sample.pixels<=480*222&&
+    Number.isSafeInteger(sample?.tick)&&sample.tick>=1&&sample.tick<=600
+  return {promptMatched,repeatedWin:!!replay,pixelResponse:visible,
+    responseTick:visible?sample.tick:undefined,responsePixels:visible?sample.pixels:undefined,
+    winEvidence:replay,verifiedAll:promptMatched&&!!replay&&visible}
+}
+
 function reason(row){
   const error=row.error??row.review??''
   if(row.status==='complete')return row.savedFormat!==row.dimension||row.dimension!==row.format?'dimension':'evidence'
   if(row.status==='ready')return 'clarification'
   if(/^Automatic repairs cost more than twice the initial build/i.test(error))return 'recovery'
+  if(/(?:simulation|replay) budget|Victory check\./i.test(error))return 'simulation'
   if(/quota|budget|rate.limit|too many|limit for today|allowance/i.test(error))return 'capacity'
   if(row.unknown||/timeout|timed out|interrupted|confirm usage|provider|delivery|did not confirm/i.test(error))return 'service'
   if(/output limit|incomplete response|too large|too long|context size|length/i.test(error))return 'output'

@@ -2,7 +2,8 @@ import type { DesignMemory, GameDesign } from './types'
 export type BuildPhase = 'design'|'build'|'review'|'repair'
 export type BuildMode = 'professional'|'autonomous'
 export type BuildStatus = 'running'|'ready'|'stopped'|'complete'|'cancelled'
-export type BrowserEvidence={renderer:string;input:string;ticks:number[];width:number;height:number}
+export type ResponseProbe={actions:string;tick:number}
+export type BrowserEvidence={response?:{tick:number;pixels:number};renderer:string;input:string;ticks:number[];width:number;height:number}
 export type Milestone = {
   browser?:BrowserEvidence;balance?:import('./balance').BalanceReport
   title:string; version:number; repaired:boolean; frames:number; summary:string

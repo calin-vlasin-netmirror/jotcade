@@ -48,6 +48,10 @@ export function diagnose(reason:string,format:unknown){
     const kind=compositionErrors.find(([pattern])=>pattern.test(message))
     return kind?'['+kind[1]+'] '+kind[2]:'[composition] Supply valid systems, dependencies, triggers and replay checks. Preserve the existing graph.'
   }
+  if(problem.startsWith('Playtest requirement mismatch. Visual response'))
+    return '[response] Bind visible playfield geometry to actual live state. Compare with idle play at the same ticks. Labels and scores do not count.'
+  if(problem.startsWith('Playtest requirement mismatch. Victory check.'))
+    return '[victory] Trace a complete solution from spawn. Fix unreachable targets and shortcuts. Idle play must fail to win. Supply a winning replay and preserve all requirements.'
   const proof=/^Playtest requirement mismatch\. Requirement (\d{1,2})\.(\d{1,2})\b/.exec(problem)
   if(proof)return '[requirement '+proof[1]+'.'+proof[2]+'] Compare play from spawn with and without the required control. Verify both routes before submitting.'
   const topic=/^Playtest prompt mismatch\. (sound|feedback|geometry|trigger|points|appearance|input|ending|partition)$/.exec(problem)

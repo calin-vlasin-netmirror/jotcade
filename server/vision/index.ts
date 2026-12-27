@@ -94,6 +94,13 @@ export async function reviewVisuals({browser,player,project,native,intent,key,se
       ticks=proof.ticks
       images=captured.images
       browserMs=captured.browserMs
+      if(player.responseProbe){
+        if(!proof.response||proof.response.tick!==player.responseProbe.tick)
+          return skip('evidence','No matched browser response sample was returned.')
+        if(proof.response.pixels<4)
+          return result('repair','Player input did not visibly change the rendered playfield.',
+            ['Draw the active actor or puzzle change in view. Check occlusion and contrast against the background.'],'response')
+      }
       scene={actions:proof.input,json:'',frames:ticks.map(tick=>({tick,score:0,status:'running'}))}
     }catch(error){return skip('capture',error instanceof PlayerError?error.message:'Could not run the game in the test browser.')}
   }else{

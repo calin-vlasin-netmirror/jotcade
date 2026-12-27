@@ -1,6 +1,8 @@
 import {expect,it,vi} from 'vitest'
 import type {Page} from '@cloudflare/puppeteer'
 import {baseConfig} from '../../src/game/engine'
+import {creativeWorld} from '../../src/creative/world'
+import {pearlbound} from '../../src/creative/free/pearlbound'
 import {mazeAdventure} from '../../src/game3d/adventure'
 import {arenaWorld} from '../../src/arena/project'
 import {capturePlayer,playInBrowser,resource,type PlayerRun} from './browser'
@@ -13,12 +15,13 @@ function setup(config:PlayerRun['game']['config']=baseConfig){
   const run:PlayerRun={game:{title:'Test',description:'Local',config},binding:{} as PlayerRun['binding'],assets:{fetch}}
   const jpeg=new Uint8Array(1800)
   jpeg.set([255,216]);jpeg.set([255,217],1798)
-  const states=[1,6,14].map((tick,i)=>({tick,ready:true,renderer:'kind' in config?'webgl2':'canvas2d',status:'running',x:0,y:20,
+  const states=[1,6,14].map((tick,i)=>({tick,ready:true,lastInput:i?128:0,
+    renderer:'kind' in config&&config.creative?.format!=='2d'?'webgl2':'canvas2d',status:'running',x:0,y:20,
     width:960,height:540,jumps:i?1:0,heroX:100+i,z:10-i}))
   const keyboard={down:vi.fn(),press:vi.fn(),up:vi.fn()}
   let index=0
   const shot=vi.fn(async()=>jpeg)
-  const page={on:vi.fn(),setDefaultTimeout:vi.fn(),setViewport:vi.fn(),setRequestInterception:vi.fn(),goto:vi.fn(),keyboard,
+  const page={mouse:{click:vi.fn()},on:vi.fn(),setDefaultTimeout:vi.fn(),setViewport:vi.fn(),setRequestInterception:vi.fn(),goto:vi.fn(),keyboard,
     evaluate:vi.fn(async(expr:unknown)=>expr==='window.jotcadeFrame()'?states[index++]:true),
     waitForFunction:vi.fn(),screenshot:shot} as unknown as Page
   const close=vi.fn(async()=>{})
@@ -83,6 +86,21 @@ it('sends actual individual frames for vision, stores only the review, and close
   expect(JSON.parse(body).input[0].content.slice(1)).toEqual(Array(3).fill(expect.objectContaining({
     type:'input_image',detail:'high',image_url:expect.stringMatching(/^data:image\/jpeg;base64,/)})))
   expect(JSON.stringify(output)).not.toContain('base64')
+})
+
+it('sends the measured tap, rejects a visually inert game before paying for vision, and closes Chromium',async()=>{
+  const {run,page,close,keyboard}=setup(creativeWorld(pearlbound))
+  run.responseProbe={actions:'tap 480 270;wait 6',tick:4}
+  const original=vi.mocked(page.evaluate).getMockImplementation()!
+  vi.mocked(page.evaluate).mockImplementation(async(expr:unknown,...args:unknown[])=>
+    args[0]===run.responseProbe?{tick:4,pixels:0}:Reflect.apply(original,page,[expr,...args]))
+  const send=vi.fn()
+  const result=await reviewVisuals({player:run,project:pearlbound,key:'test',send,intent:'Tap the pearl'})
+  expect(page.mouse.click).toHaveBeenCalledWith(expect.closeTo(482,0),expect.closeTo(291,0))
+  expect(keyboard.down).not.toHaveBeenCalled()
+  expect(result).toMatchObject({status:'repair',reason:'response',providerAttempted:false,browser:{input:'Tap',response:{tick:4,pixels:0}}})
+  expect(send).not.toHaveBeenCalled()
+  expect(close).toHaveBeenCalledOnce()
 })
 
 it('can recover a transient launch failure but respects explicit capacity and access errors',async()=>{

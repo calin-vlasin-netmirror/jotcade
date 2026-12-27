@@ -8,6 +8,8 @@ import './studio-preview.css'
 import {Player} from './Player'
 import {worldGame,type Game} from './catalog'
 import {loadArtwork} from './loadArtwork'
+import {comparePlayfield} from './qaResponse'
+import type {ResponseProbe} from './director/jobs'
 import './qaPlayer.css'
 
 type Candidate=Pick<Game,'title'|'description'|'config'|'art'|'artwork'|'kit'>
@@ -15,6 +17,7 @@ declare global {
   interface Window {
     mountJotcadeTest:(candidate:Candidate)=>Promise<void>
     jotcadeFrame:typeof frame
+    jotcadeResponse?:(probe:ResponseProbe)=>ReturnType<typeof comparePlayfield>
   }
 }
 
@@ -55,10 +58,10 @@ window.mountJotcadeTest=async({title,description,config,art,artwork,kit})=>{
   mounted=true
   const spec=worldGame(config)?config:undefined
   require3d=!!(spec?.arena||spec?.scene3d||(spec?.creative&&spec.creative.format!=='2d'))
-  if(artwork){
-    const loaded=await loadArtwork(artwork)
-    if(Object.keys(artwork).some(slot=>!Object.hasOwn(loaded,slot)))throw new Error('A required artwork asset could not be loaded.')
-  }
+  const loaded=artwork?await loadArtwork(artwork):undefined
+  if(artwork&&loaded&&Object.keys(artwork).some(slot=>!Object.hasOwn(loaded,slot)))throw new Error('A required artwork asset could not be loaded.')
+  const project=spec?.creative
+  if(project?.format)window.jotcadeResponse=probe=>comparePlayfield(project,probe,loaded)
   if(spec?.arena||spec?.creative&&!spec.creative.format)startFromMenu()
   const game:Game={title,description,config,art,artwork,kit,slug:'studio-preview',preview:true}
   createRoot(document.getElementById('root')!).render(<Preview game={game}/>)
@@ -89,6 +92,6 @@ function frame(){
   for(const key of ['drawCalls','jumps','keys','ammo','z','heroX','heroY','lastInput','cameraX','cameraZ']){
     if(data?.[key]!==undefined)metrics[key]=Number(data[key])
   }
-  return {tick,ready:!failure&&tick>0&&width>0&&height>0&&status==='running',renderer,status,error:failure,x,y,width,height,...metrics}
+  return {tick,ready:!failure&&tick>0&&width>0&&height>0&&(status==='running'||phase==='won'||phase==='lost'),renderer,status,error:failure,x,y,width,height,...metrics}
 }
 window.jotcadeFrame=frame

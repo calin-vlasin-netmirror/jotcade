@@ -3,10 +3,10 @@ import type {GameDesign} from '../../src/director/types'
 import {buildStage,designGame} from '.'
 import {buildDedicated} from './dedicated'
 
-const prompt='Press Space to deliver a parcel for 100 points. No music.\nPlay check 2D: a = 100 points'
+const prompt='Move right and press Space to deliver a parcel for 100 points. No music.\nPlay check 2D: right 10;a = 100 points'
 const guess='Add a harmonica soundtrack'
 const design:GameDesign={
-  title:'Parcel',concept:'Make a delivery',controls:'Space',goal:'Deliver',format:'2d',audio:guess,
+  title:'Parcel',concept:'Make a delivery',controls:'Right and Space',goal:'Deliver',format:'2d',audio:guess,
   art:'Golden sunset',constraints:['100 points','No music',guess],
   roles:[{role:'gameplay',brief:'Delivery'},{role:'qa',brief:guess}],
   architecture:{actors:'Courier',layout:'Village',progression:'Delivery',economy:'Points',
@@ -16,9 +16,10 @@ const design:GameDesign={
 }
 const project={
   result:'project',format:'2d',title:'Parcel',objective:'Space to deliver',memory:'',
-  init:['s.reward=100;'],draw:["circle(500,200,80,'#ffcc00');"],update:[],modules:[],
-  composition:{systems:[{id:'delivery',label:'Delivery',dependsOn:[],update:['if(i.pressA){score(s.reward);win();}']}],
-    tests:[{actions:['a'],field:'score',op:'eq',value:100}],remove:[]},
+  init:['s.reward=100;s.x=150;'],draw:["circle(s.x,200,80,'#ffcc00');"],update:[],modules:[],
+  composition:{systems:[{id:'delivery',label:'Delivery',dependsOn:[],update:[
+    'if(i.right)s.x+=35; if(i.pressA&&s.x>=500){score(s.reward);win();}',
+  ]}],tests:[{actions:['right 10','a'],field:'score',op:'eq',value:100}],remove:[]},
 }
 const review={checks:[{requirement:'Delivery',status:'matched',evidence:'Space awards 100 points.'}],problems:[],tests:[]}
 function provider(...responses:unknown[]){
@@ -32,22 +33,29 @@ function provider(...responses:unknown[]){
 }
 
 test('unattended planning keeps source quotations and a full brief, including creator play checks',async()=>{
-  const service=provider({result:'design',hazardGoal:'none',...design},project,review)
+  const {draw,...logic}=project
+  const service=provider({result:'design',outcome:'finite',hazardGoal:'none',...design},logic,
+    {result:'project',format:'2d',draw},{...review,goal:'win',checks:[
+      {...review.checks[0],covers:[1,3]},{requirement:'No music',status:'matched',evidence:'There is no track.',covers:[2]},
+    ]})
   const plan=await designGame({prompt,inferredPlan:true},'test',service.send,vi.fn())
   expect(plan.constraints).toEqual(['100 points','No music'])
   expect(service.wire(0).text.format.schema.properties.steps).toMatchObject({minItems:1,maxItems:2})
-  const output=await buildStage({prompt,design:plan,index:0,inferredPlan:true,recovery:'Recheck the delivery.'},'test',service.send,vi.fn())
-  const builder=service.input(1),audit=service.input(2)
+  expect(plan.steps[0].check).toBe('win')
+  const output=await buildStage({prompt,design:plan,index:0,inferredPlan:true,components:true,recovery:'Recheck the delivery.'},'test',service.send,vi.fn())
+  const builder=service.input(1),audit=service.input(3)
   expect(builder).toMatchObject({request:prompt,history:[],implementation:{
     title:plan.title,suggestions:{step:plan.steps[0].prompt},discardedAttempt:'Recheck the delivery.',
   }})
-  expect(builder.creatorChecks).toEqual([{actions:'a',field:'score',op:'eq',value:100}])
-  expect(audit).toMatchObject({request:prompt,history:[]})
+  expect(builder.creatorChecks).toEqual([{actions:'right 10;a',field:'score',op:'eq',value:100}])
+  expect(audit).toMatchObject({request:prompt,history:[],checklist:[
+    {id:1,quote:'Move right and press Space to deliver a parcel for 100 points.'},{id:2,quote:'No music.'},{id:3,quote:'Play check 2D: right 10;a = 100 points'},
+  ]})
   expect(JSON.stringify(audit)).not.toContain(guess)
   expect(output.memory.decisions).toEqual(plan.constraints)
   expect(output.memory.architecture).toBeUndefined()
-  expect(output.witnesses).toEqual([{step:0,proof:0,actions:'a'}])
-  expect(output.playtest.combination?.tests[0]).toMatchObject({passed:true,actions:'a',field:'score'})
+  expect(output.witnesses).toEqual([{step:0,proof:0,actions:'right 10;a'},{step:0,proof:1,actions:'right 10;a'}])
+  expect(output.playtest.combination?.tests[0]).toMatchObject({passed:true,actions:'right 10;a',field:'score'})
 })
 
 test('approved design decisions still reach the engineer and reviewer',async()=>{

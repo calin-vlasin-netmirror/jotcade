@@ -15,14 +15,14 @@ const design:GameDesign={
   ],
   steps:[{title:'Garden',prompt:'Jump to win',acceptance:'Jump to win',check:'win',roles:['gameplay','qa']}],
 }
-const win={actions:['a'],field:'won',op:'eq',value:1}
+const win={actions:['right 10','a'],field:'won',op:'eq',value:1}
 const idle={actions:['wait'],field:'running',op:'eq',value:1}
 const game={
   result:'project',format:'2d',title:'Garden',objective:'Jump to finish',memory:'',
   init:['s.x=450;'],draw:["circle(s.x,285,80,'#ffcc00');"],update:[],modules:[],
   composition:{systems:[
     {id:'move',label:'Motion',dependsOn:[],update:['if(i.right)s.x+=1;']},
-    {id:'finish',label:'Jump',dependsOn:['move'],update:['if(i.pressA)win();']},
+    {id:'finish',label:'Jump',dependsOn:['move'],update:['if(i.pressA&&s.x>=460)win();']},
   ],tests:[idle,win],remove:[]},
 }
 const review={checks:[{requirement:'Goal',status:'matched',evidence:'Jumped'}],problems:[],tests:[]}
@@ -55,6 +55,8 @@ test('components share one receipt and review the real assembly before returning
   expect(built.config.creative!.scripts[2].source).toBe(draw[0])
   expect(readComposition(built.config.creative!)?.systems).toEqual(logic.composition.systems)
   expect(built.repaired).toBe(false)
+  expect(built.responseProbe).toMatchObject({actions:expect.stringContaining('right 10')})
+  expect(built.playtest.checks.map(c=>c.requirement)).toEqual(expect.arrayContaining(['Repeatable victory','Visual response']))
   expect(s.record).toHaveBeenCalledExactlyOnceWith({inputTokens:270,outputTokens:120,cachedTokens:0})
 })
 
@@ -84,14 +86,33 @@ test('do not repeat an unmetered request or accept output outside the isolated v
 test('a single broken system gets only a rule schema and cannot rewrite its neighbours',async()=>{
   const [move,finish]=logic.composition.systems
   const broken={...logic,composition:{...logic.composition,systems:[move,{...finish,update:['if(i.pressA){win();']}]}}
-  const s=service(broken,view,{result:'project',format:'2d',rule:{on:'pressA',when:'true',ticks:1,then:['win();']}},review)
+  const s=service(broken,view,{result:'project',format:'2d',rule:{on:'pressA',when:'s.x>=460',ticks:1,then:['win();']}},review)
   const result=await s.build()
   expect(s.wire(2).text.format.schema.required).toEqual(['result','format','rule'])
   expect(result.repaired).toBe(true)
   const metadata=readComposition(result.config.creative!)
   expect(metadata?.systems[0]).toEqual(move)
   expect(metadata?.systems[1].dependsOn).toEqual(['move'])
-  expect(metadata?.tests.map(t=>t.actions)).toEqual(['wait','a'])
+  expect(metadata?.tests.map(t=>t.actions)).toEqual(['wait','right 10;a'])
+})
+
+test('a claimed win cannot bypass an unearned ending and a repair must prove the new rules',async()=>{
+  const [move,finish]=logic.composition.systems
+  const bad={...logic,composition:{...logic.composition,systems:[move,{...finish,update:['if(i.pressA)win();']}]}}
+  const {init,update,composition,modules}=logic
+  const s=service(bad,view,review,{result:'project',format:'2d',init,update,composition,modules},review)
+  const result=await s.build()
+  expect(result.repaired).toBe(true)
+  expect(JSON.stringify(s.payload(3))).toContain('Victory check')
+  expect(result.playtest.won).toBe(true)
+})
+
+test('a static portrait despite working controls triggers a draw-only correction and a fresh proof',async()=>{
+  const s=service(logic,{...view,draw:["circle(450,285,80,'#ffcc00');"]},review,view,review)
+  const output=await s.build()
+  expect(output.repaired).toBe(true)
+  expect(s.wire(3).text.format.schema.required).toEqual(['result','format','draw'])
+  expect(output.responseProbe).toBeDefined()
 })
 
 test('the 3D component plan preserves schema restrictions and refuses dimension switches',()=>{

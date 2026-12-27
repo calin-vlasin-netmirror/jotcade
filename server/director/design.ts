@@ -12,6 +12,7 @@ import {programCapabilities} from '../creativeProgram'
 import {buildContext,PreviewError,requestStructured,structuredBody} from '../openai'
 import {pursuitCatalog} from './pursuit'
 import {nativeOptions} from './routing'
+import {creatorConstraints,creatorGoal} from './acceptance'
 
 export type DesignInput = {
   prompt:string
@@ -56,6 +57,7 @@ const planSchema=(count?:number,engine?:DedicatedEngine,course=false,natives:Ded
   ...(course||natives.length?{assembly:choice(['custom',...course?['lanePursuit']:[],...natives])}:{}),
   ...(natives.length?{nativeGaps:list(prose(120),4,0)}:{}),
   result:choice(['design','rights','unsafe','unsupported']),
+  ...(automatic?{outcome:choice(['finite','openEnded','passive','presentation'])}:{}),
   ...(engine?{}:{hazardGoal:choice(['none','avoidDefeat','avoidDefeatAndWin'])}),
   title:prose(60),format:choice(engine?[nativeDimension(engine)]:['2d','3d']),concept:prose(420),controls:prose(340),goal:prose(340),
   art:prose(340),audio:prose(340),constraints:list(prose(240),12,0),
@@ -131,8 +133,9 @@ const direction=[
 
 const automaticDirection=[
   'This is an unattended build. Use one step for a cohesive game, including its complete mechanics, difficulty, outcomes and presentation. Use two only for a large game with an independent extension. Keep each playable alone. Never split out sound, art, feedback, tests, win/loss or a quantity as a separate build. An explicit exactBuildCount overrides this default.',
-  'Use ONLY exact short quotations from request for constraints. Other design choices are implementation suggestions. If audio is unspecified say optional in the creator language. Never make unrequested audio, art details, UI, points, timing or key bindings part of acceptance or proofs.',
-  'For custom interactive games default to check controls with one immediate, measurable proof. Use control any for an unspecified binding. Keep requested victories and losses in gameplay. Require a win replay only when the route is short, deterministic and clear. Never assume a hazard causes idle defeat unless that follows from the requested gameplay. Preserve all creator checks.',
+  'Use constraints as a checklist of exact, contiguous short quotations from request in its original language. Cover each explicit mechanic, relationship, quantity, deadline, exclusion and outcome. Keep negation, units and qualifiers with the fact. Never quote implementation suggestions. If audio is unspecified say optional in the creator language. Never make unrequested audio, art details, UI, points, timing or key bindings part of acceptance or proofs.',
+  'Classify outcome by the creator intent in any language BEFORE estimating difficulty. This overrides all earlier short-test guidance for unattended builds. Default to finite for games, competitions and puzzles, including implicit success such as fitting every piece, beating a rival, reaching a destination, matching a target, surviving a fixed duration or succeeding within limited attempts. The final check MUST be win even if solving is hard, long or uncertain. Give one proof of the actual player action and require full success from an ordinary unsolved start. Preserve real challenge, counts, deadlines and prerequisites. Never simplify a request for a replay.',
+  'Use openEnded with controls only for genuine free play, endless survival, high score chasing or an interaction without a completion target. Use passive with play only for an explicitly noninteractive experience. Use presentation with play only for presentation-only edits to an existing project. For other edits prove the requested change without adding a new ending. Use control any for an unspecified binding. Never assume a hazard causes idle defeat unless that follows from the requested gameplay. Preserve all creator checks.',
 ].join('\n')
 
 type NativeDesignInput=Omit<DesignInput,'base'>&{base?:GameConfig;art?:number|null;engine:DedicatedEngine}
@@ -278,7 +281,7 @@ function alignAssignments(plan:Record<string,unknown>){
 export async function designGame(input:DesignInput|NativeDesignInput,key:string,send:typeof fetch,recordUsage:(u:TokenUsage)=>void):Promise<GameDesign>{
   const prepared=prepareLocally(()=>prepareDesign(input),recordUsage)
   const {body,format,count}=prepared
-  const {result,hazardGoal,assembly,nativeGaps,...design}=await requestStructured(body,65_000,key,send,recordUsage)
+  const {result,hazardGoal,assembly,nativeGaps,outcome,...design}=await requestStructured(body,65_000,key,send,recordUsage)
   if(result==='unsafe'||result==='rights'||result==='unsupported')
     throw new PreviewError(422,'Try an original 2D or 3D game concept with in-game rules.',result)
   if(result!=='design')throw new PreviewError(422,'The planner did not return a design. Retry planning.','format')
@@ -296,7 +299,7 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
   // Never promote a model paraphrase to a creator constraint. The complete
   // original brief travels independently, even if no quotation survives.
   if('automatic' in prepared&&prepared.automatic)
-    design.constraints=design.constraints.filter(text=>input.prompt.includes(text))
+    design.constraints=creatorConstraints(input.prompt,design.constraints)
   if('natives' in prepared&&isDedicated(assembly)&&prepared.natives.includes(assembly)&&
     Array.isArray(nativeGaps)&&!nativeGaps.length&&hazardGoal==='none'&&!design.architecture?.conflicts.length&&
     design.format===nativeDimension(assembly)&&design.steps.length===1&&!design.steps[0].proofs?.length){
@@ -350,5 +353,14 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
     if(hazardGoal==='avoidDefeatAndWin')last.check='win'
   }
   for(const step of design.steps)step.check??='play'
+  if(prepared.automatic&&!('engine' in input)){
+    // The final check is persisted and replayed in every repair. Preserve
+    // the earlier steps and never turn an inferred length into a deadline.
+    const last=design.steps[design.steps.length-1]
+    const inferred=outcome==='finite'?'win':outcome==='openEnded'?'controls':
+      outcome==='passive'||outcome==='presentation'&&input.base?'play':input.base?last.check:'win'
+    last.check=creatorGoal(input.prompt,inferred)
+    last.proofs??=[]
+  }
   return design
 }

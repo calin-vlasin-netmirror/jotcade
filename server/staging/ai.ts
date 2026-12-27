@@ -237,7 +237,7 @@ export default {
             const game={title:design.title,description:'description' in base?base.description:design.concept,
               config:base,art:art??undefined,artwork:task.appearance?.artwork,kit:task.appearance?.kit}
             const visual=await reviewVisuals({intent,key,send:fetch,onUsage:record,timeoutMs:85000,
-              player:{game,files:task.files,assets:env.QA_ASSETS,binding:env.BROWSER,alternate:task.sampleAgain},
+              player:{game,files:task.files,assets:env.QA_ASSETS,binding:env.BROWSER,alternate:task.sampleAgain,responseProbe:task.responseProbe},
               ...(engine?{native:{engine,config:base,alternate:task.sampleAgain}}:{project:world!.creative!}),
               actions:task.sampleAgain?'wait 3;right 12;a;left 6;b;wait 8;c':undefined})
             if(!visual.providerAttempted&&meter==='unknown')record({inputTokens:0,outputTokens:0,cachedTokens:0})

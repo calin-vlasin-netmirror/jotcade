@@ -6,6 +6,31 @@ In Studio, leave **Auto** selected and describe a game. In staging test mode a f
 
 Check **Build engine** before starting. For a new project, Studio can suggest MOBA, FPS maze or Runner from your brief. Change the selector for a different engine. A saved project keeps its engine, including when you return from a different device. To change engines start a new project. Search web, direct questions, local bot simulations and explicit Creative maze conversion remain separate actions.
 
+### What the final Creative checkpoint verifies
+
+For autonomous Creative 2D and 3D games, the planner classifies the goal as finite, open-ended or passive. A separate evaluator reviews the complete original request against the current implementation and measured results. It must agree on the goal, cover every source group and report no missing or uncertain requirements. This is a model judgment. A match can still miss details of the request. Earlier steps can defer work to a later step.
+
+* **Repeatable victory** requires a finite game to reach its winning state twice from spawn with the same input, tick and score. Waiting the same time must not win. The simulator also probes for one-press shortcuts unless the request calls for one. Search is bounded to 600 ticks per route and a fixed amount of simulation work. Failure to find a solution can mean that a longer solution exists.
+* **Visual response** compares live play to idle at matching times. At two separated samples, interactive gameplay must change state and visible geometry. Changing only text, score or the background does not qualify.
+* **Browser response** uses the actual player to exercise a key, chord or tap, then reproduces the measured route in the isolated QA page. It compares a 480 × 270 rendering against idle at the same tick, ignoring text and outer HUD strips. It requires at least four changed pixels, with a second baseline render to filter noise. The live screenshots still go through a separate visual review. A confirmed static scene is returned for repair before paying for screenshot analysis.
+
+A game with no finish does not need a victory. Passive scenes and presentation-only edits do not require player movement. Manual plans keep their chosen gates. Native engines use their own checks below. A saved preview may still be awaiting browser review. The final revision and evidence are recorded together.
+
+### Reproduce the fixed-cohort comparison
+
+Set `JOTCADE_BENCHMARK=59` in the shell for all commands. The launcher checks the digest and exact ordered list against run 58. Results go to `local-report/quality/bench59`. The metered command runs real OpenAI calls against staging and uses disposable accounts. Omit that command to work entirely offline with existing results.
+
+```sh
+node scripts/bench57.mjs --validate
+node --test scripts/bench57-stats.test.mjs
+node scripts/bench57.mjs --metered-staging
+node scripts/bench57-objectives.mjs
+node scripts/bench57-report.mjs --final
+node scripts/bench57-verify.mjs
+```
+
+The historical completion metric checks saved revisions and browser receipts. The report counts the three stricter proofs separately on the final revision. Its independent offline replay searches for solutions using saved tests and generic inputs. That search may miss routes found by the cloud reviewer.
+
 ### Dedicated engine checks
 
 | Engine | What a checkpoint verifies | What to try in the preview |

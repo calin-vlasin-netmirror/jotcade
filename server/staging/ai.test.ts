@@ -128,7 +128,7 @@ test('cloud only flags a confirmed gameplay failure for rebuilding and never reu
   const id=crypto.randomUUID()
   const failed=await request(id)
   expect(failed.status).toBe(422)
-  expect(await failed.json()).toMatchObject({rebuild:true,error:expect.stringMatching(/no change from idle/)})
+  expect(await failed.json()).toMatchObject({rebuild:true,error:expect.stringMatching(/Waiting also reached victory/)})
   expect(JSON.parse(failed.headers.get('X-Jotcade-Metering')!)).toMatchObject({inputTokens:2000,outputTokens:340})
   expect((await request(id)).status).toBe(409)
   const malformed=await request(crypto.randomUUID(),{recovery:' '})

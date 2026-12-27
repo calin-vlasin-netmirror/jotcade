@@ -11,6 +11,8 @@ import {PreviewError,type ChatHistory} from '../openai'
 import {prepareLocally,validateContext} from './design'
 import {checkpointMemory,recapProject,verifyGates} from './evidence'
 import {checkProofs} from './proofs'
+import {proveVictory} from './victoryProof'
+import {verifyVisualProof} from './visualProof'
 import {pursuitRequest,compilePursuit,pursuitContract} from './pursuit'
 import {assignments,reviewRoles} from './specialists'
 
@@ -76,8 +78,8 @@ function prepareStage(input:StageInput){
   const automatic=!!input.inferredPlan&&!inferred
   const history:ChatHistory=automatic?[]:[{role:'user',text:prompt}]
   if(!inferred&&!automatic)history.push({role:'assistant',text:JSON.stringify(handoff)})
-  const scope=automatic?{
-    prompt,directorBrief:input.directorBrief,
+  const scope=automatic||inferred&&input.components&&input.inferredPlan?{
+    prompt,directorBrief:input.directorBrief,goal:design.steps.at(-1)?.check,
     ...(handoff.later.length?{active:step.title,deferred:handoff.later}:{}),
   }:undefined
   // The browser has already checked a simulated, accepted candidate.
@@ -112,6 +114,10 @@ function prepareStage(input:StageInput){
       'Treat approvedDesign.title as the exact game name, including when drawing the title. Never substitute a new name. Write the objective and visible text (HUD, controls, labels, dialogue, win and loss) in the language of the original creator request unless another in-game language was explicitly requested. Keep that language in later edits and repairs. The English engineering brief is not the player language. Keep API identifiers and key names unchanged.',
     ]),
     'For discrete actions count separate presses. Repeated A, B or C gets a release between presses. Holding a button for N ticks produces just one press event. Verify inventory and prerequisites after EACH action, including consumption, caps and actions issued too early. Only include an input test if its complete route from the initial state matches its target.',
+    ...(input.components&&index===design.steps.length-1&&step.check!=='play'?[
+      'Final review compares live play against waiting at the same ticks. A control must visibly move or change the playfield for several ticks before the ending. Scores, labels, flashes, palette changes and automatic animation alone cannot prove this. Include an executable example of that control.',
+      ...(step.check==='win'?['Trace an actual solution before writing the code. Ensure every target, resource and prerequisite can be reached in order. The simulator must reproduce victory from spawn twice. Idle or a stray press at spawn must not bypass the objective. Never win by testing an input sequence or grant a consolation victory.']:[]),
+    ]:[]),
     'Every player movement must change the displayed actor position in the same tick. Use one authoritative coordinate or derive it from the active location for both rules and drawing. Keep pickups anchored to the world until collected. Compose the opening view to show all requested locations, with readable subjects. A rotating camera must preserve the intended left/right and never hide either destination.',
     'Maintain existing working controls and acceptance tests. Prefer targeted edits to named systems and modules. Keep the level readable, controls responsive and the goal reachable. Do not add artificial timers or scores. Every test starts at spawn.',
     'For currentStep.proofs and preservedProofs, provide working composition tests from spawn. For each non-manual proof the simulator compares the route against the same sequence with only the selected control removed (any = idle). Ensure the named control actually causes a state change, higher score, different stage, won or lost outcome as requested. Space=a, E=b, Q=c. A positive minimum on score means total points, on stage means distinct reachable stage() IDs, starting with 1. For open-ended sandbox play with no score or ending, emitEvent("sandbox",s.progress) in update with an actual player-controlled scalar property instead of inventing points or a win. Never add unrelated behavior or test-only counters. Preserve existing routes and include required controls before any ending.',
@@ -175,12 +181,31 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
   let measured:string[]=[]
   let gateFailure:string|undefined
   let needsChallengeRepair=false
+  let responseProbe:{actions:string;tick:number}|undefined
   try{
     result=await generateCreative(request,key,send,record,(game,report,routes)=>{
       // Keep all deterministic checks inside the metered correction loop.
       // Evidence from a rejected attempt must never enter a checkpoint.
       gateFailure=undefined
-      const outcome=checkProofs(game,input.design,input.index,report,input.witnesses,routes,
+      responseProbe=undefined
+      const {design,index}=input
+      const final=input.components===true&&index===design.steps.length-1
+      const gate=design.steps[index].check
+      const extra:string[]=[]
+      const proofs:string[]=[]
+      if(final&&gate==='win'){
+        const simple=request.creatorChecks.some(t=>t.field==='won'&&t.value===1&&!t.actions.includes(';')&&!/\d/.test(t.actions))||
+          /\b(?:one|single)[ -](?:tap|click|press) (?:to win|wins)|(?:un singur (?:click|tap)|o singur[aă] ap[aă]sare) (?:pentru |ca )?(?:a |s[aă] )?c[aâ][sș]tig/i.test(input.prompt)
+        const win=proveVictory(game,report,[...routes,...(input.witnesses??[]).map(w=>w.actions)],simple)
+        if(!win.ok){
+          gateFailure='Victory check. '+win.diagnostic
+          return [gateFailure]
+        }
+        extra.push(win.actions)
+        proofs.push(win.evidence)
+        report.checks.push({origin:'proof',requirement:'Repeatable victory',status:'matched',evidence:win.evidence})
+      }
+      const outcome=checkProofs(game,input.design,input.index,report,input.witnesses,[...extra,...routes],
         input.index===0&&!input.base&&!input.repair)
       if(outcome.failures.length)return outcome.failures
       try{
@@ -194,9 +219,16 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
           JSON.stringify(prior.environments)===JSON.stringify(game.environments)&&
           JSON.stringify(prior.scripts)===JSON.stringify(game.scripts))
           throw new PreviewError(422,'No playable change was found. Implement the current step in the game files, not just the title or notes.','playtest')
-        const gates=verifyGates(game,input.design,input.index,report,outcome.witnesses.map(w=>w.actions),routes)
+        const verifiedRoutes=[...extra,...outcome.witnesses.map(w=>w.actions)]
+        if(final&&gate!=='play'){
+          const probe=verifyVisualProof(game,report,verifiedRoutes,routes)
+          responseProbe={actions:probe.actions,tick:probe.tick}
+          proofs.push(probe.evidence)
+          verifiedRoutes.push(probe.actions)
+        }
+        const gates=verifyGates(game,input.design,input.index,report,verifiedRoutes,routes)
         const specialists=reviewRoles(game,input.design,input.index,report,request.creatorChecks)
-        measured=[...gates,...specialists]
+        measured=[...proofs,...gates,...specialists]
       }catch(error){
         if(!(error instanceof PreviewError)||error.issue!=='playtest')throw error
         gateFailure=error.message.slice(0,240)
@@ -243,5 +275,5 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
   const title=input.base?.creative?.title??input.design.title.trim()
   const game={...candidate,title}
   const memory=checkpointMemory(game,input.design,input.index,input.memory,result.playtest,measured,input.inferredPlan)
-  return {...result,witnesses,...(needsChallengeRepair?{needsChallengeRepair:true}:{}),config:{...result.config,title,creative:game},repaired:result.repaired||!!input.repair||!!input.recovery,memory}
+  return {...result,witnesses,...(responseProbe?{responseProbe}:{}),...(needsChallengeRepair?{needsChallengeRepair:true}:{}),config:{...result.config,title,creative:game},repaired:result.repaired||!!input.repair||!!input.recovery,memory}
 }
