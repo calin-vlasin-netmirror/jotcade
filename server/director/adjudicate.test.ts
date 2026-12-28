@@ -4,6 +4,7 @@ import type {CreativeProject} from '../../src/creative/types'
 import type {Mechanic} from '../../src/director/mechanics'
 import type {GameDesign} from '../../src/director/types'
 import {readComposition} from '../creativeComposition'
+import {simulationSignal} from '../creativeSignals'
 import {adjudicateMechanics,type MechanicReview} from './adjudicate'
 import {buildStage} from '.'
 
@@ -22,6 +23,103 @@ const game=(update='if(i.pressA&&s.x>=10)win();'):CreativeProject=>({
     {id:'update',source:'if(i.right)s.x++;'+update},
     {id:'draw',source:"circle(250+s.x*10,200,40,'#ffaa00');"},
   ],
+})
+
+test('a wrong last button is replayed on the unchanged candidate with the frozen binding and counterexample',async()=>{
+  const project=game(),measured=report(),review=vi.fn()
+  const rows=[motion,{...correct,actions:'right 10;b'}]
+  const original=structuredClone({project,rows,scope})
+  const result=await adjudicateMechanics(project,measured,scope,rows,review)
+  expect(result.failures).toEqual([])
+  expect(result.signal).toBeUndefined()
+  expect(simulationSignal(result.failures)).toBeUndefined()
+  expect(result.experiments).toEqual([motion,correct])
+  expect({project,rows,scope}).toEqual(original)
+  expect(measured.won).toBe(true)
+  expect(measured.checks.map(c=>c.requirement)).toEqual(['Mechanic 1 · increase','Mechanic 2 · won','Replay correction'])
+  expect(review).not.toHaveBeenCalled()
+})
+
+test('malformed evidence cannot justify recoding the game or substitute a new setup, chord, hold or threshold',async()=>{
+  const reviewer=vi.fn<MechanicReview>().mockResolvedValue({decision:'game',experiments:[]})
+  for(const rows of [[motion],[motion,{...correct,id:3}],[motion,{...correct,comparison:'wait',actions:'right 10;b'}],
+    [motion,{...correct,actions:'right 10;b+c'}],[motion,{...correct,actions:'right 10;b 2'}]]){
+    const measured=report()
+    const result=await adjudicateMechanics(game(),measured,scope,rows,reviewer)
+    expect(result.signal).toBe('evaluator')
+    expect(simulationSignal(result.failures)).toBe('evaluator')
+    expect(measured.checks).toEqual([])
+    expect(result.experiments).toEqual(rows)
+  }
+  const wrongScore={...win,condition:{field:'score',op:'eq' as const,value:20}}
+  const contradiction=await adjudicateMechanics(game(),report(),{...scope,mechanics:[move,wrongScore]},
+    [motion,{...correct,actions:'right 10;b'}],reviewer)
+  expect(contradiction.signal).toBe('gameplay')
+  expect(contradiction.failures[0]).toContain('observed 0')
+})
+
+test('a short guess, missing observable, or wrong comparison is not a demonstrated gameplay defect',async()=>{
+  const negative=vi.fn<MechanicReview>().mockResolvedValue({decision:'game',experiments:[]})
+  const partial=await adjudicateMechanics(game(),report(),scope,[motion,short],negative)
+  expect(partial.signal).toBe('unverified')
+  expect(simulationSignal(partial.failures)).toBe('unverified')
+  const missing=await adjudicateMechanics(game(),report(),
+    {...scope,mechanics:[{...move,field:'s.unknown'},win]},[motion,correct],negative)
+  expect(missing.signal).toBe('unverified')
+  const compare=await adjudicateMechanics(game(),report(),scope,[motion,{...correct,comparison:'right 10;a;c'}])
+  expect(compare.signal).toBe('evaluator')
+  expect(compare.failures.length).toBeGreaterThan(0)
+})
+
+test('a generated comparison can omit a final action only after rechecking the exact terminal event',async()=>{
+  const loss={...win,control:'b' as const,rule:'Fault',field:'lost',effect:'lost' as const}
+  const probes=[{id:1,actions:'right 10;b',comparison:''}]
+  const measured=report()
+  const verified=await adjudicateMechanics(game('if(i.pressB&&s.x===10)lose();'),measured,{prompt,mechanics:[loss]},probes)
+  expect(verified.experiments[0].comparison).toBe('right 10')
+  expect(verified.failures).toEqual([])
+  expect(measured.checks[0].evidence).toContain('lost vs running')
+  const automatic=await adjudicateMechanics(game('if(tick===11)lose();'),report(),{prompt,mechanics:[loss]},probes)
+  expect(automatic.failures).toHaveLength(1)
+  expect(automatic.signal).toBe('unverified')
+})
+
+test('runtime faults or measured violations outweigh a second, malformed experiment',async()=>{
+  const broken=game()
+  broken.scripts[2].source="circle(300,200,30,'bad.color');"
+  for(const candidate of [broken,game('if(tick===2)win();')]){
+    const result=await adjudicateMechanics(candidate,report(),scope,[correct])
+    expect(result.signal).toBe('gameplay')
+    expect(simulationSignal(result.failures)).toBe('gameplay')
+    expect(result.failures).toHaveLength(2)
+  }
+})
+
+test('a denied action must fail because of the named key before blaming the game',async()=>{
+  const denial={prompt,mechanics:[{...win,effect:'blocked' as const,field:'score'}]}
+  const rows=[{id:1,actions:'a',comparison:'right;a'}]
+  const bad=await adjudicateMechanics(game('if(i.a)score(1);'),report(),denial,rows)
+  expect(bad.signal).toBe('gameplay')
+  for(const update of ['score(tick);','if(i.a&&s.x===0)score(1);']){
+    const inconclusive=await adjudicateMechanics(game(update),report(),denial,rows)
+    expect(inconclusive.signal).toBe('unverified')
+    expect(inconclusive.failures).toHaveLength(1)
+  }
+})
+
+test('a fatal collision at the finish needs a witness on that exact tick and condition',async()=>{
+  const loss:Mechanic={...win,control:'b',rule:'Lose even during a jump',field:'lost',effect:'lost'}
+  const probes=[{id:1,actions:'right 10;a+b',comparison:'right 10;a'}]
+  const candidate=game('if(i.a&&s.x===10)win();else if(i.b)lose();')
+  const measured=report()
+  const bad=await adjudicateMechanics(candidate,measured,{prompt,mechanics:[loss]},probes)
+  expect(bad.signal).toBe('gameplay')
+  expect(measured.runs).toBe(3)
+  expect(measured.checks).toEqual([])
+  const other=await adjudicateMechanics(candidate,report(),{prompt,
+    mechanics:[{...loss,condition:{field:'s.x',op:'eq',value:11}}]},probes)
+  expect(other.signal).toBe('unverified')
+  expect(other.failures).toHaveLength(1)
 })
 
 test('unambiguous controller syntax, missing comparisons and idle cycles are corrected without a model',async()=>{
@@ -118,6 +216,7 @@ test('the second replay shares the first simulation budget and provider errors p
   const measured=report(),result=await adjudicateMechanics(candidate,measured,{prompt,mechanics},rows,review)
   expect(review,result.failures.join(' ')).toHaveBeenCalledOnce()
   expect(result.failures.join(' ')).toContain('budget exceeded')
+  expect(result.signal).toBe('unverified')
   expect(measured.checks).toEqual([])
   const error=Error('review timeout')
   await expect(adjudicateMechanics(game(),report(),scope,[motion,short],async()=>{throw error})).rejects.toBe(error)

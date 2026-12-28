@@ -3,6 +3,8 @@ import test from 'node:test'
 import {metrics,score} from './bench62-report.mjs'
 import {cases} from './bench62-corpus.mjs'
 import {view} from './bench62-view.mjs'
+import {runPaths} from './bench62-run.mjs'
+import {breakdown,disagreements,transitions} from './bench63-comparison.mjs'
 import {chromium} from 'playwright'
 import {existsSync} from 'node:fs'
 
@@ -16,6 +18,52 @@ const result={...spec,status:'complete',terminal:true,version:1,mode:'autonomous
   firstPlayable:{early:true,version:1,costMicros:110000,elapsedMs:250,repairs:0},
   milestones:[{runs:6,frames:3,browser:frame,won:true,version:1,evidence:roles.map(role=>({role,passed:true,note:'OK'}))}]}
 const audit={runs:4,passed:true,checks:Array(4).fill({passed:true})}
+
+test('a repeat uses a separate folder and rejects ambiguous run identifiers',()=>{
+  assert.equal(runPaths().folder,'local-report/quality/bench62/')
+  assert.equal(runPaths('bench63').folder,'local-report/quality/bench63/')
+  for(const bad of ['',null,'../bench62','bench62 ','bench63/','BENCH62'])assert.throws(()=>runPaths(bad))
+})
+
+test('diagnosis comes from the server, not the wording of the stop message or an older saved draft',()=>{
+  const stopped={...result,status:'stopped',error:'Playtest failed after pressing Space.'}
+  const draft=score(spec,stopped,audit)
+  assert.equal(draft.diagnosis,'unknown')
+  assert(draft.hiddenPassIncomplete&&!draft.verified&&!draft.strict)
+  for(const diagnosis of ['gameplay','evaluator','implementation','presentation','unverified','service','budget','clarification']){
+    const r=score(spec,{...stopped,diagnosis},audit)
+    assert.equal(r.diagnosis,diagnosis)
+    assert(!r.verified&&!r.strict&&r.hiddenPassIncomplete)
+  }
+  for(const diagnosis of ['complete','toString',null,{}])assert.equal(score(spec,{...stopped,diagnosis},audit).diagnosis,'unknown')
+  assert.equal(score(spec,{...result,diagnosis:'gameplay'},audit).diagnosis,'complete')
+})
+
+test('missing drafts and unexecuted hidden scenarios are not counterexamples',()=>{
+  const incomplete=score(spec,{...result,status:'stopped',diagnosis:'evaluator'},audit,undefined,
+    {launched:true,passed:true,status:'won',score:spec.tests.at(-1)[2],presses:3,errors:[]})
+  const accepted=score(spec,result,{...audit,passed:false})
+  const missing=score(spec,{...result,saved:false,status:'stopped',diagnosis:'evaluator'},
+    {passed:false,runs:0,reason:'missing-game'})
+  const rows=[incomplete,accepted,missing]
+  assert.deepEqual(disagreements(rows),{measured:2,missed:1,hiddenPassIncomplete:1,hiddenMissComplete:1,
+    browserPassIncomplete:1,bothPassIncomplete:1,hiddenPassKeyboardMiss:0,hiddenMissKeyboardPass:0})
+  assert.deepEqual(breakdown(rows).evaluator,{count:2,playable:1,verified:0,hidden:2,measured:1,hiddenPassed:1,
+    hiddenMiss:0,launched:1,won:1,costUSD:.4})
+  assert(!accepted.strict&&accepted.verified&&accepted.hiddenMissComplete)
+  assert(!missing.hiddenPassIncomplete&&!missing.hiddenMiss&&!missing.hiddenMissComplete)
+})
+
+test('before and after transitions compare matched prompts, retaining absent games',()=>{
+  const a=score(spec,result,audit)
+  const b={...a,id:'other',prompt:'Other',verified:false,hiddenPassed:false}
+  const change=transitions([{...b,verified:true},{...a,verified:false,hiddenPassed:false}],[a,b])
+  assert.deepEqual(change.verified,{count:2,both:0,improved:1,declined:1})
+  assert.deepEqual(change.hiddenPassed,{count:2,both:0,improved:0,declined:1})
+  assert.equal(change.keyboardWon.count,0)
+  assert.throws(()=>transitions([a,a],[a,b]))
+  assert.throws(()=>transitions([a,b],[a,{...b,prompt:'Changed'}]))
+})
 
 test('first play is a checkpoint, never an extra charge or automatically a complete game',()=>{
   const first=score(spec,result,audit)
@@ -72,8 +120,9 @@ test('the manifest holds 500 distinct inputs and 800 independent checks',()=>{
 test('the offline report filters results without exposing markup from model output',
   {skip:!existsSync(chromium.executablePath())&&!process.env.PLAYWRIGHT_BROWSERS_PATH},async()=>{
     const rows=[{...score(spec,result,audit),title:'</script><script>throw Error(1)</script>'},
-      {...score(spec,{...result,status:'stopped'}),title:'Lunar',dimension:'3d'}]
-    const report={overall:metrics(rows),deployment:{site:'test',ai:'test'},failures:{simulation:1}}
+      {...score(spec,{...result,status:'stopped',diagnosis:'evaluator'},audit),id:'other',title:'Lunar',dimension:'3d'}]
+    const base={overall:metrics(rows),deployment:{site:'test',ai:'test'},disagreements:disagreements(rows)}
+    const report={...base,run:'bench63',previous:base,transitions:transitions(rows,rows),diagnoses:breakdown(rows),failures:{simulation:1}}
     const browser=await chromium.launch()
     try{
       const page=await browser.newPage({offline:true})
@@ -81,6 +130,14 @@ test('the offline report filters results without exposing markup from model outp
       page.on('pageerror',e=>errors.push(e.message))
       await page.setContent(view(report,rows))
       assert.equal(await page.locator('#cases details').count(),2)
+      assert.match(await page.locator('#name').innerText(),/63$/)
+      assert.match(await page.locator('#comparison').innerText(),/Cost total/)
+      await page.locator('#diagnosis').selectOption('evaluator')
+      assert.equal(await page.locator('#cases strong').innerText(),'Lunar')
+      await page.locator('#diagnosis').selectOption('')
+      await page.locator('#filter').selectOption('hiddenPassIncomplete')
+      assert.equal(await page.locator('#cases strong').innerText(),'Lunar')
+      await page.locator('#filter').selectOption('')
       assert.equal(await page.locator('#cases strong').first().innerText(),rows[0].title)
       await page.locator('#filter').selectOption('verified')
       assert.equal(await page.locator('#cases details').count(),1)

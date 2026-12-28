@@ -27,6 +27,15 @@ function render(saved:Partial<Milestone>,engine:BuildRecord['engine']='arena',jo
     quickLimit:100,context:{previous:0,omitted:0},track:noop,close:noop,onQuick:noop,onChange:noop}))
 }
 
+test.each([
+  ['evaluator','Test issue'],['gameplay','Gameplay issue reproduced'],['unverified','Check inconclusive'],
+  ['service','Service interruption'],['budget','Spending limit'],['implementation','Build issue'],
+] as const)('shows the trusted stop category %s independently of error text', (diagnosis,label)=>{
+  const html=render({},undefined,{index:0,phase:'verify',status:'stopped',diagnosis,error:'Check did not pass.'})
+  expect(html).toContain(label)
+  expect(html).toContain('Retry checks')
+  if(diagnosis!=='gameplay')expect(html).not.toContain('Gameplay issue reproduced')
+})
 test('browser evidence shows actual input, renderer, viewport and sampling time',()=>{
   const html=render({browser:frame,browserMs:2400,balance:adjusted})
   for(const label of ['Browser playtest','Click to move','960 × 540 · WebGL2','5 · 20 · 45','2,400 ms',

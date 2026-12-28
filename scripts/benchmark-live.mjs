@@ -1,6 +1,7 @@
 // The caller must enforce explicit live opt-in before entering this module.
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
+import {basename} from 'node:path'
 import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync,unlinkSync} from 'node:fs'
 import {setTimeout as wait} from 'node:timers/promises'
 import {request} from 'playwright'
@@ -23,6 +24,7 @@ export async function meteredBenchmark({root,cases,digest,slots=3,foreground=fal
   const lock=path('manifest')
   if(!existsSync(lock))writeFileSync(lock,JSON.stringify({digest,started:new Date().toISOString(),origin,cases},null,2),{flag:'wx'})
   assert.equal(read(lock).digest,digest,'Do not change this cohort during the run.')
+  assert.deepEqual(read(lock).cases,JSON.parse(JSON.stringify(cases)),'Prompt or test mismatch. Do not mix cohorts.')
   const unfinished=new Map()
   const queue=cases.filter(t=>{
     if(!existsSync(path(t.id)))return true
@@ -58,7 +60,7 @@ export async function meteredBenchmark({root,cases,digest,slots=3,foreground=fal
     const ctx=await context()
     // Recovery secrets are for randomly generated, private staging lab accounts
     // only. Never store the site's HTTP credentials or creator session cookies.
-    const credential='.tmp/bench62-'+digest.slice(0,12)+'-'+slot+'.temporary'
+    const credential='.tmp/'+basename(root)+'-'+digest.slice(0,12)+'-'+slot+'.temporary'
     const owned=unfinished.get(slot)??[]
     const resume=foreground&&existsSync(credential)
     assert(!owned.length||resume,'Missing recovery login. Do not resubmit this slot.')
@@ -115,10 +117,10 @@ export async function meteredBenchmark({root,cases,digest,slots=3,foreground=fal
               repairs,progress,recovery,firstPlayable,verificationCalls=0}=job
             // These counts are cumulative. The cost at first play and the
             // verification calls already belong to the job's total receipt.
-            row.events.push({seq,status,index,phase,calls,version,verifiedVersion,playableVersion,firstPlayable,
+            row.events.push({seq,status,index,phase,calls,version,verifiedVersion,playableVersion,firstPlayable,diagnosis:job.diagnosis,
               verificationCalls,costMicros,automaticCostMicros,unknown,repairs,progress,recovery,ms:Date.now()-start})
             Object.assign(row,{status,index,phase,calls,version,verifiedVersion,costMicros,automaticCostMicros,unknown,repairs,
-              mode:job.mode,firstPlayable,verificationCalls,plannerModel:job.plannerModel,
+              mode:job.mode,firstPlayable,verificationCalls,plannerModel:job.plannerModel,diagnosis:job.diagnosis,
               engine:job.engine??job.design?.assembly??'creative',format:job.design?.format,steps:job.design?.steps.length,
               title:job.design?.title,goal:job.design?.steps?.at(-1)?.check,mechanics:job.design?.mechanics,
               milestones:job.milestones,error:job.error,review:job.review,elapsedMs:job.updated-job.created})

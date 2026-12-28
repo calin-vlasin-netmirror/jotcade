@@ -48,6 +48,24 @@ test('inferred static facts stay in review rather than becoming impossible inter
     expect(reviewKind(line)).toBeUndefined()
 })
 
+test('an excluded timer stays an invariant without replacing active or negative probes',async()=>{
+  const exclusion='Fără alte puncte, fără mișcare automată sau timp limită.'
+  const prompt='Move right. '+exclusion+' Space works only when charged.'
+  const blocked={rule:'Block uncharged use',effect:'blocked',field:'s.used',control:'a',sourceId:3}
+  const service=plan({prompt,inferredPlan:true},[
+    {...move,quote:undefined,sourceId:1},
+    {rule:'No timer',sourceId:2,field:'score',control:'idle',effect:'cycle'},blocked,
+  ])
+  expect((await service.result).mechanics).toEqual([{...move,quote:'Move right.'},
+    {rule:blocked.rule,effect:'blocked',field:'s.used',control:'a',quote:'Space works only when charged.'}])
+  for(const sentence of [exclusion,'Fara miscare automata sau timp limita.', 'Fără limită de timp!',
+    'Fără timp limită.', 'No automatic movement or time limit.', 'No time limit.'])
+    expect(reviewKind(sentence)).toBe('invariant')
+  for(const sentence of ['Fără timp limită după start.', 'Fără mișcare automată sau timp limită până la poartă.',
+    'Fără limită de timp, dar pierzi după 10 secunde.', 'Cu timp limită.', 'No time limit before the first jump.'])
+    expect(reviewKind(sentence)).toBeUndefined()
+})
+
 test('the original planner call commits distinct rules, including an idle loss and a boundary loss',async()=>{
   const refs=[1,2,2,3,4,4]
   const service=plan(automatic,mechanics.map(({quote,...m},i)=>({...m,sourceId:refs[i]})),'finite',{constraints:[1,2,2,4]})

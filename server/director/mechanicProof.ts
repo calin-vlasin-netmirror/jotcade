@@ -4,18 +4,22 @@ import {compare,inputs,readState} from '../../src/creative/interactions'
 import type {PlaytestReport} from '../../src/creative/playtest'
 import type {CreativeProject} from '../../src/creative/types'
 import {isMechanics,MAX_MECHANICS,type Mechanic} from '../../src/director/mechanics'
+import {markSimulationSignal,type SimulationSignal} from '../creativeSignals'
 import type {MechanicExperiment} from './acceptance'
 
 const masks={any:255,idle:0,left:1,right:2,up:4,down:8,a:16,b:32,c:64,tap:128}
 const operators={lt:'<',lte:'≤',eq:'=',gte:'≥',gt:'>'}
 const wait=packFree(0)
-class Rejection extends Error {}
-function reject(reason:string):never{throw new Rejection(reason)}
+class Rejection extends Error {
+  constructor(message:string,readonly signal:SimulationSignal='unverified'){super(message)}
+}
+function reject(reason:string,signal?:SimulationSignal):never{throw new Rejection(reason,signal)}
 // Only a failed probe can be challenged. A fault in simulation, a missing
 // state value or a demonstrated rule violation must survive a second opinion.
 class ProbeFailure extends Rejection {}
 class ComparisonFailure extends ProbeFailure {}
-function badProbe(reason:string):never{throw new ProbeFailure(reason)}
+class WrongKey extends ProbeFailure {}
+function badProbe(reason:string,signal:SimulationSignal='evaluator'):never{throw new ProbeFailure(reason,signal)}
 
 export type ReplayBudget={ticks:number;work:number}
 
@@ -98,7 +102,7 @@ function experiment(m:Mechanic,probe:MechanicExperiment,play:ReturnType<typeof s
       else if(changed!==undefined&&(tick<run.tick||run.status==='running'))
         return evidence(tick,field+' '+initial+' → '+changed+' → '+initial+' while idle.')
     }
-    badProbe('Wait through a change and return of '+field+' to its starting value while running.')
+    badProbe('Wait through a change and return of '+field+' to its starting value while running.','unverified')
   }
   if(split<0)badProbe('The routes have identical inputs. Change the trigger in the comparison.')
   const a=play(active,field,m.condition?.field),b=play(other,field)
@@ -108,8 +112,14 @@ function experiment(m:Mechanic,probe:MechanicExperiment,play:ReturnType<typeof s
   const attempt=first(active,a.tick,mask)
   const alternate=first(other,b.tick,control==='idle'?255:mask)
   if(control!=='idle'&&attempt<0){
-    if(effect==='won'&&a.status==='won')reject('Victory occurred before the required '+control+' input.')
-    badProbe('Use '+control+' after the shared setup and before the game ends.')
+    const pressed=active.slice(0,a.tick).some(bits=>bits&mask)
+    if(effect==='won'&&a.status==='won'&&!pressed)
+      reject('Victory occurred before the required '+control+' input.','gameplay')
+    // A trigger shared by both routes does not establish its effect. It
+    // also does not mean that the game ended without the required input.
+    const message='Use '+control+' after the shared setup and before the game ends.'
+    if(!pressed&&a.status==='running'&&b.status==='running')throw new WrongKey(message,'evaluator')
+    badProbe(message)
   }
   if(control==='idle'&&alternate<0)badProbe('The comparison must play an input before the ending.')
   if(blocked&&alternate<0)badProbe('Attempt '+control+' in the comparison when it is allowed.')
@@ -130,25 +140,55 @@ function experiment(m:Mechanic,probe:MechanicExperiment,play:ReturnType<typeof s
         ' vs '+b.status+' at tick '+b.tick+(control==='idle'?'':', '+without.status+' without '+control)+'.'
       // A short route can be extended. Never trade a contradictory ending
       // (e.g. winning on a fatal hit) for a different, easier event.
-      if(a.status==='running'&&b.status!==effect&&without.status!==effect)badProbe(reason)
-      reject(reason)
+      if(a.status==='running'&&b.status!==effect&&without.status!==effect)badProbe(reason,'unverified')
+      // A loss instead of a win (or a second loss on a different path)
+      // could be a bad choice of route. Do not present this as a proven
+      // defect, or exchange it for an easier ending. A victory reached
+      // by waiting is independently observable on this candidate.
+      const idleWin=effect==='won'&&control!=='idle'&&((without.status==='won'&&omitted.every(bits=>bits===wait))||
+        (b.status==='won'&&other.every(bits=>bits===wait)))
+      // Freeze the exact route up to the deciding tick. If a fatal input
+      // loses on its own, but the game awards victory both with and without
+      // that hit on the winning move, the two outcomes disagree at the
+      // requested priority boundary. A loss at an earlier tick cannot count.
+      if(effect==='lost'&&mask!==0&&mask!==255&&a.status==='won'&&b.status==='won'&&a.tick===b.tick&&
+        attempt===a.tick-1&&split===attempt&&omitted[attempt]===other[attempt]&&(other[attempt]&255)){
+        const trigger=active.slice(0,a.tick)
+        trigger[attempt]=trigger[attempt]&~255|mask
+        const hit=play(trigger,field,m.condition?.field)
+        if(hit.status==='lost'&&hit.tick===a.tick&&(!m.condition||hit.ending!==undefined&&
+            compare(hit.ending,m.condition.op,m.condition.value)))
+          reject(reason+' The isolated hit lost on that same tick.','gameplay')
+      }
+      reject(reason,idleWin?'gameplay':'unverified')
     }
     if(effect==='won'&&control!=='idle'&&!omitted.every(bits=>bits===wait)&&!other.every(bits=>bits===wait)&&
-        play(Array<number>(a.tick).fill(wait),field).status==='won')reject('Idle play also won. Require the requested action for victory.')
+        play(Array<number>(a.tick).fill(wait),field).status==='won')reject('Idle play also won. Require the requested action for victory.','gameplay')
     let detail=''
     if(m.condition){
       const {field,op,value}=m.condition
       if(a.ending===undefined||!compare(a.ending,op,value))
-        reject('At '+effect+' tick '+a.tick+' expected '+field+' '+operators[op]+' '+value+', observed '+(a.ending??'missing')+'.')
+        reject('At '+effect+' tick '+a.tick+' expected '+field+' '+operators[op]+' '+value+', observed '+(a.ending??'missing')+'.',
+          a.ending===undefined?'unverified':'gameplay')
       detail=' The tested route ended with '+field+' = '+a.ending+' (required '+operators[op]+' '+value+').'
     }
-    if(bothWon)throw new ComparisonFailure('Both routes won. Removing '+control+' prevented victory. Change only the comparison.')
+    if(bothWon)throw new ComparisonFailure('Both routes won. Removing '+control+' prevented victory. Change only the comparison.','evaluator')
     return evidence(a.tick,a.status+' vs '+b.status+' at tick '+b.tick+'.'+detail,b.tick)
   }
   const before=a.values[split]
   if(before===undefined)reject('Initialize '+field+' as a numeric or boolean game value before the trigger.')
-  if(blocked&&a.values.slice(split).some(value=>value!==before))
-    reject('The denied action must leave '+field+' unchanged after the shared setup.')
+  if(blocked&&a.values.slice(split).some(value=>value!==before)){
+    // A timer or a second button can change a field during a bad test.
+    // Attribute the change to the game only if removing this trigger
+    // independently removes the effect on both routes. A swapped pair or
+    // incomplete setup still fails, but doesn't establish a contradiction.
+    const change=(values:(number|undefined)[],start:number)=>values.findIndex((v,i)=>i>start&&v!==before&&v!==undefined)
+    const at=change(a.values,attempt),allowed=change(b.values,alternate)
+    const stable=(values:(number|undefined)[],end:number)=>values.length>end&&values.slice(split,end+1).every(v=>v===before)
+    const demonstrated=at>=0&&allowed>=0&&stable(without.values,allowed)&&
+      stable(play(active.map((bits,i)=>i<split?bits:bits&~mask),field).values,at)
+    reject('The denied action must leave '+field+' unchanged after the shared setup.',demonstrated?'gameplay':'unverified')
+  }
   const start=control==='idle'?alternate:blocked?Math.max(attempt,alternate):attempt
   const last=Math.min(a.tick,b.tick,without.tick)
   for(let tick=start+1;tick<=last;tick++){
@@ -160,18 +200,19 @@ function experiment(m:Mechanic,probe:MechanicExperiment,play:ReturnType<typeof s
     if(proved)return evidence(tick,field+' '+before+' → '+x+' vs '+y+'.')
   }
   badProbe('Show '+effect+' on '+field+' after shared setup using '+control+'. Started at '+before+
-    ', observed '+(a.values[last]??'missing')+' vs '+(b.values[last]??'missing')+' at tick '+last+'.')
+    ', observed '+(a.values[last]??'missing')+' vs '+(b.values[last]??'missing')+' at tick '+last+'.','unverified')
 }
 
 /** Every frozen rule needs its own fresh, measured replay on this candidate.
  * Review labels, builder assertions and previous wins never supply evidence. */
 export function verifyMechanics(game:CreativeProject,report:PlaytestReport,mechanics:Mechanic[],experiments:MechanicExperiment[],
-  budget:ReplayBudget={ticks:0,work:0},onProbeFailure?:(id:number,comparisonOnly:boolean)=>void):string[]{
+  budget:ReplayBudget={ticks:0,work:0},onProbeFailure?:(id:number,comparisonOnly:boolean,wrongKey:boolean)=>void):string[]{
   if(!mechanics.length&&!experiments.length)return []
-  if(!isMechanics(mechanics))return ['Invalid mechanic contract. Use distinct rules and safe numeric, boolean or ending fields.']
+  if(!isMechanics(mechanics))return markSimulationSignal(['Invalid mechanic contract. Use distinct rules and safe numeric, boolean or ending fields.'],'evaluator')
   if(experiments.length>MAX_MECHANICS||experiments.some(p=>!Number.isInteger(p?.id)||p.id<1||p.id>mechanics.length))
-    return ['Supply one replay per mechanic using only the listed ids.']
+    return markSimulationSignal(['Supply one replay per mechanic using only the listed ids.'],'evaluator')
   const play=simulator(game,report,budget),seen=new Set<string>(),failures:string[]=[]
+  const signals=new Set<SimulationSignal>()
   for(const [index,m] of mechanics.entries()){
     const id=index+1,requirement='Mechanic '+id+' · '+m.effect
     try{
@@ -181,9 +222,13 @@ export function verifyMechanics(game:CreativeProject,report:PlaytestReport,mecha
       report.checks.push({origin:'proof',requirement,status:'matched',evidence})
       if(m.effect==='won')report.won=true
     }catch(error){
-      if(error instanceof ProbeFailure)onProbeFailure?.(id,error instanceof ComparisonFailure)
+      if(error instanceof ProbeFailure)onProbeFailure?.(id,error instanceof ComparisonFailure,error instanceof WrongKey)
+      signals.add(error instanceof Rejection?error.signal:'gameplay')
       failures.push(requirement+' · '+(error instanceof Rejection?error.message:'Simulation or drawing failed. Check both routes and ending screens.'))
     }
   }
-  return failures
+  // A single runtime fault or measured contradiction outweighs a bad
+  // probe. Claim evaluator-only failure only when every issue is known.
+  if(!failures.length)return failures
+  return markSimulationSignal(failures,signals.has('gameplay')?'gameplay':signals.has('unverified')?'unverified':'evaluator')
 }

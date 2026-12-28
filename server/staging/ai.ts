@@ -2,6 +2,7 @@ import { quotaName, productionBuild } from '../deploymentTarget'
 import {plannerModel} from './cloudPolicy'
 import { generateEdit, generatePreview, isEditBase, prepareRunnerEdit, PreviewError, ProviderResponseError, OutputLimitError } from '../openai'
 import { InvalidPlaytest } from '../creativeReview'
+import {simulationSignal} from '../creativeSignals'
 import {arenaPrompt} from '../../src/arena/project'
 import {effectiveRequest} from '../artDirection'
 import {arenaChat,arenaRequest,buildArena} from '../arenaDirector'
@@ -270,19 +271,31 @@ export default {
           // A fully metered but unusable AI output can use the existing
           // bounded recovery policy. The queue rechecks billing, version,
           // mode and attempt count. Never retry unknown delivery or refusals.
-          if(error instanceof OutputLimitError||error instanceof InvalidPlaytest){
-            const reason=error instanceof OutputLimitError?'The generated response reached its output limit.':'The AI playtest report was invalid.'
+          // Provenance is attached by the local verifier, never inferred from
+          // provider text. A broken test cannot authorize a new implementation.
+          const signal=simulationSignal(error)
+          if(error instanceof InvalidPlaytest||signal==='evaluator'||signal==='unverified'){
+            const uncertain=signal==='unverified'
+            const message=error instanceof InvalidPlaytest?'The AI playtest report was invalid.':
+              uncertain?'The test could not establish whether this action works.':
+              'The automated test was inconsistent or incomplete.'
+            return result({error:message+' Your last saved version is safe.',
+              diagnosis:uncertain?'unverified':'evaluator'},422)
+          }
+          if(error instanceof OutputLimitError){
+            const reason='The generated response reached its output limit.'
             const recover=(task.kind==='build'||task.kind==='repair'||task.kind==='verify')&&!task.engine&&meter!=='unknown'
-            return result({error:reason+' Your last saved version is safe.',...(recover?{rebuild:true}:{}),
-              ...(recover&&error instanceof OutputLimitError?{outputLimit:true}:{})},recover?422:502)
+            return result({error:reason+' Your last saved version is safe.',diagnosis:'implementation',
+              ...(recover?{rebuild:true,outputLimit:true}:{})},recover?422:502)
           }
           if(error instanceof PreviewError && (error.status===422||error.status===400||error.status===413))
             return result({error:error.message.slice(0,320),
+              diagnosis:signal??(task.kind==='contract'?'evaluator':'implementation'),
               // Other provider failures and unsupported requests are terminal.
               ...((task.kind==='build'||task.kind==='repair'||task.kind==='verify')&&error.status===422&&
                 (error.issue==='playtest'||error.issue==='no_change'||error.issue==='rules')?
                 {rebuild:true,diagnostic:repairDiagnostic(error)}:{})},error.status)
-          return result({error:error instanceof PreviewError&&error.issue==='format'?
+          return result({diagnosis:'service',error:error instanceof PreviewError&&error.issue==='format'?
             'The AI response had an invalid format. Your last saved version is safe.':
             error instanceof PreviewError&&error.issue==='incomplete'?'The AI response was incomplete. Your last saved version is safe.':
             error instanceof Error&&(/timeout|abort/i.test(error.name)||error instanceof PreviewError&&error.issue==='timeout')?

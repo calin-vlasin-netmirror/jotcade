@@ -7,9 +7,10 @@ import {readFileSync,renameSync,writeFileSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {buildSync} from 'esbuild'
+import {run as benchmark} from './bench62-run.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
-const directory=join(root,'local-report','quality','bench62')
+const directory=join(root,benchmark.folder)
 const bundle=buildSync({
   stdin:{resolveDir:root,contents:[
     "export {exploreGame} from './server/director/exploration'",

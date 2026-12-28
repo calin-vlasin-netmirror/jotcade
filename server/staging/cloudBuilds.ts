@@ -5,7 +5,7 @@ import type { DurableObjectStorage, SqlStorage, R2Bucket } from '@cloudflare/wor
 import {dedicatedEngine,isDedicated,nativeDimension,nativePlan,nativeSuggestion} from '../../src/director/engines'
 import {directorDoc} from './directorStore'
 import {MAX_CLOUD_BRIEF,isDesignMemory, isGameDesign, type DesignMemory,type GameDesign,type Witness} from '../../src/director/types'
-import {buildQuality,type BuildRecord,type RecentBuild} from '../../src/director/jobs'
+import {buildQuality,type BuildRecord,type RecentBuild,type BuildDiagnosis} from '../../src/director/jobs'
 import type {StudioUsage} from '../../src/admin-types'
 import type {Draft} from '../../src/projects'
 import {requiredProofs} from '../../src/director/requirements'
@@ -102,7 +102,8 @@ function save(db:SqlStorage,owner:string,job:Job,now:number,request:string|null=
     due=excluded.due,request=excluded.request,data=excluded.data`,
     job.id,owner,job.projectId??null,now,job.status,due,request,JSON.stringify(job))
 }
-function stop(db:SqlStorage,owner:string,job:Job,now:number,reason:string){
+function stop(db:SqlStorage,owner:string,job:Job,now:number,reason:string,diagnosis:BuildDiagnosis='service'){
+  job.diagnosis=diagnosis
   job.error=reason;job.status='stopped';delete job.pauseRequested
   save(db,owner,job,now)
   return undefined
@@ -258,7 +259,7 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
       job.fault=undefined
     }
   }else return fail('Choose an available build action.')
-  job.status='running';delete job.error
+  job.status='running';delete job.error;delete job.diagnosis
   save(db,owner,job,now)
   return present(job)
 }
@@ -303,7 +304,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
   if(automatic&&(kind!=='review'||job.resampled)){
     if(job.pauseRequested)return stop(db,owner,job,now,'Paused before further automatic work.')
     if(job.unknown)return stop(db,owner,job,now,'Check pending usage before retrying.')
-    if(expensiveRecovery(job))return stop(db,owner,job,now,'Automatic repairs cost more than twice the initial build for this step. Review the results before retrying.')
+    if(expensiveRecovery(job))return stop(db,owner,job,now,'Automatic repairs cost more than twice the initial build for this step. Review the results before retrying.','budget')
   }
   // The first verification belongs to the saved preview, even if its
   // contract had to be retried. Repeating a dispatched verification can
@@ -418,7 +419,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
   else job.unknown++
   if(job.status==='cancelled')return save(db,owner,job,now)
   if(row.request!==request||job.status!=='running')return
-  const reject=(reason:string)=>stop(db,owner,job,now,reason)
+  const reject=(reason:string,diagnosis?:BuildDiagnosis)=>stop(db,owner,job,now,reason,diagnosis)
   if(!billed&&!output.error)return reject('The provider did not confirm usage. Check usage before retrying.')
   if(!available(db,owner)||policy(db).paused)return reject('Cloud builds are paused.')
   const current=getBase(db,owner,job.projectId,job.version)
@@ -426,10 +427,14 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     return reject('Your draft changed while building. Open the latest version. No changes were overwritten.')
   if(output.error){
     const reason=output.error.slice(0,400)
+    // A failed measurement is never a reason to replace the playable
+    // version, even if an older worker also sent a generic rebuild flag.
+    if(output.diagnosis&&output.diagnosis!=='gameplay'&&output.diagnosis!=='implementation'&&output.diagnosis!=='presentation')
+      return reject(reason,output.diagnosis)
     if(!task.verificationOnly&&(task.kind==='build'||task.kind==='repair'||task.kind==='verify')&&output.rebuild===true&&billed&&
        scheduleRecovery(job,reason,output.diagnostic,output.outputLimit))return save(db,owner,job,now)
     if(output.rebuild&&job.recovery)job.recovery.reason=reason
-    return reject(reason)
+    return reject(reason,output.diagnosis??(output.rebuild?'implementation':'service'))
   }
   if(task.kind==='design'){
     if(!isGameDesign(output.design)||(job.engine&&!nativePlan(job.engine,output.design))||(job.format!=='auto'&&job.format!==output.design.format))
@@ -447,6 +452,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     delete job.autoRoute
     job.phase='build';delete job.revision
     if(job.mode==='professional'||job.pauseRequested||output.design.architecture?.conflicts.length)job.status='ready'
+    if(output.design.architecture?.conflicts.length)job.diagnosis='clarification'
     delete job.pauseRequested
   }else if(task.kind==='contract'){
     // This worker may attach new checks only. Never let it revise the
@@ -512,7 +518,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       if(requiredProofs(item).some(({effect,control},proof)=>effect!=='manual'&&
          !(pendingChallenge&&(effect==='survive'||effect==='won'&&control==='any'&&candidate.playtest.won))&&
          !candidate.witnesses?.some(w=>w.step===step&&w.proof===proof&&text(w.actions,200))))
-        return reject('The build did not return replay evidence for a required control. Your previous draft is safe.')
+        return reject('The build did not return replay evidence for a required control. Your previous draft is safe.','unverified')
     }
     if(!job.engine&&task.inferredPlan&&job.index===task.design.steps.length-1){
       const final=task.design.steps[job.index]
@@ -521,12 +527,12 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       // A semantic match, browser frames and one victory cannot substitute
       // for a missing negative control or a distinct defeat path.
       if(task.design.mechanics?.some(({effect},i)=>!measured('Mechanic '+(i+1)+' · '+effect)))
-        return reject('The final verification is missing independent mechanic evidence. Your previous draft is safe.')
+        return reject('The final verification is missing independent mechanic evidence. Your previous draft is safe.','unverified')
       const sample=candidate.responseProbe
       if(!measured('Prompt coverage')||final.check==='win'&&!measured('Repeatable victory')||
           final.check!=='play'&&(!measured('Visual response')||!sample||!text(sample.actions,200)||
             !Number.isSafeInteger(sample.tick)||sample.tick<1||sample.tick>600))
-        return reject('The final verification is missing evidence for the request, victory or controls. Your previous draft is safe.')
+        return reject('The final verification is missing evidence for the request, victory or controls. Your previous draft is safe.','unverified')
     }
     // Do not pay for another browser review of the same rejected game. A
     // missing challenge proof can be fixed with new evidence alone.
@@ -571,19 +577,20 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         job.review='The first view was inconclusive. Checking a second input sequence.'
         return save(db,owner,job,now)
       }
-      return reject('The visual review was inconclusive. Retry the review to keep the same playable candidate. '+visual.summary)
+      return reject('The visual review was inconclusive. Retry the review to keep the same playable candidate. '+visual.summary,'unverified')
     }
     if(!visual||visual.status==='unverified'||!Number.isSafeInteger(visual.frames)||visual.frames<2||
         !text(visual.summary,1200)||!Array.isArray(visual.issues))
-      return reject(visual?.summary||visual?.reason||'No browser evidence was returned. Retry this review.')
+      return reject(visual?.summary||visual?.reason||'No browser evidence was returned. Retry this review.',
+        visual?.reason==='capture'||visual?.reason==='provider'||visual?.reason==='timeout'?'service':'evaluator')
     if(visual.status==='passed'&&!isBrowserEvidence(visual.browser,draft.config,visual.frames,draft.responseProbe))
-      return reject('The player did not return verified browser frames. Retry this review to keep the same draft.')
+      return reject('The player did not return verified browser frames. Retry this review to keep the same draft.','unverified')
     if(visual.status==='passed'&&!job.engine&&job.index===design.steps.length-1){
       const expected=actionAnimation(task.prompt,draft.responseProbe,task.sampleAgain)
       const measured=visual.browser?.animation
       if(expected&&(!measured||measured.actions!==expected.actions||!text(measured.observation,200)||
         JSON.stringify(measured.ticks)!==JSON.stringify(expected.ticks)))
-        return reject('The requested animation needs a comparison against idle. The saved draft is safe.')
+        return reject('The requested animation needs a comparison against idle. The saved draft is safe.','unverified')
     }
     job.review=visual.summary
     if(visual.status==='repair'){
@@ -596,7 +603,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       job.retryFeedback=[visual.summary,...visual.issues].join('\n').slice(0,1400)
       if(already||repeatedReview(job,runtime,job.retryFeedback)){
         job.fault='visual'
-        return reject('The visual review still found a problem. '+job.retryFeedback.slice(0,300))
+        return reject('The visual review still found a problem. '+job.retryFeedback.slice(0,300),runtime?'gameplay':'presentation')
       }
       job.phase='repair'
     }else if(visual.status==='passed'){
@@ -703,6 +710,8 @@ export async function advanceBuild(storage:DurableObjectStorage,env:CloudEnv,sch
     const data=await response.json() as TaskOutput
     if(response.ok&&data)output={...data,rebuild:false}
     else if(typeof data?.error==='string')output={error:data.error,rebuild:response.status===422&&data.rebuild===true,
+      diagnosis:data.diagnosis===undefined?undefined:
+        ['gameplay','implementation','presentation','unverified','evaluator','service'].includes(data.diagnosis)?data.diagnosis:'service',
       diagnostic:text(data.diagnostic,480)?data.diagnostic:undefined,outputLimit:data.outputLimit===true}
   }catch{/* Do not blindly replay an interrupted provider call. */}
   storage.transactionSync(()=>finish(db,ticket,output,usage,Date.now()))

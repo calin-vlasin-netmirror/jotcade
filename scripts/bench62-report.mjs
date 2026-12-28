@@ -7,9 +7,10 @@ import {fileURLToPath} from 'node:url'
 import {cases,digest} from './bench62-corpus.mjs'
 import {classify,benchmarkEvidence,verifiedGameplay} from './bench57-stats.mjs'
 import {view} from './bench62-view.mjs'
+import {run,runPaths} from './bench62-run.mjs'
+import {breakdown,disagreements,indicators,labels as diagnoses,transitions} from './bench63-comparison.mjs'
 
-const folder='local-report/quality/bench62/'
-const read=name=>JSON.parse(readFileSync(folder+name+'.json','utf8'))
+const {folder}=run
 const n=(rows,key)=>rows.reduce((sum,row)=>sum+Number(row[key]??0),0)
 const pct=(a,b)=>b?+(100*a/b).toFixed(2):null
 const average=(a,b)=>b?+(a/1e6/b).toFixed(6):null
@@ -64,6 +65,7 @@ export function score(spec,raw,audit,explore,browser){
   return {id:spec.id,cohort:spec.cohort,dimension:spec.dimension,lang:spec.lang,
     difficulty:spec.complex?'complex':'standard',genre:spec.genre,
     engine:raw.engine,planner:raw.plannerModel,phase:raw.phase,status:raw.status,
+    ...indicators(raw,verified,hidden?audit:undefined,browser),
     saved:!!raw.saved,playable:proof.playableOnce,playableFirst:proof.playableWithoutRepair,
     playableMs:proof.firstPlayableMs,elapsedMs:raw.elapsedMs,verified,
     first:verified&&row.first,changed:row.changed,repairs:row.repairs,
@@ -96,6 +98,33 @@ const labels={environment:'Formatul decorului 3D',planning:'Plan respins',recove
   evidence:'Dovezi incomplete',dimension:'Format diferit',other:'Alte motive',clarification:'Clarificare'}
 const section=(name,value)=>'| '+[name,value.count,rate(value.playable,value.count),rate(value.first,value.count),
   rate(value.verified,value.count),rate(value.strict,value.count),money(value.perStartUSD)].join(' | ')+' |'
+function comparison(report){
+  if(!report.previous)return []
+  const before=report.previous,old=before.overall,current=report.overall
+  const pair=(label,key)=>'| '+[label,report.transitions[key].count,
+    report.transitions[key].both+report.transitions[key].declined,report.transitions[key].both+report.transitions[key].improved,
+    report.transitions[key].improved,report.transitions[key].declined].join(' | ')+' |'
+  return [
+    '## Aceleași prompturi, două rulări',
+    '',
+    'Prima rulare a folosit staging '+before.deployment.site+' și AI '+before.deployment.ai+'. Am păstrat prompturile, testele ascunse și definiția finalizării. Fiecare coloană numără jocuri. „Doar acum” și „Doar înainte” arată cum s-a schimbat rezultatul pentru aceleași cereri.',
+    '',
+    '| Indicator | Cazuri comune | Înainte | Acum | Doar acum | Doar înainte |',
+    '|:---|---:|---:|---:|---:|---:|',
+    pair('Prototip fără reparații','playableFirst'),pair('Prototip jucabil','playable'),
+    pair('Finalizat din prima','first'),pair('Finalizat automat','verified'),pair('Verificare strictă','strict'),
+    pair('4/4 teste ascunse','hiddenPassed'),
+    ...(report.transitions.keyboardWon.count?[pair('Victorie cu scor exact în Chromium','keyboardWon')]:[]),
+    '',
+    '| Cost OpenAI | Înainte | Acum |',
+    '|:---|---:|---:|',
+    ...[['Total','costUSD'],['Per prompt','perStartUSD'],['Per prototip jucabil','perPlayableUSD'],
+      ['Per joc finalizat','perVerifiedUSD']].map(([name,key])=>'| '+name+' | '+money(old[key])+' | '+money(current[key])+' |'),
+    '',
+    'Am găsit '+before.disagreements.hiddenPassIncomplete+' cazuri cu 4/4 teste ascunse trecute și fără finalizare în prima rulare și '+report.disagreements.hiddenPassIncomplete+' în cea nouă. Numărul de jocuri finalizate care au ratat cel puțin un test ascuns a evoluat de la '+before.disagreements.hiddenMissComplete+' la '+report.disagreements.hiddenMissComplete+'. Diferențele includ variația generării și toate modificările dintre versiuni.',
+    '',
+  ]
+}
 function markdown(report){
   const {overall:m,deployment,failures,dimension,difficulty,lang,cohort}=report
   const h=m.hidden,e=m.exploration
@@ -119,6 +148,7 @@ function markdown(report){
     '- Finalizări după reparații — '+m.afterRepairs+'. Finalizări după alte verificări — '+(m.additional-m.afterRepairs)+'.',
     '- Prototipuri jucabile fără verificare finală completă — '+report.draftsOnly+'.',
     '',
+    ...comparison(report),
     '## Cost OpenAI',
     '',
     '- Total înregistrat '+money(m.costUSD,6)+'. Media per prompt este '+money(m.perStartUSD)+'.',
@@ -133,10 +163,21 @@ function markdown(report){
     '',
     'Din '+quantity(h.planned,'scenarii')+', '+h.runs+' au putut fi executate, iar '+h.passedRuns+' au trecut. Un joc absent ori incompatibil nu primește puncte. Am păstrat criteriul inițial inclusiv pentru cazul cu rezultat contestat Lantern Market.',
     '',
+    '## Ce spune serverul și ce arată testele',
+    '',
+    '| Starea finală sau diagnosticul | Cazuri | Prototipuri | Cu teste ascunse | 4/4 trecute | Cel puțin un test ratat | Victorii în Chromium | Cost |',
+    '|:---|---:|---:|---:|---:|---:|---:|---:|',
+    ...Object.entries(report.diagnoses).map(([name,g])=>'| '+[diagnoses[name],g.count,g.playable,g.hidden,g.hiddenPassed,g.hiddenMiss,
+      g.launched?g.won+'/'+g.launched:'—',money(g.costUSD)].join(' | ')+' |'),
+    '',
+    'Cazurile fără joc compatibil nu intră în coloana testelor ratate. Diagnosticul vizează ultima operație. Testele ascunse rulează pe ultima versiune salvată, care poate fi mai veche decât încercarea respinsă. Un dezacord justifică o investigație. Cele patru scenarii nu acoperă toate cerințele vizuale sau de joc.',
+    '',
     ...(m.keyboard.eligible?[
       '## Tastatură în Chromium',
       '',
       'Am selectat cele '+quantity(m.keyboard.eligible,'trasee de victorie cu apăsări simple')+'. Am pornit '+quantity(m.keyboard.launched,'prototipuri')+' în playerul offline și am câștigat cu scorul exact în '+m.keyboard.passed+'. Dintre acestea, '+m.keyboard.alsoPassedHidden+' au trecut și toate cele patru simulări independente. Erori de rulare a testului — '+m.keyboard.errors+'.',
+      '',
+      'Prototipuri fără finalizare cu 4/4 simulări trecute și victorie în Chromium — '+report.disagreements.bothPassIncomplete+'. Prototipuri cu 4/4 simulări trecute, pornite în Chromium, fără victorie cu scor exact — '+report.disagreements.hiddenPassKeyboardMiss+'. Victorii în Chromium cu cel puțin o simulare ratată — '+report.disagreements.hiddenMissKeyboardPass+'.',
       '',
       'Tastatura reală din browser lasă timp între apăsări. Ritmul poate varia pe calculatorul de test. Un traseu nereușit nu dovedește că jocul este imposibil. Rezultatele nu modifică verificarea automată a platformei.',
       '',
@@ -162,7 +203,8 @@ function markdown(report){
     '',
   ].join('\n')
 }
-export function collect(partial=false){
+export function readOutcomes({folder},partial=false){
+  const read=name=>JSON.parse(readFileSync(folder+name+'.json','utf8'))
   const manifest=read('manifest')
   assert.equal(manifest.digest,digest)
   assert.deepEqual(manifest.cases,cases)
@@ -191,21 +233,35 @@ export function collect(partial=false){
     rows.push(score(t,row,audit[t.id],explore[t.id],keyboard[t.id]))
   }
   const overall=metrics(rows)
+  return {manifest,rows,ids,overall,finished}
+}
+export function collect(partial=false){
+  const {manifest,rows,ids,overall,finished}=readOutcomes(run,partial)
   if(partial)return {finished:rows.length,paidUSD:overall.costUSD,first:overall.first,verified:overall.verified,
-    playable:overall.playable,unknown:overall.unknown,failures:Object.fromEntries(Object.entries(
+    playable:overall.playable,unknown:overall.unknown,
+    diagnoses:Object.fromEntries(Object.entries(breakdown(rows)).map(([name,g])=>[name,g.count])),
+    failures:Object.fromEntries(Object.entries(
       by(rows.filter(r=>!r.verified),'cause')).map(([k,v])=>[k,v.count]))}
   assert.equal(rows.length,500)
-  const report={digest,deployment:manifest.deployment,started:manifest.started,finished,overall,
+  const report={run:run.name,digest,deployment:manifest.deployment,started:manifest.started,finished,overall,
+    diagnoses:breakdown(rows),disagreements:disagreements(rows),
     internal:n(rows,'strictInternal'),draftsOnly:rows.filter(r=>r.playable&&!r.verified).length,
     failures:Object.fromEntries(Object.entries(by(rows.filter(r=>!r.verified),'cause'))
       .sort((a,b)=>b[1].count-a[1].count).map(([k,v])=>[k,v.count])),
     ...Object.fromEntries(['dimension','lang','difficulty','cohort','planner','engine'].map(k=>[k,by(rows,k)]))}
+  if(run.name==='bench63'&&existsSync(runPaths('bench62').folder+'manifest.json')){
+    const previous=readOutcomes(runPaths('bench62'))
+    assert(![...ids].some(id=>previous.ids.has(id)),'A build ID was reused across runs')
+    report.previous={deployment:previous.manifest.deployment,overall:previous.overall,
+      disagreements:disagreements(previous.rows)}
+    report.transitions=transitions(rows,previous.rows)
+  }
   const keys=Object.keys(rows[0])
   writeFileSync(folder+'games.csv','\uFEFF'+[keys.join(','),...rows.map(row=>keys.map(k=>safe(row[k])).join(','))].join('\r\n'))
   writeFileSync(folder+'report.json',JSON.stringify(report,null,2)+'\n')
   writeFileSync(folder+'report.md',markdown(report))
   writeFileSync(folder+'index.html',view(report,rows))
-  return {overall,failures:report.failures}
+  return {overall,failures:report.failures,disagreements:report.disagreements}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   assert(process.argv.length===2||process.argv.length===3&&process.argv[2]==='--progress')

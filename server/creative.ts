@@ -26,6 +26,8 @@ import { applyCreative, compactProject, creativeSchema, defaultProps } from './c
 import {authorChecks} from '../src/creative/authorChecks'
 import {parseInteraction} from './creativeInteractions'
 import {fixedStageTiming,fixedVictoryRoute,playerVictory,proposedRoute,stageDiagnosis,winningWitness} from './creativeAlternatives'
+import {markSimulationSignal,simulationSignal} from './creativeSignals'
+import {finalScoreConstraint,reconcileTiming,reviewSignal} from './creativeReviewEvidence'
 import {checkPress} from './creativePress'
 import {inputNotes,chordTrial,withKeyCode,withArrowTaps} from './creativeControls'
 import {precisionChange,precisionRequest,applyPrecision} from './creativeTuning'
@@ -348,6 +350,14 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     }
   }
   // At most one dispute per operation, within the existing metered pool.
+  async function reviewPass(body:string){
+    try{return await pass(body)}
+    catch(error){
+      if(error instanceof PreviewError&&(error instanceof OutputLimitError||error.issue==='context'))
+        markSimulationSignal(error,'evaluator')
+      throw error
+    }
+  }
   let disputed=false
   const dispute:MechanicReview=async body=>{
     if(disputed||!complete||!components||timeLeft()<15000||
@@ -508,6 +518,10 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     }:await assemble()
     if(snapshot)delete candidate.audio
     const inherited=programmable?readComposition(request.project)?.tests??[]:[]
+    // Provisional saves include the builder's predictions before verification.
+    // Keep them pinned, but only a prior pass can establish a regression.
+    // Replay the base lazily in one bounded batch across all repair attempts.
+    let baselinePasses:Interaction[]|undefined
     const canRepairRoute=programmable&&!request.verificationOnly&&!request.creatorChecks.length&&!request.required.length&&
       !fixedVictoryRoute(request.victoryBrief??request.intent)
     let correctedWindow=canRepairRoute?trimTerminalWait(candidate):undefined
@@ -677,7 +691,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         if(probe.issues.length){
           repairReason='simulation'
           findings=probe.issues
-          problem=rememberRuntime(new PreviewError(422,'Playtest runtime failure.','rules'),findings[0],request.format)
+          problem=markSimulationSignal(rememberRuntime(new PreviewError(422,'Playtest runtime failure.','rules'),findings[0],request.format),'gameplay')
         }else if(layout){
           repairReason='prompt'
           findings=[layout]
@@ -685,12 +699,12 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         }else if(interactionError){
           repairReason='simulation'
           findings=interactions.filter(t=>!t.passed).map(t=>t.actions+' → '+t.outcome)
-          problem=rememberRuntime(new PreviewError(422,'Playtest runtime failure.','rules'),
-            findings.find(f=>f.includes('Simulation or drawing error'))??'',request.format)
+          problem=markSimulationSignal(rememberRuntime(new PreviewError(422,'Playtest runtime failure.','rules'),
+            findings.find(f=>f.includes('Simulation or drawing error'))??'',request.format),'gameplay')
         }else if(missedGoal){
           repairReason='prompt'
           findings=[trialFailure(missedGoal)+' at 30 ticks/second. Correct the gameplay to meet the explicit target from spawn.']
-          problem=new PreviewError(422,'Playtest behavior mismatch. deadline','rules')
+          problem=markSimulationSignal(new PreviewError(422,'Playtest behavior mismatch. deadline','rules'),'gameplay')
         }else{
           const reruns=playScenarios(project,failed)
           const evidence=previous.concat(traces,reruns.map(t=>'Replay '+t.test.name+': '+t.outcome))
@@ -698,6 +712,10 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           if(conflict)evidence.unshift('Builder assertion '+conflict.index+' conflicts with passed assertion '+conflict.other+
             ' on identical inputs. Keep both outcomes. If the request and code are correct, propose a retest of only the mistaken generated route from spawn. Preserve the field, operator and value. Never change gameplay to satisfy contradictory tests.')
           const brief=[request.intent,...request.history.map(turn=>turn.text)].join('\n')
+          const original=request.victoryBrief??request.creatorScope?.prompt??brief
+          const adjudicate=components&&!!request.creatorScope?.goal&&!request.creatorScope.deferred?.length
+          const endScore=adjudicate&&request.creatorScope?.goal==='win'&&!request.editing&&!request.verificationOnly&&
+            !request.required.length&&!request.creatorChecks.length&&!request.converting?finalScoreConstraint(original):undefined
           if(canRepairRoute&&pinned&&timeLeft()>5000){
             const hint=measuredPrediction(project,pinned,interactions,inherited,observations,probe)
             if(hint)evidence.unshift(hint)
@@ -716,7 +734,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             !readComposition(request.project)?.tests.some(t=>t.field==='won'&&t.op==='eq'&&t.value===1&&
               sameInputs(t.actions,interactions[winIndex].actions))
           const fixedWin=winIndex>=0&&(!(newGame||newEnding)||interactions.some((r,i)=>i!==winIndex&&!r.passed)||
-            fixedVictoryRoute(checkCandidate?request.victoryBrief??brief:brief))
+            (endScore===undefined&&fixedVictoryRoute(checkCandidate?request.victoryBrief??brief:brief)))
           if(pinned&&(newGame||newEnding)&&!fixedWin&&timeLeft()>5000){
             const witness=(winIndex>=0?winningWitness(project,winIndex,pinned,interactions,observations,drives,probe):undefined)
               ??proposedRoute(project,pinned,interactions)
@@ -733,11 +751,17 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           if(idle)evidence.unshift('Measured from spawn with no player input: '+idle.outcome+
             '. Use the actual terminal tick when testing un-timed defeat. Idle victory contradicts the survival objective. Preserve explicit timing.')
           const behavior=checkpoint?.measure?.(project)
-          const review=reviewRequest(request,project,probe,evidence,remaining,objective,combination,replayed.length?replayed:undefined,keyboard?.evidence,
-            stage?.absent?stage.index:undefined,behavior)
+          let review:ReturnType<typeof reviewRequest>
+          try{
+            review=reviewRequest(request,project,probe,evidence,remaining,objective,combination,replayed.length?replayed:undefined,keyboard?.evidence,
+              stage?.absent?stage.index:undefined,behavior)
+          }catch(error){
+            if(error instanceof PreviewError&&error.issue==='context')markSimulationSignal(error,'evaluator')
+            throw error
+          }
           if(components)reviewBytes=Math.max(20*1024,encoder.encode(review.body).length)
           let response
-          try{response=await pass(review.body)}
+          try{response=await reviewPass(review.body)}
           catch(error){
             // A truncated assessment says nothing about whether the game
             // needs rewriting. Retry the identical evidence once within the
@@ -748,14 +772,36 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             const wire=JSON.parse(review.body)
             wire.instructions+='\nCompress evidence to one short clause per requirement. Preserve all required tests, coverage IDs, experiments and problems.'
             wire.max_output_tokens=reserveReview+300
-            response=await pass(JSON.stringify(wire))
+            response=await reviewPass(JSON.stringify(wire))
             reason??='validation'
           }
-          const verdict=readReview(response,request.creatorScope)
+          let verdict=readReview(response,request.creatorScope)
+          const reviewOnly=adjudicate&&!keyboard?.gaps.length&&behavior?.animation?.status!=='failed'&&
+            interactions.every(t=>t.passed)&&!reruns.some(t=>t.result==='error'||t.result==='miss')
+          // A coverage omission or an inconclusive reading is a defect of
+          // the assessment. Recheck unchanged candidate bytes at most once.
+          // Keep every scenario the first reviewer supplied, even on retry.
+          if(reviewOnly&&!reviewRetried&&complete&&!review.partial&&timeLeft()>=15000&&
+            remaining>=encoder.encode(review.body).length+1024&&outputLeft(usage.outputTokens)>=reserveReview&&
+            reviewSignal(verdict,concerns(verdict,request.creatorScope,behavior))){
+            const first=verdict
+            const wire=JSON.parse(review.body)
+            wire.instructions+='\nReassess the unchanged game independently. Check each source passage, classify the requested goal, and cite measured behavior or actual rules. Distinguish missing evidence from a missing feature. Leave uncertain claims unverified. Do not invent tests to fill omissions.'
+            reviewRetried=true
+            verdict=readReview(await reviewPass(JSON.stringify(wire)),request.creatorScope)
+            verdict.tests=[...first.tests,...verdict.tests.filter(t=>!first.tests.some(p=>
+              p.actions===t.actions&&p.expect===t.expect&&p.score===t.score))]
+            reason??='validation'
+          }
           const checked=[...objective,...reruns]
           const newTests=verdict.tests.filter(t=>!checked.some(({test})=>
             test.actions===t.actions&&test.expect===t.expect&&test.score===t.score))
           let usedIdle=false
+          const retryTiming=adjudicate&&request.creatorScope?.goal==='win'&&
+            !editing&&!request.verificationOnly&&!request.artOnly&&!request.precision&&!request.converting&&
+            !request.creatorChecks.length&&!required.length&&!review.partial&&
+            verdict.checks.every(c=>c.status==='matched')&&!verdict.problems.length
+          const alternatives=replayed.filter(row=>row.status==='won').map(row=>row.actions)
           const fresh=playScenarios(project,newTests).map(t=>{
             const trial=checkDriveTime(t,drives,brief)
             const corrected=compareIdleLoss(trial,usedIdle?undefined:idle,request.victoryBrief??brief)
@@ -764,6 +810,11 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
               usedIdle=true
               probe.ticks+=trial.ticks
               probe.runs++
+            }
+            if(retryTiming&&timeLeft()>5000){
+              const measured=reconcileTiming(project!,corrected,alternatives,original,probe)
+              if(measured!==corrected)reason??='simulation'
+              return measured
             }
             return corrected
           })
@@ -775,6 +826,14 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           }
           const misses=all.filter(t=>t.result==='error'||t.result==='miss')
           const gaps=[...(keyboard?.gaps??[]),...concerns(verdict,request.creatorScope,behavior)]
+          const independentFault=!!keyboard?.gaps.length||behavior?.animation?.status==='failed'||
+            verdict.problems.length>0||verdict.checks.some(c=>c.status==='missing')
+          const inferred=components&&!!request.creatorScope
+          // A guessed route ending early is inconclusive. A measured victory
+          // with the wrong explicitly requested total is a real discrepancy.
+          const wrongScore=endScore!==undefined&&(replayed.some(t=>t.status==='won'&&t.score!==endScore)||
+            all.some(t=>t.status==='won'&&t.finalPoints!==undefined&&t.finalPoints!==endScore))
+          if(wrongScore)gaps.unshift('A measured victory did not award exactly '+endScore+' points. Keep the requested final score.')
           if(behavior?.animation?.status==='failed'){
             if(components&&behavior.boost?.status==='measured'&&!misses.length&&interactions.every(t=>t.passed)&&
               gaps.every(g=>reviewTopic([g])==='equipment motion'))gesture=behavior.animation
@@ -789,7 +848,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             // builder prediction. It must pass the same physical replay,
             // idle control and all original mechanic checks below. Never
             // replace a requested route, negative test or inherited check.
-            if(canRepairRoute&&winIndex>=0&&!misses.length&&interactions[winIndex].outcome.startsWith('Observed 0 ')){
+            if((canRepairRoute||endScore!==undefined)&&winIndex>=0&&!misses.length&&interactions[winIndex].outcome.startsWith('Observed 0 ')){
               const winning=verdict.experiments?.find(row=>request.creatorScope?.mechanics?.[row.id-1]?.effect==='won')
               const path=winning&&parseInteraction({...pinned[winIndex],actions:winning.actions})
               if(path&&!sameInputs(path.actions,pinned[winIndex].actions)&&
@@ -814,13 +873,18 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
               if(prior.field!==test.field&&!(observed.outcome.startsWith('Missing numeric')&&test.field.startsWith('s.')))continue
               rerun.set(index,test)
             }
-            const results=runInteractions(project,[...rerun.values()],()=>{probe.won=true})
+            const totals:number[]=[]
+            const results=runInteractions(project,[...rerun.values()],()=>{probe.won=true},undefined,
+              (frame,k)=>{totals[k]=frame.score})
+            let retestIndex=0
             for(const [index,test] of rerun){
               const result=results.shift()!
+              const points=totals[retestIndex++]
               probe.ticks+=result.ticks
               if(result.ticks)probe.runs++
               if(!result.passed)continue
               if((stage?.absent&&index===stage.index)||index===winIndex){
+                if(endScore!==undefined&&endScore!==points)continue
                 if(!playerVictory(project,test,result,probe))continue
                 // This proof belongs only to this candidate. A later repair
                 // must independently establish it against the original test.
@@ -837,7 +901,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           if(mismatches.length){
             // Gameplay cannot satisfy mutually exclusive outcomes with the
             // exact same inputs. Avoid spending another call rewriting it.
-            if(conflict)throw new PreviewError(422,'Composition: Inconsistent outcomes for identical controls.','rules')
+            if(conflict)throw markSimulationSignal(new PreviewError(422,'Composition: Inconsistent outcomes for identical controls.','rules'),'evaluator')
             repairReason='simulation'
             findings=[...mismatches.map(t=>stage?.absent&&t===interactions[stage.index]?
               'A predicted stage is absent. Do not add a fake stage or timer for a test. Keep the requested goal and provide a reachable player victory from spawn for independent verification.':
@@ -848,6 +912,30 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             const missed=mismatches[0]
             const field=missed.field.startsWith('s.')?'counter':missed.field
             problem=new PreviewError(422,['Playtest behavior mismatch. interaction',field,missed.actions,missed.outcome,phases[0]??'',missed.ticks].join('|'),'rules')
+            const failures=interactions.flatMap((run,i)=>
+              !run.passed&&run.outcome!=='Simulation budget reached.'&&pinned?.[i]?[pinned[i]]:[])
+            const creatorMiss=failures.some(test=>request.creatorChecks.some(old=>sameCheck(old,test)))
+            const inheritedMiss=failures.some(test=>inherited.some(old=>sameCheck(old,test)))
+            if(inheritedMiss&&!creatorMiss&&!baselinePasses&&request.project&&project!==request.project&&timeLeft()>5000){
+              const prior=runInteractions(request.project,inherited)
+              baselinePasses=inherited.filter((_,i)=>prior[i]?.passed)
+            }
+            const regression=inheritedMiss&&failures.some(test=>baselinePasses?.some(old=>sameCheck(old,test)))
+            const measuredFault=creatorMiss||regression||wrongScore||misses.some(t=>t.result==='error')
+            if(!measuredFault&&endScore!==undefined&&mismatches.every(t=>
+              t.field==='score'&&observations[interactions.indexOf(t)]?.status==='won'&&
+              observations[interactions.indexOf(t)]?.score===endScore)){
+              throw markSimulationSignal(problem,'evaluator')
+            }
+            // A failing model prediction by itself is not permission to
+            // regenerate gameplay. Require an author check or a separately
+            // observed defect. Never turn unresolved tests into a pass.
+            const corroborated=misses.some(t=>mismatches.some(run=>sameInputs(t.test.actions,run.actions)&&
+              run.field===t.test.expect&&t.test.expect==='won'&&pinned?.[interactions.indexOf(run)]?.value===1))
+            if(!measuredFault&&!independentFault&&(inheritedMiss||inferred&&!corroborated))
+              throw markSimulationSignal(problem,'unverified')
+            if(measuredFault)markSimulationSignal(problem,'gameplay')
+            else if(corroborated)markSimulationSignal(problem,'unverified')
           }else if(!misses.length&&!gaps.length){
             if((revised||playerProof)&&pinned&&!request.artOnly){
               storeRetest(project,playerProof?pinned.map((t,i)=>i===playerProof.index?playerProof.test:t):pinned)
@@ -880,6 +968,9 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             }
             findings=failures
             problem=new PreviewError(422,'Playtest requirement mismatch. '+failures[0].slice(0,260),'rules')
+            const signal=simulationSignal(failures)
+            if(signal)markSimulationSignal(problem,signal)
+            if(signal==='evaluator'||signal==='unverified')throw problem
             repairReason='simulation'
           }else{
             repairReason=gaps.length?'prompt':'simulation'
@@ -887,10 +978,20 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             if(behavior?.boost?.status==='measured'&&behavior.winningRoute&&gaps.length)
               findings.unshift('Measured. '+behavior.boost.evidence+' Victory also passed. Preserve the working simulation. For missing visible actions animate actual equipment with the active timer, using existing draw coordinates and API. A glow alone is insufficient.')
             problem=new PreviewError(422,gaps.length?'Playtest prompt mismatch. '+reviewTopic(gaps):missedScenario(misses[0]),'rules')
+            const issue=reviewOnly&&reviewSignal(verdict,gaps)
+            if(wrongScore||misses.some(t=>t.result==='error'))markSimulationSignal(problem,'gameplay')
+            else if(issue)throw markSimulationSignal(problem,issue)
+            else if(endScore!==undefined&&misses.length&&misses.every(t=>
+              t.status==='won'&&t.finalPoints===endScore&&t.test.expect==='score'&&t.test.score!==endScore)){
+              throw markSimulationSignal(problem,'evaluator')
+            }else if(misses.length&&!independentFault&&inferred)throw markSimulationSignal(problem,'unverified')
           }
           for(const t of misses){
             if(!failed.some(f=>f.actions===t.test.actions&&f.expect===t.test.expect&&f.score===t.test.score))failed.push(t.test)
           }
+          // playScenarios can check four pinned cases per batch. Never let
+          // a second assessment push an earlier failure out of that batch.
+          if(failed.length>4)throw problem
         }
       }
       if(!problem)throw Error('Missing playtest result')

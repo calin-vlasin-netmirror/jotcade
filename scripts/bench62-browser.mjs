@@ -8,8 +8,9 @@ import {existsSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
 import {strFromU8,unzipSync} from 'fflate'
 import {build} from 'esbuild'
 import {cases,digest} from './bench62-corpus.mjs'
+import {run as benchmark} from './bench62-run.mjs'
 
-const folder='local-report/quality/bench62/'
+const {folder}=benchmark
 const read=name=>JSON.parse(readFileSync(folder+name+'.json','utf8'))
 const partial=process.argv[2]==='--progress'
 assert(process.argv.length===(partial?3:2))

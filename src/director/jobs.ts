@@ -2,6 +2,8 @@ import type { DesignMemory, GameDesign } from './types'
 export type BuildPhase = 'design'|'build'|'contract'|'verify'|'review'|'repair'
 export type BuildMode = 'professional'|'autonomous'
 export type BuildStatus = 'running'|'ready'|'stopped'|'complete'|'cancelled'
+/** Origin of a stop, determined by the verifier and queue, never by model prose. */
+export type BuildDiagnosis='gameplay'|'implementation'|'presentation'|'evaluator'|'unverified'|'budget'|'service'|'clarification'
 export type ResponseProbe={actions:string;tick:number}
 export type ArtRole='player'|'enemy'|'obstacle'|'item'|'goal'
 export type ArtEvidence={
@@ -21,6 +23,7 @@ export type Milestone = {
   browserMs?:number; evidence?:{role:string;passed:boolean;note:string}[]
 }
 export type BuildRecord = {
+  diagnosis?:BuildDiagnosis
   verificationOnly?:boolean
   engine?:import('./engines').DedicatedEngine
   id:string; seq:number; mode:BuildMode; status:BuildStatus; phase:BuildPhase

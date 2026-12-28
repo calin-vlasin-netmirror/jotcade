@@ -18,7 +18,7 @@ export function reviewKind(quote:string){
   if(/^(?:art direction|visual style|stil vizual|directie artistica)[: ]+[\p{L} -]{1,48}$/u.test(q)&&
     !/\b(?:when|until|after|if|before|while|cand|pana|dupa|daca|la|inainte|on|and|si)\b/.test(q))
     return 'art direction'
-  if(/^(?:no (?:other )?(?:scoring|automatic (?:movement|motion)|timer)(?:(?:, | or | and )(?:automatic (?:movement|motion)|timer|scoring))*|fara (?:alte puncte|miscare automata|cronometru)(?:(?:, | sau | si )(?:fara )?(?:miscare automata|cronometru|timp|timer))*)$/.test(q))
+  if(/^(?:no (?:other )?(?:scoring|automatic (?:movement|motion)|timer|time limit)(?:(?:, | or | and )(?:automatic (?:movement|motion)|timer|time limit|scoring))*|fara (?:alte puncte|miscare automata|cronometru|timer|timp limita|limita de timp)(?:(?:, | sau | si )(?:fara )?(?:miscare automata|cronometru|timp(?: limita)?|limita de timp|timer))*)$/.test(q))
     return 'invariant'
   if(/^(?:one (?:key )?press per action(?:, no timer(?: or automatic movement)?)?|o apasare (?:per|pentru fiecare) actiune)$/.test(q))
     return 'press and hold'

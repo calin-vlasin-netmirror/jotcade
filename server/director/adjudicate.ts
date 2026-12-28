@@ -5,6 +5,7 @@ import type {CreativeProject} from '../../src/creative/types'
 import type {Mechanic} from '../../src/director/mechanics'
 import {experimentSchema,readExperiment,replayInstructions} from '../creativeReview'
 import {sameInputs} from '../creativeTestRepair'
+import {simulationSignal} from '../creativeSignals'
 import {structuredBody} from '../openai'
 import type {CreatorScope,MechanicExperiment} from './acceptance'
 import {verifyMechanics} from './mechanicProof'
@@ -19,14 +20,32 @@ function commands(raw:string){
   return inputs(clean)?clean:raw
 }
 
-function normalize(row:MechanicExperiment,m:Mechanic){
-  const actions=commands(row.actions)
+// If the generated experiment pressed a different single button in an
+// otherwise identical test, exercise the frozen binding. Never substitute
+// a setup, chord, held input, negative case or a demonstrated bad ending.
+function correctTrigger(actions:string,comparison:string,m:Mechanic){
+  if(!['change','increase','decrease','won'].includes(m.effect)||
+     !['left','right','up','down','a','b','c'].includes(m.control))return actions
+  const parts=actions.split(';')
+  const last=parts.pop()!.trim()
+  if(!/^(left|right|up|down|a|b|c)(?: +1)?$/i.test(last))return actions
+  const setup=parts.join(';')
+  if(!sameInputs(comparison,setup||'wait'))return actions
+  const proposed=[...parts,m.control].join(';')
+  const before=inputs(actions),after=inputs(proposed)
+  if(!before||!after||proposed.length>200||before.length!==after.length)return actions
+  return proposed
+}
+
+function normalize(row:MechanicExperiment,m:Mechanic,wrongKey:boolean){
+  let actions=commands(row.actions)
   let comparison=commands(row.comparison)
+  if(wrongKey)actions=correctTrigger(actions,comparison,m)
   // A cycle has just one idle path. An empty or repeated control route
   // for a state change can omit the final named button, leaving the exact
   // setup intact. The verifier pads it with wait to the same deadline.
   if(m.effect==='cycle'&&inputs(comparison)?.every(step=>!(step.bits&255)))comparison=''
-  if(['increase','decrease','change'].includes(m.effect)&&m.control!=='idle'&&
+  if(['increase','decrease','change','won','lost'].includes(m.effect)&&m.control!=='idle'&&
     (!comparison||sameInputs(actions,comparison))&&inputs(actions)){
     const steps=actions.split(';')
     const last=steps.pop()!.trim().toLowerCase().split(' ')[0]
@@ -64,18 +83,20 @@ export async function adjudicateMechanics(game:CreativeProject,report:PlaytestRe
   const mechanics=scope.mechanics??[],budget={ticks:0,work:0}
   function run(rows:MechanicExperiment[]){
     const measured:PlaytestReport={...report,checks:[],ticks:0,runs:0}
-    const failedIds:number[]=[],comparisonOnly:number[]=[]
-    const failures=verifyMechanics(game,measured,mechanics,rows,budget,(id,locked)=>{
+    const failedIds:number[]=[],comparisonOnly:number[]=[],wrongKeys:number[]=[]
+    const failures=verifyMechanics(game,measured,mechanics,rows,budget,(id,locked,wrongKey)=>{
       failedIds.push(id)
       if(locked)comparisonOnly.push(id)
+      if(wrongKey)wrongKeys.push(id)
     })
     report.ticks+=measured.ticks
     report.runs+=measured.runs
-    return {rows,measured,failedIds,comparisonOnly,failures,disputed:failures.length>0&&failures.length===failedIds.length}
+    return {rows,measured,failedIds,comparisonOnly,wrongKeys,failures,disputed:failures.length>0&&failures.length===failedIds.length}
   }
   let replay=run(experiments)
   if(replay.disputed){
-    const local=experiments.map(row=>replay.failedIds.includes(row.id)?normalize(row,mechanics[row.id-1]):row)
+    const local=experiments.map(row=>replay.failedIds.includes(row.id)&&!replay.comparisonOnly.includes(row.id)?
+      normalize(row,mechanics[row.id-1],replay.wrongKeys.includes(row.id)):row)
     if(local.some((row,i)=>row!==experiments[i]))replay=run(local)
   }
   if(replay.disputed&&review){
@@ -106,5 +127,6 @@ export async function adjudicateMechanics(game:CreativeProject,report:PlaytestRe
       evidence:'The corrected controller tests passed every original mechanic on the unchanged game.',
     })
   }
-  return {failures:replay.failures,experiments:replay.rows}
+  const signal=simulationSignal(replay.failures)
+  return {failures:replay.failures,experiments:replay.rows,...(signal?{signal}:{})}
 }

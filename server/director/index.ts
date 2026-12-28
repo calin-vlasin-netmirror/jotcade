@@ -4,6 +4,7 @@ import {creativeLimits} from '../../src/creative/limits'
 import {isGameDesign,type DesignMemory,type GameDesign,type Witness} from '../../src/director/types'
 import {requiredProofs} from '../../src/director/requirements'
 import {generateCreative,prepareCreative} from '../creative'
+import {markSimulationSignal,simulationSignal} from '../creativeSignals'
 import {interactionFailure} from '../interactionFailure'
 import {repairAdvice} from '../creativeBindings'
 import {rememberFailure} from '../creativeRepair'
@@ -256,7 +257,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
       if(speed){
         if(speed.status==='failed'){
           gateFailure='Space did not produce the requested speed advantage. '+speed.evidence
-          return [gateFailure]
+          return markSimulationSignal([gateFailure],'gameplay')
         }
         report.checks.push({origin:'proof',requirement:'Speed boost',status:speed.status==='measured'?'matched':'unverified',evidence:speed.evidence})
         if(speed.status==='measured')proofs.push(speed.evidence)
@@ -267,7 +268,9 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
         const {failures}=decision
         experiments=decision.experiments
         if(failures.length){
-          gateFailure='A requested mechanic failed independent replay. Check the required action and its counterexample.'
+          gateFailure=decision.signal==='evaluator'?'The proposed test did not isolate the required action.':
+            decision.signal==='unverified'?'The available replays could not confirm the action and its counterexample.':
+            'A requested mechanic failed independent replay. Check the required action and its counterexample.'
           return failures
         }
         // These newly exercised controls can witness the other gates too.
@@ -285,7 +288,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
         exploreGame(game,report,input.editing&&!input.repair?input.base?.creative:undefined,input.prompt):undefined
       if(explored?.failure){
         gateFailure=explored.failure
-        return [gateFailure]
+        return markSimulationSignal([gateFailure],'gameplay')
       }
       if(explored?.winning)extra.push(explored.winning)
       if(explored?.losing)routes.push(explored.losing)
@@ -296,7 +299,9 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
         const win=proveVictory(game,report,[...extra,...routes,...(input.witnesses??[]).map(w=>w.actions)],simple)
         if(!win.ok){
           gateFailure='Victory check. '+win.diagnostic
-          return [gateFailure]
+          return markSimulationSignal([gateFailure],
+            win.reason==='simulation'||win.reason==='automatic'||win.reason==='missing'||
+              win.reason==='trivial'&&!input.inferredPlan?'gameplay':'unverified')
         }
         extra.push(win.actions)
         proofs.push(win.evidence)
@@ -350,7 +355,11 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
   }catch(error){
     if(!(error instanceof PreviewError))throw error
     const prefix='Step '+(input.index+1)+'. '
-    const failed=(message:string)=>rememberFailure(new PreviewError(422,prefix+message,'playtest'),error,input.design.format)
+    const failed=(message:string)=>{
+      const wrapped=rememberFailure(new PreviewError(422,prefix+message,'playtest'),error,input.design.format)
+      const signal=simulationSignal(error)
+      return signal?markSimulationSignal(wrapped,signal):wrapped
+    }
     if(error.issue==='no_change')
       throw failed('No playable change was found. Implement the requested behavior in the current game files.')
     if(error.issue!=='rules')throw error

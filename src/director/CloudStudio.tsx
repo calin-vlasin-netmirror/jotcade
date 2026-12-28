@@ -154,13 +154,26 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
 }
 
 const usd=(micros:number)=>'$'+(micros/1_000_000).toFixed(4)
+const diagnosisLabel={
+  gameplay:'Gameplay issue reproduced',
+  implementation:'Build issue',
+  presentation:'Visual issue',
+  evaluator:'Test issue',
+  unverified:'Check inconclusive',
+  service:'Service interruption',
+  budget:'Spending limit',
+  clarification:'Decision needed',
+} satisfies Record<NonNullable<BuildRecord['diagnosis']>,string>
 
 function BuildProblem({record}:{record:BuildRecord}){
   const reason=record.recovery?.reason
   const previous=record.status==='stopped'&&reason&&!record.error?.includes(reason)?reason:undefined
   return <>
     {previous&&<p className="cb-finding"><strong>Previous attempt</strong> {previous}</p>}
-    {record.error&&<p className="cb-warning">{previous&&<strong>Why Studio paused </strong>}{record.error}</p>}
+    {record.error&&<p className="cb-warning">
+      {record.status==='stopped'&&record.diagnosis?<><strong>{diagnosisLabel[record.diagnosis]}</strong><br/></>:
+        previous&&<strong>Why Studio paused </strong>}{record.error}
+    </p>}
   </>
 }
 

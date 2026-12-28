@@ -159,7 +159,7 @@ test('cloud only flags a confirmed gameplay failure for rebuilding and never reu
   const id=crypto.randomUUID()
   const failed=await request(id)
   expect(failed.status).toBe(422)
-  expect(await failed.json()).toMatchObject({rebuild:true,error:expect.stringMatching(/Waiting also reached victory/)})
+  expect(await failed.json()).toMatchObject({diagnosis:'gameplay',rebuild:true,error:expect.stringMatching(/Waiting also reached victory/)})
   expect(JSON.parse(failed.headers.get('X-Jotcade-Metering')!)).toMatchObject({inputTokens:2000,outputTokens:340})
   expect((await request(id)).status).toBe(409)
   const malformed=await request(crypto.randomUUID(),{recovery:' '})
@@ -171,7 +171,7 @@ test('cloud only flags a confirmed gameplay failure for rebuilding and never reu
 })
 
 test.each(['cap','unknown-cost','content_filter','unknown','failure','invalid-review'])(
-  'cloud build only recovers metered output limits and invalid generated reviews (%s)',async scenario=>{
+  'cloud build can retry metered generation limits but cannot authorize a rewrite on invalid review (%s)',async scenario=>{
     const {provider,env}=setup()
     const design={title:'Launch',concept:'Lift off',controls:'Space',goal:'Reach orbit',format:'2d',audio:'Silent',
       art:'Sky',constraints:[],roles:[{role:'gameplay',brief:'Launch'},{role:'qa',brief:'Test'}],
@@ -193,9 +193,13 @@ test.each(['cap','unknown-cost','content_filter','unknown','failure','invalid-re
       body:JSON.stringify({kind:'build',prompt:'Press Space to win.',design,index:0,format:'2d'})
     }),env)
     const data=await response.json()
-    if(scenario==='cap'||scenario==='invalid-review'){
+    if(scenario==='invalid-review'){
       expect(response.status).toBe(422)
-      expect(data).toMatchObject({rebuild:true,error:expect.stringMatching(scenario==='cap'?/output limit/:/playtest report/)})
+      expect(data).toMatchObject({diagnosis:'evaluator',error:expect.stringMatching(/playtest report/)})
+      expect(data).not.toHaveProperty('rebuild')
+    }else if(scenario==='cap'){
+      expect(response.status).toBe(422)
+      expect(data).toMatchObject({diagnosis:'implementation',rebuild:true,error:expect.stringMatching(/output limit/)})
     }else{
       expect(response.status).toBe(502)
       expect(data).not.toHaveProperty('rebuild')

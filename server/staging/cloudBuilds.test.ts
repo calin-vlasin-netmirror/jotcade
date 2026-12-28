@@ -151,6 +151,36 @@ function fixture(allowance?:number){
 
 const preview:Candidate={...original,provisional:true,playtest:{...original.playtest,status:'partial',
   won:false,runs:5,checks:original.playtest.checks.filter(c=>c.requirement==='Visual response')}}
+test.each(['unverified','evaluator','service','unexpected'])('a %s result cannot spend on an automatic rebuild or discard a checkpoint',async diagnosis=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:preview})
+  const before=await stats()
+  await advance({error:'The check failed.',diagnosis,rebuild:true,diagnostic:'private observation'})
+  const paused=await job('status',{id})
+  expect(paused).toMatchObject({index:0,phase:'verify',status:'stopped',playableVersion:1,
+    diagnosis:diagnosis==='unexpected'?'service':diagnosis})
+  expect(JSON.stringify(paused)).not.toContain('private observation')
+  expect(paused.recovery).toBeUndefined()
+  expect((await advance()).calls).toBe(0)
+  expect((await stats()).ledger).toHaveLength(before.ledger.length+1)
+  expect((await stats()).revisions).toEqual(before.revisions)
+  expect((await job('retry',{id,seq:paused.seq})).diagnosis).toBeUndefined()
+  expect((await advance({candidate:original})).task).toMatchObject({kind:'verify',base:original.config})
+  await advance(passed)
+  expect((await job('status',{id})).status).toBe('complete')
+})
+test('a trusted gameplay contradiction still permits scoped recovery under the original budget',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:preview})
+  await advance({error:'The check failed.',diagnosis:'gameplay',rebuild:true})
+  expect(await job('status',{id})).toMatchObject({phase:'build',status:'running',playableVersion:1,recovery:{attempt:1}})
+  await advance({error:'The check failed.',diagnosis:'gameplay',rebuild:true})
+  expect(await job('status',{id})).toMatchObject({status:'stopped',diagnosis:'gameplay',playableVersion:1})
+})
 test('a stale quick tab cannot reuse an empty cursor during or after a cloud save',async()=>{
   const {call,job,advance,stats}=fixture()
   const thread=crypto.randomUUID()
