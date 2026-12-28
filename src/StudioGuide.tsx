@@ -24,7 +24,7 @@ export function StudioGuide({creative,existing,close}:AssistProps) {
         {creative && <><dt><ClipboardList aria-hidden="true"/>Tools → Plan</dt>
           <dd>Get a written plan to review before building. Turn off Search web to use this option.</dd></>}
         <dt><WandSparkles aria-hidden="true"/>Prompt builder</dt>
-        <dd>Start with your idea. Link events to outcomes to explain how rules interact. You can revise the prompt without using credits.</dd>
+        <dd>Start with your idea. Link events to outcomes to explain how rules interact. You can revise the prompt without using AI.</dd>
         <dt><Sparkles aria-hidden="true"/>{build}</dt>
         <dd>Turn your message into a playable {existing?'edit':'game'}. Leave the box empty after a discussion to build from the reply.</dd>
         <dt><Gamepad2 aria-hidden="true"/>Preview and publish</dt>
@@ -86,7 +86,7 @@ export function PromptBuilder({existing,switchForRules,close,prompt,parts,limit,
     </label>
   return <Modal title="Prompt builder" close={close}>
     <div className="builder-body">
-      <p>Fill in the parts you know. You can review the message in Chat before using any credits.</p>
+      <p>Fill in the parts you know. You can review the message in Chat before using AI.</p>
       {(existing?editFields:createFields).map(field)}
       <details open={rulesOpen} onToggle={e=>showRules(e.currentTarget.open)}>
         <summary>Link game rules <small>{values[4]||values[5]?'Added':'Optional'}</small></summary>

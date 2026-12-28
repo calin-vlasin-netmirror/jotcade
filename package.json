@@ -114,6 +114,7 @@
     "check": "npm run build && npm test && npm run test:e2e"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@cloudflare/puppeteer": "^3.0.0",
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource-variable/outfit": "^5.2.5",

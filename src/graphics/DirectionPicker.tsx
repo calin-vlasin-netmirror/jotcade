@@ -56,7 +56,7 @@ export function DirectionPicker({value,change,suggestedSky}:Props){
           <button type="button" onClick={()=>select(undefined)}>Use original lighting</button>
         </div>
       </>}
-      <p>English or Romanian. Local suggestions use no credits. Choose a backdrop separately.</p>
+      <p>English or Romanian. Local suggestions use no AI. Choose a backdrop separately.</p>
     </div>
   </details>
 }

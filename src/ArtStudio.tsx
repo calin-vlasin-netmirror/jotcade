@@ -242,7 +242,7 @@ export function ArtStudio({game,prompt,onClose,onPreview}:Props) {
       const importImage=await (await import('./importImage')).importStill(slot,file,mirror)
       const {asset}=await api<{asset:ArtAsset}>('/api/artwork',{slot,importImage})
       setAssets(current=>[asset,...current]);choose(asset)
-      setResult('Image saved to your library. No OpenAI credits used.')
+      setResult('Image saved to your library. No AI used.')
     }catch(error){setError(error instanceof Error&&error.name==='Error'?error.message:'Choose a valid still image.')}
     finally{pending.current=false;setWorking(false)}
   }
@@ -256,7 +256,7 @@ export function ArtStudio({game,prompt,onClose,onPreview}:Props) {
         : await (await import('./importMesh')).readTexturedMesh(new Uint8Array(await file.arrayBuffer()))
       const {asset}=await api<{asset:ArtAsset}>('/api/artwork',{slot,importMesh:mesh})
       setAssets(a=>[asset,...a.filter(x=>x.id!==asset.id)])
-      choose(asset);setResult('Imported into your library. No OpenAI credits used.')
+      choose(asset);setResult('Imported into your library. No AI used.')
     }catch(e){setError(e instanceof Error&&e.name==='Error'?e.message:'Open a self-contained glTF 2.0 model.')}
     finally{pending.current=false;setWorking(false)}
   }
@@ -267,7 +267,7 @@ export function ArtStudio({game,prompt,onClose,onPreview}:Props) {
       const {asset}=await api<{asset:ArtAsset}>('/api/artwork',{slot,importSheet})
       setAssets(items=>[asset,...items.filter(item=>item.id!==asset.id)])
       choose(asset)
-      setResult('Four poses saved. Preview in your game to check the animation. No credits used.')
+      setResult('Four poses saved. Preview in your game to check the animation. No AI used.')
     }catch(e){setError(e instanceof Error?e.message:'Could not save the sprite sheet.')}
     finally{pending.current=false;setWorking(false)}
   }

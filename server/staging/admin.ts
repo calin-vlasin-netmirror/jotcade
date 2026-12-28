@@ -90,7 +90,7 @@ export function dashboard(db:SqlStorage,username:string,now:number,changes?:Inpu
       if (typeof changes.paused!=='boolean') return bad()
       if (changes.paused!==previous.paused) {
         setPolicy(db,{...previous, paused:changes.paused})
-        record(changes.paused?'Pause generation':'Resume generation','OpenAI',previous.paused?'Paused':'Active',changes.paused?'Paused':'Active')
+        record(changes.paused?'Pause generation':'Resume generation','AI service',previous.paused?'Paused':'Active',changes.paused?'Paused':'Active')
       }
       break
     }
@@ -100,7 +100,7 @@ export function dashboard(db:SqlStorage,username:string,now:number,changes?:Inpu
       const next={...previous,dailyMicros,monthlyMicros,defaultAllowance}
       setPolicy(db,next)
       const label=(p:typeof previous)=>usd(p.dailyMicros)+'/day, '+usd(p.monthlyMicros)+'/month, '+p.defaultAllowance+' per creator'
-      record('Change limits','OpenAI',label(previous),label(next))
+      record('Change limits','AI service',label(previous),label(next))
       break
     }
     case 'suspend':

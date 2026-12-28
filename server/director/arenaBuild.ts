@@ -4,6 +4,7 @@ import {createArena,defaultRules,stepArena,validArena,type ArenaSpec} from '../.
 import {direction} from '../../src/arena/direction'
 import {sq} from '../../src/arena/world'
 import {arenaRequest,buildArena} from '../arenaDirector'
+import {allowTime} from '../claude'
 import {PreviewError,requestStructured} from '../openai'
 import type {DedicatedInput,DedicatedResult} from './dedicatedTypes'
 import {autoBalance,balanceRequested} from './autoBalance'
@@ -171,7 +172,7 @@ function exercise(spec:ArenaSpec,report:DedicatedResult['playtest']){
 
 export async function buildArenaStep(input:DedicatedInput,key:string,send:typeof fetch,onUsage:(usage:TokenUsage)=>void):Promise<DedicatedResult>{
   const request=prepare(input)
-  const patch=await requestStructured(request.body,60000,key,send,onUsage)
+  const patch=await requestStructured(request.body,allowTime(send,60000),key,send,onUsage)
   const intent=input.repair??input.design.steps[input.index].prompt
   const title=request.base?.title??input.design.title
   let built:ReturnType<typeof compile>

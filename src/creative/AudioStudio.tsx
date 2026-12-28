@@ -148,7 +148,7 @@ export default function AudioStudio({project,close,preview,prompt=''}:Props){
         <button type="button" className="outline" onClick={sample} disabled={!valid||(!music&&!effects)}>{playing?<><Square/>Stop</>:<><Headphones/>Listen · 8s</>}</button>
         <button type="button" className="primary" onClick={use} disabled={!valid}><AudioLines/>Preview changes</button>
       </footer>
-      <small><Volume2/>Sample effects move from left to right. No credits used.</small>
+      <small><Volume2/>Sample effects move from left to right. No AI used.</small>
     </div>
   </Modal>
 }

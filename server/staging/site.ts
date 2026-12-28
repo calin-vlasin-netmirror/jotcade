@@ -135,15 +135,15 @@ const studioIssues = {
   environment_scope:'Choose a stage or world already present in this adventure.',
   spatial:'Could not apply the scenery to your selection. Choose Environment and describe one setting, such as an icy bunker with blue lights.',
   spatial_scope:'Choose an existing map in Environment. A classic maze and a Creative 3D world each have a single environment.',
-  declined:'OpenAI declined this request. Try describing a different game idea.',
+  declined:'The AI service declined this request. Try describing a different game idea.',
   rules:'The generated rules could not run. Try one movement mechanic and a clear win condition, then add more features in edits.',
   playtest:'The generated game failed its playtest. Try fewer obstacles and a simpler starting area.',
   no_change:'The proposed edit left the game unchanged. Describe one specific change to the current game.',
-  incomplete:'OpenAI returned an incomplete response. Try a shorter request or split the changes into smaller steps.',
+  incomplete:'The AI service returned an incomplete response. Try a shorter request or split the changes into smaller steps.',
   format:'Studio could not read the generated response. Try a simpler request.',
-  rate:'OpenAI reached a rate or usage limit. Try again later or ask the administrator to check OpenAI usage.',
-  timeout:'OpenAI took too long to respond. Try a smaller request.',
-  provider:'OpenAI could not complete the request. If this continues, ask the administrator to check the service.',
+  rate:'The AI service reached a rate or usage limit. Try again later or ask the administrator to check it.',
+  timeout:'The AI service took too long to respond. Try a smaller request.',
+  provider:'The AI service could not complete the request. If this continues, ask the administrator to check the service.',
   quota:productionBuild?'The shared request limit resets at midnight UTC.':'All shared staging requests have been used. The limit resets at midnight UTC.',
   context:'This request and its conversation are too large. Shorten the request or start a new conversation.',
   paused:'AI requests are currently disabled. Ask the administrator to check availability.',
@@ -237,7 +237,7 @@ function creativeFailure(problem:unknown,editing:boolean,format:unknown){
   const subject=editing?'the proposed changes':'the first playable version'
   return {diagnostic:hit?.[1]??'project',error:'Creative could not validate '+subject+'. '+(hit?.[2]??suggestion)+' '+outcome}
 }
-function studioFailure(response:Response, remaining:unknown, unlimited:boolean, creative?:{problem:unknown;editing:boolean;format:unknown}) {
+function studioFailure(response:Response, remaining:unknown, unlimited:boolean, creative?:{problem:unknown;editing:boolean;format:unknown}, wallet=false) {
   const issue=response.headers.get('X-Jotcade-Issue')
   const code=issue && Object.hasOwn(studioIssues,issue) ? issue as keyof typeof studioIssues : 'unknown'
   // Metering, even when marked unknown, is attached only after the shared
@@ -246,7 +246,7 @@ function studioFailure(response:Response, remaining:unknown, unlimited:boolean, 
   const detail=creative&&code==='rules'?creativeFailure(creative.problem,creative.editing,creative.format):undefined
   const message=detail?detail.error:unlimited && code==='quota' ? 'Studio is temporarily unavailable. Try again later.' :
     unlimited && code==='unknown' ? 'Studio could not complete this request. Check the conversation before trying again.' : studioIssues[code]
-  return {code,...(detail&&{diagnostic:detail.diagnostic}),error:message+(unlimited?'':' No generation credit used.'+shared),
+  return {code,...(detail&&{diagnostic:detail.diagnostic}),error:message+(unlimited?'':wallet?' No coins used.':' No generation credit used.'+shared),
     remaining:typeof remaining==='number' && Number.isSafeInteger(remaining) && remaining>=0 ? remaining : undefined}
 }
 
@@ -577,9 +577,9 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
   const provider = async () => {
     try {
       const check = await env.GENERATOR.fetch(new Request('https://ai.internal/api/preview'))
-      const data = await check.json() as { enabled:boolean;remaining:number }
+      const data = await check.json() as { enabled:boolean;remaining:number;claude?:boolean }
       if(check.ok && typeof data.enabled==='boolean' && Number.isInteger(data.remaining)) {
-        return {available:true,enabled:data.enabled,remaining:data.remaining}
+        return {available:true,enabled:data.enabled,remaining:data.remaining,...(data.claude===true?{claude:true}:{})}
       }
     } catch { /* Keep pause available during an AI service outage. */ }
     return {available:false,enabled:false,remaining:0}
@@ -626,9 +626,9 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
     if (!post) {
       const response=await studio('/internal/allowance')
       if(!response.ok)return failure(response)
-      const {paused,personalRemaining}=await response.json() as {paused:boolean;personalRemaining?:number}
-      const {enabled,remaining}=await provider()
-      return preview({enabled:enabled&&!paused,remaining:paused?0:remaining,personalRemaining})
+      const {paused,personalRemaining,coins}=await response.json() as {paused:boolean;personalRemaining?:number;coins?:number}
+      const {enabled,remaining,claude}=await provider()
+      return preview({enabled:enabled&&!paused,remaining:paused?0:remaining,personalRemaining,coins,claude})
     }
     const session = await studio('/api/session')
     if (!session.ok || !(await session.json() as {username?:string}).username) {
@@ -664,21 +664,21 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
     const id=req.headers.get('Idempotency-Key')
     const reserve=await studio('/internal/reserve',{id,projectId,version,mode,chat,
       ...(dimension==='creative'?{dimension}:{}),
-      ...(editing && chat?.action==='build' ? {prompt} : {})})
+      ...(chat?.action==='build' ? editing ? {prompt} : {brief:prompt} : {})})
     if(!reserve.ok)return failure(reserve)
     const reservation=await reserve.json() as {
-      base?:{config:unknown};chat?:unknown;designBrief?:string;local?:{config:unknown;messages:unknown;cursor?:number};personalRemaining?:number
+      base?:{config:unknown};chat?:unknown;designBrief?:string;local?:{config:unknown;messages:unknown;cursor?:number};personalRemaining?:number;coins?:number;tier?:string;wallet?:true
     }
     if (reservation.local) {
       const {remaining}=await provider()
-      return preview({...reservation.local,version,remaining,personalRemaining:reservation.personalRemaining,local:true})
+      return preview({...reservation.local,version,remaining,personalRemaining:reservation.personalRemaining,coins:reservation.coins,local:true})
     }
     if(!productionBuild && chat?.action==='build')keepBuildAlive?.()
     // Only the service binding can report usage. Never forward account cookies,
     // staging credentials or user-provided billing amounts to either service.
     let success=false
     let usage:unknown=null
-    let settlement: {messages?:unknown;cursor?:number;recoverable?:true;personalRemaining?:number; usage?:{inputTokens:number;outputTokens:number;costMicros:number}}
+    let settlement: {messages?:unknown;cursor?:number;recoverable?:true;personalRemaining?:number; coins?:number; usage?:{inputTokens:number;outputTokens:number;costMicros:number;coins?:number;models?:{model:string}[]}}
     let recovery:ReturnType<typeof recoveryPayload>
     let result:Response
     let data:Record<string,unknown>
@@ -690,7 +690,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
       if(editing && !base) throw new Error('The saved draft is unavailable.')
       if(chat && !context) throw new Error('The conversation is unavailable.')
       result=await env.GENERATOR.fetch(new Request('https://ai.internal/api/preview', {
-        method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':id!},
+        method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':id!,...(reservation.tier?{'X-Jotcade-Tier':reservation.tier}:{})},
         body:JSON.stringify({prompt,base:isWorldSpec(base?.config)&&readScene(base.config)?{...base,config:withoutScene(base.config)}:base,
           mode,chat:context,dimension,format,designBrief:reservation.designBrief}),
       }))
@@ -731,7 +731,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
         }
       } else if (chat) {
         data=studioFailure(result,data?.remaining,unlimited,
-          dimension==='creative'&&chat.action==='build'?{problem:data?.error,editing,format}:undefined)
+          dimension==='creative'&&chat.action==='build'?{problem:data?.error,editing,format}:undefined,reservation.wallet)
       }
       success=result.ok
     } finally {
@@ -743,9 +743,10 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
     if (conflict) return failure(conflict)
     // Keep raw provider metering private. Only the current operation's aggregate
     // token count and estimated cost are shown to the creator.
-    const {personalRemaining,usage:measured,messages,cursor,recoverable}=settlement
-    const receipt=measured && {tokens:measured.inputTokens+measured.outputTokens,costMicros:measured.costMicros}
-    return preview({...data,version,personalRemaining,receipt,messages,cursor,recoverable},result.status)
+    const {personalRemaining,coins,usage:measured,messages,cursor,recoverable}=settlement
+    const receipt=measured && {tokens:measured.inputTokens+measured.outputTokens,costMicros:measured.costMicros,coins:measured.coins,
+      ...(measured.models?.length?{model:[...new Set(measured.models.map(m=>m.model.replace(':long','')))].join('+')}:{})}
+    return preview({...data,version,personalRemaining,coins,receipt,messages,cursor,recoverable},result.status)
   }
   if (!['GET', 'HEAD'].includes(req.method)) return new Response(null, { status: 405 })
   const frostveilPreview = !productionBuild && /^\/frostveil\/?$/.test(path)

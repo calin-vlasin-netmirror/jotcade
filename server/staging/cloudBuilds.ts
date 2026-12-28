@@ -17,7 +17,11 @@ import {actionAnimation} from '../vision/animation'
 import {projectRequests,recordDirection} from './projectDirection'
 import type {CloudTask,Candidate,TaskOutput} from './cloudTasks'
 import {editSnapshot,games} from './games'
-import {policy,reserve,settle} from './usage'
+import {jobWindow,policy,refund,reserve,settle,type SizedJob} from './usage'
+import {balance} from './coins'
+import {coinMode} from './studioCredits'
+import {affordable,buildCeiling,coins,gameCeiling,gameStart,planCeiling} from '../../src/coins'
+import {complexityOf,higher,nextTier,planComplexity,sourceSize} from '../../src/modelTiers'
 import {userLimit} from './admin'
 import {pruneChangedRecoveries} from './buildRecovery'
 import {checkBuildChat,commitBuildChat,initBuildThreads,linkBuildChat,ownsBuildThread} from './buildThreads'
@@ -95,11 +99,11 @@ function present(job:Job){
     (!job.recovery||noPlayableChange(job.recovery.reason)))build.verificationOnly=true
   return Response.json({build})
 }
-function save(db:SqlStorage,owner:string,job:Job,now:number,request:string|null=null){
+function save(db:SqlStorage,owner:string,job:Job,now:number,request:string|null=null,lease=200000){
   job.seq++
   job.updated=now
   // A request in flight is a lease, never permission to replay a paid call.
-  const due=job.status!=='running'?now+30*day:request?now+200000:now
+  const due=job.status!=='running'?now+30*day:request?now+lease:now
   db.exec(`INSERT INTO cloud_builds(id,owner,project,updated,status,due,request,data) VALUES(?,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET project=excluded.project,updated=excluded.updated,status=excluded.status,
     due=excluded.due,request=excluded.request,data=excluded.data`,
@@ -130,7 +134,7 @@ function getBase(db:SqlStorage,owner:string,id?:string,version=0){
     return fail('Choose a programmable game, MOBA, FPS maze or Runner for a cloud build.',422)
   return base
 }
-export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknown>,now:number){
+export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknown>,now:number,unlimited=false){
   if(!available(db,owner))return fail('This account is suspended.',403)
   const {action,id,prompt,mode,format,projectId,version}=body
   if(action==='history'||action==='start'||action==='forget'){
@@ -170,7 +174,18 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     if(active(db,owner))return fail('You already have a cloud build running. Open it in Recent builds.',409)
     const chatThread=checkBuildChat(db,owner,body)
     if(chatThread instanceof Response)return chatThread
-    const job:Job={id:crypto.randomUUID(),seq:0,mode,status:'running',phase:'design',chatThread,
+    const wantedTier=complexityOf(prompt,sourceSize(base?.config))
+    let tier=wantedTier
+    const wallet=coinMode(db)&&!unlimited
+    if(wallet){
+      const have=balance(db,owner,now),fits=affordable(wantedTier,have,gameStart)
+      if(!fits)return fail('A new build needs '+coins(gameStart('simple'))+' and you have '+coins(have)+'. Get coins to continue.',402)
+      tier=fits
+      // Never start at a higher price than the one on the button.
+      if(body.coins!==undefined&&(typeof body.coins!=='number'||gameCeiling(tier)>body.coins))
+        return fail('The price changed. Check it and start again.',409)
+    }
+    const job:Job={tier,...(wantedTier===tier?{}:{wantedTier}),...(wallet?{coins:0,coinCap:gameCeiling(tier)}:{}),id:crypto.randomUUID(),seq:0,mode,status:'running',phase:'design',chatThread,
       prompt:prompt.trim(),engine,index:0,inferredPlan:mode==='autonomous',
       autoRoute:!base&&!engine&&format==='auto'&&mode==='autonomous'&&(requested===undefined||body.autoRoute===true),
       format:dimension??(base&&'creative' in base.config?base.config.creative?.format:undefined)??format as Job['format'],
@@ -229,6 +244,8 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     delete job.directionFix;delete job.editSourceVersion
     delete job.pendingMechanics
     job.phase='design';job.revision=body.revision.trim();job.mode='professional'
+    // A new plan is extra work. It must not use up the price of the build.
+    if(job.coinCap!==undefined&&job.tier)job.coinCap+=planCeiling(job.tier)
     delete job.draft;delete job.retryFeedback;delete job.review;delete job.fault;delete job.runtimeRepair
     clearRecovery(job);delete job.guidance;delete job.stepStarted;delete job.resampled;delete job.autoRoute;delete job.inferredPlan
   }else if(action==='edit'&&job.design&&!job.index&&job.status==='ready'){
@@ -252,6 +269,9 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     job.phase='build'
   }else if(action==='retry'&&job.status==='stopped'){
     job.manualRun=true
+    // The first price covers the work that Studio plans itself. A retry that
+    // the creator asks for can add one more step to it.
+    if(job.coinCap!==undefined&&job.tier)job.coinCap=Math.max(job.coinCap,(job.coins??0)+buildCeiling(job.tier))
     // Old versions treated regression checks as new implementation work.
     // Resume from the approved version, never a redundant split or failed patch.
     if(job.phase==='build'&&verificationStep(job)&&!body.guidance&&!job.playableVersion&&
@@ -354,8 +374,14 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
   const checking=kind==='build'&&verificationStep(job)&&!job.fragment&&!job.guidance&&!job.recovery
   const covered=checking&&!job.stepStarted||(kind==='verify'?!job.verificationCalls:
     automatic&&(job.playableVersion===job.version||job.intermediateVersion===job.version||verificationStep(job)))
+  // Two failed attempts with the same model are enough. The larger model that
+  // takes over is part of the price already shown.
+  const tier=job.tier&&kind!=='review'&&job.progress?.strategy==='alternative'?nextTier(job.tier):job.tier
+  const sized:SizedJob|undefined=tier&&{tier:kind==='review'?'simple':tier,background:true,
+    included:automatic||covered||kind==='review'||kind==='contract',
+    limit:job.coinCap===undefined?undefined:Math.max(0,job.coinCap-(job.coins??0))}
   const result=reserve(db,owner,request,user.allowance??policy(db).defaultAllowance,now,
-    kind==='review'||kind==='design'||kind==='contract'?'creativeDiscuss':covered?'creativeRecovery':'creative',unlimitedFor(db,env,owner))
+    kind==='review'||kind==='design'||kind==='contract'?'creativeDiscuss':covered?'creativeRecovery':'creative',unlimitedFor(db,env,owner),false,sized)
   if(!result.ok){
     if(result.status!==409)return stop(db,owner,job,now,result.error)
     // Another request from this account is still open, such as artwork or a
@@ -364,7 +390,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     db.exec('UPDATE cloud_builds SET due=? WHERE id=? AND owner=?',now+5000,job.id,owner)
     return
   }
-  const task:CloudTask={kind,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
+  const task:CloudTask={kind,tier:kind==='review'?undefined:tier,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
     directionPrior:job.directionFix?original?.creative:undefined,
     editBase:kind==='verify'&&job.editSourceVersion?original:undefined,
     previewEdit:kind==='build'&&!!job.editing&&job.mode==='autonomous'&&!!job.inferredPlan&&!job.engine&&
@@ -407,7 +433,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     if(task.recovery)job.repairs++
   }
   if(kind==='repair'||kind==='contract')job.repairs++
-  save(db,owner,job,now,request)
+  save(db,owner,job,now,request,sized&&Math.max(200000,jobWindow(sized)+35000))
   return {id:job.id,owner,request,task,automatic}
 }
 
@@ -465,6 +491,9 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
   const job=JSON.parse(row.data) as Job
   if(billed){
     job.costMicros+=billed.costMicros
+    if(billed.coins)job.coins=(job.coins??0)+billed.coins
+    if(billed.models&&task.kind!=='review')
+      job.models=[...new Set([...job.models??[],...billed.models.map(m=>m.model.replace(':long',''))])].slice(-6)
     if(ticket.automatic)job.automaticCostMicros=(job.automaticCostMicros??0)+billed.costMicros
     else if(task.kind==='build'&&billed.costMicros>0)
       job.recoveryCost??={basis:billed.costMicros,start:job.automaticCostMicros??0}
@@ -472,8 +501,13 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
   else job.unknown++
   if(job.status==='cancelled')return save(db,owner,job,now)
   if(row.request!==request||job.status!=='running')return
-  const reject=(reason:string,diagnosis?:BuildDiagnosis)=>stop(db,owner,job,now,reason,diagnosis,
-    diagnosis===output.diagnosis?output.checkDetail:undefined)
+  const reject=(reason:string,diagnosis?:BuildDiagnosis)=>{
+    if(billed?.coins){
+      refund(db,request)
+      job.coins!-=billed.coins
+    }
+    return stop(db,owner,job,now,reason,diagnosis,diagnosis===output.diagnosis?output.checkDetail:undefined)
+  }
   if(!billed&&!output.error)return reject('The provider did not confirm usage. Check usage before retrying.')
   if(!available(db,owner)||policy(db).paused)return reject('Cloud builds are paused.')
   const current=getBase(db,owner,job.projectId,job.version)
@@ -508,6 +542,18 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       return reject('The original requirements could not be confirmed.')
     job.pendingMechanics=output.pendingMechanics
     job.design=output.design
+    // The plan can show more work than the request did. Choose a larger model
+    // when the creator still approves the plan, or when there is no price.
+    if(job.tier&&(job.coinCap===undefined||job.mode==='professional')){
+      const wanted=higher(job.tier,planComplexity(output.design))
+      const tier=job.coinCap===undefined?wanted:affordable(wanted,balance(db,owner,now),buildCeiling)??job.tier
+      if(tier!==job.tier&&higher(tier,job.tier)===tier){
+        job.tier=tier
+        if(job.coinCap!==undefined)job.coinCap=gameCeiling(tier)
+      }
+      if(wanted===job.tier)delete job.wantedTier
+      else job.wantedTier=wanted
+    }
     delete job.autoRoute
     job.phase='build';delete job.revision
     if(job.mode==='professional'||job.pauseRequested||output.design.architecture?.conflicts.length)job.status='ready'

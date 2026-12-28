@@ -50,9 +50,9 @@ export async function testRenewal({provider,read,c,price}){
     const status=await read(c)
     if(status.history.length===2){
       const [renewal,first]=status.history
-      verify(status.plan==='creator'&&status.credits===offer.credits&&status.canManage&&renewal.at===first.expires&&
+      verify(status.plan==='creator'&&status.credits===(status.coins?offer.coins:offer.credits)&&status.canManage&&renewal.at===first.expires&&
         renewal.expires>Date.now()&&status.history.every(r=>r.sku==='creator'&&r.amount===offer.amount&&!r.voided),'renewal balance')
-      console.log('Renewal confirmed, 2 contiguous paid periods, only',status.credits,'credits available')
+      console.log('Renewal confirmed, 2 contiguous paid periods, only',status.credits,(status.coins?'coins':'credits')+' available')
       return
     }
     verify(i<9,'renewal invoice delivery')

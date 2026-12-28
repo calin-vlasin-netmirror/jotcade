@@ -9,6 +9,7 @@ import './game2d/editor.css'
 import { baseConfig, isRunnerConfig, runnerOptions, type RunnerConfig } from './game/engine'
 import { Modal, playIcon } from './ui'
 import { hosted, dailyAttempts, platformName } from './deploymentTarget'
+import { ceilings, coins as amount } from './coins'
 
 const controls = [
   ['speed', 'Speed'], ['jumpCount', 'Jumps'], ['obstacles', 'Gaps'],
@@ -53,10 +54,13 @@ export function Create({ idea:input, updateIdea, close, play, signIn, engine, ch
   const [remaining, setRemaining] = useState<number>()
   const [personal, setPersonal] = useState<number>()
   const [unlimited, setUnlimited] = useState(false)
+  const [coins, setCoins] = useState<number>()
   const [checking, setChecking] = useState(hosted)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
+  const price = world ? ceilings.world : ceilings.create
+  const short = coins !== undefined && coins < price
 
   useEffect(() => {
     if (!hasPreviewApi) return
@@ -72,6 +76,7 @@ export function Create({ idea:input, updateIdea, close, play, signIn, engine, ch
         throw new Error('Invalid preview status')
       }
       setUnlimited(testing)
+      if (hosted && !testing && validQuota(data.coins, Number.MAX_SAFE_INTEGER)) setCoins(data.coins)
       if (data.enabled) setRemaining(data.remaining)
       if (hosted && validQuota(data.personalRemaining, 20)) setPersonal(data.personalRemaining)
     }).catch(() => {
@@ -93,7 +98,7 @@ export function Create({ idea:input, updateIdea, close, play, signIn, engine, ch
     })
   }
   async function generate() {
-    if (!idea || longPrompt || !hasPreviewApi || pending.current || !remaining || (!unlimited && personal === 0)) return
+    if (!idea || longPrompt || !hasPreviewApi || pending.current || !remaining || (!unlimited && personal === 0) || short) return
     pending.current = true
     setBusy(true)
     setError('')
@@ -115,10 +120,14 @@ export function Create({ idea:input, updateIdea, close, play, signIn, engine, ch
         setUnlimited(testing)
         setRemaining(validQuota(result.remaining, testing ? Number.MAX_SAFE_INTEGER : undefined) ? result.remaining : undefined)
       }
-      const cost = (result.receipt as {costMicros?:unknown} | undefined)?.costMicros
+      const bill = result.receipt as {costMicros?:unknown;coins?:unknown} | undefined
+      const cost = bill?.costMicros
+      const left = !testing && validQuota(result.coins, Number.MAX_SAFE_INTEGER) ? result.coins : undefined
+      if (hosted) setCoins(left)
       const generation = hosted && validQuota(result.personalRemaining, 20) ? {
         unlimited: testing,
         personalRemaining: result.personalRemaining as number,
+        ...(left !== undefined && validQuota(bill?.coins, Number.MAX_SAFE_INTEGER) && {coins: {used: bill.coins, left}}),
         costMicros: typeof cost === 'number' && Number.isSafeInteger(cost) && cost >= 0 ? cost : undefined,
       } : undefined
       if(response.ok && world && isWorldSpec(result.config) && checkWorld(result.config).ok) {
@@ -168,13 +177,14 @@ export function Create({ idea:input, updateIdea, close, play, signIn, engine, ch
     <div className="quick-studio">
       {hosted && <button className="outline" disabled={busy} onClick={()=>studio(false)}><MessagesSquare/>Open Studio chat</button>}
     {remaining !== undefined && <>
-      {!unlimited &&
+      {coins !== undefined ? <p>Up to {amount(price)} per game. Failed attempts are free. You have {amount(coins)}.
+        {short && <> <a href="/my-games?plans=1">Get coins</a></>}</p> : !unlimited &&
       <p>{world?'1 credit per generated game. Up to $0.05 reserved from the shared budget.':'OpenAI can turn your idea into a rooftop runner. This uses API credits.'} {hosted
         ? `${platformName} has ${remaining} of ${dailyAttempts} requests left today (UTC).`
         : `${remaining} local requests left.`}
         {personal !== undefined && <><br/>You have {personal} {personal === 1 ? 'generation' : 'generations'} left today.</>}</p>}
       {signIn ? <button className={hosted?"outline":"primary"} onClick={signIn}><Sparkles/>Log in to generate</button> :
-      <button className={hosted?"outline":"primary"} onClick={generate} disabled={!idea || !remaining || (!unlimited && personal === 0) || busy}>
+      <button className={hosted?"outline":"primary"} onClick={generate} disabled={!idea || !remaining || (!unlimited && personal === 0) || short || busy}>
         <Sparkles />{busy ? 'Building and testing…' : 'Generate with OpenAI'}
       </button>}
     </>}

@@ -54,7 +54,7 @@ export function compatibilitySource(config: GameConfig) {
 
 export type Game<C extends GameConfig = GameConfig> = {
   // Local preview only. The draft and public release intentionally omit usage.
-  generation?: { personalRemaining:number; costMicros?:number; unlimited?:boolean }
+  generation?: { personalRemaining:number; costMicros?:number; unlimited?:boolean; coins?:{used:number;left:number} }
   rating?: import('./reviewTypes').RatingSummary
   title: string
   slug: string

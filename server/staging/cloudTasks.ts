@@ -5,6 +5,8 @@ import type { DedicatedEngine } from '../../src/director/engines'
 import type { PlaytestReport } from '../../src/creative/playtest'
 import type { VisualReview } from '../vision'
 export type CloudTask = {
+  /** Chosen by the ledger from the request and the plan. Never accepted from the client. */
+  tier?:import('../../src/modelTiers').Tier
   /** Server-loaded immutable prior revision. Never accepted from the client. */
   directionPrior?:import('../../src/creative/types').CreativeProject
   editBase?:import('../../src/game2d/rules').WorldSpec

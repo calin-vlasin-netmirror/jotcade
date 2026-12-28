@@ -1,5 +1,7 @@
 import { quotaName, productionBuild } from '../deploymentTarget'
 import {plannerModel} from './cloudPolicy'
+import {claudeRoute,withClaude} from '../claude'
+import {isTier} from '../../src/modelTiers'
 import { generateEdit, generatePreview, isEditBase, prepareRunnerEdit, PreviewError, ProviderResponseError, OutputLimitError } from '../openai'
 import { InvalidPlaytest } from '../creativeReview'
 import {simulationSignal} from '../creativeSignals'
@@ -60,8 +62,21 @@ interface Env extends DeploymentEnv,QuotaEnv {
   QA_ASSETS?:PlayerAssets
   STAGING_TEST_MODE?: string
   OPENAI_API_KEY?: string
+  /** Optional. Without it, every build stays on OpenAI. */
+  ANTHROPIC_API_KEY?: string
   JOTCADE_PAUSED?: string | boolean
   PREVIEW_QUOTA: { getByName(name: string): { fetch(req: Request): Promise<Response> } }
+}
+
+// The ledger sends the size of the job. Only this Worker holds the keys, so it
+// alone decides which provider can serve it and reports what was used.
+function builder(env:Env,tier:unknown,background:boolean):typeof fetch{
+  const key=productionBuild?undefined:env.ANTHROPIC_API_KEY?.trim()
+  return key&&isTier(tier)?withClaude(fetch,key,tier,background):fetch
+}
+function receipt(usage:TokenUsage,send:typeof fetch){
+  const models=claudeRoute(send)?.usage()
+  return JSON.stringify(models?.length?{...usage,models}:usage)
 }
 
 function json(data: object, status = 200) {
@@ -208,7 +223,10 @@ export default {
         : failure(503, productionBuild?'AI previews are currently paused.':'Staging previews are off. You can still play the demo.',0,'paused')
     }
     try {
-      if (req.method === 'GET') return json({ enabled: true, remaining: (await quota(env)).remaining })
+      if (req.method === 'GET') {
+        const claude=!productionBuild&&!!env.ANTHROPIC_API_KEY?.trim()
+        return json({ enabled: true, remaining: (await quota(env)).remaining, ...(claude?{claude}:{}) })
+      }
       const id = req.headers.get(idHeader)
       if (!id || !uuid.test(id)) return failure(400, 'Use a valid request ID.', (await quota(env)).remaining)
       if(cloud){
@@ -216,7 +234,8 @@ export default {
         const {status,remaining}=await quota(env,id)
         if(status!==201)return failure(status,'Cloud build request unavailable.',remaining)
         let meter='unknown'
-        const record=(usage:TokenUsage)=>{meter=JSON.stringify(usage)}
+        const send=builder(env,task.tier,true)
+        const record=(usage:TokenUsage)=>{meter=receipt(usage,send)}
         const result=(output:TaskOutput,code=200)=>{
           const response=json(output,code)
           response.headers.set('X-Jotcade-Metering',meter)
@@ -231,7 +250,7 @@ export default {
             const brief={prompt,format,memory,directorBrief,priorRequests:task.priorRequests,prior:revision?design:undefined,revision,inferredPlan:task.inferredPlan}
             let pendingMechanics:TaskOutput['pendingMechanics']
             const plan=await designGame(engine?{...brief,engine,base,art}:{...brief,base:world,autoRoute:task.autoRoute===true&&!base&&!revision},
-              key,fetch,record,task.deferMechanics&&!engine&&!base&&!revision&&task.inferredPlan?
+              key,send,record,task.deferMechanics&&!engine&&!base&&!revision&&task.inferredPlan?
                 reason=>{pendingMechanics=reason}:undefined,plannerModel(task))
             return result({design:plan,pendingMechanics})
           }
@@ -239,7 +258,7 @@ export default {
           if(kind==='contract'){
             if(engine||index!==0||!task.inferredPlan||design.mechanics)
               return failure(400,'Choose an initial automatic design.')
-            return result({design:await repairMechanics(prompt,design,key,fetch,record)})
+            return result({design:await repairMechanics(prompt,design,key,send,record)})
           }
           if(kind==='review'){
             if(!base||!engine&&!world?.creative)return failure(400,'The preview is missing.')
@@ -269,12 +288,12 @@ export default {
             return failure(400,'The saved preview is missing.')
           const input={prompt,design,index,memory,repair,directorBrief,priorRequests:task.priorRequests,recovery:task.recovery,runtimeRepair:task.runtimeRepair,inferredPlan:task.inferredPlan}
           return result({candidate:engine?
-            await buildDedicated(engine,{...input,base,art},key,fetch,record):
+            await buildDedicated(engine,{...input,base,art},key,send,record):
             await buildStage({...input,base:kind==='verify'?task.editBase:world,resume:kind==='verify'?world?.creative:undefined,
               preview:kind==='build'&&task.preview,previewEdit:kind==='build'&&task.previewEdit,
               editing:task.editing,verificationOnly:kind==='build'&&task.verificationOnly,
               allowFinalReplay:kind==='build'&&task.allowFinalReplay,
-              witnesses,retryAssembly:task.retryAssembly,components:true},key,fetch,record)})
+              witnesses,retryAssembly:task.retryAssembly,components:true},key,send,record)})
         }catch(error){
           // A fully metered but unusable AI output can use the existing
           // bounded recovery policy. The queue rechecks billing, version,
@@ -360,7 +379,8 @@ export default {
         return response
       }
       try {
-        const record = (usage: TokenUsage) => { metering = JSON.stringify(usage) }
+        const send=task.kind==='creative'?builder(env,req.headers.get('X-Jotcade-Tier'),false):fetch
+        const record = (usage: TokenUsage) => { metering = receipt(usage,send) }
         if(task.kind==='battlefield'){
           const patch=await requestStructured(task.body,35_000,key,fetch,record)
           try{return billed(json({patch:checkMapPatch(task.input.arena,patch),remaining}))}
@@ -400,7 +420,7 @@ export default {
           return billed(json({config,playtest,remaining}))
         }
         if (task.kind === 'creative') {
-          const proposal=await generateCreative(task.request,key,fetch,record)
+          const proposal=await generateCreative(task.request,key,send,record)
           return billed(json({ ...proposal, remaining }))
         }
         if (task.kind === 'adventure') {

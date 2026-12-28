@@ -61,6 +61,8 @@ Follow the [responsive layout and test plan](RESPONSIVE-DESIGN.md#super-admin) f
 
 ## Generation contract and cost controls
 
+This section describes the first OpenAI pilot. For the current models, prices and limits see [Coins and automatic model choice](coins-and-models.md).
+
 **Initial model candidate.** Test [GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) if enabled for the selected project. Use the [Responses API](https://developers.openai.com/api/docs/quickstart) with [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) and a versioned schema. Record the model, prompt version and pricing version per attempt. Allow only tested OpenAI models on the server. Never switch providers or silently fall back to a pricier model.
 
 Send the current instruction, approved game options and relevant draft fields. Do not send account details, unrelated chats or credentials. Set `store: false` and keep project history in Jotcade. Account for separate [provider retention policies](https://developers.openai.com/api/docs/guides/your-data) when preparing the user notice.

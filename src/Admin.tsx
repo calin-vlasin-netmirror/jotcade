@@ -3,12 +3,14 @@ import {
   ArrowUpRight, ClipboardList, Cpu, ExternalLink, Gamepad2, House, KeyRound, LockKeyhole,
   Flag, Menu, Pause, Play, RefreshCw, Search, Star, Users, Wallet,
 } from 'lucide-react'
-import type { AdminAction, AdminData, AdminReview, Policy, ReviewDecision, UsagePeriod } from './admin-types'
+import type { AdminAction, AdminData, AdminReview, CoinReport, Policy, ReviewDecision, UsagePeriod } from './admin-types'
 import { Brand, Modal } from './ui'
 import {issueTopics} from './reviewTypes'
 import { dailyAttempts, platformName } from './deploymentTarget'
 import { api } from './projects'
 import { AdminFinance } from './AdminFinance'
+import { coinMicros, coins } from './coins'
+import { modelName, tierInfo, tiers } from './modelTiers'
 import './admin.css'
 
 const navigation = [
@@ -67,7 +69,7 @@ function Confirm({ change, busy, error, close, submit }: {
       {body.action === 'reconcile' && <>
         <label>Confirmed cost (USD)<input inputMode="decimal" value={value} maxLength={11}
           placeholder="0.000000" onChange={e => setValue(e.target.value)}/></label>
-        <p>Only enter a charge verified in OpenAI. A zero amount releases the entire hold.</p>
+        <p>Only enter a charge verified with the AI provider. A zero amount releases the entire hold.</p>
       </>}
       {invalid && <p role="alert">{body.action === 'allowance' ? 'Use a whole number from 0 to 20.' :
         'Enter $0–$1,000 with up to six decimal places.'}</p>}
@@ -98,22 +100,47 @@ function BudgetMeter({ title, period, limit }: { title: string; period: UsagePer
   </div>
 }
 
+const usual = (n: number) => n.toLocaleString('en')
+function CoinSection({ report }: { report: CoinReport }) {
+  const { free, paid, used, usedPaid, costMicros, models } = report
+  return <section className="admin-section">
+    <h2>Coins · this month</h2>
+    <div className="admin-metrics">
+      {Object.entries({'Coins used': usual(used), 'Of which bought': usual(usedPaid), 'AI cost of coin accounts': money(costMicros),
+        'AI cost per coin': used ? money(Math.round(costMicros / used)) : '—',
+        'Free coins not used yet': usual(free), 'Bought coins not used yet': usual(paid)})
+        .map(([title, value]) => <div className="admin-metric" key={title}><span>{title}</span><strong>{value}</strong></div>)}
+    </div>
+    <p>One coin covers {money(coinMicros)} of AI and sells for about one cent. The cost per coin also includes failed attempts, repairs and checks,
+      which are free for creators. Below one cent, bought coins cover their AI cost. If all coins above were used today, they would cover up to {money((free + paid) * coinMicros)} of AI.</p>
+    {models.length > 0 && <div className="admin-list">{models.map(row => <article key={row.model}>
+      <section><h3>{modelName(row.model)}</h3><p>{usual(row.requests)} {row.requests === 1 ? 'request' : 'requests'}</p></section>
+      <span>{coins(row.coins)}</span><strong>{money(row.costMicros)}</strong>
+    </article>)}</div>}
+  </section>
+}
+
 function Usage({ data, ask }: { data: AdminData; ask: RequestChange }) {
   const { usage, provider, policy } = data
   const [month, setMonth] = useState(false)
   const period = month ? usage.month : usage.today
+  // With coins, only those accounts count toward the saved limits.
+  const spend = usage.wallets ?? usage
   return <>
     <section className="admin-section">
       <div className="admin-row"><h2>Estimated spend</h2>
         <a className="admin-link" target="_blank" rel="noreferrer" href="https://platform.openai.com/usage">OpenAI usage <ExternalLink/></a>
+        {provider.claude && <a className="admin-link" target="_blank" rel="noreferrer" href="https://platform.claude.com/">Claude Console <ExternalLink/></a>}
       </div>
       <div className="admin-pair">
-        <BudgetMeter title="Today" period={usage.today} limit={provider.unlimited ? undefined : policy.dailyMicros} />
-        <BudgetMeter title="This month" period={usage.month} limit={provider.unlimited ? undefined : policy.monthlyMicros} />
+        <BudgetMeter title="Today" period={spend.today} limit={provider.unlimited ? undefined : policy.dailyMicros} />
+        <BudgetMeter title="This month" period={spend.month} limit={provider.unlimited ? undefined : policy.monthlyMicros} />
       </div>
-      <p>Estimates cover requests tracked here since metering began. Check OpenAI for actual charges{!provider.unlimited && ' and credit balance'}.
-        {!provider.unlimited && provider.available && provider.enabled && ' ' + provider.remaining + ' of ' + dailyAttempts + ' attempts remain today, including earlier activity.'}</p>
+      {usage.wallets && <p>These limits cover accounts that use coins. Invited testers spent {money(usage.month.costMicros - usage.wallets.month.costMicros)} more this month, outside the limits.</p>}
+      <p>Estimates cover requests tracked here since metering began. Check {provider.claude ? 'OpenAI and Claude' : 'OpenAI'} for actual charges{!provider.unlimited && ' and credit balance'}.
+        {!provider.unlimited && !usage.coins && provider.available && provider.enabled && ' ' + provider.remaining + ' of ' + dailyAttempts + ' attempts remain today, including earlier activity.'}</p>
     </section>
+    {usage.coins && <CoinSection report={usage.coins}/>}
     <section className="admin-section">
       <div className="admin-row"><h2>AI request activity</h2>
         <div className="admin-inline">
@@ -126,12 +153,12 @@ function Usage({ data, ask }: { data: AdminData; ask: RequestChange }) {
           'Input tokens': period.inputTokens, 'Cached input': period.cachedTokens, 'Output tokens': period.outputTokens})
           .map(([title, value]) => <div className="admin-metric" key={title}><span>{title}</span><strong>{value.toLocaleString()}</strong></div>)}
       </div>
-      <p>Totals include discussions and game builds.{!provider.unlimited && ' Only successful builds and edits use a creator’s credits.'}
+      <p>Totals include discussions and game builds.{!provider.unlimited && (usage.coins ? ' Failed requests use no coins. ' : ' Only successful builds and edits use a creator’s credits.')}
         Periods reset at midnight UTC. Cached input is included in the input total.</p>
     </section>
     {usage.review.length > 0 && <section className="admin-section">
       <h2>Charges to review</h2>
-      <p>These requests have no confirmed cost. {provider.unlimited ? 'Reconcile each hold against OpenAI usage.' :
+      <p>These requests have no confirmed cost. {provider.unlimited ? 'Reconcile each hold against the provider’s usage page.' :
         'Their holds count toward spending limits until you reconcile them.'}</p>
       <div className="admin-list">{usage.review.map(job => <article key={job.id}>
         <section><h3>@{job.username}</h3><p>{date(job.time)} · {job.id}</p></section>
@@ -291,6 +318,7 @@ function Inventory({ page, data, ask }: { page: 'Users' | 'Games' | 'Audit log';
       <p>{total} {total === 1 ? 'result' : 'results'}</p>
     </div>
     <p>{page === 'Users' ? (data.provider.unlimited ? 'Daily totals include successful builds and edits.' :
+      data.usage.coins ? 'Coin accounts pay with their balance. An allowance of 0 turns AI off for an account.' :
       'Only successful builds and edits use credits. The default is ' + data.policy.defaultAllowance + ' per UTC day. Discussions have a separate limit.') :
       page === 'Games' ? 'Review public and unlisted releases. Private drafts stay with their creators.' :
       'The last 100 administrator changes, newest first.'}</p>
@@ -360,11 +388,12 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
     monthly < 5000 || monthly > 1000e6 ? 'Enter a monthly budget between $0.005 and $1,000.' :
     monthly < daily ? 'The monthly budget must cover at least one day.' :
     allowance < 0 ? 'Enter a whole number from 0 to 20 for generations per user.' : ''
-  const availableMicros = Math.min(policy.dailyMicros - usage.today.costMicros - usage.today.heldMicros,
-    policy.monthlyMicros - usage.month.costMicros - usage.month.heldMicros)
+  const {today:day,month:monthTotal} = usage.wallets ?? usage
+  const availableMicros = Math.min(policy.dailyMicros - day.costMicros - day.heldMicros,
+    policy.monthlyMicros - monthTotal.costMicros - monthTotal.heldMicros)
   const generation = policy.paused ? 'Paused' : !provider.available ? 'Unknown' : !provider.enabled ? 'Disabled' :
     provider.unlimited ? 'Enabled' :
-    provider.remaining === 0 || availableMicros < 5000 ? 'At limit' : availableMicros < 10000 ? 'Runner only' :
+    provider.remaining === 0 || availableMicros < 5000 ? 'At limit' : usage.coins && availableMicros < 310_000 ? 'Budget too low for a build' : availableMicros < 10000 ? 'Runner only' :
       availableMicros < 50000 ? 'Runner + discussion' : 'Enabled'
 
   useEffect(() => {
@@ -417,9 +446,9 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
   const toggle = policy.paused ? 'Resume generation' : 'Pause generation'
   const pause = <button aria-label={toggle} className="outline admin-toggle" disabled={busy} onClick={() => ask({
     title: toggle + '?',
-    detail: policy.paused ? (provider.unlimited ? 'Resume OpenAI requests without staging limits. OpenAI charges still apply.' :
-      'Allow new OpenAI requests under the saved limits. Requests may incur charges.') :
-      'Stop new OpenAI requests. Requests already submitted may still cost money. Published games stay playable.',
+    detail: policy.paused ? (provider.unlimited ? 'Resume AI requests without staging limits. AI charges still apply.' :
+      'Allow new AI requests under the saved limits. Requests may incur charges.') :
+      'Stop new AI requests. Requests already submitted may still cost money. Published games stay playable.',
     body: { action: 'pause', paused: !policy.paused },
   })}>{policy.paused ? <Play/> : <Pause/>}<span>{toggle}</span><b>{policy.paused ? 'Resume AI' : 'Pause AI'}</b></button>
   const owner = <div className="admin-id">
@@ -458,7 +487,7 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
       </div>
       <p className="admin-context">{guidance[page]}</p>
       {provider.unlimited && <p className="admin-notice"><strong>Test mode</strong> · Staging limits are off.
-        OpenAI charges still apply. We track usage and estimated costs.</p>}
+        AI charges still apply. We track usage and estimated costs.</p>}
       {provider.publicAccess && <p className="admin-notice"><strong>Open to everyone</strong> · These limits apply to accounts created after the
         staging password was removed. Earlier creators have no limit, and their usage counts toward the same budget.</p>}
       {!change && error && <p className="admin-notice" role="alert">{error}</p>}
@@ -490,7 +519,7 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
       {page === 'AI & Usage' && <>
         <section className="admin-section">
           <div className="admin-row">
-            <div className="admin-inline"><h2>OpenAI</h2>
+            <div className="admin-inline"><h2>AI services</h2>
               <span className="admin-badge">{!provider.available ? 'Unavailable' : provider.enabled ? 'Key configured' : 'Disabled'}</span>
             </div>
             {refresh}
@@ -502,6 +531,9 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
             </div>
             <div className="admin-inline"><strong>Model</strong><span className="admin-readout">gpt-5.4-mini</span></div>
           </div>
+          <p>{provider.claude ? 'Studio picks a Claude model for each game build by its size. ' +
+            tiers.map(t => tierInfo[t].label + ' · ' + tierInfo[t].model).join(', ') + '. Chat, plans, art and visual checks use OpenAI.' :
+            'No Claude key is installed, so OpenAI builds every game.'}</p>
         </section>
         {!provider.unlimited && <section className="admin-section">
           <h2>Spending limits</h2>
@@ -521,10 +553,12 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
             </label>
           </div>
           {problem && <p role="alert">{problem}</p>}
+          {usage.coins ? <p>A small, medium or large game holds up to $0.31, $0.70 or $1.40 for one build step, then returns what was not used.
+            All coin accounts share these budgets. When less than that is left, new builds wait until the next period.</p> : <>
           <p>Creative reserves $0.05 for Discuss or Plan and $0.31 for Build, including up to two repairs. Each successful build or edit uses one credit.</p>
           <p>Other modes reserve $0.005 for Runner, $0.01 for a discussion or a Runner edit in chat, or $0.05 for a Custom 2D or 3D build or edit.</p>
           <p>All requests share the budget and the daily limit of {dailyAttempts} attempts per UTC day.
-            Each creator can make up to 10 discussion requests a day. Only successful builds and edits use generation credits.</p>
+            Each creator can make up to 10 discussion requests a day. Only successful builds and edits use generation credits.</p></>}
         </section>}
         <section className="admin-section">
           <div className="admin-inline"><h2>Game generation</h2>{state}</div>

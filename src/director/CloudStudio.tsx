@@ -5,8 +5,12 @@ import {Modal} from '../ui'
 import {nativeDimension,nativeNames,nativeSuggestion,type DedicatedEngine} from './engines'
 import type {BuildHistory, BuildMode, BuildRecord, Milestone} from './jobs'
 import type {BalanceReport, BalanceSample} from './balance'
-import {MAX_CLOUD_BRIEF,MAX_BUILD_STEPS,proofControls,proofEffects,type GameDesign,type DesignMemory} from './types'
+import {MAX_CLOUD_BRIEF,proofControls,proofEffects,type GameDesign,type DesignMemory} from './types'
 import './builds.css'
+import {buildCeiling,coins,gameCeiling,planCeiling,quoteFor} from '../coins'
+import {CoinQuote} from '../CoinQuote'
+import {complexityOf,modelName,sourceSize} from '../modelTiers'
+import type {Balance} from '../studioChat'
 import {Blueprint,ArchitectureFields} from './Blueprint'
 import {requiredProofs} from './requirements'
 import {planningHints} from './architecture'
@@ -20,7 +24,7 @@ const modes=[
   {id:'professional',name:'Professional Build',icon:Layers,hint:'Review the plan and approve each step.'},
   {id:'quick',name:'Quick Build',icon:Play,hint:'Return to chat for a single preview.'},
 ] as const
-type Props={chatThread:string;chatCursor:number;idea:string;context:{previous:number;omitted:number};guided:boolean;allowAuto?:boolean;engine?:DedicatedEngine;quickLimit:number;initial?:BuildRecord;track:(job:BuildRecord|undefined,submitted?:boolean)=>void;game?:Project;format:'auto'|'2d'|'3d';close:()=>void;onQuick:(prompt:string)=>void;onChange:(running:boolean)=>void}
+type Props={funds?:Balance;getCoins?:()=>void;chatThread:string;chatCursor:number;idea:string;context:{previous:number;omitted:number};guided:boolean;allowAuto?:boolean;engine?:DedicatedEngine;quickLimit:number;initial?:BuildRecord;track:(job:BuildRecord|undefined,submitted?:boolean)=>void;game?:Project;format:'auto'|'2d'|'3d';close:()=>void;onQuick:(prompt:string)=>void;onChange:(running:boolean)=>void}
 type Reply={build:BuildRecord}
 
 function BrowserCheck({step,engine}:{step:Milestone;engine?:DedicatedEngine}){
@@ -176,9 +180,20 @@ function BuildProblem({record}:{record:BuildRecord}){
 }
 
 function BuildUsage({record}:{record:BuildRecord}){
+  const models=record.models?.map(modelName).join(' + ')
+  if(record.coinCap!==undefined)return <details className="cb-usage">
+    <summary>{noModelCharge(record)?'No coins used':<>{coins(record.coins??0)} used of up to {record.coinCap}</>} · Details</summary>
+    {models&&<small>Built by {models}</small>}
+    <small>{record.calls} cloud {record.calls===1?'operation':'operations'} · {record.repairs} {record.repairs===1?'repair':'repairs'} across this build</small>
+    <small>Failed attempts, automatic repairs and checks use no coins.</small>
+    {record.recovery&&<div className="cb-recovery"><strong>Automatic rebuild {record.recovery.attempt} of {record.recovery.limit}</strong>
+      {record.status!=='stopped'&&record.recovery.reason!==record.error&&<p>{record.recovery.reason}</p>}</div>}
+    {record.phase==='repair'&&record.review&&record.review!==record.error&&<p>{record.review}</p>}
+  </details>
   const {calls,repairs,costMicros,automaticCostMicros,unknown,recovery,review}=record
   return <details className="cb-usage">
-    <summary>{noModelCharge(record)?'No OpenAI charge':<>OpenAI ~{usd(costMicros)}{unknown>0?' + pending usage':''}</>} · Details</summary>
+    <summary>{noModelCharge(record)?'No AI charge':<>{models?'AI':'OpenAI'} ~{usd(costMicros)}{unknown>0?' + pending usage':''}</>} · Details</summary>
+    {models&&<small>Built by {models}</small>}
     <small>{calls} cloud {calls===1?'operation':'operations'} · {repairs} {repairs===1?'repair':'repairs'} across this build</small>
     {!!automaticCostMicros&&<small>The total includes ~{usd(automaticCostMicros)} for extra automatic work.</small>}
     <small>Estimates include unsuccessful requests. Fixes made within a request are part of its cost.</small>
@@ -232,7 +247,7 @@ function TestedDraft({project,verified,version}:{project:string;verified?:number
 function Lab({q}:{q:NonNullable<BuildHistory['quality']>}){
   return <details>
     <summary>Quality Lab · recent builds</summary>
-    <p>Based on your latest 12 cloud jobs or fewer. OpenAI cost estimates include unfinished jobs.</p>
+    <p>Based on your latest 12 cloud jobs or fewer. AI cost estimates include unfinished jobs.</p>
     <div className="cb-stats">
       <span><b>{q.completed}</b> complete</span>
       <span><b>{q.stopped}</b> need attention</span>
@@ -244,7 +259,7 @@ function Lab({q}:{q:NonNullable<BuildHistory['quality']>}){
       <span><b>{q.frames}</b> reviewed frames</span>
       <span><b>{q.wins}</b> steps with a win</span>
     </div>
-    <small>{q.stepP95Ms?'Step time p95 · '+(q.stepP95Ms/1000).toFixed(1)+'s · ':''}OpenAI ~${(q.costMicros/1000000).toFixed(4)}{q.unknown?' + pending usage':''}</small>
+    <small>{q.stepP95Ms?'Step time p95 · '+(q.stepP95Ms/1000).toFixed(1)+'s · ':''}AI ~${(q.costMicros/1000000).toFixed(4)}{q.unknown?' + pending usage':''}</small>
   </details>
 }
 
@@ -303,7 +318,7 @@ function DesignEditor({original,onSave,close}:{original:GameDesign;onSave:(d:Gam
   </form>
 }
 
-export default function CloudStudio({chatThread,chatCursor,idea,context,game,format,close,onQuick,onChange,initial,track,guided,allowAuto,engine,quickLimit}:Props){
+export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,context,game,format,close,onQuick,onChange,initial,track,guided,allowAuto,engine,quickLimit}:Props){
   const [advanced,expand]=useState(!guided)
   const [include,includeChat]=useState(!context.omitted)
   const [mode,choose]=useState<BuildMode|'quick'>('autonomous')
@@ -363,6 +378,12 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
     }catch(error){if(generation.current===generationId)warn(message(error))}
     finally{wait(false)}
   }
+  const quote=funds?.enabled?quoteFor(complexityOf(prompt,sourceSize(game?.config)),funds,true):undefined
+  const priced=quote?.have!==undefined
+  // Coins left in the price that was already shown for this build.
+  const left=record?.coinCap===undefined?undefined:Math.max(0,record.coinCap-(record.coins??0))
+  const retryPrice=record?.coinCap===undefined||!record.tier||record.phase==='review'||record.phase==='contract'?undefined:
+    record.phase==='design'?planCeiling(record.tier):buildCeiling(record.tier)
   const running=record?.status==='running'
   const connection=useBuildStatus(busy?undefined:record,show,1800)
   const design=record?.design
@@ -418,14 +439,16 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
         {mode!=='quick'&&planningHints(prompt).map(hint=><p className="cb-warning" key={hint}>{hint}</p>)}
         {mode!=='quick'?<div className="cb-estimate">
           <p>{mode==='professional'?'Review the plan before building.':'You can close the tab. Find your progress in Recent builds.'}{game?' New versions extend your private draft.':''}</p>
-          <small>Estimated OpenAI reservations · $0.05 for planning{mode==='autonomous'?' + $0.36 per step, up to '+MAX_BUILD_STEPS+' steps.':'. Approve each step separately.'} {mode==='autonomous'?'Studio may try up to 3 automatic rebuilds per step, sometimes in smaller parts. ':''}Repairs, rebuilds and extra checks can cost more.</small>
+          {quote&&!!prompt.trim()&&<CoinQuote quote={quote} editing={!!game} getCoins={getCoins}/>}
+          <small>{mode==='professional'?'The plan can show that a larger model fits better. You see its price before you approve the build. ':
+            'Studio may try up to 3 automatic rebuilds per step, sometimes in smaller parts. '}{priced?'Automatic repairs, rebuilds and checks are included.':'We track the cost of repairs, rebuilds and checks.'}</small>
         </div>:quickTooLong?<p className="cb-warning">Shorten the brief to {quickLimit} characters to use Quick Build. You have {prompt.length}.</p>:
           <p>Return your edited brief to chat. No generation is used.</p>}
         <div className="cb-actions">
           {!advanced&&!quickTooLong&&<button className="outline" disabled={!include} onClick={()=>onQuick(prompt)}>Quick Build in chat</button>}
-          <button className="primary" disabled={!include||prompt.length>MAX_CLOUD_BRIEF||(mode==='quick'?quickTooLong:!prompt.trim()||!!active)}
+          <button className="primary" disabled={!include||prompt.length>MAX_CLOUD_BRIEF||(mode==='quick'?quickTooLong:!prompt.trim()||!!active||!!quote&&!quote.tier)}
             onClick={()=>mode==='quick'?onQuick(prompt):void act('start',{mode,prompt,format:dimension,engine:selected,projectId,version,chatThread,chatCursor,
-              ...(picker==='auto'?{autoRoute:true}:{})})}>
+              ...(priced&&quote?.tier?{coins:gameCeiling(quote.tier)}:{}),...(picker==='auto'?{autoRoute:true}:{})})}>
             {mode==='quick'?'Return to chat':mode==='professional'?'Create design':'Start cloud build'}<ArrowRight aria-hidden="true"/>
           </button>
         </div>
@@ -472,11 +495,14 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
         {editing&&design?<DesignEditor original={design} onSave={design=>void act('edit',{design})} close={()=>edit(false)}/>:<>
         {design&&!!design.architecture?.conflicts.length&&<Blueprint design={design} index={record.index} revise={!record.index&&ready?
           value=>void act('revise',{revision:value}):undefined}/>}
-        {design&&ready&&!design.architecture?.conflicts.length&&<p>
-          Estimated OpenAI reservation · $0.36 for the next step{design.steps.length-record.index>1?' or $'+((design.steps.length-record.index)*0.36).toFixed(2)+' for all remaining steps':''}. Repairs, rebuilds and repeat reviews can cost extra.
-        </p>}
+        {design&&ready&&!design.architecture?.conflicts.length&&record.tier&&(left!==undefined?<>
+          {quote&&<CoinQuote quote={{...quote,wanted:record.wantedTier??record.tier,tier:record.tier,most:left,start:buildCeiling(record.wantedTier??record.tier)}} editing={!!game} getCoins={getCoins}/>}
+          <p>{record.wantedTier&&record.wantedTier!==record.tier?'':'The plan is ready. '}This price covers all remaining steps. Repairs and checks are included.</p></>:
+          quote&&<CoinQuote quote={{...quote,wanted:record.tier}}/>)}
         {stopped&&<>
-          <p>No automatic retries are running. Retrying resumes unfinished work and may use more paid requests.</p>
+          <p>No automatic retries are running. {left===undefined?'Retrying resumes unfinished work and may use more paid requests.':
+            retryPrice===undefined?'Retrying the check uses no coins.':'Retrying uses up to '+coins(retryPrice)+', and none if it fails.'}
+            {getCoins&&record.error?.includes('Get coins')&&<> <button className="cb-link" onClick={getCoins}>Get coins</button></>}</p>
           {canGuide&&<details><summary>Add a hint for this step (optional)</summary>
             <textarea rows={2} maxLength={600} value={guidance} onChange={e=>guide(e.target.value)}
               aria-label="Optional hint for this step" placeholder="Explain what should happen when you play…"/>
@@ -498,7 +524,7 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
           {!record.index&&ready&&!design.architecture?.conflicts.length&&<button className="cb-link" onClick={()=>edit(true)}><Pencil/>Edit design</button>}
           {!record.index&&(ready||stopped)&&<details><summary>Ask the director for a revision</summary>
             <textarea aria-label="Design revision" placeholder="What would you change?" maxLength={900} rows={2} value={revision} onChange={e=>revise(e.target.value)}/>
-            <button className="outline" disabled={!revision.trim()} onClick={()=>void act('revise',{revision})}>Revise with AI · 1 request</button></details>}
+            <button className="outline" disabled={!revision.trim()} onClick={()=>void act('revise',{revision})}>Revise with AI · {record.coinCap!==undefined&&record.tier?'up to '+coins(planCeiling(record.tier)):'1 request'}</button></details>}
           <details><summary>Game design · {record.engine?nativeNames[record.engine]:design.format.toUpperCase()}</summary>
             <p>{design.concept}</p>
             <p><b>Goal</b> {design.goal}</p><p><b>Controls</b> {design.controls}</p>

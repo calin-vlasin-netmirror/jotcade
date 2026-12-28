@@ -80,7 +80,7 @@ export default function InspectorPanel({project,apply,disabled,preview}:{
     </summary>
     {!fields.length?<p>No editable settings found. Use a starting value like <code>s.speed = 5</code> in init.js.</p>:
       <fieldset disabled={disabled} aria-label="Game settings">
-        <p>Adjust starting values and visuals without using credits. {preview?'Preview and playtest before saving a version.':'Update the draft to try your changes.'}</p>
+        <p>Adjust starting values and visuals without using AI. {preview?'Preview and playtest before saving a version.':'Update the draft to try your changes.'}</p>
         <input type="search" value={query} placeholder="Find a setting in any section" aria-label="Find a setting"
           onChange={e=>{search(e.target.value);show(pageSize)}}/>
         {!term&&<select aria-label="Inspector section" value={group}

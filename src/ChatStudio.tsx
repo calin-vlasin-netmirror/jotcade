@@ -5,7 +5,10 @@ import {dedicatedEngine,nativeSuggestion,nativeDimension} from './director/engin
 import {planningHints} from './director/architecture'
 import {remapControls} from './director/editScope'
 import {keyboardHint} from './creative/free/keyboard'
-import {MAX_BUILD_STEPS,MAX_CLOUD_BRIEF} from './director/types'
+import {MAX_CLOUD_BRIEF} from './director/types'
+import {ceilings,coins as amount,gameCeiling,quoteFor} from './coins'
+import {CoinQuote} from './CoinQuote'
+import {complexityOf,modelName,requestText,sourceSize} from './modelTiers'
 import {conversationBrief,needsChoiceReview,studioIntent,needsPlan,asksForReview,seeds,freeAlternative,repairHint} from './studioFlow'
 import type {BuildRecord} from './director/jobs'
 import {BuildNotice,BuildTurn,useBuildNotices,playDuringBuild,openBuild,buildLabel as cloudLabel} from './director/BuildNotice'
@@ -33,6 +36,7 @@ import northlightCover from './creative/free/northlight-cover.webp'
 import {lighthouse} from './creative/free/lighthouse'
 import {beaconRush} from './creative/duo/beaconRush'
 import './production.css'
+const CoinWallet=lazy(()=>import('./CreatorPlans').then(m=>({default:m.CreatorPlans})))
 const CloudStudio=lazy(()=>import('./director/CloudStudio'))
 const CanvasDirector=lazy(()=>import('./creative/free/CanvasDirector'))
 const AudioStudio=lazy(()=>import('./creative/AudioStudio'))
@@ -238,7 +242,7 @@ function StarterGallery({dimension,format,disabled,sample,startKit,createProject
       <h3>Start from a game</h3>
       {creative && format!=='arena' && <ProjectImport disabled={disabled} save={createProject}/>}
     </div>
-    <p>Choose a game to save a private, editable copy. No credits needed.</p>
+    <p>Choose a game to save a private, editable copy. No AI needed.</p>
     <div className="creative-starters">
       {dimension!=='2d'&&(!creative||format==='3d'||format==='auto')&&
         <button aria-label="Try Northlight Keeper" onClick={()=>createProject(lighthouse)} disabled={disabled}>
@@ -403,6 +407,10 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const [messages,setMessages] = useState<Message[]>([])
   const [cursor,setCursor] = useState(0)
   const [balance,setBalance] = useState<Balance>()
+  // A reply carries the new balance, but not which AI service is connected.
+  const receive=(next:Balance)=>setBalance(last=>({...next,claude:last?.claude}))
+  const [used,setUsed]=useState<{coins?:number;model?:string}>()
+  const [walletOpen,setWalletOpen]=useState(false)
   const [prompt,setPrompt] = useState(()=>game ? readOptimization(game.id) : initialIdea())
   useEffect(()=>{if(game)try{sessionStorage.removeItem(optimizationKey(game.id))}catch{}},[game?.id])
   const [searchOverride,setSearchOverride] = useState<boolean>()
@@ -487,10 +495,13 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const searchAction=creative?'Search & build':'Search & generate'
   const planned = !cloudJob && (last?.action==='discuss'||(creative && last?.action==='plan')) && !text &&
     (!creative || last.version===game?.version)
+  // Undefined for invited testers and on sites that do not use coins.
+  const wallet=balance?.unlimited?undefined:balance?.coins
+  const chatPrice=creative?ceilings.creativeDiscuss:ceilings.discuss
   const unavailableAI = busy || loading || !!unavailable || !balance?.enabled ||
-    (!balance.unlimited && (!balance.remaining || cursor>=200))
+    (!balance.unlimited && (!balance.remaining || cursor>=200 || wallet!==undefined&&wallet<chatPrice))
   const canOpenEnvironment=hasEnvironment && !busy && !loading && !unavailable && !working && !candidate && !artOpen
-  const canGenerateEnvironment=!unavailableAI && !!(balance?.unlimited || balance?.personalRemaining)
+  const canGenerateEnvironment=!unavailableAI && !!(balance?.unlimited || (wallet===undefined?balance?.personalRemaining:wallet>=ceilings.environment))
   const quickLimit=recommended?2400:promptLimit
   const cloudType=current?.creative?.format??(dimension==='2d'||dimension==='3d'?dimension:creative&&format!=='auto'?format:
     recommended?recommended.format:'auto')
@@ -519,13 +530,19 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     audioEdit(current.creative,text):undefined),[localKeys,localLight,current,text,search,retry,overQuick])
   const shortcut=current?.creative?.format&&!search&&!retry&&!overQuick?workspaceCommand(text,!!game?.live):undefined
   const guided=preferDeveloper&&!instant&&!shortcut
-  const directBuild=guided&&intent!=='chat'&&!error&&!!balance?.unlimited&&!recovered&&!combinedBrief.omitted&&
+  // Size, model and price of the build that the main button starts.
+  const wanted=useMemo(()=>complexityOf(guided?combinedBrief.text:requestText(text||(game?'Apply the changes we just discussed.':'Build the game we just planned.'),messages),
+    sourceSize(game?.config)),[guided,combinedBrief.text,text,game,messages])
+  const quote=balance&&(guided||creative)&&!instant&&!shortcut?quoteFor(wanted,balance,guided):undefined
+  const flatPrice=quote||instant||shortcut?0:game?current?ceilings.worldEdit:ceilings.runnerChat:ceilings.world
+  const affordsBuild=wallet===undefined?!!balance?.personalRemaining:quote?!!quote.tier:wallet>=flatPrice
+  const directBuild=guided&&intent!=='chat'&&!error&&(!!balance?.unlimited||wallet!==undefined&&affordsBuild)&&!recovered&&!combinedBrief.omitted&&
     !unresolvedChoice&&!briefChecks?.format&&!briefChecks?.error&&!asksForReview(combinedBrief.text)&&
     !planningHints(combinedBrief.text).length&&cloudJob?.status!=='running'&&!!owner
   const canReview=guided&&!attaching&&!unresolvedChoice&&!blocked&&!loading&&!busy&&!unavailable&&!unavailableAI
   const askFirst=!guided&&!retry&&intent==='chat'&&!!text&&!instant&&!shortcut
   const canBuild = instant||shortcut ? !blocked&&!busy&&!loading&&!suspended&&!attaching : !unresolvedChoice&&!locked && (!!text || (planned && !search)) &&
-    (balance?.unlimited || (!!balance?.personalRemaining && (!search || (balance.remaining>=2 && cursor<=196))))
+    (balance?.unlimited || (affordsBuild && (!search || (balance.remaining>=2 && cursor<=196))))
   const occupied=!!(previewOccupied||filesOpen||blocked||busy||suspended||hidden||help)
   const keepTyping=!!(game&&prompt&&!(acceptedPreview&&acceptedPreview.jobId===cloudJob?.id&&acceptedPreview.version===cloudJob.version))
   const holdPreview=occupied||keepTyping
@@ -734,7 +751,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       runSimulations(simulationCount(text))
       setDirectorOpen(true)
       setPrompt('')
-      setNotice('Running a local bot simulation. No OpenAI credits used.')
+      setNotice('Running a local bot simulation. No AI used.')
       return
     }
     if(teamBrief){
@@ -753,11 +770,11 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       setPrompt('');setDesk(shortcut);setError('');setNotice('');return
     }
     if(instant&&game&&current&&action==='build'&&!environmentRequest&&!teamBrief){
-      if(localKeys===current.creative){setNotice('These controls are already active. No credits used.');return}
+      if(localKeys===current.creative){setNotice('These controls are already active. No AI used.');return}
       const updateHelp=localKeys&&current.creative&&current.instructions===creativeWorld(current.creative).instructions
       setCandidate({...game,config:{...current,creative:instant,...(updateHelp?{instructions:creativeWorld(instant).instructions}:{})}})
       setCandidateIntent(text);setLocalPreview(true);setPreviewReport(undefined);setError('')
-      setPrompt('');setTab('preview');setNotice(localKeys?'Controls preview ready. Only the key bindings changed. No credits used.':localLight?'Lighting preview ready. Your game rules are unchanged. No credits used.':'Audio preview ready. Your game rules are unchanged. No credits used.')
+      setPrompt('');setTab('preview');setNotice(localKeys?'Controls preview ready. Only the key bindings changed. No AI used.':localLight?'Lighting preview ready. Your game rules are unchanged. No AI used.':'Audio preview ready. Your game rules are unchanged. No AI used.')
       return
     }
     if(action==='build')leaveCloud()
@@ -788,7 +805,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       if (combined) {
         setMessages(result.messages)
         setCursor(result.cursor)
-        setBalance(result.balance)
+        receive(result.balance)
         const recommendation=researchRecommendation(result,request,game?.version)
         // A web suggestion may change the description, but never replace a
         // creator's explicit controls or introduce its own play checks.
@@ -815,7 +832,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       }
       setMessages(result.messages)
       setCursor(result.cursor)
-      setBalance(result.balance)
+      receive(result.balance);setUsed(result.used)
       setPrompt('')
       setBrief(undefined)
       setSending('')
@@ -975,6 +992,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const reason = unavailable || (loading ? '' : !balance?.enabled ? 'AI is unavailable right now.' :
     balance.unlimited ? '' : cursor>=200 ? 'This conversation has reached its limit of 100 requests.' :
     !balance.remaining ? 'The shared request limit resets at 00:00 UTC.' :
+    wallet!==undefined ? wallet<chatPrice?'A chat message needs up to '+amount(chatPrice)+' and you have '+amount(wallet)+'.':'' :
     !balance.personalRemaining ? 'You can still chat. Generation credits reset at 00:00 UTC.' : '')
   const changes = game && candidate ? differences(game,{...candidate,version:game.version}) : []
   const environmentEdits=landscapes && candidate && worldGame(candidate.config) && candidate.config.stages
@@ -1045,6 +1063,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     try{
       const {build}=await api<{build:BuildRecord}>('/api/builds',{
         action:'start',mode:'autonomous',prompt:combinedBrief.text,chatThread:thread,chatCursor:cursor,
+        // The server refuses a higher price than the one shown.
+        ...(wallet!==undefined&&quote?.tier?{coins:gameCeiling(quote.tier)}:{}),
         ...(game?{projectId:game.id,version:game.version}:{}),
         // Genre hints are useful in the picker, but must not lock a fresh
         // automatic build to a native template before reading the full brief.
@@ -1195,7 +1215,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         </p>}
         {review || <div className="chat-compose" data-creative={creative}>
           {offerDeveloper&&!instant&&!shortcut&&!working?<div className="flow-choice">
-            <span id="build-mode">{directBuild&&game?'Edit v'+game.version+' · May use paid requests':directBuild?'AI Developer · Multiple paid requests':guided?'AI Developer · Build, test & repair':'Quick build · One generation'}</span>
+            <span id="build-mode">{directBuild&&game?'Edit v'+game.version+(wallet===undefined?' · May use paid requests':' · AI Developer'):directBuild&&wallet===undefined?'AI Developer · Multiple paid requests':guided?'AI Developer · Build, test & repair':'Quick build · One generation'}</span>
             {directBuild&&<button type="button" disabled={blocked||busy} onClick={()=>openCloud('guided')}>Review build</button>}
             {!overQuick&&<button type="button" data-testid={guided?'quick-build':'use-developer'} disabled={blocked||busy}
               onClick={()=>setQuickBuild(guided)}>{guided?'Quick build':'Use AI Developer'}</button>}
@@ -1254,29 +1274,37 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           </small>}
           {search && <p id="search-hint">{discussLabel} gets ideas with sources. {searchAction} builds the first idea using one chat and one generation.</p>}
           {showBuildHint &&
-            <p className="action-hint" id="build-hint">{shortcut?'Opens locally · No credits used':localKeys?'Only controls will change · Free preview':localLight?'Only lighting will change · Free preview':instant?'Only audio will change · Free preview':askFirst?'Ask for ideas without changing the game.':studioIntent(text)==='build'?
-                (phone?'': 'Enter to build · ')+(game?'Review changes before saving':'Private draft · 1 generation'):
+            <p className="action-hint" id="build-hint">{shortcut?'Opens locally · No AI used':localKeys?'Only controls will change · Free preview':localLight?'Only lighting will change · Free preview':instant?'Only audio will change · Free preview':askFirst?'Ask for ideas without changing the game.':studioIntent(text)==='build'?
+                (phone?'': 'Enter to build · ')+(game?'Review changes before saving':'Private draft'+(wallet===undefined?' · 1 generation':flatPrice?' · Up to '+amount(flatPrice):'')):
                 'Send to discuss or choose '+buildLabel+' to try it.'}</p>}
           {planned && !guided && !error && !working && !search && <p className="action-hint">{buildLabel} will use your conversation.
             {cloudEligible&&!!combinedBrief.text&&<button type="button" className="keep-brief" onClick={()=>openCloud('guided')}>Review brief</button>}</p>}
+          {quote&&(!!text||planned)&&!askFirst&&!unresolvedChoice&&(wallet!==undefined||guided||intent!=='chat')&&
+            <CoinQuote quote={quote} editing={!!game} getCoins={wallet===undefined?undefined:()=>setWalletOpen(true)}/>}
           <div className="chat-buttons" data-search={search} data-intent={askFirst?'chat':guided?'review':'build'}>
             <button className={askFirst?'primary':'outline'} aria-describedby={showBuildHint?'build-hint':undefined}
               title="Ask a question or discuss your idea" onClick={()=>void send('discuss')} disabled={!canSend}>
               {creative ? <MessageCircle aria-hidden="true"/> : <Send aria-hidden="true"/>}{discussLabel}
             </button>
             <button className={askFirst?'outline':'primary'} onClick={()=>guided?primary():void send('build')} disabled={guided?!canReview:!canBuild}
-              title={shortcut?'Open Studio tool':instant?'Preview instantly without credits':directBuild?'Start in the background. Planning $0.05 + $0.36 per step, up to '+MAX_BUILD_STEPS+' steps. Repairs and reviews can cost extra.':guided?'Review your brief and estimated usage':game?'Try a playable change before saving':'Create a private, playable game'}
+              title={shortcut?'Open Studio tool':instant?'Preview instantly without credits':directBuild?'Start in the background. Automatic repairs and reviews are included.':guided?'Review your brief and its price':game?'Try a playable change before saving':'Create a private, playable game'}
               aria-describedby={guided?'build-mode':search?'search-hint':showBuildHint?'build-hint':undefined}>
               <Sparkles aria-hidden="true"/>{shortcut?workspaceTools[shortcut]:localKeys?'Preview controls':localLight?'Preview lighting':instant?'Preview audio':startingCloud?'Starting…':guided?directBuild?game?'Update game':'Build game':'Review build':retry?'Fix & retry':search ? searchAction : buildLabel}
             </button>
           </div>
         </div>}
         {reason && <div className="chat-error" role="status">{reason}
+          {wallet!==undefined&&wallet<chatPrice&&<button onClick={()=>setWalletOpen(true)}>Get coins</button>}
           <button onClick={()=>setRefresh(value=>value+1)} disabled={loading||blocked}>Refresh</button>
         </div>}
         <div className="chat-budget">
           {loading ? 'Checking availability…' : balance?.unlimited ? <>
-            {localPreview ? 'This preview used no OpenAI request.' : 'Test mode · No Jotcade limits · Costs tracked'}
+            {localPreview ? 'This preview used no AI request.' : 'Test mode · No Jotcade limits · Costs tracked'}
+            {!localPreview&&used?.model&&' · Built by '+modelName(used.model)}
+          </> : wallet!==undefined ? <>
+            <span>{amount(wallet)} <button type="button" onClick={()=>setWalletOpen(true)}>Get coins</button></span>
+            <p>{localPreview?'This preview used no coins.':used?.coins?'Last request used '+amount(used.coins)+(used.model?' · '+modelName(used.model):'')+'.':
+              'A chat message uses up to '+amount(chatPrice)+'. Failed attempts are free.'}</p>
           </> : balance && <>
             <span>{balance.personalRemaining} {balance.personalRemaining===1?'credit':'credits'} · {balance.remaining} shared requests left</span>
             <p>{localPreview ? 'This preview used no requests or credits.' : creative ?
@@ -1329,8 +1357,10 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         idea={idea}/>}
       {(!phone || mobilePreview) && gallery}
     </section>
+    {walletOpen&&<Suspense fallback={<p role="status">Loading coins…</p>}>
+      <CoinWallet modal={()=>{setWalletOpen(false);setRefresh(value=>value+1)}}/></Suspense>}
     {cloudOpen&&<Suspense fallback={<p role="status">Loading build modes…</p>}>
-      <CloudStudio game={game} chatThread={thread} chatCursor={cursor} allowAuto={dimension==='auto'} idea={combinedBrief.text} context={combinedBrief} quickLimit={quickLimit}
+      <CloudStudio funds={balance} getCoins={wallet===undefined?undefined:()=>{setCloudOpen(undefined);setWalletOpen(true)}} game={game} chatThread={thread} chatCursor={cursor} allowAuto={dimension==='auto'} idea={combinedBrief.text} context={combinedBrief} quickLimit={quickLimit}
         guided={cloudOpen==='guided'} initial={cloudOpen==='status'?cloudJob:undefined} track={trackCloud}
         close={()=>setCloudOpen(undefined)} onChange={setCloudActive}
         format={cloudType==='fps'||cloudType==='arena'?nativeDimension(cloudType):cloudType} engine={native}
@@ -1432,7 +1462,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         build={canGenerateEnvironment?(brief=>void send('build',undefined,brief)):undefined} game={game} project={project}
         initial={prompt} limit={promptLimit} dimension={dimension} format={format} available={!unavailableAI}
         close={()=>showTeam(undefined)} useBrief={discussChange} preview={previewProject} refresh={()=>setRefresh(v=>v+1)}
-        receive={r=>{setCursor(r.cursor);setBalance(r.balance);setMessages(r.messages)}}/>
+        receive={r=>{setCursor(r.cursor);receive(r.balance);setMessages(r.messages)}}/>
     </Suspense>}
     {developer&&<Suspense fallback={<p>Opening Developer…</p>}>
       <DeveloperPanel game={game} initial={combinedBrief.text||text}

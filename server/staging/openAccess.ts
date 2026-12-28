@@ -1,5 +1,6 @@
 import type {SqlStorage} from '@cloudflare/workers-types'
 import {productionBuild} from '../deploymentTarget'
+import {tryingCoins} from './coins'
 
 // The staging gate can be open to everyone. Open test mode has no spending
 // limits, so it then stays with the people who were already invited: creators
@@ -19,8 +20,11 @@ export function initTesters(db:SqlStorage,env:OpenAccessEnv){
 }
 export const trust=(db:SqlStorage,username:string)=>{db.exec('INSERT OR IGNORE INTO open_testers VALUES(?)',username)}
 
-/** Whether this account works without request and spending limits. */
-export function unlimitedFor(db:SqlStorage,env:OpenAccessEnv,username?:string|null){
+/** Whether this account was invited to test without request and spending limits. */
+export function testerFor(db:SqlStorage,env:OpenAccessEnv,username?:string|null){
   if(env.STAGING_TEST_MODE!=='open')return false
   return !publicStaging(env)||!!username&&db.exec('SELECT 1 FROM open_testers WHERE username=?',username).toArray().length>0
 }
+/** Testers can switch to coins, to see exactly what a new creator sees. */
+export const unlimitedFor=(db:SqlStorage,env:OpenAccessEnv,username?:string|null)=>
+  testerFor(db,env,username)&&!(username&&tryingCoins(db,username))

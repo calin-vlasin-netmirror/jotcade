@@ -1,0 +1,132 @@
+import Anthropic from '@anthropic-ai/sdk'
+import {transformJSONSchema} from '@anthropic-ai/sdk/lib/transform-json-schema'
+import type {ModelUsage,TokenUsage} from '../src/admin-types'
+import {tierInfo,type Tier} from '../src/modelTiers'
+import {OutputLimitError,PreviewError,ProviderResponseError} from './providerErrors'
+
+type Effort='low'|'medium'
+type Route={model:string;effort:Effort;
+  /** Room for reasoning, on top of the answer. It is billed as output. */
+  thinking:number
+  /** Larger models write more slowly. Multiplies each deadline. */
+  patience:number}
+const routes:Record<Tier,{background:Route;live:Route}>={
+  simple:{background:{model:tierInfo.simple.id,effort:'medium',thinking:6000,patience:1},
+    live:{model:tierInfo.simple.id,effort:'low',thinking:3000,patience:1}},
+  medium:{background:{model:tierInfo.medium.id,effort:'medium',thinking:8000,patience:1.7},
+    live:{model:tierInfo.medium.id,effort:'low',thinking:4000,patience:1.5}},
+  complex:{background:{model:tierInfo.complex.id,effort:'medium',thinking:10000,patience:2.4},
+    live:{model:tierInfo.complex.id,effort:'low',thinking:4000,patience:1.5}},
+}
+/** How long the longest build chain may run, for the ledger and the browser. */
+export const routePatience=(tier:Tier,background:boolean)=>routes[tier][background?'background':'live'].patience
+
+// Claude counts about 30% more tokens than the output limits were tuned for.
+// Convert both ways, so every shared limit keeps meaning the same amount of code.
+const density=1.3
+const haikuLong=100_000
+
+type Body={instructions:string;input:unknown;max_output_tokens:number;model:string
+  text:{format:{schema:Record<string,unknown>}}}
+type Report=(usage:TokenUsage)=>void
+export type ClaudeRoute={
+  patience:number
+  /** The parsed answer, or undefined when no request started and OpenAI can take over. */
+  ask(body:string,timeout:number,onUsage?:Report):Promise<Record<string,unknown>|undefined>
+  /** Meter an OpenAI call made by the same operation. */
+  other(body:string,onUsage?:Report):Report
+  /** Exact tokens for each model. Empty until a request reports its usage. */
+  usage():ModelUsage[]
+}
+const connected=new WeakMap<typeof fetch,ClaudeRoute>()
+export const claudeRoute=(send:typeof fetch)=>connected.get(send)
+export const allowTime=(send:typeof fetch,ms:number)=>Math.round(ms*(connected.get(send)?.patience??1))
+
+/** Wrap a transport. Every structured request made with it goes to the tier's model. */
+export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boolean):typeof fetch{
+  const route=routes[tier][background?'background':'live']
+  const spent=new Map<string,ModelUsage>()
+  let available=true
+  const add=({model,inputTokens,cachedTokens,cacheWriteTokens,outputTokens}:ModelUsage)=>{
+    const total=spent.get(model)??{model,inputTokens:0,cachedTokens:0,cacheWriteTokens:0,outputTokens:0}
+    spent.set(model,{model,inputTokens:total.inputTokens+inputTokens,cachedTokens:total.cachedTokens+cachedTokens,
+      cacheWriteTokens:total.cacheWriteTokens+cacheWriteTokens,outputTokens:total.outputTokens+outputTokens})
+  }
+  const client=new Anthropic({apiKey:key,fetch:(url,init)=>send(url as string,init),
+    // The build queue owns retries. A hidden second attempt could be billed twice.
+    maxRetries:0,logLevel:'off'})
+  const transport:typeof fetch=(input,init)=>send(input,init)
+
+  async function ask(source:string,timeout:number,onUsage?:Report){
+    const body=JSON.parse(source) as Body
+    if(!available||typeof body.input!=='string')return
+    const signal=AbortSignal.timeout(Math.max(1,timeout))
+    let started=false
+    let message:Anthropic.Beta.BetaMessage
+    try{
+      const stream=client.beta.messages.stream({
+        model:route.model,
+        max_tokens:Math.ceil(body.max_output_tokens*density)+route.thinking,
+        // No cache markers: instructions and schema change between the passes of
+        // a build, so a cache write would cost more than it saves.
+        system:body.instructions,
+        messages:[{role:'user',content:body.input}],
+        output_config:{effort:route.effort,format:{type:'json_schema',
+          schema:transformJSONSchema(body.text.format.schema as Parameters<typeof transformJSONSchema>[0]) as Record<string,unknown>}},
+        // Haiku has no server-side fallback.
+        ...(route.model===tierInfo.simple.id?{}:{betas:['server-side-fallback-2026-07-01'],fallbacks:'default' as const}),
+      },{signal,timeout:Math.max(1,timeout)})
+      stream.on('streamEvent',()=>{started=true})
+      message=await stream.finalMessage()
+    }catch(error){
+      if(signal.aborted)throw new PreviewError(502,'The model did not finish in time. Your draft is unchanged.','timeout')
+      // Text that was already streaming may be billed. Leave it for the usage
+      // review instead of paying a second provider for the same step.
+      if(started)throw new PreviewError(502,'The model stopped before it finished. Your draft is unchanged.')
+      const status=error instanceof Anthropic.APIError?error.status:undefined
+      console.warn('Claude request not started',{model:route.model,status,type:error instanceof Anthropic.APIError?error.type:'connection'})
+      // Wrong key, no access or a rejected request will not fix itself within this build.
+      if(status!==undefined&&status<500&&status!==429)available=false
+      return
+    }
+    report(message,onUsage)
+    return read(message)
+  }
+  function report({model,usage}:Anthropic.Beta.BetaMessage,onUsage?:Report){
+    // A declined request can run on a second model. Each attempt is billed at
+    // the rates of the model that ran it, and only iterations lists them all.
+    const attempts=(usage.iterations??[]).flatMap(entry=>
+      entry.type==='message'||entry.type==='fallback_message'?[{...entry,model:entry.model??model}]:[])
+    const all=attempts.length?attempts:[{...usage,model}]
+    let input=0,cached=0,output=0
+    for(const entry of all){
+      const read=entry.cache_read_input_tokens??0,write=entry.cache_creation_input_tokens??0
+      const prompt=entry.input_tokens+read+write
+      const id=entry.model.startsWith(tierInfo.simple.id)&&prompt>haikuLong?tierInfo.simple.id+':long':entry.model
+      add({model:id,inputTokens:prompt,cachedTokens:read,cacheWriteTokens:write,outputTokens:entry.output_tokens})
+      input+=prompt;cached+=read;output+=entry.output_tokens
+    }
+    const answer=Math.max(0,output-(usage.output_tokens_details?.thinking_tokens??0))
+    onUsage?.({inputTokens:input,cachedTokens:cached,outputTokens:Math.ceil(answer/density)})
+  }
+  connected.set(transport,{patience:route.patience,ask,usage:()=>[...spent.values()],
+    other:(body,onUsage)=>{
+      const {model}=JSON.parse(body) as Body
+      return usage=>{add({...usage,model,cacheWriteTokens:0});onUsage?.(usage)}
+    }})
+  return transport
+}
+
+function read(message:Anthropic.Beta.BetaMessage):Record<string,unknown>{
+  const reason=message.stop_reason
+  if(reason==='refusal')throw new PreviewError(422,'The model declined this prompt. Try a different game idea.','declined')
+  if(reason==='max_tokens')throw new OutputLimitError(502,'The model reached the output limit for this step.','incomplete')
+  if(reason!=='end_turn')throw new ProviderResponseError(502,'The model returned an incomplete game. Try fewer objects or simpler rules.','incomplete')
+  // Unfinished JSON can come before a fallback. The last text block is the answer.
+  const text=message.content.flatMap(block=>block.type==='text'?[block.text]:[]).at(-1)
+  try{
+    const value:unknown=JSON.parse(text??'')
+    if(value&&typeof value==='object'&&!Array.isArray(value))return value as Record<string,unknown>
+  }catch{/* Report every malformed answer the same way. */}
+  throw new PreviewError(502,'The model returned an incomplete or invalid game. Your prompt is still here.','format')
+}

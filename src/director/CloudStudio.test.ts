@@ -44,7 +44,7 @@ test('explains the observed direction before and after an edit and preserves ear
     costMicros:0,version:7,index:1,verifiedVersion:7})
   for(const text of ['Check history · 1','Browser review · Step 1 · Attempt 2 · v7','Missing ArrowRight sample &lt;safe&gt;',
     'Movement relative to the track','Tick 9 · ← 113 / → -118','Tick 9 · ← -118 / → 113','Arrow controls · from v6',
-    '1 generated check updated','No OpenAI charge'])expect(html).toContain(text)
+    '1 generated check updated','No AI charge'])expect(html).toContain(text)
 })
 
 test('browser evidence shows actual input, renderer, viewport and sampling time',()=>{

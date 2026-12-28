@@ -1,0 +1,397 @@
+import {buildSync} from 'esbuild'
+import {convertV4MiniflareOptions,Miniflare} from 'miniflare'
+import {afterAll,beforeAll,expect,test} from 'vitest'
+import {buildCeiling,ceilings,coinMicros,gameCeiling,gameStart,gifts,giftTotal,planCeiling} from '../../src/coins'
+import type {PlanStatus} from '../../src/studioOffers'
+import type {BuildRecord} from '../../src/director/jobs'
+import type {ModelUsage,UsageSummary} from '../../src/admin-types'
+import target from './stripeSandbox.json'
+import {creativeWorld} from '../../src/creative/project'
+import {applyProgram} from '../creativeProgram'
+import type {CloudTask} from './cloudTasks'
+
+// The real site Worker, StudioStore and build queue with coins switched on.
+// Only the AI service is a fixture. It reports the usage each test asks for.
+let mf:Miniflare
+const catalog=JSON.stringify({account:target.account,portal:'bpc_mock',prices:{creator:'price_a',pro:'price_b',studio:'price_c',pack:'price_d'}})
+beforeAll(async()=>{
+  const script=buildSync({bundle:true,write:false,format:'esm',platform:'browser',external:['node:crypto'],stdin:{resolveDir:process.cwd(),contents:`
+    import site,{StudioStore} from './server/staging/site'
+    import {advanceBuild} from './server/staging/cloudBuilds'
+    import {summary} from './server/staging/usage'
+    let reply={},seen={}
+    const env={STAGING_TEST_MODE:'open',STAGING_ACCESS:'public',STUDIO_COINS:'on',
+      STRIPE_TEST_CATALOG:${JSON.stringify(catalog)},STRIPE_TEST_SECRET:'sk_test_fixture',STUDIO_TEST_SIGNING:'whsec_fixture'}
+    const answer=async input=>{
+      if(input.method==='GET')return Response.json({enabled:true,remaining:30})
+      seen={calls:(seen.calls??0)+1,tier:input.headers.get('X-Jotcade-Tier'),body:await input.json()}
+      return Response.json(reply.body,{status:reply.status??200,headers:{'X-Jotcade-Metering':reply.meter==='unknown'?'unknown':JSON.stringify(reply.meter)}})
+    }
+    export class TestStore extends StudioStore{
+      constructor(state){super(state,env);this.storage=state.storage}
+      async fetch(req){
+        const path=new URL(req.url).pathname,db=this.storage.sql
+        if(path==='/test/sql'){const {sql,args=[]}=await req.json();return Response.json(db.exec(sql,...args).toArray())}
+        if(path==='/test/summary')return Response.json(summary(db,Date.now()))
+        if(path==='/test/advance'){
+          db.exec("UPDATE cloud_builds SET due=0 WHERE status='running'")
+          await advanceBuild(this.storage,{...env,GENERATOR:{fetch:answer}},async()=>{})
+          return Response.json({})
+        }
+        if(path==='/test/receipt')return super.fetch(new Request('https://studio.internal/internal/studio-receipt',req))
+        return super.fetch(req)
+      }
+      async alarm(){}
+    }
+    export default {async fetch(req,_env,ctx){
+      const url=new URL(req.url),store=_env.STUDIO.getByName(url.hostname)
+      if(url.pathname==='/test/reply'){reply=await req.json();return Response.json({})}
+      if(url.pathname==='/test/seen'){const last=seen;seen={};return Response.json(last)}
+      if(url.pathname.startsWith('/test/'))return store.fetch(req)
+      return site.fetch(new Request('https://staging.jotcade.com'+url.pathname+url.search,req),{...env,
+        ASSETS:{fetch:async()=>new Response('page')},STUDIO:{getByName:()=>store},GENERATOR:{fetch:answer}},ctx)
+    }}
+  `}}).outputFiles[0].text
+  mf=new Miniflare(convertV4MiniflareOptions({cf:false,modules:true,script,compatibilityDate:'2026-03-01',compatibilityFlags:['nodejs_compat'],
+    durableObjects:{STUDIO:{className:'TestStore',useSQLite:true,unsafeUniqueKey:'coins'}}}))
+  await mf.ready
+},30000)
+afterAll(async()=>{await mf?.dispose()})
+
+const day=86_400_000
+const empty={inputTokens:0,cachedTokens:0,outputTokens:0}
+/** A receipt from the AI service that costs exactly this many coins. */
+const meter=(coins:number,model='claude-sonnet-5-6')=>{
+  const price=model==='claude-haiku-5-5'?.5:model==='claude-opus-5-6'?20:10
+  const part:ModelUsage={...empty,model,cacheWriteTokens:0,outputTokens:coins*coinMicros/price}
+  return {...empty,outputTokens:part.outputTokens,models:[part]}
+}
+const world=(color:string)=>creativeWorld(applyProgram({
+  result:'project',format:'2d',title:'Courier',objective:'Press Space to deliver',memory:'',
+  init:['s.reward=100;'],draw:["circle(500,200,80,'"+color+"');"],update:[],modules:[],
+  composition:{systems:[{id:'finish',label:'Delivery',dependsOn:[],update:['if(i.pressA){score(s.reward);win();}']}],
+    tests:[{actions:['a'],field:'won',op:'eq',value:1}],remove:[]},
+},'2d'))
+const simple='A simple game about a courier'
+const medium='A platformer with three levels, enemies that patrol and a shop'
+const complex='An online RPG with quests, an inventory, bosses, enemies and a shop'
+
+function fixture(){
+  const base='https://'+crypto.randomUUID()+'.invalid'
+  const send=(path:string,body?:object,cookie='')=>mf.dispatchFetch(base+path,{
+    headers:{origin:'https://staging.jotcade.com',cookie,'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},
+    ...(body?{method:'POST',body:JSON.stringify(body)}:{}),
+  })
+  const json=async<T=Record<string,unknown>>(r:Promise<{json():Promise<unknown>}>)=>await (await r).json() as T
+  const sql=<T=Record<string,unknown>>(sql:string,...args:(string|number)[])=>json<T[]>(send('/test/sql',{sql,args}))
+  async function join(username:string,email?:string){
+    const r=await send('/api/signup',{username,password:'a long test phrase '+username})
+    expect(r.status,username).toBe(200)
+    if(email)await sql('INSERT INTO identities(username,email,subject,has_password) VALUES(?,?,NULL,1)',username,email)
+    return r.headers.get('set-cookie')!.split(';')[0]
+  }
+  const status=async(cookie:string)=>json<PlanStatus>(send('/api/creator/plans',{action:'status'},cookie))
+  const wallet=async(cookie:string)=>(await status(cookie)).coins!
+  const reply=(body:object,used:object|'unknown',status=200)=>send('/test/reply',{body,meter:used,status})
+  const seen=()=>json<{calls?:number;tier?:string|null;body?:CloudTask}>(send('/test/seen'))
+  async function build(cookie:string,prompt:string,used:object|'unknown',status=200){
+    await reply(status===200?{config:world('#aa3311'),remaining:30}:{error:'It did not work.'},used,status)
+    return send('/api/preview',{prompt,mode:'world',dimension:'creative',format:'2d',
+      chat:{action:'build',thread:crypto.randomUUID(),after:0}},cookie)
+  }
+  const cloud=async(cookie:string,body:object)=>{
+    const r=await send('/api/builds',body,cookie)
+    return {status:r.status,...await r.json() as {build:BuildRecord;error?:string}}
+  }
+  /** Run the next step of the queue. The service answers with this output. */
+  const step=async(output:object,used:object|'unknown',code=200)=>{
+    await reply(output,used,code)
+    await send('/test/advance',{})
+    return seen()
+  }
+  const give=(owner:string,kind:string,coins:number)=>sql('INSERT INTO coin_gifts VALUES(?,?,?,?)',owner,kind,coins,Date.now())
+  // Large enough that a test about prices never meets the shared budget.
+  const budget=()=>sql('UPDATE ai_policy SET daily=100000000,monthly=1000000000')
+  return {send,json,sql,join,status,wallet,reply,seen,build,cloud,step,give,budget}
+}
+
+test('free coins come once for each person and in steps',async()=>{
+  expect(giftTotal).toBe(1000)
+  const {join,wallet,sql,send,json}=fixture()
+  const nameless=await join('nameless')
+  expect(await wallet(nameless)).toMatchObject({active:true,tester:false,balance:0,
+    steps:[{kind:'welcome',state:'open'},{kind:'published',state:'locked'},{kind:'return',state:'locked'}]})
+
+  const first=await join('first_fox','First.Fox+games@gmail.com')
+  expect(await wallet(first)).toMatchObject({balance:gifts.welcome.coins,free:gifts.welcome.coins,paid:0})
+  expect((await wallet(first)).balance).toBe(gifts.welcome.coins)
+  // The same mailbox in other spellings.
+  for(const [i,email] of ['firstfox@gmail.com','f.i.r.s.t.fox@googlemail.com'].entries()){
+    const again=await join('again_'+i,email)
+    expect(await wallet(again)).toMatchObject({balance:0,steps:[{kind:'welcome',state:'used'},{state:'locked'},{state:'locked'}]})
+  }
+  // Coming back on another day, up to ten times. Two visits on one day count once.
+  for(let visit=1;visit<=12;visit++){
+    await sql("UPDATE coin_gifts SET at=at-? WHERE owner='first_fox'",day)
+    await send('/api/preview',undefined,first)
+    expect((await json(send('/api/preview',undefined,first))).coins).toBe(gifts.welcome.coins+Math.min(visit,10)*gifts.return.coins)
+  }
+  await sql("INSERT INTO projects(id,owner,version,updated,published) VALUES('p1','first_fox',1,1,1)")
+  expect(await wallet(first)).toMatchObject({balance:giftTotal,steps:[{state:'done'},{state:'done'},{state:'done',done:10}]})
+  await sql("DELETE FROM projects WHERE id='p1'")
+  expect((await wallet(first)).balance).toBe(giftTotal)
+
+  // Closing the account and starting again is not a second welcome.
+  expect((await send('/api/account/delete',{username:'first_fox',password:'a long test phrase first_fox'},first)).status).toBe(200)
+  expect(await sql('SELECT * FROM coin_gifts')).toEqual([])
+  const back=await join('first_again','first.fox@gmail.com')
+  expect((await wallet(back)).balance).toBe(0)
+  expect(JSON.stringify(await sql('SELECT * FROM coin_claims'))).not.toContain('fox')
+})
+
+test('a quick build uses the model for its size, charges the real cost once and nothing when it fails',async()=>{
+  const {join,build,seen,wallet,json,budget,send,sql}=fixture()
+  await budget()
+  const cookie=await join('maker','maker@example.com')
+  expect(await json(send('/api/preview',undefined,cookie))).toMatchObject({coins:400,personalRemaining:20})
+
+  const done=await json<{coins:number;receipt:object}>(build(cookie,simple,meter(4,'claude-haiku-5-5')))
+  expect(await seen()).toMatchObject({calls:1,tier:'simple'})
+  expect(done).toMatchObject({coins:396,receipt:{coins:4,model:'claude-haiku-5-5',costMicros:4*coinMicros}})
+  expect(done).not.toHaveProperty('unlimited')
+
+  await build(cookie,medium,meter(60))
+  expect((await seen()).tier).toBe('medium')
+  expect((await wallet(cookie)).balance).toBe(336)
+  await build(cookie,complex,meter(150,'claude-opus-5-6'))
+  expect((await seen()).tier).toBe('complex')
+  const after=await wallet(cookie)
+  expect(after.balance).toBe(186)
+  expect(after.recent.map(r=>r.coins)).toEqual([150,60,4])
+
+  // A failure, and a reply whose cost is unknown, are both free.
+  const failed=await build(cookie,medium,meter(70),422)
+  expect(failed.status).toBe(422)
+  expect((await failed.json() as {error:string}).error).toContain('No coins used.')
+  await build(cookie,simple,'unknown')
+  expect((await wallet(cookie)).balance).toBe(186)
+  // Never above the price shown before the build.
+  await sql("INSERT INTO coin_gifts VALUES('maker','extra',1000,1)")
+  const large=await json<{receipt:{coins:number}}>(build(cookie,simple,meter(90,'claude-haiku-5-5')))
+  expect(large.receipt.coins).toBe(buildCeiling('simple'))
+  expect(await sql("SELECT model,tier,coins,held FROM ai_usage WHERE success=1 ORDER BY rowid DESC LIMIT 1"))
+    .toEqual([{model:'claude-haiku-5-5',tier:'simple',coins:buildCeiling('simple'),held:0}])
+})
+
+test('a small balance gets the best model it can pay for, then stops before any AI call',async()=>{
+  const {join,build,seen,give,budget,wallet}=fixture()
+  await budget()
+  const cookie=await join('saver')
+  await give('saver','test',buildCeiling('medium'))
+  await build(cookie,complex,meter(80))
+  expect((await seen()).tier).toBe('medium')
+  await build(cookie,complex,meter(10,'claude-haiku-5-5'))
+  expect((await seen()).tier).toBe('simple')
+  expect((await wallet(cookie)).balance).toBe(10)
+  const refused=await build(cookie,simple,meter(4,'claude-haiku-5-5'))
+  expect(refused.status).toBe(402)
+  expect(await refused.json()).toMatchObject({error:'This build needs up to 15 coins and you have 10 coins. Get coins to continue.'})
+  expect((await seen()).calls).toBeUndefined()
+  expect((await wallet(cookie)).balance).toBe(10)
+})
+
+test('an unknown model or impossible token count keeps the hold for review and charges nothing',async()=>{
+  const {join,build,budget,wallet,sql}=fixture()
+  await budget()
+  const cookie=await join('odd','odd@example.com')
+  await build(cookie,medium,meter(20,'claude-from-the-future'))
+  expect((await wallet(cookie)).balance).toBe(400)
+  expect(await sql('SELECT held,cost,success FROM ai_usage')).toEqual([{held:700_000,cost:0,success:1}])
+})
+
+const design={title:'Courier',format:'2d',concept:'Delivery',goal:'Deliver the parcel',controls:'Space',art:'Moon',audio:'Silence',
+  constraints:['100 points'],roles:[{role:'gameplay',brief:'Delivery'},{role:'qa',brief:'Check the score'}],
+  steps:[{title:'Delivery',prompt:'Deliver',acceptance:'Space gives 100 points.',roles:['gameplay','qa'],check:'win'}]}
+const candidate=(color='#336699')=>({config:world(color),repaired:false,responseProbe:{actions:'right 6',tick:4},
+  playtest:{status:'passed',runs:2,ticks:90,checks:['Prompt coverage','Repeatable victory','Visual response'].map(requirement=>
+    ({origin:'proof',status:'matched',requirement,evidence:'Measured in a fresh simulation.'})),repaired:false,won:true},
+  memory:{title:'Courier',format:'2d',objective:'Delivery',mechanics:['Delivery'],decisions:['Color '+color],verified:['Win']}})
+const passed={visual:{status:'passed',summary:'The parcel is visible.',issues:[],frames:3,
+  browser:{renderer:'canvas',input:'right 6',ticks:[0,4],width:960,height:540,response:{tick:4,pixels:900}}}}
+
+test('a whole build charges plan and code, includes reviews and repairs, and stops charging at the shown price',async()=>{
+  const {join,cloud,step,wallet,budget,give}=fixture()
+  await budget()
+  const cookie=await join('planner')
+  await give('planner','test',1000)
+  const start={action:'start',mode:'autonomous',format:'2d',prompt:medium}
+  // The button showed a lower price, for example in a tab that is out of date.
+  expect(await cloud(cookie,{...start,coins:gameCeiling('simple')})).toMatchObject({status:409,error:'The price changed. Check it and start again.'})
+  const {build}=await cloud(cookie,{...start,coins:gameCeiling('medium')})
+  expect(build).toMatchObject({tier:'medium',coins:0,coinCap:gameCeiling('medium')})
+  expect(build).not.toHaveProperty('wantedTier')
+
+  expect((await step({design},meter(20))).body).toMatchObject({kind:'design',tier:'medium'})
+  expect((await wallet(cookie)).balance).toBe(980)
+  expect((await step({candidate:candidate()},meter(70))).body).toMatchObject({kind:'build',tier:'medium'})
+  expect((await wallet(cookie)).balance).toBe(910)
+  const review=await step({visual:{status:'repair',reason:'visual',summary:'The parcel is too small.',issues:['Size'],frames:3}},{inputTokens:4000,cachedTokens:0,outputTokens:300})
+  expect(review.body?.kind).toBe('review')
+  expect(review.body).not.toHaveProperty('tier')
+  expect((await step({candidate:candidate('#663399')},meter(90))).body?.kind).toBe('repair')
+  expect((await wallet(cookie)).balance).toBe(910)
+  const now=(await cloud(cookie,{action:'status',id:build.id})).build
+  expect(now).toMatchObject({coins:90,models:['claude-sonnet-5-6'],status:'running'})
+  expect(now.costMicros).toBeGreaterThan(180*coinMicros)
+  expect(passed.visual.frames).toBe(3)
+})
+
+test('the plan can move an approved build to a larger model, never one that is already priced',async()=>{
+  const {join,cloud,step,budget,give}=fixture()
+  await budget()
+  const big={...design,steps:Array.from({length:8},(_,i)=>({...design.steps[0],title:'Part '+i,check:i===7?'win':'play'})),
+    architecture:{actors:'Courier',layout:'Town',progression:'Levels',economy:'Coins',conflicts:[],
+      systems:['Player','Enemies','Shop'].map(name=>({name,input:'Keys',output:'State'}))}}
+  const a=await join('approver'),b=await join('automatic'),c=await join('short')
+  for(const name of ['approver','automatic'])await give(name,'test',1000)
+  await give('short','test',gameStart('simple')+100)
+  const run=async(cookie:string,mode:string)=>{
+    const {build}=await cloud(cookie,{action:'start',mode,format:'2d',prompt:simple})
+    expect(build.tier).toBe('simple')
+    await step({design:big},meter(2,'claude-haiku-5-5'))
+    return (await cloud(cookie,{action:'status',id:build.id})).build
+  }
+  expect(await run(a,'professional')).toMatchObject({status:'ready',tier:'complex',coinCap:gameCeiling('complex')})
+  expect(await run(c,'professional')).toMatchObject({status:'ready',tier:'medium',wantedTier:'complex',coinCap:gameCeiling('medium')})
+  expect(await run(b,'autonomous')).toMatchObject({status:'running',tier:'simple',coinCap:gameCeiling('simple')})
+})
+
+test('a build that runs out of coins keeps its draft, and a creator retry has its own price',async()=>{
+  const {join,cloud,step,budget,give,sql,seen}=fixture()
+  await budget()
+  const cookie=await join('stopper')
+  await give('stopper','test',gameStart('medium'))
+  const {build}=await cloud(cookie,{action:'start',mode:'autonomous',format:'2d',prompt:complex})
+  expect(build).toMatchObject({tier:'medium',wantedTier:'complex',coinCap:gameCeiling('medium')})
+  await step({design},meter(planCeiling('medium')+9))
+  const plan=(await cloud(cookie,{action:'status',id:build.id})).build
+  expect(plan.coins).toBe(planCeiling('medium'))
+  await sql("UPDATE coin_gifts SET coins=coins-1")
+  expect((await step({candidate:candidate()},meter(70))).calls).toBeUndefined()
+  const stopped=(await cloud(cookie,{action:'status',id:build.id})).build
+  expect(stopped).toMatchObject({status:'stopped',error:'This needs up to 100 coins and you have 99 coins. Get coins to continue.'})
+  await sql("UPDATE coin_gifts SET coins=coins+1000")
+  const again=(await cloud(cookie,{action:'retry',id:build.id,seq:stopped.seq})).build
+  expect(again).toMatchObject({status:'running',coinCap:gameCeiling('medium')})
+  expect((await step({candidate:candidate()},meter(70))).body?.kind).toBe('build')
+  expect((await seen()).calls).toBeUndefined()
+})
+
+test('a step that Studio cannot use gives its coins back',async()=>{
+  const {join,cloud,step,budget,give,wallet,sql}=fixture()
+  await budget()
+  const cookie=await join('refunded')
+  await give('refunded','test',500)
+  const {build}=await cloud(cookie,{action:'start',mode:'autonomous',format:'2d',prompt:simple})
+  await step({design:{...design,title:''}},meter(4,'claude-haiku-5-5'))
+  expect((await cloud(cookie,{action:'status',id:build.id})).build).toMatchObject({status:'stopped',coins:0})
+  expect((await wallet(cookie)).balance).toBe(500)
+  expect(await sql('SELECT coins,cost FROM ai_usage')).toEqual([{coins:0,cost:4*coinMicros}])
+})
+
+test('bought coins that expire go first, then free coins, then packs, and old credits keep their value',async()=>{
+  const {join,build,sql,status,give,budget}=fixture()
+  await budget()
+  const cookie=await join('buyer')
+  const now=Date.now()
+  await sql("INSERT INTO studio_orders(token,owner,sku,mode,created) VALUES('plan','buyer','creator','test',1),('pack','buyer','pack','test',1),('old','buyer','pack','test',1)")
+  await sql("INSERT INTO studio_grants(receipt,token,amount,units,at,expires) VALUES('r-plan','plan',1299,20,1,?),('r-pack','pack',499,10,1,?)",now+day,Number.MAX_SAFE_INTEGER)
+  await sql("INSERT INTO coin_grants VALUES('r-plan',50),('r-pack',500)")
+  // Bought before coins. Two of its ten credits were already used.
+  await sql("INSERT INTO studio_grants(receipt,token,amount,units,at,expires) VALUES('r-old','old',499,10,2,?)",Number.MAX_SAFE_INTEGER)
+  for(const id of ['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222']){
+    await sql("INSERT INTO ai_usage(id,username,started,model,rates,prompt_version,held,finished,success) VALUES(?,'buyer',1,'m','r','rooftop_runner_v1',0,2,1)",id)
+    await sql("INSERT INTO studio_spend VALUES(?,'r-old')",id)
+  }
+  await give('buyer','test',30)
+  expect((await status(cookie)).coins).toMatchObject({balance:980,free:30,paid:950})
+  await build(cookie,medium,meter(66))
+  expect((await status(cookie)).coins).toMatchObject({balance:914,free:14,paid:900})
+  expect(await sql("SELECT receipt,coins FROM coin_spend")).toEqual([{receipt:'r-plan',coins:50},{receipt:'free',coins:16}])
+  await build(cookie,medium,meter(20))
+  const after=await status(cookie)
+  expect(after.coins).toMatchObject({balance:894,free:0})
+  expect(after.history.map(h=>[h.sku,h.remaining])).toEqual([['pack',400],['creator',0],['pack',494]])
+})
+
+test('a paid sandbox order adds its coins once and a refund takes them back',async()=>{
+  const {join,send,sql,status}=fixture()
+  const cookie=await join('shopper')
+  await sql("INSERT INTO studio_orders(token,owner,sku,mode,created) VALUES('order','shopper','pack','test',1)")
+  const receipt={token:'order',sku:'pack',customer:'cus_A',receipt:'cs_1',payment:'pi_1',amount:499,at:Date.now()-1000,expires:Number.MAX_SAFE_INTEGER}
+  for(let i=0;i<2;i++)expect((await send('/test/receipt',receipt)).status).toBe(200)
+  expect(await status(cookie)).toMatchObject({credits:500,coins:{balance:500,paid:500,free:0}})
+  expect((await send('/test/receipt',{action:'reverse',reference:'pi_1'})).status).toBe(200)
+  expect((await status(cookie)).coins!.balance).toBe(0)
+})
+
+test('invited testers keep free AI outside the shared budget and can switch to coins',async()=>{
+  const {join,build,wallet,send,sql,json,seen}=fixture()
+  const cookie=await join('invited','invited@example.com')
+  await sql("INSERT INTO open_testers VALUES('invited')")
+  expect(await wallet(cookie)).toMatchObject({active:false,tester:true})
+  // The default budget cannot hold one medium build, but testers have none.
+  expect(await json(build(cookie,medium,meter(75)))).toMatchObject({unlimited:true,receipt:{model:'claude-sonnet-5-6'}})
+  expect((await seen()).tier).toBe('medium')
+  expect(await sql('SELECT coins,cost FROM ai_usage')).toEqual([{coins:null,cost:75*coinMicros}])
+
+  expect((await send('/api/creator/plans',{action:'coins',on:true},cookie)).status).toBe(200)
+  expect(await wallet(cookie)).toMatchObject({active:true,tester:true,balance:400})
+  const refused=await build(cookie,medium,meter(75))
+  expect(refused.status).toBe(429)
+  expect((await refused.json() as {error:string}).error).toContain('Studio reached its AI limit for now. Your coins are safe.')
+  await sql('UPDATE ai_policy SET daily=800000,monthly=800000')
+  expect(await json(build(cookie,medium,meter(75)))).toMatchObject({coins:325})
+  expect((await send('/api/creator/plans',{action:'coins',on:false},cookie)).status).toBe(200)
+  expect(await wallet(cookie)).toMatchObject({active:false})
+
+  const other=await join('newcomer','new@example.com')
+  expect((await send('/api/creator/plans',{action:'coins',on:false},other)).status).toBe(409)
+})
+
+test('the owner sees the coins that are left and what the used ones paid for',async()=>{
+  const {join,build,send,sql,json,budget}=fixture()
+  await budget()
+  const cookie=await join('report','report@example.com')
+  await sql("INSERT INTO studio_orders(token,owner,sku,mode,created) VALUES('report-pack','report','pack','test',1),('gone',NULL,'pack','test',1)")
+  await sql("INSERT INTO studio_grants(receipt,token,amount,units,at,expires) VALUES('r-report','report-pack',499,10,1,?),('r-gone','gone',499,10,1,?)",Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER)
+  await build(cookie,medium,meter(75))
+  await build(cookie,medium,meter(75),422)
+  await build(cookie,simple,meter(4,'claude-haiku-5-5'))
+  await sql("INSERT INTO open_testers VALUES('report')")
+  await build(cookie,complex,meter(200,'claude-opus-5-6'))
+  const {coins,wallets,month}=await json<UsageSummary>(send('/test/summary'))
+  expect(coins).toMatchObject({free:400-79,paid:500,used:79,usedPaid:0,costMicros:154*coinMicros})
+  expect(coins!.models).toEqual([
+    {model:'claude-sonnet-5-6',requests:2,coins:75,costMicros:150*coinMicros},
+    {model:'claude-haiku-5-5',requests:1,coins:4,costMicros:4*coinMicros},
+  ])
+  // Free testing by invited people is outside the shared budget.
+  expect(month.costMicros-wallets!.month.costMicros).toBe(200*coinMicros)
+})
+
+test('failed work is free, but not without end',async()=>{
+  const {join,build,wallet,budget}=fixture()
+  await budget()
+  const cookie=await join('unlucky','unlucky@example.com')
+  let tries=0
+  for(;tries<20;tries++)if((await build(cookie,medium,meter(75),422)).status===429)break
+  expect(tries).toBe(4)
+  expect((await wallet(cookie)).balance).toBe(400)
+})
+
+test('smaller requests use their own prices',()=>{
+  expect(Math.max(...Object.values(ceilings))).toBeLessThan(gameStart('medium'))
+  expect(gifts.welcome.coins).toBeGreaterThanOrEqual(gameCeiling('medium'))
+  expect(gifts.welcome.coins).toBeGreaterThanOrEqual(gameStart('complex'))
+})

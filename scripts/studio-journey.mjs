@@ -470,7 +470,7 @@ try {
   await ribbon.filter({hasText:'Private v7 · Checks pending'}).waitFor()
   const answer=page.locator('.build-turn')
   await answer.filter({hasText:'Private preview v7'}).waitFor()
-  await answer.filter({hasText:'No OpenAI charge'}).waitFor()
+  await answer.filter({hasText:'No AI charge'}).waitFor()
   assert.equal(await page.locator('.turn.user').filter({hasText:prompt}).count(),1)
   await page.getByRole('link',{name:'Tested v6'}).waitFor()
   await snap('arrow-pending',1366,768)

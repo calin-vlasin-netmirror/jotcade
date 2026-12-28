@@ -1,6 +1,9 @@
 import { baseConfig, isRunnerConfig, runnerOptions, type RunnerConfig } from '../src/game/engine'
 import { checkCourse } from '../src/game/validator'
 import type { TokenUsage } from '../src/admin-types'
+import {claudeRoute} from './claude'
+import {productionBuild} from './deploymentTarget'
+import {PreviewError,ProviderResponseError,OutputLimitError,type PreviewIssue} from './providerErrors'
 
 const fields = ['jumpCount', 'speed', 'obstacles', 'pointsPerItem', 'durationSeconds'] as const
 // Studio stores the default sunset cover as null on the wire. Null in an
@@ -62,21 +65,7 @@ function editInstructions(base: EditBase) {
   ].join(' ')
 }
 
-export type PreviewIssue = 'rights'|'unsafe'|'unsupported'|'maze_options'|'environment'|'environment_scope'|'spatial'|'spatial_scope'|'declined'|'rules'|'playtest'|'no_change'|
-  'incomplete'|'format'|'rate'|'timeout'|'provider'|'quota'|'context'|'paused'|'duplicate'|
-  'arena_request'|'arena_hero'|'arena_item'|'arena_map'|'arena_roster'
-export class PreviewError extends Error {
-  constructor(readonly status: number, message: string, readonly issue?:PreviewIssue) {
-    super(message)
-  }
-}
-
-// Keep provider payloads private and distinguish upstream failures with no
-// generated output from local validation failures after a completed response.
-export class ProviderResponseError extends PreviewError {}
-// Only an explicit response token limit is evidence of truncation. Never
-// conflate a content filter, failed request or disconnect with this case.
-export class OutputLimitError extends ProviderResponseError {}
+export {PreviewError,ProviderResponseError,OutputLimitError,type PreviewIssue}
 
 function invalidResult(): never {
   throw new PreviewError(502, 'OpenAI returned an incomplete or invalid game. Your prompt is still here.', 'format')
@@ -204,6 +193,15 @@ export function structuredBody(request: {
 
 export async function requestStructured(body: string, timeout: number, key: string, send: typeof fetch,
   onUsage?: (usage: TokenUsage) => void) {
+  const claude=productionBuild?undefined:claudeRoute(send)
+  if(claude){
+    const started=Date.now()
+    const answer=await claude.ask(body,timeout,onUsage)
+    if(answer)return answer
+    // Nothing was generated or billed. Use the time that is left on OpenAI.
+    onUsage=claude.other(body,onUsage)
+    timeout=Math.max(1,timeout-(Date.now()-started))
+  }
   return parseMessage(await requestResponse(body,timeout,key,send,onUsage))
 }
 

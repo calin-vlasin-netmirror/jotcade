@@ -75,7 +75,7 @@ Cloudflare's [version metadata](https://developers.cloudflare.com/workers/runtim
 `STAGING_ACCESS` set to `public` in [wrangler.staging.jsonc](../wrangler.staging.jsonc) opens the homepage, Studio, My Games and contests without the staging login. Accounts, Super Admin and private projects keep their own checks, and search engines are still told not to index the site.
 
 - Creators from before the first public deployment keep open test mode, without request or spending limits. So does anyone who logs in or signs up while the browser sends a valid staging login, which is how the live test scripts work.
-- Every other account gets the limits from **Super Admin → AI & Usage**: generations per user and the shared daily and monthly budget. The usage of unlimited creators counts toward the same budget, so it can use it up for new accounts.
+- Every other account gets the limits from **Super Admin → AI & Usage**: generations per user and the shared daily and monthly budget. With [coins](coins-and-models.md) on, accounts pay for AI from their balance, the generation limit does not apply and only their usage counts toward the budget.
 - New accounts also get the Free contest plan, six Blender conversions per hour and at most eight registrations per network every 15 minutes.
 
 To close the site again, remove `STAGING_ACCESS`, create a new login with `npm.cmd run staging:password -- --rotate` and deploy the site.
@@ -110,7 +110,7 @@ Run `npm.cmd run staging:admin` against the deployed build to verify access rest
 
 ## Enable real generation
 
-In Cloudflare, open **Workers & Pages → jotcade-ai-staging → Settings → Variables and Secrets**. Add `OPENAI_API_KEY` as a **Secret** and deploy the change. Keep the key exclusively on this private Worker. To pause generation, set `JOTCADE_PAUSED` to `true` there.
+In Cloudflare, open **Workers & Pages → jotcade-ai-staging → Settings → Variables and Secrets**. Add `OPENAI_API_KEY` as a **Secret** and deploy the change. Keep the key exclusively on this private Worker. Claude builds games when `ANTHROPIC_API_KEY` is also there. Install it with `./scripts/anthropic-key.ps1`, as [Coins and automatic model choice](coins-and-models.md) describes. To pause generation, set `JOTCADE_PAUSED` to `true` there.
 
 Run `npm.cmd run staging:smoke` again. An enabled status shows the key is configured. To verify model access, use the following command once when credits are available.
 
@@ -118,7 +118,7 @@ Run `npm.cmd run staging:smoke` again. An enabled status shows the key is config
 npm.cmd run staging:smoke -- --live
 ```
 
-This permits one metered generation and checks the resulting 30-second runner and double jump. Staging shares **30 attempts per UTC day** across testers. Failed or timed-out provider calls count. Check [OpenAI usage](https://platform.openai.com/usage) before retrying.
+This permits one metered generation and checks the resulting 30-second runner and double jump. Staging shares **30 attempts per UTC day** across testers unless `STAGING_TEST_MODE` is `open`. Failed or timed-out provider calls count. Check [OpenAI usage](https://platform.openai.com/usage) before retrying.
 
 ## Switch to Cloudflare Access
 

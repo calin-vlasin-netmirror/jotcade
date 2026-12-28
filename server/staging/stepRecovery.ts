@@ -56,10 +56,14 @@ const labels={
 // Only compare settled extra work with the actual cost of this step. Once it
 // has cost more than two full attempts, leave further retries to the creator.
 // A verified fragment earns a fresh window to integrate the parent step.
-export function expensiveRecovery(job:State){
+export function expensiveRecovery(job:State&{models?:string[]}){
   const cost=job.recoveryCost
-  return !!cost&&(job.automaticCostMicros??0)-cost.start>2*cost.basis
+  // A step by the smallest model costs less than one review. Measured against
+  // that, a single retry on a larger model would already look too expensive.
+  const basis=cost&&(job.models?.length?Math.max(cost.basis,smallestStep):cost.basis)
+  return !!basis&&(job.automaticCostMicros??0)-cost.start>2*basis
 }
+const smallestStep=60_000
 
 function failureKey(message:string){
   // Timing and source positions change between builds. Proof IDs and target

@@ -1,5 +1,6 @@
 import type {SqlStorage} from '@cloudflare/workers-types'
 import {offers,isSku,type SKU,type PlanStatus} from '../../src/studioOffers'
+import {creditCoins} from '../../src/coins'
 
 const fail=(error:string,status=400)=>Response.json({error},{status})
 export function initCredits(db:SqlStorage){
@@ -15,16 +16,30 @@ export function initCredits(db:SqlStorage){
     request TEXT PRIMARY KEY COLLATE NOCASE REFERENCES ai_usage(id), receipt TEXT REFERENCES studio_grants(receipt))`)
   db.exec('CREATE INDEX IF NOT EXISTS studio_spent ON studio_spend(receipt)')
   db.exec('CREATE TABLE IF NOT EXISTS studio_reversals(reference TEXT PRIMARY KEY)')
+  // Purchases from before coins have no row here. One of their credits is worth 50 coins.
+  // A table of its own, because the previous release cannot add grants to a wider one.
+  db.exec('CREATE TABLE IF NOT EXISTS coin_grants(receipt TEXT PRIMARY KEY REFERENCES studio_grants(receipt), coins INTEGER NOT NULL)')
+  // What each request took from each purchase. Free coins have no receipt.
+  db.exec(`CREATE TABLE IF NOT EXISTS coin_spend(
+    request TEXT NOT NULL COLLATE NOCASE REFERENCES ai_usage(id), receipt TEXT NOT NULL, coins INTEGER NOT NULL,
+    PRIMARY KEY(request,receipt))`)
+  db.exec('CREATE INDEX IF NOT EXISTS coin_spent ON coin_spend(receipt)')
 }
 type Balance=PlanStatus['history'][number]&{receipt:string}
 const modes=new WeakMap<SqlStorage,PlanStatus['mode']>()
 export function setCreditMode(db:SqlStorage,mode:PlanStatus['mode']){modes.set(db,mode)}
+const wallets=new WeakSet<SqlStorage>()
+/** Staging sells and spends coins. Production keeps the daily allowance and credits. */
+export const useCoins=(db:SqlStorage)=>{wallets.add(db)}
+export const coinMode=(db:SqlStorage)=>wallets.has(db)
+const worth=`coalesce((SELECT coins FROM coin_grants w WHERE w.receipt=g.receipt),g.units*${creditCoins})`
 function available(db:SqlStorage,owner:string,now:number,mode?:string){
   const current=modes.get(db)
   if(!mode&&current!=='test'&&current!=='live')return []
   return db.exec<Balance>(`SELECT o.sku,g.amount,g.at,g.expires,g.voided,g.receipt,
-    g.units-(SELECT count(*) FROM studio_spend s JOIN ai_usage a ON a.id=s.request
-    WHERE s.receipt=g.receipt AND (a.finished IS NULL OR a.success=1)) remaining
+    ${coinMode(db)?worth+'-'+creditCoins+'*':'g.units-'}(SELECT count(*) FROM studio_spend s JOIN ai_usage a ON a.id=s.request
+    WHERE s.receipt=g.receipt AND (a.finished IS NULL OR a.success=1))${coinMode(db)?`-(SELECT coalesce(sum(c.coins),0)
+    FROM coin_spend c JOIN ai_usage a ON a.id=c.request WHERE c.receipt=g.receipt AND (a.finished IS NULL OR a.success=1))`:''} remaining
     FROM studio_orders o JOIN studio_grants g ON g.token=o.token WHERE o.owner=?
     AND o.mode=? AND g.at<=? AND ${mode?'1':'g.expires>? AND g.voided=0'}
     ORDER BY ${mode?'g.at DESC LIMIT 50':'g.expires,g.at'}`,owner,mode??current!,now,...mode?[]:[now]).toArray()
@@ -32,6 +47,8 @@ function available(db:SqlStorage,owner:string,now:number,mode?:string){
 export function credits(db:SqlStorage,owner:string,now:number){
   return available(db,owner,now).reduce((sum,g)=>sum+g.remaining,0)
 }
+/** Purchases that still have coins, the ones that expire first at the front. */
+export const purses=(db:SqlStorage,owner:string,now:number)=>available(db,owner,now).filter(g=>g.remaining>0)
 export function nextCredit(db:SqlStorage,owner:string,now:number){
   return available(db,owner,now).find(g=>g.remaining>0)?.receipt
 }
@@ -42,20 +59,22 @@ export function planOf(db:SqlStorage,owner:string,now:number):SKU|undefined{
   return db.exec<{sku:SKU}>(`SELECT sku FROM studio_orders JOIN studio_grants USING(token) WHERE owner=? AND mode=? AND sku<>'pack'
     AND at<=? AND expires>? AND voided=0 ORDER BY amount DESC LIMIT 1`,owner,mode,now,now).toArray()[0]?.sku
 }
-export function studioOrder(db:SqlStorage,user:string,b:Record<string,unknown>,now:number,mode:PlanStatus['mode'],unlimited:boolean){
+export function studioOrder(db:SqlStorage,user:string,b:Record<string,unknown>,now:number,mode:PlanStatus['mode'],unlimited:boolean,coins?:PlanStatus['coins']){
   const {action,sku}=b
   const history=available(db,user,now,mode)
   const plan=db.exec<{sku:SKU;expires:number}>(`SELECT sku,expires FROM studio_orders JOIN studio_grants USING(token)
     WHERE owner=? AND mode=? AND sku<>'pack' AND at<=? AND expires>? AND voided=0 ORDER BY expires DESC LIMIT 1`,user,mode,now,now).toArray()[0]
   const customer=db.exec<{customer:string}>(`SELECT customer FROM studio_orders WHERE owner=? AND mode=? AND customer IS NOT NULL ORDER BY (subscription IS NOT NULL AND closed=0) DESC,created DESC LIMIT 1`,user,mode).toArray()[0]?.customer
-  if(action==='status')return Response.json({mode,unlimited,plan:plan?.sku,expires:plan?.expires,canManage:!!customer,
-    credits:mode==='preview'?db.exec<{n:number}>(`SELECT coalesce(sum(units),0) n FROM studio_orders JOIN studio_grants USING(token)
+  if(action==='status')return Response.json({mode,unlimited,coins,plan:plan?.sku,expires:plan?.expires,canManage:!!customer,
+    credits:mode==='preview'?db.exec<{n:number}>(`SELECT coalesce(sum(${coinMode(db)?worth:'units'}),0) n FROM studio_orders o JOIN studio_grants g USING(token)
       WHERE owner=? AND mode='preview' AND at<=? AND expires>? AND voided=0`,user,now,now).one().n:credits(db,user,now),
     history:history.slice(0,10).map(({receipt,...g})=>g)} satisfies PlanStatus)
   if(mode==='off')return fail('Checkout is not configured.',503)
   if(action==='portal'&&customer&&mode!=='preview')return Response.json({action,customer})
   if(mode==='preview'&&action==='reset'){
-    db.exec("DELETE FROM studio_grants WHERE token IN (SELECT token FROM studio_orders WHERE owner=? AND mode='preview')",user)
+    const mine="(SELECT token FROM studio_orders WHERE owner=? AND mode='preview')"
+    db.exec('DELETE FROM coin_grants WHERE receipt IN (SELECT receipt FROM studio_grants WHERE token IN '+mine+')',user)
+    db.exec('DELETE FROM studio_grants WHERE token IN '+mine,user)
     db.exec("DELETE FROM studio_orders WHERE owner=? AND mode='preview'",user)
     return Response.json({ok:true})
   }
@@ -73,6 +92,7 @@ export function studioOrder(db:SqlStorage,user:string,b:Record<string,unknown>,n
     // Explicit simulation has no payment identifier or spendable units outside the preview.
     db.exec('INSERT INTO studio_grants VALUES(?,?,?,?,?,?,0,NULL)',token,token,offers[sku].amount,offers[sku].credits,now,
       sku==='pack'?Number.MAX_SAFE_INTEGER:now+30*86400000)
+    db.exec('INSERT INTO coin_grants VALUES(?,?)',token,offers[sku].coins)
     db.exec('UPDATE studio_orders SET closed=1 WHERE token=?',token)
     return Response.json({ok:true})
   }
@@ -131,5 +151,6 @@ export function settleOrder(db:SqlStorage,b:Record<string,unknown>,mode:PlanStat
   if(!linked.rowsWritten)return fail('Subscription mismatch.',409)
   db.exec(`INSERT INTO studio_grants VALUES(?,?,?,?,?,?,
     EXISTS(SELECT 1 FROM studio_reversals WHERE reference IN (?,?)),?)`,receipt,token,amount,offers[sku].credits,at,expires,receipt,payment??null,payment??null)
+  db.exec('INSERT INTO coin_grants VALUES(?,?)',receipt,offers[sku].coins)
   return Response.json({ok:true})
 }

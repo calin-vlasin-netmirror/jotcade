@@ -77,6 +77,7 @@ try {
       STAGING_LOGIN: secret(httpUser + ':' + httpPassword),
       ADMIN_BOOTSTRAP: secret(code),
       ADMIN_MFA_KEY: encryptionKey,
+      ...(process.argv.includes('--coins') ? { STUDIO_COINS: 'on' } : {}),
     },
     assets: {
       directory: 'dist-staging', binding: 'ASSETS', run_worker_first: true,
@@ -347,7 +348,7 @@ try {
   await nav('AI & Usage')
   if (process.argv.includes('--screenshots')) {
     await page.setViewportSize({width:390,height:844})
-    await page.screenshot({path:'.tmp/admin-usage.png'})
+    await page.screenshot({path:'.tmp/admin-usage.png',fullPage:true})
     await page.setViewportSize({width:1440,height:900})
   }
   await field(page, 'Daily budget').fill('0.07')

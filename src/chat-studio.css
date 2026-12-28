@@ -207,6 +207,7 @@
 .chat-compose:has(.plan-ready) textarea { height: 58px }
 .chat-budget { margin-top: .8rem; font-size: .8rem; color: #afb4c0; line-height: 1.4 }
 .chat-budget span { display: block; font-weight: 640; color: #d7d9e0; margin-bottom: .18rem }
+.chat-budget button { margin-left: .4rem; color: var(--lime); text-decoration: underline }
 .chat-error { color: #ffc18a; font-size: .93rem; margin-bottom: .5rem }
 .chat-error button { margin-left: .5rem; text-decoration: underline }
 .change-summary { font-size: .93em; color: var(--muted) }

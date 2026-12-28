@@ -33,7 +33,10 @@ import {confirmCheckout} from './connectRouting'
 import {creatorConnectAction,saveCreatorConnect} from './creatorConnect'
 import {initCreatorPayouts,payoutAction} from './creatorPayouts'
 import {creatorRefundAction,recordRefund} from './connectRefunds'
-import {credits,settleOrder,studioOrder,setCreditMode} from './studioCredits'
+import {coinMode,credits,settleOrder,studioOrder,setCreditMode} from './studioCredits'
+import {balance as wallet,coinStatus,tryCoins} from './coins'
+import {affordable,buildCeiling,coins} from '../../src/coins'
+import {complexityOf,requestText,sourceSize,type Tier} from '../../src/modelTiers'
 import {checkoutMode,type PlanEnv} from './planCheckout'
 import {initReviewRounds,handleReviews} from './reviewRounds'
 import {initGameIssues} from './gameIssues'
@@ -42,7 +45,7 @@ import {deliver,type Mail,type Providers} from './providers'
 import { initAdmin, userLimit } from './admin'
 import { initUsage, policy, reserve, settle, usedToday, type BudgetEnv } from './usage'
 import {checkpoint,checkpointURL} from './operations'
-import {initTesters,publicStaging,trust,unlimitedFor,type OpenAccessEnv} from './openAccess'
+import {initTesters,publicStaging,testerFor,trust,unlimitedFor,type OpenAccessEnv} from './openAccess'
 import {spatialOnly} from '../spatial'
 import { beginNpc, finishNpc, initNpc } from './npc'
 import type { StudioUsage } from '../../src/admin-types'
@@ -272,9 +275,21 @@ export class StudioStore {
         if(body.action==='checkout'&&!unlimited&&(userLimit(db,username).allowance??policy(db).defaultAllowance)===0)
           return fail('Generation is disabled for this account. Checkout is unavailable.',403)
         if(this.limited('plans:'+username,24,60000,now))return fail('Try again in a minute.',429)
-        return studioOrder(db,username,body,now,checkoutMode(this.env),unlimited)
+        const tester=testerFor(db,this.env,username)
+        if(body.action==='coins'){
+          if(!coinMode(db)||!tester||typeof body.on!=='boolean')return fail('This account already uses coins.',409)
+          tryCoins(db,username,body.on)
+          return Response.json({ok:true})
+        }
+        return studioOrder(db,username,body,now,checkoutMode(this.env),unlimited,
+          coinMode(db)?coinStatus(db,username,tester,!unlimited,now):undefined)
       }
-      const balance=(name:string,allowance:number)=>allowance===0?0:Math.max(0,allowance-usedToday(db,name,now))+credits(db,name,now)
+      // Older clients read personalRemaining as a number of builds.
+      const remaining=(name:string,allowance:number)=>{
+        if(!coinMode(db))return {personalRemaining:allowance===0?0:Math.max(0,allowance-usedToday(db,name,now))+credits(db,name,now)}
+        const have=allowance===0?0:wallet(db,name,now)
+        return {coins:have,personalRemaining:Math.min(20,have)}
+      }
       if(req.method==='POST'&&path==='/api/player/membership'){
         if(!username||userLimit(db,username).suspended)return fail('Sign in to manage club access.',401)
         if(this.limited('club:'+username,20,60000,now))return fail('Try again in a minute.',429)
@@ -313,7 +328,7 @@ export class StudioStore {
         scheduleRecovery=turn?.recoverable===true
         const allowance=actor ? userLimit(db,actor)?.allowance ?? policy(db).defaultAllowance : 0
         return Response.json({ok:true,usage,...turn,
-          personalRemaining:open ? 20 : actor ? balance(actor,allowance) : 0})
+          ...(open ? {personalRemaining:20} : actor ? remaining(actor,allowance) : {personalRemaining:0})})
       }
       const renew=(handle:string,limited=publicPlayer) => {
         if (token) db.exec('DELETE FROM sessions WHERE token=?', digest(token))
@@ -355,9 +370,7 @@ export class StudioStore {
         const allowance=user?.allowance??limits.defaultAllowance
         if(path==='/internal/allowance'){
           if(unlimited) return Response.json({paused:limits.paused,personalRemaining:20,unlimited:true})
-          return Response.json({paused:limits.paused,...(username?{
-            personalRemaining:balance(username,allowance),
-          }:{})})
+          return Response.json({paused:limits.paused,...(username?remaining(username,allowance):{})})
         }
         if(!username || user?.suspended)return fail('Log in before generating a game.',401)
         if(typeof body.id!=='string')return fail('A request ID is required.')
@@ -398,20 +411,28 @@ export class StudioStore {
             typeof body.version==='number' && typeof body.prompt==='string' && body.prompt.length<=500) {
           const local=localTurn(db,username,body.id,chat,body.version,base.config,body.prompt,context.history,unlimited)
           if (local instanceof Response) return local
-          if (local) return Response.json({local,personalRemaining:balance(username,allowance)})
+          if (local) return Response.json({local,...remaining(username,allowance)})
         }
         const spatial=base && worldGame(base.config) && (creative ? base.config.creative && base.config.creative.format!=='2d' :
           base.config.scene3d?.maze) && chat?.action==='build' && typeof body.prompt==='string' && spatialOnly(body.prompt,context?.history)
         const operation=spatial?'environment':chat?.search?'research':creative?(chat?.action==='build'?'creative':'creativeDiscuss'):chat?.action==='discuss'?'discuss':
           base ? (worldGame(base.config)?'worldEdit':chat?'runnerChat':'edit') : body.mode==='world'?'world':'create'
-        const check=reserve(db,username,body.id,allowance,now,operation,unlimited)
+        // Only the ledger chooses the model. The site worker forwards the choice.
+        let tier:Tier|undefined
+        if(!productionBuild&&operation==='creative'){
+          const wanted=complexityOf(requestText(String(body.brief??body.prompt??''),context?.history),sourceSize(base?.config))
+          const have=coinMode(db)&&!unlimited?wallet(db,username,now):Infinity
+          tier=affordable(wanted,have,buildCeiling)
+          if(!tier)return fail('This build needs up to '+coins(buildCeiling('simple'))+' and you have '+coins(have)+'. Get coins to continue.',402)
+        }
+        const check=reserve(db,username,body.id,allowance,now,operation,unlimited,false,tier&&{tier,background:false})
         if (!check.ok) return fail(check.error,check.status)
         if (chat) claimChat(db,username,chat.thread,body.id)
         // prepareChat + editSnapshot bound this thread to this owner's exact draft.
         const designBrief=base&&chat?projectNotes(directorDoc(db,chat.thread)?.brief,
           !productionBuild&&creative&&worldGame(base.config)&&base.config.creative?.format?remember(db,chat.thread):undefined,
           productionBuild?undefined:projectRequests(db,chat.thread)):undefined
-        return Response.json({ok:true,base,chat:context,designBrief:designBrief||undefined})
+        return Response.json({ok:true,base,chat:context,designBrief:designBrief||undefined,tier,wallet:coinMode(db)&&!unlimited||undefined})
       }
       if(path==='/internal/export'){
         // The converter starts a container. Without the gate anyone can ask for one.
@@ -549,7 +570,7 @@ export class StudioStore {
       }
       if(!productionBuild&&path==='/api/builds'&&req.method==='POST'){
         if(body.action!=='status'&&body.action!=='history'&&this.limited('builds:'+username,60,60000,now))return fail('Wait a moment and try again.',429)
-        const result=buildAction(db,username,body,now)
+        const result=buildAction(db,username,body,now,unlimited)
         if(unlimited&&result.ok&&body.action==='status'&&body.waitForStep===true&&typeof body.id==='string')
           waiting={owner:username,id:body.id}
         return result

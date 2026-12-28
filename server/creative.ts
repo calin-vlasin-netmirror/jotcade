@@ -36,6 +36,7 @@ import {isolateRepair,rememberRuntime} from './creativeRepair'
 import {componentPlan,outputLeft,repairPlan} from './creativeComponents'
 import {conflictingPrediction,measuredPrediction,sameCheck,sameInputs,trimTerminalWait} from './creativeTestRepair'
 import { applyProgram, programCapabilities, programSnapshot, programRequest, focusedProgram } from './creativeProgram'
+import {allowTime} from './claude'
 import { buildContext, OutputLimitError, PreviewError, requestStructured, structuredBody, type ChatHistory } from './openai'
 import {creativeLimits as limits} from '../src/creative/limits'
 import type {RepairReason} from '../src/creative/playtest'
@@ -306,7 +307,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   const usage={inputTokens:0,outputTokens:0,cachedTokens:0}
   let complete=true
   let remaining=limits.totalKiB*1024
-  const timeLeft=()=>limits.deadlineMs-(Date.now()-started)
+  const deadline=allowTime(send,limits.deadlineMs)
+  const timeLeft=()=>deadline-(Date.now()-started)
   const programmable=!!checkCandidate&&!compileBuild&&!request.course&&!request.mission&&
     !request.precision&&!request.artOnly&&request.format!=='fps'
   const components=programmable&&request.components===true

@@ -25,7 +25,7 @@ export default function KitsPage({kit}:{kit?:string}){
   return <Shell current="kits">
     <section className="site-hero">
       <h1>Ten game formats, ready to make yours</h1>
-      <p>Pick a format, change the look, the pictures, the difficulty and the rules, then play it right away. No account, no AI credits. Keep the result as a normal project and edit every line of it in Studio.</p>
+      <p>Pick a format, change the look, the pictures, the difficulty and the rules, then play it right away. No account and no AI needed. Keep the result as a normal project and edit every line of it in Studio.</p>
       {commerce&&<div className="site-actions"><a className="outline" href="/campaigns"><Trophy/>Run a contest with one of these</a></div>}
     </section>
     {kit&&<p className="site-error" role="alert">That format does not exist. Choose one below.</p>}

@@ -10,7 +10,7 @@ const micros = (n:number) => usd.format(n/1e6)
 function Receipts({name,ledger,live=false}:{name:string; ledger:SalesLedger; live?:boolean}) {
   const entries = {
     'Studio plans': cents(ledger.studioCents),
-    'Credit packs': cents(ledger.packCents),
+    'Coin packs': cents(ledger.packCents),
     'Sponsorships': cents(ledger.sponsorshipCents),
     'Club memberships': cents(ledger.clubCents),
     'Total sales': cents(ledger.studioCents+ledger.packCents+ledger.sponsorshipCents+ledger.clubCents),
@@ -162,7 +162,7 @@ function Snapshot({period,lock}:{period:FinancePeriod;lock:()=>void}) {
         <Receipts name="Stripe test" ledger={sales.test}/>
         <Receipts name="Local preview" ledger={sales.preview}/>
       </div>
-      <p>Refunds and voids reduce sales in their original period. Club memberships and sponsorships split the remaining amount 80% to creators and 20% to Jotcade before fees. Studio plans and credit packs go to Jotcade.</p>
+      <p>Refunds and voids reduce sales in their original period. Club memberships and sponsorships split the remaining amount 80% to creators and 20% to Jotcade before fees. Studio plans and coin packs go to Jotcade.</p>
       {sales.test.clubCents+sales.test.sponsorshipCents>0&&<div className="admin-metrics">
         <div className="admin-metric"><span>Connect test sales</span><strong>{cents(sales.test.clubCents+sales.test.sponsorshipCents)}</strong></div>
         <div className="admin-metric"><span>Creators · 80%</span><strong>{cents(sales.test.creatorCents)}</strong></div>
@@ -173,7 +173,7 @@ function Snapshot({period,lock}:{period:FinancePeriod;lock:()=>void}) {
     {data.marketplace&&<MarketReceipts data={data.marketplace}/>}
     <TestRefunds rows={data.refundable} refresh={()=>refresh(v=>v+1)} lock={lock}/>
     <section className="admin-section">
-      <div className="admin-row"><h2>OpenAI</h2><span className="admin-badge">{usage.attempts} requests · {usage.failures} failed</span></div>
+      <div className="admin-row"><h2>AI services</h2><span className="admin-badge">{usage.attempts} requests · {usage.failures} failed</span></div>
       <div className="admin-metrics">
         <div className="admin-metric"><span>Included cost of failures</span><strong>{micros(usage.failedMicros)}</strong></div>
         <div className="admin-metric"><span>In progress</span><strong>{micros(usage.pendingMicros)}</strong></div>

@@ -10,6 +10,7 @@ import type {TokenUsage} from '../../src/admin-types'
 import {mechanicLabels,readComposition} from '../creativeComposition'
 import {parseInteraction} from '../creativeInteractions'
 import {programCapabilities} from '../creativeProgram'
+import {allowTime} from '../claude'
 import {buildContext,PreviewError,requestStructured,structuredBody} from '../openai'
 import {pursuitCatalog} from './pursuit'
 import {nativeOptions} from './routing'
@@ -494,7 +495,7 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
   const prepared=prepareLocally(()=>prepareDesign(input,model),recordUsage)
   const {body,format,count}=prepared
   const request=input.base?withProjectContext(body,input.priorRequests,40):body
-  const {result,hazardGoal,assembly,nativeGaps,outcome,mechanics,...design}=await requestStructured(request,65_000,key,send,recordUsage)
+  const {result,hazardGoal,assembly,nativeGaps,outcome,mechanics,...design}=await requestStructured(request,allowTime(send,65_000),key,send,recordUsage)
   requireDesign(result)
   // Expand only references from this call. Preserve legacy exact highlights,
   // never promote model prose or prior suggestions to creator constraints.
@@ -626,7 +627,7 @@ export async function repairMechanics(prompt:string,design:GameDesign,key:string
       throw new PreviewError(413,'The design exceeds the gameplay check budget.','context')
     return {body,sources}
   },recordUsage)
-  const {result,mechanics}=await requestStructured(body,65_000,key,send,recordUsage)
+  const {result,mechanics}=await requestStructured(body,allowTime(send,65_000),key,send,recordUsage)
   requireDesign(result)
   const updated={...design}
   const rows=mechanics&&typeof mechanics==='object'&&Object.keys(mechanics).length===2&&

@@ -10,7 +10,7 @@ import { reserveMicros } from './usage'
 let mf: Miniflare
 beforeAll(async () => {
   const script = buildSync({
-    bundle: true, write: false, format: 'esm', platform: 'browser',
+    bundle: true, write: false, format: 'esm', platform: 'browser', external: ['node:crypto'],
     stdin: { resolveDir: process.cwd(), contents: `
       import * as usage from './server/staging/usage'
       export class Ledger {
@@ -29,7 +29,7 @@ beforeAll(async () => {
     ` },
   }).outputFiles[0].text
   mf = new Miniflare(convertV4MiniflareOptions({
-    cf: false, modules: true, script, compatibilityDate: '2026-03-01',
+    cf: false, modules: true, script, compatibilityDate: '2026-03-01', compatibilityFlags: ['nodejs_compat'],
     durableObjects: { DB: { className: 'Ledger', useSQLite: true, unsafeUniqueKey: 'bill' } },
   }))
   await mf.ready

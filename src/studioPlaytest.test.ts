@@ -101,7 +101,7 @@ describe('Creative playtest in Studio',()=>{
     expect(result.playtest).toEqual(report)
     expect(result.draft).not.toHaveProperty('playtest')
     expect(result.draft?.config).toEqual(data.config)
-    expect(timeout).toHaveBeenCalledWith(150000)
+    expect(timeout).toHaveBeenCalledWith(215000)
     expect((await postTurn('orbit',0,'discuss','A spaceship',undefined,'creative')).playtest).toBeUndefined()
     expect((await postTurn('orbit',0,'discuss','A spaceship')).playtest).toBeUndefined()
   })

@@ -13,7 +13,7 @@
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // "public" opens the site without the staging login. Accounts made after that get the AI limits from Super Admin.
   // Remove STAGING_ACCESS and deploy to ask for the login again.
-  "vars": { "EMAIL_FROM": "accounts@notify.jotcade.com", "STAGING_TEST_MODE": "open", "STAGING_ACCESS": "public" },
+  "vars": { "EMAIL_FROM": "accounts@notify.jotcade.com", "STAGING_TEST_MODE": "open", "STAGING_ACCESS": "public", "STUDIO_COINS": "on" },
   "send_email": [
     { "name": "EMAIL", "allowed_sender_addresses": ["accounts@notify.jotcade.com"] }
   ],

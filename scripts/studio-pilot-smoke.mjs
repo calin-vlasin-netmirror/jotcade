@@ -49,6 +49,9 @@ try{
   const status=await send('/api/creator/plans',{action:'status'})
   assert(['preview','test','off'].includes(status.mode))
   assert.equal(status.unlimited,true)
+  // Invited testers create for free and can switch the coin flow on.
+  assert.equal(status.coins.tester,true)
+  assert.equal(status.coins.active,false)
   const unauthorized=await owner.request.post('/api/admin',{headers:{Origin:origin},data:{action:'finance',period:'today'}})
   assert.equal(unauthorized.status(),403)
   for(const hook of ['webhook','studio-webhook']){
@@ -84,15 +87,14 @@ try{
     assert.equal(invalid.status(),400)
   }
   await owner.goto('/my-games?plans=1'+(stripe?'&result=submitted':''))
-  const modal=owner.getByRole('dialog',{name:'Creator plans',exact:true})
-  await modal.getByText('Monthly credits expire',{exact:false}).waitFor()
+  const modal=owner.getByRole('dialog',{name:'Coins',exact:true})
+  await modal.getByText('Coins from a plan last until the end of its month',{exact:false}).waitFor()
   if(stripe){
     await modal.getByText('Stripe sandbox · Use test cards only',{exact:true}).waitFor()
     await modal.getByText('Checkout submitted. Refresh to check payment confirmation.',{exact:true}).waitFor()
-    await modal.getByText('0 extra credits',{exact:true}).waitFor()
     for(const [name,price,units] of [
-      ['Creator','$12.99','20 extra builds per month'],['Pro','$29.99','60 extra builds per month'],
-      ['Studio','$79.99','160 extra builds per month'],['Extra credits','$4.99','10 extra builds · one-time pack']
+      ['Creator','$12.99','1,500 coins every month'],['Pro','$29.99','3,750 coins every month'],
+      ['Studio','$79.99','11,000 coins every month'],['500 coins','$4.99','One-time pack · No expiry']
     ]){
       const row=modal.locator('.plan-grid > div').filter({has:owner.getByText(name,{exact:true})})
       await row.getByText(price,{exact:true}).waitFor()
@@ -102,7 +104,7 @@ try{
       assert(await button.isEnabled())
     }
     assert.deepEqual(await send('/api/creator/plans',{action:'status'}),status)
-    console.log('Staging sandbox · all four offers verified, unknown SKU denied, return URL alone grants no credits')
+    console.log('Staging sandbox · all four offers verified, unknown SKU denied, return URL alone grants no coins')
   }
   console.log('Staging creator · Plans mode '+status.mode+', unlimited staging preserved')
   await owner.goto('/studio?template=pulse-patrol')

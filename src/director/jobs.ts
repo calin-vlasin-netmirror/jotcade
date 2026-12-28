@@ -1,4 +1,5 @@
 import type { DesignMemory, GameDesign } from './types'
+import type { Tier } from '../modelTiers'
 export type BuildPhase = 'design'|'build'|'contract'|'verify'|'review'|'repair'
 export type BuildMode = 'professional'|'autonomous'
 export type BuildStatus = 'running'|'ready'|'stopped'|'complete'|'cancelled'
@@ -42,6 +43,14 @@ export type BuildRecord = {
   playableVersion?:number; verifiedVersion?:number; currentVersion?:number; pauseRequested?:boolean
   recovery?:{attempt:number;limit:number;reason:string}
   progress?:{strategy:'targeted'|'split'|'alternative';part:number;parts:number;label:string}
+  /** Size of the request, which decides the model. */
+  tier?:Tier
+  /** The size the request needed, when the balance only covered a smaller model. */
+  wantedTier?:Tier
+  /** Models that did the work so far. */
+  models?:string[]
+  /** Coins charged so far, and the most this build can charge. Only on accounts with coins. */
+  coins?:number; coinCap?:number
   /** Subset of costMicros from separate recovery calls, not a second charge. */
   automaticCostMicros?:number
 }

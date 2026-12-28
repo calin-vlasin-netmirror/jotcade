@@ -69,7 +69,7 @@ export function TemplateStudio({slug}:{slug:string}){
     <header className="kit-nav"><Brand/><a href={'/play/'+slug}><ArrowLeft/>Back to game</a></header>
     <main className="template-studio">
       <form onSubmit={e=>{e.preventDefault();void create()}}>
-        <small><LockKeyhole aria-hidden="true"/>Private template · No credits needed</small>
+        <small><LockKeyhole aria-hidden="true"/>Private template · No AI needed</small>
         <h1>Make it yours</h1>
         <p>Keep the artwork and game rules. Once saved, change the gameplay in Studio or ask AI for an edit.</p>
         <fieldset disabled={busy}>

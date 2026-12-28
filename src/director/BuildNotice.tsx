@@ -55,7 +55,7 @@ export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:(
         <b>{action}</b>
         {message&&<p dir="auto">{message}</p>}
         {direction&&!ready&&<small>Left and right updated from v{reported.baseVersion}.</small>}
-        {noModelCharge(job)&&<small>No OpenAI charge</small>}
+        {noModelCharge(job)&&<small>No AI charge</small>}
       </div>
     </div>
   </>

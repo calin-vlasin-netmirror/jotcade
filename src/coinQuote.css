@@ -1,0 +1,6 @@
+.coin-quote { display: flex; gap: .5rem; align-items: flex-start; margin: 0 0 .5rem; font-size: .86rem; line-height: 1.4; color: #c9cdd8; text-align: start }
+.coin-quote svg { flex: none; width: 16px; height: 16px; margin-top: .12rem; color: var(--lime) }
+.coin-quote b { color: #eceef4; font-weight: 640 }
+.coin-quote[data-short] svg { color: #ffc18a }
+.coin-quote button { display: inline; width: auto; min-height: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--lime); text-decoration: underline }
+@media (pointer: coarse) { .coin-quote button { padding: .5rem 0 } }

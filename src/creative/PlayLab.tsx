@@ -197,7 +197,7 @@ export default function PlayLab({project,artwork,close,onReview,pinScope,recordi
   const report=useLab(project,false,custom,usingPins?pins:undefined)
   return <Modal title="Test game" close={close}>
     <div className="lab" data-testid="play-lab" ref={labRef}>
-      <p>Sampled frames from private simulations. No credits, progress or leaderboard scores are used.</p>
+      <p>Sampled frames from private simulations. They use no AI and do not change progress or leaderboards.</p>
       {!recording&&<small>Play a preview for up to 20 seconds, then stop it to replay your run here.</small>}
       {(!!pins.length||recording||!!dials.length)&&<div className="lab-tabs">
         <button aria-pressed={!tuning&&!usingPins&&!custom} onClick={()=>{adjust(false);set(undefined);pick('auto')}}>Automatic</button>

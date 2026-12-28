@@ -165,7 +165,7 @@ export default function LookEditor({project,artwork,close,preview}:Props){
       </div>
       {issue&&<p role="alert">{issue}</p>}
       <footer>
-        <small>No credits used. Review before saving.</small>
+        <small>No AI used. Review before saving.</small>
         <button type="button" className="outline" disabled={!changed}
           onClick={()=>{revise();setTheme(look.sky?.kind);setLighting(projectDirection(project));edit(look.groups);setView(originalView)}}><RotateCcw aria-hidden="true"/>Reset</button>
         <button type="button" className="primary" onClick={use} disabled={!images||!!issue||!changed||before||locating}>Preview changes</button>

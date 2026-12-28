@@ -1,0 +1,82 @@
+# Coins and automatic model choice
+
+Staging only. `STUDIO_COINS` in [wrangler.staging.jsonc](../wrangler.staging.jsonc) switches coins on. Production builds leave out the coin ledger, the Claude route and checkout. `node scripts/check-production.mjs --build` checks this.
+
+## What a coin is
+
+A coin sells for about one US cent and pays for USD 0.002 of AI (`coinMicros` in [src/coins.ts](../src/coins.ts)). The rest covers repairs, checks and failed attempts, which creators never pay for, plus payment fees, hosting and the free coins.
+
+- The price of a request is its real AI cost in coins, rounded up, at least one coin. The highest price is held first and the rest goes back when the request ends.
+- A failed request, an answer that Studio cannot use and an answer with an unknown cost use no coins.
+- Reviews, first checks, automatic repairs and automatic rebuilds are part of the price of the build.
+- Ready-made formats, the visual editor, publishing and playing need no coins. Players do not pay to talk to characters.
+- Coins pay for AI on Jotcade. They cannot be paid out and are separate from the test coins in the market.
+
+| Request | Most it can cost |
+| --- | ---: |
+| Small game, start to finish | 40 |
+| Medium game | 250 |
+| Large game | 600 |
+| Quick build or one step: small, medium, large | 15, 100, 250 |
+| Chat message or plan in a Creative project | 10 |
+| Image, 3D model | 30, 6 |
+
+## Free coins and purchases
+
+New creators can earn 1,000 coins, which is at most USD 2 of AI for each person.
+
+| Step | Coins |
+| --- | ---: |
+| Welcome, after signing in with Google or confirming an email address | 400 |
+| First published game | 200 |
+| Each of the first ten return days | 40 |
+
+One mailbox gets the welcome coins once. Dots and `+tags` in Gmail addresses count as the same mailbox. Only a digest of the address is kept, also after the account is deleted.
+
+| Offer | USD | Coins |
+| --- | ---: | ---: |
+| 500 coins | 4.99 once | 500, no expiry |
+| Creator | 12.99 per month | 1,500 |
+| Pro | 29.99 per month | 3,750 |
+| Studio | 79.99 per month | 11,000 |
+
+Coins that expire are used first, then free coins, then packs. A credit bought before coins existed is worth 50 coins. Stripe products, names and amounts did not change.
+
+## Which model builds the game
+
+Studio reads the request, and the current game for an edit, and gives it a size ([src/modelTiers.ts](../src/modelTiers.ts)). The rules work in English and Romanian and cost nothing. The server makes the final choice.
+
+| Size | Typical request | Model |
+| --- | --- | --- |
+| Small | One clear mechanic | Claude Haiku 5.5 |
+| Medium | Several connected mechanics | Claude Sonnet 5.6 |
+| Large | Many systems working together, for example an online RPG | Claude Opus 5.6 |
+
+- The size, the model and the highest price appear next to the button before a build starts. The server refuses a build whose price is higher than the one shown.
+- When the balance is too small for the best model, Studio offers the strongest one it covers and says so.
+- In **Step by step**, the finished plan can move the build to a larger model. The creator sees the new price before approving it.
+- After two failed attempts, one larger model tries the step at no extra price.
+- Claude writes plans, code, checks and repairs of Creative games. Chat, runner and world edits, art, character chat and visual reviews use OpenAI.
+- Without a Claude key, or when Claude refuses the key or is busy, OpenAI builds the game. Sonnet and Opus requests also allow Anthropic's own fallback to another Claude model after a refusal.
+- Claude Opus 5.6 requires 30-day data retention at Anthropic.
+
+## Setting it up
+
+1. Create a key in the [Claude Console](https://platform.claude.com/settings/keys) and set a monthly spend limit there. Run `./scripts/anthropic-key.ps1` in PowerShell and paste the key into the hidden prompt. The script checks the key for free and stores it as the `ANTHROPIC_API_KEY` secret of the staging AI service.
+2. Deploy the AI service, then the site, as [STAGING.md](STAGING.md) describes.
+3. In **Super Admin → AI & Usage**, raise the budget. The first default of USD 0.10 per day cannot hold one build. A small, medium or large step holds USD 0.31, 0.70 or 1.40 until it ends. Start with about USD 5 per day and USD 60 per month.
+
+To go back to OpenAI only, delete the secret. To switch coins off, remove `STUDIO_COINS` and deploy the site. Balances are kept.
+
+## Limits and reports
+
+- Only accounts with coins count toward the shared budget. Invited testers create without coins. In **My Games → Coins** they can try the coin flow and go back.
+- Free work has its own limit: USD 0.60 of failed, repair and review work for each account per UTC day, or USD 3 with bought coins.
+- **Super Admin → AI & Usage → Coins** shows coins used this month, the real AI cost behind them, the cost per coin, coins that are still unused and a line for each model. Keep the cost per coin below one cent.
+- An allowance of 0 in **Super Admin → Users** turns AI off for one account.
+
+The costs of Claude builds are estimates until real builds are measured. Compare the report with the [Claude Console](https://platform.claude.com/) after the first week and adjust `sized` in `src/coins.ts`.
+
+## Tests
+
+`server/staging/coins.test.ts` runs the ledger, prices and build queue with a simulated AI service. `server/claude.test.ts` covers the Claude requests. `node scripts/coins-local.mjs` opens the screens in a browser with local answers for both providers. None of them calls a paid service.

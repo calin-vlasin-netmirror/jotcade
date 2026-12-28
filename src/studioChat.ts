@@ -12,7 +12,11 @@ import { readIdeas, type StudioIdeas } from './studioIdeas'
 
 export type Action = 'discuss' | 'plan' | 'build'
 export type Message = { role:'assistant'|'user'; text:string; action:Action; version?:number } & StudioIdeas
-export type Balance = { enabled:boolean; remaining:number; personalRemaining:number; unlimited?:boolean }
+export type Balance = { enabled:boolean; remaining:number; personalRemaining:number; unlimited?:boolean
+  /** Only on accounts that pay with coins. */
+  coins?:number
+  /** Whether Claude builds the games. Otherwise OpenAI does. */
+  claude?:boolean }
 export type History = {
   messages:Message[]
   projectId?:string
@@ -209,7 +213,7 @@ export async function postTurn(thread:string, after:number, action:Action, promp
   }
   // A retry could spend a second credit. Reconcile the history and balance on failure instead.
   const response = await fetch('/api/preview',{
-    method:'POST', redirect:'error', signal:AbortSignal.timeout(body.dimension==='creative' ? 150000 : 80000),
+    method:'POST', redirect:'error', signal:AbortSignal.timeout(body.dimension==='creative' ? 215000 : 80000),
     headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},
     body:JSON.stringify(body),
   }).catch(()=>{ throw new Error('Connection lost. Check the conversation and balance before trying again.') })
@@ -228,7 +232,8 @@ export async function postTurn(thread:string, after:number, action:Action, promp
     !Number.isSafeInteger(data.remaining) || !Number.isSafeInteger(data.personalRemaining)) {
     throw new Error('Could not confirm the reply. Check your balance before trying again.')
   }
-  const {messages,cursor,remaining,personalRemaining,unlimited}:History & Balance = data
+  const {messages,cursor,remaining,personalRemaining,unlimited,coins}:History & Balance = data
+  const used:{coins?:number;model?:string}|undefined=data.receipt&&{coins:data.receipt.coins,model:data.receipt.model}
   const draft=action==='build' ? proposal(data,prompt,game) : undefined
   if(draft && body.dimension==='creative') {
     const actual=worldGame(draft.config) && (draft.config.arena?'arena':draft.config.creative && (draft.config.creative.format??'fps'))
@@ -236,5 +241,5 @@ export async function postTurn(thread:string, after:number, action:Action, promp
       throw new Error('Creative returned a different game type. Check the conversation before trying again.')
   }
   const playtest=draft && body.dimension==='creative' ? readPlaytest(data.playtest) : undefined
-  return {messages,cursor:cursor??messages.length,balance:{enabled:true,remaining,personalRemaining,unlimited},local:data.local===true,draft,playtest,recoverable:!!draft&&data.recoverable===true}
+  return {messages,cursor:cursor??messages.length,used,balance:{enabled:true,remaining,personalRemaining,unlimited,coins},local:data.local===true,draft,playtest,recoverable:!!draft&&data.recoverable===true}
 }

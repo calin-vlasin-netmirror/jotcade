@@ -11,10 +11,11 @@ import { checkCourse } from './game/validator'
 import { api, type Draft, type Project, type Revision } from './projects'
 import { Modal, playIcon } from './ui'
 import { dailyAttempts } from './deploymentTarget'
+import { ceilings, coins } from './coins'
 import './studio-ai.css'
 
-type Allowance = { enabled: boolean; remaining: number; personalRemaining: number; unlimited?: boolean }
-type Receipt = Omit<Allowance, 'enabled'> & { costMicros?: number; tokens?: number }
+type Allowance = { enabled: boolean; remaining: number; personalRemaining: number; unlimited?: boolean; coins?: number }
+type Receipt = Omit<Allowance, 'enabled'> & { costMicros?: number; tokens?: number; used?: number }
 type Candidate = Pick<Revision, 'config' | 'art' | 'version' | 'kit' | 'artwork'>
 type Turn = { prompt: string; version: number; applied: boolean; changes: string }
 export type EditSession = { prompt: string; proposal?: Candidate; receipt?: Receipt; history: Turn[] }
@@ -54,14 +55,15 @@ function examples(config: GameConfig, art?: number) {
 
 function ReceiptLine({ receipt }: { receipt: Receipt }) {
   return <span className="ai-receipt">
-    {receipt.unlimited ? 'Test mode' : '1 credit used'}
+    {receipt.unlimited ? 'Test mode' : receipt.used !== undefined ? coins(receipt.used) + ' used' : '1 credit used'}
     {receipt.tokens !== undefined && ' · ' + receipt.tokens.toLocaleString('en') + ' tokens'}
-    {receipt.costMicros !== undefined && ' · Est. $' + (receipt.costMicros / 1e6).toFixed(6)}
+    {receipt.costMicros !== undefined && receipt.used === undefined && ' · Est. $' + (receipt.costMicros / 1e6).toFixed(6)}
   </span>
 }
 
-function Balance({ allowance }: { allowance: Pick<Allowance, 'personalRemaining' | 'remaining'> }) {
+function Balance({ allowance }: { allowance: Pick<Allowance, 'personalRemaining' | 'remaining' | 'coins'> }) {
   const { personalRemaining, remaining } = allowance
+  if (allowance.coins !== undefined) return <>{coins(allowance.coins)}</>
   return <>{personalRemaining} {personalRemaining === 1 ? 'credit' : 'credits'} left ·{' '}
     {remaining} shared {remaining === 1 ? 'attempt' : 'attempts'} left</>
 }
@@ -100,7 +102,9 @@ export function StudioAI({ game, session, update, busy, saveError, resetError, c
   const working = generating || busy
   const world=worldGame(game.config)
   const unlimited = allowance?.unlimited === true
-  const canSend = !working && !checking && !!allowance?.enabled &&
+  const wallet = unlimited ? undefined : allowance?.coins
+  const price = world ? ceilings.worldEdit : ceilings.edit
+  const canSend = !working && !checking && !!allowance?.enabled && !(wallet !== undefined && wallet < price) &&
     (unlimited || (allowance.personalRemaining > 0 && allowance.remaining > 0)) &&
     !!prompt.trim() && prompt.length <= 500 && !proposal
   const stale = proposal && proposal.version !== game.version
@@ -156,6 +160,7 @@ export function StudioAI({ game, session, update, busy, saveError, resetError, c
         return
       }
       const { config, art, version, remaining, personalRemaining, receipt: bill } = data
+      const left = amount(data.coins) ? data.coins : undefined
       const testing = data.unlimited === true || (data.unlimited === undefined && unlimited)
       const playable=worldGame(game.config)?
         isWorldSpec(config) && art==null && checkWorld(config).ok :
@@ -164,23 +169,24 @@ export function StudioAI({ game, session, update, busy, saveError, resetError, c
       if (!playable || version !== game.version ||
         !quota(remaining, testing ? Number.MAX_SAFE_INTEGER : undefined) || !quota(personalRemaining, 20)) {
         setError(testing ? 'Unexpected edit result. Check your draft and OpenAI usage before trying again.' :
-          'Unexpected edit result. Check your draft and credit balance before trying again.')
+          'Unexpected edit result. Check your draft and balance before trying again.')
         setRefresh(n => n + 1)
         return
       }
-      setAllowance({ enabled: true, remaining, personalRemaining, unlimited:testing })
+      setAllowance({ enabled: true, remaining, personalRemaining, unlimited:testing, coins:left })
       const candidate = carryKit({ config, art: art ?? undefined, version, kit:game.kit, artwork:game.artwork })
       if (!differences(game, candidate).length) {
         setError('Those settings are already in your draft. Try another change.')
         return
       }
       const tokens = amount(bill?.tokens) ? bill.tokens : undefined
-      update({ ...session, proposal: candidate, receipt: { remaining, personalRemaining, tokens, unlimited:testing,
+      update({ ...session, proposal: candidate, receipt: { remaining, personalRemaining, tokens, unlimited:testing, coins:left,
+        used: amount(bill?.coins) ? bill.coins : undefined,
         costMicros: amount(bill?.costMicros) ? bill.costMicros : undefined } })
     } catch {
       // Never retry a paid call automatically, even if its outcome is unknown.
       setError((controller.signal.aborted ? 'Generation timed out.' : 'Connection lost.') +
-        (unlimited ? ' Check OpenAI usage before trying again.' : ' Check your credit balance before trying again.'))
+        (unlimited ? ' Check OpenAI usage before trying again.' : ' Check your balance before trying again.'))
       setRefresh(n => n + 1)
     } finally {
       clearTimeout(timer)
@@ -208,6 +214,7 @@ export function StudioAI({ game, session, update, busy, saveError, resetError, c
   const status = checking ? 'Checking OpenAI availability…' : !allowance ? 'Could not check OpenAI availability.' :
     !allowance.enabled ? 'AI editing is currently unavailable.' :
     unlimited ? '' :
+    wallet !== undefined && wallet < price ? 'This needs up to ' + coins(price) + '. Get coins in My Games.' :
     !allowance.personalRemaining ? 'You have no credits left today.' :
     !allowance.remaining ? 'The shared daily limit has been reached.' : ''
   return <Modal title={proposal ? 'Review changes' : 'Edit with AI'} close={close} busy={working}>
@@ -273,10 +280,11 @@ export function StudioAI({ game, session, update, busy, saveError, resetError, c
       <div className="ai-balance">
         {receipt && <div>{!proposal && 'Last edit · '}<ReceiptLine receipt={receipt} /></div>}
         {unlimited ? <strong>{!receipt?.unlimited && 'Test mode · '}OpenAI charges still apply. We track usage and estimated costs.</strong> :
+          !proposal && wallet !== undefined ? <strong>Up to {coins(price)} per generated edit, even if discarded. Failed attempts are free.</strong> :
           !proposal && allowance && <strong>1 credit per generated edit, even if discarded{world?' · $0.05 budget reservation':''}</strong>}
         {status && <span role="status">{status} {!checking &&
           <button disabled={working} onClick={() => setRefresh(n => n + 1)}>Check again</button>}</span>}
-        {allowance && !unlimited && !checking && <span><Balance allowance={allowance} /> today (UTC)</span>}
+        {allowance && !unlimited && !checking && <span><Balance allowance={allowance} />{wallet === undefined && ' today (UTC)'}</span>}
       </div>
       {proposal ? <div className="ai-actions">
         <button className="outline" disabled={working} onClick={() => void finish(false)}><X aria-hidden="true" />Discard</button>

@@ -17,6 +17,8 @@ All seven catalog games have **Make your own version**. A [compatible art kit](a
 
 ## Billing boundaries
 
+[Coins](coins-and-models.md) replace the extra builds below on staging. The offers and prices are the same.
+
 The [stage 26 operations guide](operations-26.md) supersedes the initial Stripe setup below. The sandbox now also requires a validated price catalog and a pinned provider account. Use the single-project provisioning workflow.
 
 **My Games → Creator plans** shows a preview on open staging when the Stripe test configuration is absent. Simulated units never unlock paid use. Reset preview removes only the acting creator's simulations. Unlimited generation on open staging does not spend credits. Prices are pilot USD amounts.

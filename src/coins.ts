@@ -1,0 +1,61 @@
+import {lower,tierInfo,tiers,type Tier} from './modelTiers'
+
+// One coin costs a buyer about one cent and pays for a fifth of a cent of AI.
+// The rest covers automatic repairs, reviews and failed attempts, which are
+// never charged, plus payment fees, hosting and free coins.
+export const coinMicros=2_000
+export const coinsFor=(costMicros:number)=>Math.max(1,Math.ceil(costMicros/coinMicros))
+
+/** Free coins, 1,000 in total: at most two dollars of AI for each creator. */
+export const gifts={
+  welcome:{coins:400,times:1},
+  published:{coins:200,times:1},
+  return:{coins:40,times:10},
+} as const
+export type GiftKind=keyof typeof gifts
+export const giftTotal=Object.values(gifts).reduce((n,g)=>n+g.coins*g.times,0)
+/** Coins for one credit bought before coins existed. */
+export const creditCoins=50
+
+// The most one request can cost. The unused part goes back after the request.
+export const ceilings={create:2,edit:2,runnerChat:2,discuss:3,research:25,creativeDiscuss:10,
+  world:12,worldEdit:12,environment:12,art:30,model3d:6} as const
+export type PaidOperation=keyof typeof ceilings|'plan'|'build'
+const sized:Record<Tier,{plan:number;build:number;game:number}>={
+  simple:{plan:5,build:15,game:40},
+  medium:{plan:40,build:100,game:250},
+  complex:{plan:90,build:250,game:600},
+}
+export const planCeiling=(tier:Tier)=>sized[tier].plan
+export const buildCeiling=(tier:Tier)=>sized[tier].build
+/** The most a whole automatic game can cost, including every later step. */
+export const gameCeiling=(tier:Tier)=>sized[tier].game
+/** Enough for the plan and the first playable step. */
+export const gameStart=(tier:Tier)=>sized[tier].plan+sized[tier].build
+
+/** The strongest model that the balance can pay for, never above the one the request needs. */
+export function affordable(wanted:Tier,balance:number,price:(tier:Tier)=>number):Tier|undefined{
+  return tiers.filter(t=>lower(t,wanted)===t&&price(t)<=balance).at(-1)
+}
+export const coins=(n:number)=>n.toLocaleString('en')+(n===1?' coin':' coins')
+
+export type CoinStatus={
+  /** False for invited testers, who create without coins until they switch them on. */
+  active:boolean; tester:boolean
+  balance:number; free:number; paid:number
+  steps:{kind:GiftKind;coins:number;done:number;of:number;state:'done'|'open'|'locked'|'used'}[]
+  recent:{at:number;what:string;model:string;coins:number}[]
+}
+
+/** What a build will use, known before it starts. The server repeats the same choice. */
+export type Quote={wanted:Tier;tier?:Tier;most:number;start:number;have?:number;model:(tier:Tier)=>string}
+type Funds={coins?:number;claude?:boolean;unlimited?:boolean}
+export function quoteFor(wanted:Tier,funds:Funds,whole:boolean):Quote{
+  const start=whole?gameStart:buildCeiling
+  const have=funds.unlimited?undefined:funds.coins
+  const tier=have===undefined?wanted:affordable(wanted,have,start)
+  const shown=tier??'simple'
+  return {wanted,tier,have,most:whole?gameCeiling(shown):buildCeiling(shown),start:start(tier?wanted:'simple'),
+    // OpenAI does all the work until a Claude key is installed.
+    model:t=>funds.claude?tierInfo[t].model:'GPT-5.4 mini'}
+}
