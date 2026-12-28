@@ -2,8 +2,25 @@ import {useState} from 'react'
 import {studioProducts,isStudioProduct} from './studio3d/marketPacks'
 import {testUSD} from './MarketCheckout'
 
-export const labels={maps:'FPS map pack',audio:'Sound pack',textures:'Procedural textures',animations:'Animation pack',template:'Editable template',art:'2D artwork pack',models:'3D model pack',...studioProducts,modules:'Logic modules',frame:'Aurora frame',pass:'Supporter pass',premium:'Premium edition'}
+export const labels={maps:'FPS map pack',audio:'Sound pack',textures:'Procedural textures',animations:'Animation pack',template:'Editable template',contest:'Contest licence',art:'2D artwork pack',models:'3D model pack',...studioProducts,modules:'Logic modules',frame:'Aurora frame',pass:'Supporter pass',premium:'Premium edition'}
 export type Product=keyof typeof labels
+export const details={
+  premium:'Unlock an extra playable edition. The original game stays free. Single-player only, without cloud saves or custom artwork.',
+  template:'Copy game rules and levels to My Games. Original artwork and private notes are excluded.',
+  contest:'Run your own branded contests with this exact version of the game: your name, prize, leaderboard and results. You do not receive the project files.',
+  frame:'Add a luminous cyan border to your game screen.',
+  pass:'Show a gold badge. Check in from this game on five different days to unlock new ranks and frame colors.',
+  prefab:'Add one 3D object and its children to a scene. Includes geometry, motion and physics settings.',
+  material:'Apply a surface to a selected object in 3D Studio. Includes color, texture, metal, roughness and glow.',
+  scene:'Use the entire scene with its lighting or add just its objects to your game. Gameplay scripts stay with the seller.',
+  maps:'Get a private editable FPS project with every map and its gameplay scripts. Artwork and private notes are excluded.',
+  audio:'Get the audio_pack module with original sound routines. Reuse it from My modules in a Creative project.',
+  textures:'Get the texture_pack module with procedural drawing functions for Creative projects.',
+  animations:'Get the animation_pack module with reusable motion functions for Creative projects.',
+  art:'Copy the listed images into Art Studio. Includes attached, locally stored images and sprite sheets. Previously purchased artwork is excluded.',
+  models:'Copy eligible 3D models into your Art Studio library. Includes imported models and newly generated 3D assets.',
+  modules:'Get the reusable functions from this release. Review and install them from Project files → Reusable modules → My purchases. Optional hooks connect the pack to gameplay.'
+}
 type Basics={title:string;kind:Product;version:number}
 type Team=Basics&{id:string;offer:string;owner:string;partner:string;percent:number;accepted:number|null;copy:string|null;proposal:string|null}
 type Receipt=Basics&{offer:string;owner:string;created:number;gross:number;state:string;slug:string|null;release:number|null;copy:string|null;trashed?:0|1;premiumVersion:number|null;slots:string|null;stripe?:boolean|0|1}
@@ -27,6 +44,7 @@ export function NewCopy({id,trashed,busy,refresh}:{id:string;trashed?:boolean|0|
     <button className="primary" disabled={busy} onClick={()=>refresh({action:'newCopy',id},'Private copy added to My Games.')}>Get a new copy</button>
 }
 
+export const contestLink=(offer:string)=>'/campaigns/new?licence='+offer
 export function editionLink(slug:string,offer:string){
   return '/play/'+slug+'?edition='+encodeURIComponent(offer)
 }
@@ -40,6 +58,7 @@ export function PastPurchases({items,slug,busy,refresh}:{items:PastPurchase[];sl
   </article>)
 }
 export const permission=(kind:Product)=>kind==='premium'?'Play this edition while the base game is public. No editing or redistribution.':
+  kind==='contest'?'Use this version in any number of your own contests. No editing, copying or resale.':
   ['pass','frame'].includes(kind)?'Personal use on this game release while the item is listed.':
   'Copy, edit and publish within your games. No standalone resale.'
 export function MarketLibrary({data,busy,refresh}:Actions&{data:MarketDetails}){
@@ -82,6 +101,7 @@ export function MarketLibrary({data,busy,refresh}:Actions&{data:MarketDetails}){
         <p>{terms}</p>
         <div className="lab-actions">
           {!refunded&&r.kind==='premium'&&r.slug&&<a className="primary" href={editionLink(r.slug,r.offer)}>Play edition</a>}
+          {!refunded&&r.kind==='contest'&&<a className="primary" href={contestLink(r.offer)}>Create a contest</a>}
           {!refunded&&copied(r.kind)&&(r.copy?<a className="primary" href={'/studio/'+r.copy}>Open copy</a>:
             <NewCopy id={r.offer} trashed={r.trashed} busy={busy} refresh={refresh}/>)}
           <a className="outline" download={'jotcade-'+r.offer+'.json'} href={'data:application/json;charset=utf-8,'+encodeURIComponent(license)}>Save receipt</a>

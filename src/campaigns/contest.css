@@ -1,0 +1,50 @@
+.contest { container-type:inline-size; --gutter:clamp(16px,3.4cqw,56px); max-width:1500px; margin-inline:auto; min-height:100dvh; padding:clamp(18px,2.6cqw,40px) clamp(14px,3.4vw,56px) 32px!important; display:grid; align-content:start; gap:clamp(14px,1.6cqw,24px) }
+.contest .primary { background:var(--accent); color:var(--on-accent) }
+.contest-head { display:flex; justify-content:space-between; gap:1rem; align-items:start }
+.contest-head h1 { font-size:clamp(1.7rem,3.6cqw,3.2rem) }
+.contest-head p { color:#c6cadc; margin-top:.35rem }
+.contest-facts { display:flex; flex-wrap:wrap; gap:.55rem 1.6rem; color:#d6d8e2 }
+.contest-facts span { display:inline-flex; flex-wrap:wrap; gap:.4rem; align-items:center }
+.contest-facts svg { width:1.15em; height:1.15em; color:var(--accent) }
+.contest-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(260px,350px); gap:clamp(16px,2cqw,32px); align-items:start }
+.contest-game,.contest aside { display:grid; gap:1rem; min-width:0 }
+.contest-poster { position:relative; aspect-ratio:16/9; border-radius:16px; overflow:hidden; display:grid; place-items:center; border:1px solid #ffffff1c }
+.contest-poster>:first-child { position:absolute; inset:0; width:100%; height:100% }
+.contest-poster>button { position:absolute; bottom:8%; white-space:nowrap; font-size:1.15rem; padding:.8em 2em; box-shadow:0 10px 40px #0009 }
+.contest-poster>p { position:relative; background:#0b0e16e6; padding:.7em 1.1em; border-radius:12px; font-weight:650 }
+/* Badges and the language switch belong to the game page, not to a contest. */
+.contest :is(.free-extras,.free-award) { display:none }
+.contest-result { display:grid; gap:.8rem }
+.contest-result:empty { display:none }
+.contest-score { display:flex; flex-wrap:wrap; gap:.3rem .8rem; align-items:baseline; font-size:1.1rem }
+.contest-score strong { font:700 2.4rem/1 var(--display); color:var(--accent) }
+.contest-score span { color:#c6cadc }
+.contest-intro { white-space:pre-line; line-height:1.55; max-width:70ch }
+.contest-cta { justify-self:start; display:inline-flex; gap:.4rem; align-items:center; min-height:48px; padding:.6em 1.3em; border-radius:12px; font-weight:700; border:2px solid var(--accent); color:var(--white) }
+.contest-cta:hover { background:var(--accent); color:var(--on-accent) }
+.contest aside h2 { display:flex; gap:.5rem; align-items:center; font-size:1.15rem; margin-bottom:.8rem }
+.contest aside h2 svg { width:1.1em; height:1.1em; color:var(--accent) }
+.contest-board { list-style:none; margin:0; padding:0; display:grid }
+.contest-board li { display:grid; grid-template-columns:2ch minmax(0,1fr) auto; gap:.8rem; padding:.6rem .5rem; border-radius:8px; font-variant-numeric:tabular-nums }
+.contest-board li+li { border-top:1px solid #ffffff12 }
+.contest-board li>span { color:var(--muted); text-align:right }
+.contest-board b { font-weight:600 }
+.contest-board [data-you=true] { background:#ffffff14 }
+.contest-me { display:grid; gap:.2rem }
+.contest-me small { color:var(--muted) }
+.contest-me dl { display:flex; gap:1.6rem; margin:.6rem 0 0 }
+.contest-me dt { color:var(--muted); font-size:.86rem }
+.contest-me dd { margin:0; font:700 1.5rem/1.2 var(--display) }
+.contest details summary { cursor:pointer; font-weight:650; min-height:32px; display:list-item; align-content:center }
+.contest details[open] summary { margin-bottom:.7rem }
+.contest details>*+* { margin-top:.8rem }
+.contest-rules { white-space:pre-line; line-height:1.55; color:#d1d2dc }
+.contest-leave { display:grid; gap:.7rem }
+.contest-report { display:inline-flex; gap:.4rem; align-items:center; color:#c6cadc; background:none; border:0; padding:.6em 0; text-decoration:underline; min-height:44px; cursor:pointer }
+.contest-report svg { width:1em; height:1em }
+.contest-foot { display:flex; flex-wrap:wrap; gap:.6rem 1.6rem; color:var(--muted); padding-top:.6rem }
+.contest-foot:empty { display:none }
+.contest-foot a { min-height:44px; display:inline-flex; gap:.35em; align-items:center }
+.contest-foot b { color:var(--white) }
+@container (max-width:820px) { .contest-body { grid-template-columns:minmax(0,1fr) } }
+@media (max-width:820px) { .contest-body { grid-template-columns:minmax(0,1fr) } }

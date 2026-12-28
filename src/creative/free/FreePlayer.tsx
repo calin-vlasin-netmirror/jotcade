@@ -17,7 +17,7 @@ import {ControlRows,howTo} from './ControlHelp'
 import {controlGuide,pointer,type ControlGuide} from './controlGuide'
 import {TouchControls} from './TouchControls'
 
-type Props=Callbacks&{onRecording?:(clip?:import('../recording').Recording)=>void;project:CreativeProject;guide?:ControlGuide;account?:AwardAccount;artwork?:LoadedArtwork;autoPlay?:boolean;resume?:string;onRestart?:()=>void;onExit?:()=>void}
+type Props=Callbacks&{/** Starts in this language without changing the visitor's saved choice. */language?:Locale;onRecording?:(clip?:import('../recording').Recording)=>void;project:CreativeProject;guide?:ControlGuide;account?:AwardAccount;artwork?:LoadedArtwork;autoPlay?:boolean;resume?:string;onRestart?:()=>void;onExit?:()=>void}
 type Phase='loading'|'running'|'paused'|'won'|'lost'|'error'
 export default function FreePlayer(props:Props){
   const {project,artwork,resume,onExit,guide}=props
@@ -35,7 +35,9 @@ export default function FreePlayer(props:Props){
   const [error,setError]=useState('')
   const [muted,setMuted]=useState(()=>{try{return localStorage.getItem('jotcade.muted')==='true'}catch{return false}})
   const [run,setRun]=useState(0)
-  const [locale,choose]=useState<Locale>(preference)
+  const [locale,choose]=useState<Locale>(()=>props.language??preference())
+  const speaking=useRef(locale)
+  speaking.current=locale
   const [awards,updateAwards]=useState(0)
   const [synced,setSynced]=useState(false)
   const tracker=useRef<ReturnType<typeof awardSession>>(undefined)
@@ -49,6 +51,7 @@ export default function FreePlayer(props:Props){
   function language(value:Locale){
     choose(value)
     controller.current?.language(value)
+    if(props.language)return
     try{localStorage.setItem(localeKey,value)}catch{/* optional preference */}
   }
   useEffect(()=>{
@@ -84,6 +87,7 @@ export default function FreePlayer(props:Props){
         onFinish(points,won){setPhase(won?'won':'lost');listeners.current.onFinish?.(points,won)}
       },artwork)
       controller.current=control
+      control.language(speaking.current)
       return ()=>{
         controller.current=undefined
         listeners.current.onRecording?.(control.recording(20*HZ))

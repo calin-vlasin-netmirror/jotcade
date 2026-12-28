@@ -162,7 +162,7 @@ function Reports({data,ask}: {data:AdminData; ask:RequestChange}) {
     'Sales holds': data.tradeHolds??[],
   }
   type Queue = keyof typeof grouped
-  const [view,setView] = useState<Queue>(!grouped.Reported.length && !data.commentFlags?.length && data.issues.length ? 'Game issues' : 'Reported')
+  const [view,setView] = useState<Queue>(!grouped.Reported.length && !data.commentFlags?.length && !data.contestFlags?.length && data.issues.length ? 'Game issues' : 'Reported')
   const [filter,setFilter] = useState('')
   const info = {
     Reported:'Reports leave the score unchanged until a moderator hides the review.',
@@ -188,7 +188,7 @@ function Reports({data,ask}: {data:AdminData; ask:RequestChange}) {
     <div className="admin-inline" role="group" aria-label="Report filters">
       {(Object.keys(grouped) as Queue[]).map(key => <button key={key} aria-pressed={key===view}
         className="outline" onClick={() => { setView(key); setFilter('') }}>
-        {key}<span aria-hidden="true">{grouped[key].length+(key==='Reported'?(data.commentFlags?.length??0):0)}</span>
+        {key}<span aria-hidden="true">{grouped[key].length+(key==='Reported'?(data.commentFlags?.length??0)+(data.contestFlags?.length??0):0)}</span>
       </button>)}
     </div>
     <div className="admin-row">
@@ -197,11 +197,19 @@ function Reports({data,ask}: {data:AdminData; ask:RequestChange}) {
         value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Search game, player or text"/></label>
     </div>
     <p>{info[view]}</p>
-    {!reviews.length && !issues.length && !holds.length && !(view==='Reported'&&data.commentFlags?.some(c=>matches(filter,c.author,c.body))) && <p role="status">{filter ? 'No matches. Try another search.' :
+    {!reviews.length && !issues.length && !holds.length && !(view==='Reported'&&(data.commentFlags?.some(c=>matches(filter,c.author,c.body))||data.contestFlags?.some(c=>matches(filter,c.owner,c.name,c.reason)))) && <p role="status">{filter ? 'No matches. Try another search.' :
       view === 'Sales holds' ? 'No active sales holds.' :
       view === 'Reported' ? 'No reviews need attention.' : view === 'Game issues' ? 'No open game issues.' :
       view === 'Hidden' ? 'No hidden reviews.' : 'No recent ratings.'}</p>}
     <div className="admin-list">
+      {view==='Reported'&&data.contestFlags?.filter(c=>matches(filter,c.owner,c.name,c.reason)).map(c=><article key={c.id}>
+        <section><h3>Contest “{c.name}” by @{c.owner}</h3>
+          <p>{c.reports} {c.reports===1?'report':'reports'} · {date(c.created)} · <a href={'/c/'+c.slug} target="_blank" rel="noopener">Open contest</a></p>
+          <p className="admin-message" dir="auto">{c.reason}</p></section>
+        <div className="admin-commands">{[true,false].map(hide=><button key={String(hide)} className="outline"
+          onClick={()=>ask({title:hide?'Close contest?':'Dismiss reports?',detail:hide?'The contest page stops working for everyone. The organiser keeps the results.':'Close the reports on “'+c.name+'”. The contest keeps running.',
+            body:{action:'contestDecision',id:c.id,hide}})}>{hide?'Close contest':'Dismiss reports'}</button>)}</div>
+      </article>)}
       {view==='Reported'&&data.commentFlags?.filter(c=>matches(filter,c.author,c.body)).map(c=><article key={c.id}>
         <section><h3>Comment by @{c.author}</h3>
           <p>{c.reports} reports · Release {c.release} · {date(c.created)}</p>
@@ -394,7 +402,7 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
       setBusy(false)
     }
   }
-  const reports = data.reviews.filter(r=>r.reports>0).length + data.issues.length + (data.commentFlags?.length??0)
+  const reports = data.reviews.filter(r=>r.reports>0).length + data.issues.length + (data.commentFlags?.length??0) + (data.contestFlags?.length??0)
   const nav = <nav className="admin-nav" aria-label="Super Admin">
     {navigation.map(([title, Icon]) => <button key={title} aria-current={page === title ? 'page' : undefined}
       onClick={() => {

@@ -18,6 +18,7 @@ export type TradeHold = {id:string;owner:string;title:string;held:number;release
 export type ReviewDecision = 'hide' | 'restore' | 'dismiss'
 export type Entry = {time:number; actor:string; action:string; target:string; reason:string; before:string; after:string}
 export type AdminData = {
+  contestFlags?:{id:string;slug:string;owner:string;name:string;reports:number;created:number;reason:string}[]
   commentFlags?:{id:string;author:string;body:string;created:number;release:number;reports:number}[]
   signals?:{cost:number;published:number;stale:number;requests:number;failures:number;safety:number;patterns:number}
   health?:{at:number;assets:boolean;service:boolean;checkpoint:boolean;latencyMs:number}|null
@@ -28,6 +29,7 @@ export type AdminData = {
 }
 export type AdminAction = {reason:string} & (
   {action:'commentDecision'; id:string; hide:boolean} |
+  {action:'contestDecision'; id:string; hide:boolean} |
   {action:'pause'; paused:boolean} |
   {action:'budget'; dailyMicros:number; monthlyMicros:number; defaultAllowance:number} |
   {action:'suspend'; username:string; suspended:boolean} |

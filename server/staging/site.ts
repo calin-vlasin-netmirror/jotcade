@@ -278,7 +278,9 @@ async function verifyTemporary(req: Request, encoded?: string) {
   return timingSafeEqual(new Uint8Array(actual), expected)
 }
 
-const embedRoute=/^\/embed\/[a-z0-9-]{1,64}$/
+const embedRoute=productionBuild?/^\/embed\/[a-z0-9-]{1,64}$/:/^\/embed\/(?:c\/)?[a-z0-9-]{1,64}$/
+// Public storefront and contests. Selling stays off in the production build.
+const marketPage=/^\/(?:campaigns|c\/[a-z0-9-]{1,64}|market(?:\/(?:by\/[a-z0-9_]{1,40}|[a-z0-9-]{1,64}))?)\/?$/
 function secure(response: Response, simulation=false,embed=false) {
   if(response.status===101)return response
   const headers = new Headers(response.headers)
@@ -319,14 +321,18 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
   }
   const staticFile = /^\/(?:assets\/[\w.-]+\.(?:css|js|woff2|png|webp|wav)|brand\/[\w-]+\.webp|art\/[\w-]+\.(?:webp|svg)|jotcade\.svg)$/.test(path)
   const guestPage = /^\/(?:explore|dashboard|profile|library|verify-email|reset-password|kits(?:\/[a-z]{1,20})?|play\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32}))\/?$/.test(path)
+  if(read&&!productionBuild&&marketPage.test(path)){
+    const page=await env.ASSETS.fetch(new Request(origin+'/index.html',{method:req.method}))
+    return shareCard(req,page,at=>env.STUDIO.getByName(studioStoreName).fetch(new Request('https://studio.internal'+at)))
+  }
   if(read&&embedRoute.test(path)&&!url.search)return env.ASSETS.fetch(new Request(origin+'/index.html',{method:req.method}))
   if (read && (guestPage || staticFile)) {
     const page=await env.ASSETS.fetch(new Request(origin + (guestPage ? '/index.html' : path), { method: req.method }))
-    return path.startsWith('/play/')?shareCard(req,page,slug=>env.STUDIO.getByName(studioStoreName)
-      .fetch(new Request('https://studio.internal/api/play/'+slug))):page
+    return path.startsWith('/play/')?shareCard(req,page,at=>env.STUDIO.getByName(studioStoreName)
+      .fetch(new Request('https://studio.internal'+at))):page
   }
   const guestApi = path === '/api/explore' || (req.method==='GET'&&!!collectionOwner(path)) ||
-    /^\/api\/play\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})$/.test(path)
+    /^\/api\/play\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})$/.test(path) || (!productionBuild&&/^\/api\/(?:c\/[a-z0-9-]{1,64}|market(?:\/[a-f0-9-]{36})?)$/.test(path))
   const post = req.method === 'POST'
   const image=req.method==='GET' && !url.search && /^\/api\/artwork\/[a-f0-9-]{36}$/.test(path)
   let privateArt=false
@@ -561,7 +567,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
   if (!url.search && /^\/api\/studio-chat\/[a-f0-9-]{36}$/.test(path)) {
     return req.method==='GET' || (post && !productionBuild) ? studio() : new Response(null,{status:405})
   }
-  if(!productionBuild&&!url.search&&post&&path==='/api/builds')return studio()
+  if(!productionBuild&&!url.search&&post&&(path==='/api/builds'||path==='/api/campaigns'))return studio()
   if(!url.search&&/^\/api\/games\/[a-f0-9-]{36}\/(director|development)$/.test(path)&&(post||req.method==='GET'))return studio()
   const provider = async () => {
     try {
@@ -736,7 +742,8 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
   }
   if (!['GET', 'HEAD'].includes(req.method)) return new Response(null, { status: 405 })
   const frostveilPreview = !productionBuild && /^\/frostveil\/?$/.test(path)
-  if (!frostveilPreview && !/^\/(?:admin\/?|my-games\/?|try\/?|studio(?:\/(?:new|[a-f0-9-]{36}))?\/?)?$/.test(path)) {
+  const contestPage = !productionBuild && /^\/campaigns\/(?:mine|new|[a-f0-9-]{36})\/?$/.test(path)
+  if (!frostveilPreview && !contestPage && !/^\/(?:admin\/?|my-games\/?|try\/?|studio(?:\/(?:new|[a-f0-9-]{36}))?\/?)?$/.test(path)) {
     return new Response('Not found', { status: 404 })
   }
   return env.ASSETS.fetch(new Request(origin + '/index.html', { method: req.method }))

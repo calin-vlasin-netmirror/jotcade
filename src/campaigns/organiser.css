@@ -1,0 +1,55 @@
+.contest-hero { padding-bottom:clamp(18px,2cqw,32px) }
+.contest-hero h1 { font-size:clamp(1.9rem,3.4cqw,3.2rem) }
+.contest-wait { padding:clamp(40px,8cqw,120px) 0; display:grid; gap:1rem; justify-items:start }
+.contest-steps { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:clamp(12px,1.2cqw,20px) }
+.contest-steps li { display:grid; align-content:start; gap:.5rem }
+.contest-steps li>span { font:700 1.7rem/1 var(--display); color:var(--lime) }
+.contest-steps p { color:var(--muted); line-height:1.45 }
+.contest-formats { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(46%,200px),1fr)); gap:18px 16px }
+.contest-plans { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:clamp(12px,1.2cqw,20px) }
+.contest-plans ul { list-style:none; padding:0; margin:1rem 0 0; display:grid; gap:.6rem }
+.contest-plans li { display:grid; grid-template-columns:auto 1fr; gap:.55rem; line-height:1.4 }
+.contest-plans li svg { width:1.1em; height:1.1em; color:var(--lime); margin-top:.12em }
+.contest-price { font:700 2rem/1.2 var(--display); margin-top:.5rem }
+.contest-price small { font-size:.98rem; font-weight:500; letter-spacing:0; color:var(--muted) }
+.contest-honest { max-width:74ch }
+.contest-honest h2 { display:flex; gap:.6rem; align-items:center }
+.contest-honest h2 svg { color:var(--lime); flex:none }
+.contest-honest p { line-height:1.6; color:#d1d2dc }
+.contest-status { justify-self:start; padding:.25em .8em; border-radius:99px; background:#ffffff1a; font-weight:650; font-size:.88rem }
+.contest-status[data-status=live] { background:var(--lime); color:#11120a }
+.contest-list { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr)); gap:16px }
+.contest-list a { display:grid; gap:.55rem; height:100%; align-content:start }
+.contest-list a:hover h2 { color:var(--lime) }
+.contest-list p { color:var(--muted) }
+.contest-editor>.form { gap:18px }
+.contest-editor .site-panel>h2 { margin:0 }
+.form textarea.contest-rules-text { min-height:16rem }
+.contest-publish { display:grid; gap:.9rem }
+.contest-publish small { color:var(--muted); line-height:1.45 }
+.contest-todo { display:grid; grid-template-columns:auto 1fr; gap:.6rem; line-height:1.45 }
+.contest-todo svg { width:1.2em; height:1.2em; color:var(--lime); margin-top:.1em }
+.contest-numbers { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(46%,150px),1fr)); gap:14px; margin:0 0 .9rem }
+.contest-numbers dt { color:var(--muted); font-size:.92rem }
+.contest-numbers dd { margin:.3rem 0 0; font:700 1.8rem/1.1 var(--display); font-variant-numeric:tabular-nums }
+.contest-days { margin:1.2rem 0 0; display:grid; gap:.8rem }
+.contest-days figcaption { font-weight:650 }
+.contest-days>div { height:130px; display:flex; align-items:end; gap:3px; border-bottom:1px solid var(--line) }
+.contest-days>div>span { flex:1; max-width:46px; background:var(--lime); border-radius:3px 3px 0 0 }
+.contest-days>small { display:flex; justify-content:space-between; gap:1rem; color:var(--muted) }
+.contest-table-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:1rem; align-items:center }
+.contest-table { overflow-x:auto; border:1px solid var(--border); border-radius:14px }
+.contest-table table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums }
+.contest-table :is(th,td) { text-align:left; padding:.6rem .9rem; border-bottom:1px solid #ffffff12; vertical-align:middle; overflow-wrap:normal }
+.contest-table th { color:var(--muted); font-weight:600; font-size:.9rem; white-space:nowrap }
+.contest-table td small { display:block; color:var(--muted) }
+.contest-table td>div { display:flex; gap:.3rem; justify-content:end }
+.contest-table [data-winner=true] td:first-child { color:var(--lime); font-weight:700 }
+.contest-table [data-hidden=true] { opacity:.6 }
+.contest-share { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:16px; align-items:start }
+.contest-qr { display:grid; gap:1rem; justify-items:center }
+.contest-qr>svg { border-radius:10px; width:220px; height:220px }
+.contest-watch { display:grid; gap:.9rem }
+.contest-watch canvas { width:100%; aspect-ratio:16/9; border-radius:12px; background:#000 }
+.contest-watch progress { width:100%; accent-color:var(--lime) }
+@media (max-width:760px) { .contest-share { grid-template-columns:minmax(0,1fr) } }

@@ -4,6 +4,7 @@ import {compatibilitySource,worldGame} from '../../src/catalog'
 import {checkWorld} from '../../src/game2d/rules'
 import {checkCourse} from '../../src/game/validator'
 import type {ScriptFile} from '../../src/creative/types'
+import {contestReady} from '../../src/campaigns/ready'
 import {moduleTemplates} from '../../src/creative/free/modules'
 import {verifyPack} from '../../src/creative/free/moduleSdk'
 import type {Revision,Draft} from '../../src/projects'
@@ -51,7 +52,7 @@ export function initExchange(db:SqlStorage){
   initMarketTeams(db)
   initMarketLedger(db)
 }
-type Offer={id:string;owner:string;slug:string;version:number;kind:string;price:number;created:number;contents:string;project:string;paused:number}
+export type Offer={id:string;owner:string;slug:string;version:number;kind:string;price:number;created:number;contents:string;project:string;paused:number}
 function packAssets(db:SqlStorage,project:string,version:number,owner:string,kind:string){
   return db.exec<{id:string;slot:string;style:string}>(`SELECT a.id,a.slot,a.style FROM art_refs r
     JOIN art_assets a ON a.id=r.asset WHERE a.owner=? AND r.project=? AND r.version=?
@@ -61,7 +62,7 @@ function packAssets(db:SqlStorage,project:string,version:number,owner:string,kin
     AND EXISTS(SELECT 1 FROM art_chunks WHERE asset=a.id) ORDER BY a.slot`,
     owner,project,version,+(kind==='models')).toArray().filter(item=>!publicRisk(item.style))
 }
-const listed=`SELECT o.id,p.owner,p.slug,o.version,o.project,o.kind,o.price,o.created,r.contents,(h.id IS NOT NULL) paused FROM lab_offer o
+export const listed=`SELECT o.id,p.owner,p.slug,o.version,o.project,o.kind,o.price,o.created,r.contents,(h.id IS NOT NULL) paused FROM lab_offer o
   JOIN projects p ON o.project=p.id AND p.live_version=o.version
   JOIN game_releases g ON ${liveCondition}
   JOIN revisions r ON r.project=p.id AND r.version=o.version
@@ -73,12 +74,18 @@ const listed=`SELECT o.id,p.owner,p.slug,o.version,o.project,o.kind,o.price,o.cr
 const packNames=new Map([['audio','audio_pack'],['textures','texture_pack'],['animations','animation_pack']])
 const moduleType=(kind:string)=>kind==='modules'||packNames.has(kind)
 const productType=(kind:unknown):kind is string=>typeof kind==='string'&&(moduleType(kind)||isStudioProduct(kind)||
-  ['maps','template','art','models','frame','pass','premium'].includes(kind))
+  ['maps','template','contest','art','models','frame','pass','premium'].includes(kind))
 const copied=(kind:string)=>kind==='template'||kind==='maps'
 const helpers=(r:Revision,kind:string)=>{
   const project=worldGame(r.config)?r.config.creative:undefined
   if(!project?.format)return []
   return project.scripts.slice(3).filter(f=>kind==='modules'||f.id===packNames.get(kind))
+}
+/** Names of the parts a buyer receives, never the parts themselves. */
+export function offerContents(db:SqlStorage,row:Offer,revision:Revision){
+  return isStudioProduct(row.kind)?db.exec<{name:string}>('SELECT name FROM lab_studio WHERE offer=?',row.id).toArray().map(item=>item.name):
+    moduleType(row.kind)?helpers(revision,row.kind).map(file=>file.id+'.js'):
+    row.kind==='models'||row.kind==='art'?packAssets(db,row.project,row.version,row.owner,row.kind).map(item=>item.slot):undefined
 }
 // Every creator can install the built-in modules, so they never count as purchased
 // content. If a template's source changes, keep its former text in this set.
@@ -258,7 +265,9 @@ export function exchange(db:SqlStorage,user:string,body:Record<string,unknown>,n
     if(pack instanceof Response)return pack
     if(copied(kind)&&usesLicensedObjects(revision))
       return error('Licensed 3D items may appear in a game, but cannot be repackaged as an editable template.',409)
-    if(moduleType(kind)||copied(kind)){
+    if(kind==='contest'&&!contestReady(revision.config))
+      return error('Contest licences need a single-player Creative 2D or 3D game without map scenes.',409)
+    if(moduleType(kind)||copied(kind)||kind==='contest'){
       if(kind==='maps'&&(!worldGame(revision.config)||!revision.config.creative?.scenes.length))return error('Choose a Creative FPS map project.',409)
       if(moduleType(kind)&&!helpers(revision,kind).length)return error('Add '+(packNames.get(kind)??'a reusable module')+' in Project files and publish this version.',409)
       if(moduleType(kind)){
@@ -382,7 +391,7 @@ export function exchange(db:SqlStorage,user:string,body:Record<string,unknown>,n
   // requests. A trade hold only stops new transactions, including ad rewards.
   const focus=fork&&typeof body.focus==='string'&&body.focus.length===36?body.focus:undefined
   const storefront=!fork?" AND p.slug=? AND o.kind IN ('frame','pass','premium')":
-    focus||body.studio===true?" AND o.kind IN ('prefab','material','scene')":''
+    body.studio===true?" AND o.kind IN ('prefab','material','scene')":''
   const filter=fork?storeFilter(body):{sql:'',values:[]}
   if(filter instanceof Response)return filter
   const rows=db.exec<Offer>(listed+(focus?' AND o.id=?':'')+storefront+filter.sql+
@@ -396,9 +405,7 @@ export function exchange(db:SqlStorage,user:string,body:Record<string,unknown>,n
   const offers=rows.slice(0,pageSize).map(row=>{
     const revision=JSON.parse(row.contents) as Revision
     const {title}=revision
-    const includes=isStudioProduct(row.kind)?db.exec<{name:string}>('SELECT name FROM lab_studio WHERE offer=?',row.id).toArray().map(item=>item.name):
-      moduleType(row.kind)?helpers(revision,row.kind).map(file=>file.id+'.js'):
-      row.kind==='models'||row.kind==='art'?packAssets(db,row.project,row.version,row.owner,row.kind).map(item=>item.slot):undefined
+    const includes=offerContents(db,row,revision)
     const own=row.owner===user
     if(!own&&!fork&&typeof body.channel==='string'&&body.channel.length===36&&
       db.exec('SELECT 1 FROM lab_campaign WHERE offer=? AND token=?',row.id,body.channel).toArray().length){

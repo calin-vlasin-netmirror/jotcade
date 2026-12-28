@@ -35,6 +35,13 @@ export function credits(db:SqlStorage,owner:string,now:number){
 export function nextCredit(db:SqlStorage,owner:string,now:number){
   return available(db,owner,now).find(g=>g.remaining>0)?.receipt
 }
+/** Subscription that covers this account right now, if any. */
+export function planOf(db:SqlStorage,owner:string,now:number):SKU|undefined{
+  const mode=modes.get(db)
+  if(!mode||mode==='off')return
+  return db.exec<{sku:SKU}>(`SELECT sku FROM studio_orders JOIN studio_grants USING(token) WHERE owner=? AND mode=? AND sku<>'pack'
+    AND at<=? AND expires>? AND voided=0 ORDER BY amount DESC LIMIT 1`,owner,mode,now,now).toArray()[0]?.sku
+}
 export function studioOrder(db:SqlStorage,user:string,b:Record<string,unknown>,now:number,mode:PlanStatus['mode'],unlimited:boolean){
   const {action,sku}=b
   const history=available(db,user,now,mode)

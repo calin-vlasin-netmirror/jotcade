@@ -6,7 +6,7 @@ import {MarketCalculator} from './MarketCalculator'
 import {checkAgain,checkoutLink,checkoutReturn,OpenCheckouts,paymentNotice,StripeEarnings,stripeEligible,StripeOption,testUSD,
   type CheckMode,type PaymentStatus,type PendingOrder,type StripeSale} from './MarketCheckout'
 import {api,type Project} from './projects'
-import {Campaign,copied,editionLink,InvitePartner,labels,MarketLibrary,NewCopy,PastPurchases,permission,RefundRequest,revenueTip,SaleNotice,
+import {Campaign,contestLink,copied,details,editionLink,InvitePartner,labels,MarketLibrary,NewCopy,PastPurchases,permission,RefundRequest,revenueTip,SaleNotice,
   type MarketDetails,type PastPurchase} from './MarketTools'
 import {InsertItem,listingSource,PickPublishedItem,releaseScene} from './studio3d/MarketActions'
 import {isStudioProduct,studioProducts,type OwnedPack} from './studio3d/marketPacks'
@@ -25,22 +25,6 @@ const ranks=['Supporter','Scout','Vanguard','Guardian','Champion','Legend']
 const hues=['#ffce51','#77e2fe','#a9e573','#e6a2ff','#ff978a','#fbea69']
 const helpers=['modules','audio','textures','animations']
 const artPacks=['models','art']
-const details={
-  premium:'Unlock an extra playable edition. The original game stays free. Single-player only, without cloud saves or custom artwork.',
-  template:'Copy game rules and levels to My Games. Original artwork and private notes are excluded.',
-  frame:'Add a luminous cyan border to your game screen.',
-  pass:'Show a gold badge. Check in from this game on five different days to unlock new ranks and frame colors.',
-  prefab:'Add one 3D object and its children to a scene. Includes geometry, motion and physics settings.',
-  material:'Apply a surface to a selected object in 3D Studio. Includes color, texture, metal, roughness and glow.',
-  scene:'Use the entire scene with its lighting or add just its objects to your game. Gameplay scripts stay with the seller.',
-  maps:'Get a private editable FPS project with every map and its gameplay scripts. Artwork and private notes are excluded.',
-  audio:'Get the audio_pack module with original sound routines. Reuse it from My modules in a Creative project.',
-  textures:'Get the texture_pack module with procedural drawing functions for Creative projects.',
-  animations:'Get the animation_pack module with reusable motion functions for Creative projects.',
-  art:'Copy the listed images into Art Studio. Includes attached, locally stored images and sprite sheets. Previously purchased artwork is excluded.',
-  models:'Copy eligible 3D models into your Art Studio library. Includes imported models and newly generated 3D assets.',
-  modules:'Get the reusable functions from this release. Review and install them from Project files → Reusable modules → My purchases. Optional hooks connect the pack to gameplay.'
-}
 type Kind=keyof typeof labels
 type Offer={id:string;kind:Kind;slug:string;version:number;title:string;creator:string;price:number;own:boolean;owned:boolean;copy?:string;trashed?:boolean;refundable?:boolean;variant?:number;claimed:boolean;rank:number;checkedIn:boolean;claim?:string;paused?:boolean;includes?:string[];premium?:{title:string;description:string;version:number};stripe?:boolean;stripeDemo?:boolean}
 type Sale=Pick<Offer,'id'|'kind'|'version'|'title'|'price'>&{project:string;edition:number|null;active:number;visitors:number;sales:number;gross:number;net:number;viewsB:number;salesB:number;repeatVisits:number;plays:number;channel?:string;slug?:string;shared:number;direct:number;stripe?:boolean|0|1;stripeReady?:boolean|0|1}
@@ -174,7 +158,9 @@ export function Exchange({games,slug,editor}:Props){
   useEffect(()=>{
     const token=checkoutReturn(location.search)
     if(token&&!editor){toggle(true);checkOrder(token);return}
-    const selected=new URLSearchParams(location.search).get('market3d')
+    const query=new URLSearchParams(location.search)
+    if(!slug&&!editor&&query.get('sell')==='1'){toggle(true);change('List');void run(()=>browse());return}
+    const selected=query.get('product')??query.get('market3d')
     if(!slug&&!editor&&selected&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(selected)){
       focusOffer(selected);toggle(true);void run(()=>browse(selected))
     }
@@ -195,7 +181,7 @@ export function Exchange({games,slug,editor}:Props){
     if(checkoutReturn(location.search)||focus){
       focusOffer(undefined)
       const url=new URL(location.href)
-      url.searchParams.delete('market');url.searchParams.delete('result');url.searchParams.delete('market3d')
+      for(const name of ['market','result','market3d','product'])url.searchParams.delete(name)
       history.replaceState(history.state,'',url)
     }
   }
@@ -203,7 +189,7 @@ export function Exchange({games,slug,editor}:Props){
   const insert=(id:string,product:Kind)=>editor&&isStudioProduct(product)&&<InsertItem
     editor={editor} id={id} kind={product} busy={busy} run={run} close={close}/>
   const button=(o:Offer)=><button className="primary" disabled={busy||!!data&&data.wallet.coins<o.price} onClick={()=>refresh(
-    {action:'buy',id:o.id,price:o.price},isStudioProduct(o.kind)?'Added to your 3D Studio library.':['template','maps'].includes(o.kind)?'Private copy added to My Games.':artPacks.includes(o.kind)?'Added to Art Studio.':helpers.includes(o.kind)?'Added to My modules.':'Unlocked for this release.')}>
+    {action:'buy',id:o.id,price:o.price},isStudioProduct(o.kind)?'Added to your 3D Studio library.':['template','maps'].includes(o.kind)?'Private copy added to My Games.':artPacks.includes(o.kind)?'Added to Art Studio.':helpers.includes(o.kind)?'Added to My modules.':o.kind==='contest'?'Licence added. You can create a contest with it now.':'Unlocked for this release.')}>
     {o.price?(o.variant?'Unlock for ':'Buy for ')+o.price+' coins':'Get for free'}</button>
   const rank=data?.offers.find(o=>o.owned&&o.kind==='pass')?.rank??0
   const premiumReady=game&&game.live&&game.version>game.live.version&&price>0
@@ -254,7 +240,7 @@ export function Exchange({games,slug,editor}:Props){
           {focus?<button className="outline" disabled={busy} onClick={()=>{
             focusOffer(undefined)
             const url=new URL(location.href)
-            url.searchParams.delete('market3d')
+            url.searchParams.delete('market3d');url.searchParams.delete('product')
             history.replaceState(history.state,'',url)
             void run(()=>browse(''))
           }}>Browse all listings</button>:!slug&&<div className="lab-search">
@@ -282,7 +268,7 @@ export function Exchange({games,slug,editor}:Props){
             </article>)}
           </details>}
           {slug&&<PastPurchases items={data.editions??[]} slug={slug} busy={busy} refresh={refresh}/>}
-          {!data.offers.length&&!data.editions?.length&&<p>{focus?'This 3D offer is unavailable.':slug?'No offers for this release.':find.trim()||filter?'No matching listings.':editor?'No public 3D packs yet. Choose List to share your own work.':'List a public game as an editable template or offer cosmetics to players.'}</p>}
+          {!data.offers.length&&!data.editions?.length&&<p>{focus?'This offer is unavailable.':slug?'No offers for this release.':find.trim()||filter?'No matching listings.':editor?'No public 3D packs yet. Choose List to share your own work.':'List a public game as an editable template or offer cosmetics to players.'}</p>}
           {data.offers.map(o=><article key={o.id}>
             <small>{labels[o.kind]} · v{o.version} · @{o.creator}</small>
             <h3>{o.title}</h3>
@@ -299,7 +285,7 @@ export function Exchange({games,slug,editor}:Props){
             <div className="lab-actions">
               {!slug&&<a className="outline" target={editor?'_blank':undefined} rel="noopener" href={'/play/'+o.slug}>Play</a>}
               {o.premium&&(o.owned||o.own)?<a className="primary" href={editionLink(o.slug,o.id)}>Play edition</a>:o.own?<strong>Your listing · {o.price} coins</strong>:o.owned?
-                o.copy?<a className="primary" href={'/studio/'+o.copy}>Open copy</a>:copied(o.kind)?<NewCopy id={o.id} trashed={o.trashed} busy={busy} refresh={refresh}/>:slug?
+                o.copy?<a className="primary" href={'/studio/'+o.copy}>Open copy</a>:o.kind==='contest'?<a className="primary" href={contestLink(o.id)}>Create a contest</a>:copied(o.kind)?<NewCopy id={o.id} trashed={o.trashed} busy={busy} refresh={refresh}/>:slug?
                   <button className="primary" onClick={()=>equip(gear===o.kind?'':o.kind)}>{gear===o.kind?'Remove':'Equip'}</button>:<b>Owned · {isStudioProduct(o.kind)?'3D Studio':artPacks.includes(o.kind)?'Art Studio':helpers.includes(o.kind)?'My modules':'Equip in game'}</b>
                 :o.claim==='refunded'?<b>License ended</b>:o.paused?<b>Sales paused</b>:
                 data.pending?.some(p=>p.offer===o.id)?<b>Checkout in progress</b>:<>
@@ -339,6 +325,7 @@ export function Exchange({games,slug,editor}:Props){
           {kind==='premium'&&<p>{edition?'This release already has an edition from draft v'+edition+'. Listing again updates its price and checkout. Its content stays the same.':premiumReady?'The public version is the free demo. Buyers get a fixed snapshot of your latest draft. Its title and description appear in the shop.':'Save a newer draft with different gameplay, keep the free release public and set a price of at least five coins.'}</p>}
           <label className="lab-confirm"><input type="checkbox" checked={rights} onChange={e=>accept(e.target.checked)}/>
             {kind==='premium'?'I own the rights and authorize buyers to play '+(edition?'the saved edition from draft v'+edition:'draft v'+game.version+' of “'+game.title+'”')+' while this game is public. Playable scripts are visible to buyers.':
+              kind==='contest'?'I own the rights and allow buyers to run this version of “'+game.title+'” in their own contests. They cannot edit, copy or resell it.':
               !['frame','pass'].includes(kind)?'I own the rights and allow buyers to copy, edit and republish the selected content in their games. Resale of the pack itself is excluded.':'Enable this cosmetic on the public play page.'}</label>
           <button className="primary" disabled={!rights||busy||isStudioProduct(kind)&&!source||price<0||price>1000||!!(price%5)||kind==='premium'&&!premiumReady}
             onClick={()=>{accept(false);void refresh({action:'list',id:game.id,version:game.live?.version,kind,price,license:true,...(isStudioProduct(kind)&&kind!=='scene'?{node:sourceId}:{}),...(stripeEnabled?{stripe:true}:{}),...(kind==='premium'?{shareDraft:true,draftVersion:edition??game.version}:{})},'Listing saved. Check Browse.')}}>List on staging</button>
@@ -370,6 +357,7 @@ export function Exchange({games,slug,editor}:Props){
                 review={reviewSale(s,'Review your simulated price. Confirm the terms and list again to save it.')}/>
               {s.channel&&<Campaign slug={s.slug} token={s.channel}/>}
               <InvitePartner team={data.teams.find(t=>t.offer===s.id)} id={s.id} busy={busy} refresh={refresh}/></>}
+            {!!s.active&&s.slug&&<p><a className="lab-origin" href={'/market/'+s.id}>Open the public product page</a></p>}
             {s.active?<button disabled={busy} className="outline" onClick={()=>refresh({action:'hide',id:s.id},'Removed from sale.')}>Stop listing</button>:<b>Inactive</b>}
           </article>)}
         </>}

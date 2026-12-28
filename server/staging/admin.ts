@@ -1,6 +1,8 @@
 import type { SqlStorage } from '@cloudflare/workers-types'
 import {initSignals,serviceSignals} from './safety'
 import {commentFlags,resolveComment} from './community'
+import {contestFlags,resolveContest} from './campaigns'
+import {productionBuild} from '../deploymentTarget'
 import type { AdminData, AdminGame, Entry } from '../../src/admin-types'
 import { policy, reconcile, setPolicy, summary, usedToday } from './usage'
 import {finance} from './finance'
@@ -46,6 +48,7 @@ function overview(db:SqlStorage, username:string, now:number): Omit<AdminData,'p
     username,updated:now,policy:policy(db),usage:summary(db,now),
     signals:serviceSignals(db,now),
     commentFlags:commentFlags(db),
+    ...(productionBuild?{}:{contestFlags:contestFlags(db)}),
     users:people.map(u=>({...u,creator:!!u.creator,suspended:!!u.suspended,owner:u.username===username,used:u.creator?usedToday(db,u.username,now):0})),
     games:published.map(g=>({...g,blocked:!!g.blocked})),
     reviews:getAdminReviews(db),issues:getIssues(db),tradeHolds:activeHolds(db),
@@ -75,6 +78,12 @@ export function dashboard(db:SqlStorage,username:string,now:number,changes?:Inpu
       if(typeof changes.id!=='string'||typeof changes.hide!=='boolean')return bad()
       if(!resolveComment(db,changes.id,changes.hide))return bad('Comment already handled.',409)
       record('Comment moderation',changes.id,'Reported',changes.hide?'Hidden':'Dismissed')
+      break
+    }
+    case 'contestDecision': {
+      if(productionBuild||typeof changes.id!=='string'||typeof changes.hide!=='boolean')return bad()
+      if(!resolveContest(db,changes.id,changes.hide,now))return bad('Contest report already handled.',409)
+      record('Contest moderation',changes.id,'Reported',changes.hide?'Closed and hidden':'Dismissed')
       break
     }
     case 'pause': {

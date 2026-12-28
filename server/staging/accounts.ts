@@ -46,6 +46,8 @@ import {spatialOnly} from '../spatial'
 import { beginNpc, finishNpc, initNpc } from './npc'
 import type { StudioUsage } from '../../src/admin-types'
 import {appHistory,initAppReleases} from './appReleases'
+import {contestPlan,contestTapeKB,initCampaigns,nextCampaignWipe,organise,publicCampaign,wipeCampaigns} from './campaigns'
+import {storefront} from './storefront'
 import type {Deployment} from './deployment'
 
 const cookieName = '__Host-jotcade'
@@ -112,6 +114,7 @@ export class StudioStore {
     initCreatorPayouts(db)
     initNpc(db)
     initAppReleases(db)
+    if(!productionBuild)initCampaigns(db)
   }
 
   // The object also wakes when nobody opens My Games. Never extend another
@@ -122,6 +125,8 @@ export class StudioStore {
     if(build!==null)next=Math.min(next??Infinity,build)
     const recovery=nextRecoveryExpiry(this.sql)
     if(recovery!==null)next=Math.min(next??Infinity,recovery)
+    const contest=productionBuild?null:nextCampaignWipe(this.sql)
+    if(contest!==null)next=Math.min(next??Infinity,contest)
     const market=marketNext(this.sql)
     if(market!==null&&checkoutMode(this.env)==='test')next=Math.min(next??Infinity,market)
     if (this.env.ART_BUCKET) {
@@ -136,6 +141,7 @@ export class StudioStore {
       const now=Date.now()
       purgeExpiredGames(this.sql,now)
       purgeExpiredRecoveries(this.sql,now)
+      if(!productionBuild)wipeCampaigns(this.sql,now)
     })
     if(checkoutMode(this.env)==='test'){
       const provider=new MarketStripe(this.env.STRIPE_TEST_SECRET!)
@@ -162,7 +168,8 @@ export class StudioStore {
     // Creative games can upload a full offline run at four ASCII bytes per tick.
     const replay=/^\/api\/(?:player\/progress\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})|reviews\/[a-z0-9-]{1,64}\/finish)$/.test(path)
     const settlementKB=productionBuild?24:24+recoveryKiB
-    const maxKB=replay?MAX_REPLAY_KIB:/^\/api\/games(?:\/[a-f0-9-]{36})?$/.test(path)?184:path==='/api/artwork'?864:path==='/internal/settle'?settlementKB:
+    const contestSlug=productionBuild?undefined:/^\/api\/c\/([a-z0-9-]{1,64})$/.exec(path)?.[1]
+    const maxKB=replay?MAX_REPLAY_KIB:contestSlug?contestTapeKB:path==='/api/campaigns'?64:/^\/api\/games(?:\/[a-f0-9-]{36})?$/.test(path)?184:path==='/api/artwork'?864:path==='/internal/settle'?settlementKB:
       path==='/api/builds'?64:path.endsWith('/development')?40:path==='/internal/reserve'||path==='/internal/app-releases'||path.endsWith('/director')?16:8
     // The large payload is only reachable through a private, server-constructed request.
     if (path==='/internal/artwork' && req.method==='POST') {
@@ -194,6 +201,14 @@ export class StudioStore {
       const unlimited=this.env.STAGING_TEST_MODE==='open'
       setCreditMode(db,checkoutMode(this.env))
       const publicPlayer = path.startsWith('/api/player/')
+      // Contest pages also run inside other sites, so they never use the account cookie.
+      if(contestSlug)return publicCampaign(db,req.method,contestSlug,body,now,(bucket,max,ttl)=>this.limited(bucket+':'+ip,max,ttl,now),
+        owner=>contestPlan(db,owner,now,unlimited))
+      const product=productionBuild?null:/^\/api\/market(?:\/([a-f0-9-]{36}))?$/.exec(path)
+      if(product){
+        if(this.limited('market:'+ip,120,60000,now))return fail('Try again in a minute.',429)
+        return storefront(db,req.method,product[1],body)
+      }
       const identity = token ? db.exec<{username:string;limited:number}>(
         'SELECT s.username,(p.token IS NOT NULL) limited FROM sessions s LEFT JOIN player_sessions p ON p.token=s.token WHERE s.token=? AND s.expires>?', digest(token), now,
       ).toArray()[0] : undefined
@@ -511,6 +526,12 @@ export class StudioStore {
         return logged(null)
       }
       if (!username) return fail('Please log in to continue.', 401)
+      if(!productionBuild&&path==='/api/campaigns'&&req.method==='POST'){
+        if(userLimit(db,username).suspended)return fail('This account is suspended.',403)
+        if(this.limited('contests:'+username,120,60000,now))return fail('Try again in a minute.',429)
+        scheduleRecovery=body.action==='publish'||body.action==='end'
+        return organise(db,username,body,now,contestPlan(db,username,now,unlimited))
+      }
       if(!productionBuild&&path==='/api/builds'&&req.method==='POST'){
         if(body.action!=='status'&&body.action!=='history'&&this.limited('builds:'+username,60,60000,now))return fail('Wait a moment and try again.',429)
         const result=buildAction(db,username,body,now)

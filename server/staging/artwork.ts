@@ -1,3 +1,4 @@
+import {productionBuild} from '../deploymentTarget'
 import type { SqlStorage, R2Bucket, DurableObjectState } from '@cloudflare/workers-types'
 import { artSlots,isModelSlot,type ArtAsset,type Artwork } from '../../src/artwork'
 import {isModelSpec,modelByteLimit,importByteLimit} from '../../src/modelSpec'
@@ -220,6 +221,10 @@ export async function finishArtwork(state:DurableObjectState,bucket:R2Bucket|und
   })
 }
 
+// A published contest keeps showing the pictures of the version it was made with.
+const contestArt=(db:SqlStorage,id:string)=>db.exec(`SELECT 1 FROM campaign_art a JOIN campaigns c ON c.id=a.campaign
+  WHERE a.asset=? AND c.published IS NOT NULL AND c.held=0
+  AND NOT EXISTS(SELECT 1 FROM user_limits u WHERE u.username=c.owner AND u.suspended=1) LIMIT 1`,id).toArray().length>0
 export function fetchArtwork(db:SqlStorage,username:string|null,id:string,bucket?:R2Bucket):Response|Promise<Response> {
   if (!uuid.test(id)) return missing()
   const row=db.exec<{owner:string;remote:number;slot:string}>(`SELECT owner,remote,slot FROM art_assets WHERE id=?
@@ -233,7 +238,7 @@ export function fetchArtwork(db:SqlStorage,username:string|null,id:string,bucket
     WHERE a.asset=? AND p.owner=? AND p.slug IS NOT NULL AND p.visibility IN ('public','unlisted')
     AND NOT EXISTS(SELECT 1 FROM blocked_games b WHERE b.project=p.id)
     AND NOT EXISTS(SELECT 1 FROM project_lifecycle l WHERE l.project=p.id AND l.trashed_at IS NOT NULL)
-    LIMIT 1`,id,row.owner).toArray().length) return missing()
+    LIMIT 1`,id,row.owner).toArray().length && (productionBuild||!contestArt(db,id))) return missing()
   const model=isModelSlot(row.slot)
   const headers={'Content-Type':mimeType(model),'Cross-Origin-Resource-Policy':'same-origin','Cache-Control':'private, no-store'}
   if (row.remote) {

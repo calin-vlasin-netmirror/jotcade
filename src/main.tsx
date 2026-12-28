@@ -12,10 +12,11 @@ import { AppVersion } from './AppVersion'
 
 import {installController} from './playController'
 import {frostveilDemo,hostedProduction} from './deploymentTarget'
+const commerce=hosted&&!hostedProduction
 
 const path = window.location.pathname.replace(/\/+$/, '') || '/'
 const winter=!hostedProduction&&(path===frostveilDemo||path==='/frostveil')
-if(!winter&&(path==='/try'||/^\/(play|embed|studio|kits)\//.test(path)||path==='/explore'&&location.search==='?family=1'))installController()
+if(!winter&&(path==='/try'||/^\/(play|embed|studio|kits|c)\//.test(path)||path==='/explore'&&location.search==='?family=1'))installController()
 const Player = lazy(()=>import('./Player').then(m=>({default:m.Player})))
 const TryStudio = lazy(()=>import('./TryStudio'))
 const Workspace = lazy(()=>import('./Hosted').then(m=>({default:m.Workspace})))
@@ -44,6 +45,15 @@ function leaveFrostveil(){
 }
 const FamilyArcade=lazy(()=>import('./FamilyArcade'))
 const KitsPage=lazy(()=>import('./kits/KitsPage'))
+const ContestPage=lazy(()=>import('./campaigns/ContestPage'))
+const ContestsHome=lazy(()=>import('./campaigns/ContestsHome'))
+const Organiser=lazy(()=>import('./campaigns/Organiser'))
+const contest=commerce?path.match(/^(\/embed)?\/c\/([a-z0-9-]{1,64})$/):null
+const contests=commerce?path.match(/^\/campaigns(?:\/(mine|new|[a-f0-9-]{36}))?$/):null
+if(contests)document.title='Contests • Jotcade'
+const market=commerce?path.match(/^\/market(?:\/([a-f0-9-]{36})|\/by\/([a-z0-9_]{1,40}))?$/):null
+if(market)document.title='Market • Jotcade'
+const MarketPage=lazy(()=>import('./market/MarketPage'))
 const kitPage=path.match(/^\/kits(?:\/([a-z]{1,20}))?$/)
 if(kitPage)document.title='Game formats • Jotcade'
 const studioId = path.match(/^\/studio\/([a-f0-9-]{36})$/)?.[1]
@@ -72,6 +82,7 @@ class PageRecovery extends Component<{children:ReactNode},{failed:boolean}>{
 
 const view=winter?
   <Suspense fallback={<main className="missing">Loading Frostveil…</main>}><Frostveil exit={leaveFrostveil}/></Suspense>:
+  contest?<ContestPage slug={contest[2]} embedded={!!contest[1]}/>:
   hosted&&/^\/embed\/[a-z0-9-]{1,64}$/.test(path)?<EmbeddedGame slug={path.slice(7)}/>:<>
   {personal||accountAction?<Suspense fallback={<main className="missing">Loading account…</main>}>
     {personal?<Dashboard signInError={googleError}/>:<AuthAction/>}
@@ -79,6 +90,8 @@ const view=winter?
   hosted && path==='/admin' ? <Suspense fallback={<main className="missing">Checking access…</main>}><AdminAccess/></Suspense> :
   explore&&location.search==='?family=1'?<Suspense fallback={<p>Loading arcade…</p>}><FamilyArcade/></Suspense>:
   kitPage?<KitsPage kit={kitPage[1]}/>:
+  market?<MarketPage id={market[1]} seller={market[2]}/>:
+  contests?contests[1]?<Organiser view={contests[1]}/>:<ContestsHome/>:
   game ? <Player game={game} /> :
     hosted && path==='/try' ? <TryStudio authError={googleError}/> :
     hosted && path.startsWith('/play/') ? <GuestGame path={path}/> :

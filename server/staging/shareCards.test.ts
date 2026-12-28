@@ -55,7 +55,7 @@ test('only released background artwork gets a preview and a withdrawn link loses
   expect(html).toContain('property="og:image" content="'+origin+'/api/artwork/'+first+'"')
   expect(html).toContain('content="A $&amp; &quot;run&quot; game background"')
   expect(html).not.toMatch(/private|hidden-hero|<script>/)
-  expect(get.mock.calls[0]).toEqual(['custom'])
+  expect(get.mock.calls[0]).toEqual(['/api/play/custom'])
   const next=await (await render('custom',get)).text()
   expect(next).toContain(second)
   expect(next).not.toContain(first)
@@ -79,4 +79,19 @@ test('private, unlisted, mismatched and incomplete releases do not customize the
 test('remix return paths permit only a literal local Studio path and a positive release number',()=>{
   expect(remixLink('/studio?remix=game-23&release=42')?.slice(1)).toEqual(['game-23','42'])
   for(const path of ['/studio?remix=x&release=0','//other.invalid','/studio?remix=x&release=1&next=abc','/studio?remix=u/abc&release=1'])expect(remixLink(path)).toBeNull()
+})
+
+test('a contest link shows its name, organiser and format cover, and a draft keeps the default card',async()=>{
+  const card=(read:()=>Promise<Response>)=>shareCard(new Request(origin+'/c/summer-catch-ab12c',{headers:{'User-Agent':'WhatsApp'}}),
+    new Response('<title>Default</title>',{headers:{'Content-Type':'text/html'}}),read)
+  const contest={settings:{name:'Summer "Catch"',organiser:'Bakery',intro:'',prize:'A cake'},
+    game:{title:'Berry',project:{scripts:[{source:'// @jotcade-kit {"kit":"catch","look":"reef"}\n'}]}}}
+  const get=vi.fn(async()=>Response.json(contest))
+  const html=await (await card(get)).text()
+  expect(get.mock.calls).toEqual([['/api/c/summer-catch-ab12c']])
+  expect(html).toContain('Summer &quot;Catch&quot; · Bakery')
+  expect(html).toContain('A cake')
+  expect(html).toContain('content="'+origin+'/art/kit-catch.webp"')
+  expect(html).toContain('content="'+origin+'/c/summer-catch-ab12c"')
+  expect(await (await card(async()=>new Response(null,{status:404}))).text()).toContain('<title>Default</title>')
 })

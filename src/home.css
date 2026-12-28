@@ -142,6 +142,12 @@
 .quick-guide li { display:flex; gap:.85em; align-items:flex-start }
 .quick-guide li span { color:var(--lime); background:#c1fb5512; display:grid; place-items:center; width:2.35em; height:2.35em; border-radius:.75em; flex:none }
 .quick-guide p { margin:.25em 0; color:var(--muted);font-size:.91em }
+/* Seven or more links share one row with the account buttons. */
+@media (max-width:1700px) {
+  .home-nav .wide-nav svg,.nav-help span,.nav-end .nav-help::after { display:none }
+  .home-nav { gap:4px 2cqw }
+  .home-nav .wide-nav,.home-nav .nav-end { gap:0 clamp(12px,1.35cqw,26px) }
+}
 @media (max-width:1170px) {
   .home-nav { gap:4px 2.1cqw }
   .home-nav .wide-nav { gap:1.5cqw }
