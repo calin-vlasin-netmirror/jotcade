@@ -1,6 +1,6 @@
 # Release: formats, contests and the public market
 
-Branch `v2-marketplace`. Nothing here is deployed until someone runs the commands below. They publish to the staging site only. Production keeps contests, the market and payments closed.
+Branch `v2-marketplace`. Deployed to staging on 28 December 2026 as v0.1.248 (AI service) and v0.1.249 (site). The commands below publish to the staging site only. Production keeps contests, the market and payments closed.
 
 ## Before deploying
 
@@ -11,11 +11,23 @@ Branch `v2-marketplace`. Nothing here is deployed until someone runs the command
 ## Commands with public notes
 
 ```powershell
-npm.cmd run staging:deploy:ai -- --note "Fixes for saved edits and generated games."
+npm.cmd run staging:deploy:ai -- --note "Studio searches the web only when you ask for it. Everyday words such as play online no longer start a search."
 ```
 
 ```powershell
 npm.cmd run staging:deploy -- --note "Ten ready game formats that you can change, play, download and open in Studio." --note "Brand contests with scores checked on the server, a leaderboard and results for the organiser." --note "A public market with product pages, seller pages and contest licences." --note "Many fixes in the player, Studio and the marketplace."
+```
+
+## Going back
+
+The versions that ran before this release are `c1e5d897-71a1-49b3-a722-3d8054b52e8c` (site, v0.1.247) and `2fcb1de6-c969-4f2c-aebf-1b56a83cbe72` (AI service, v0.1.246).
+
+```powershell
+npx.cmd wrangler rollback c1e5d897-71a1-49b3-a722-3d8054b52e8c --config wrangler.staging.jsonc --profile jotcade
+```
+
+```powershell
+npx.cmd wrangler rollback 2fcb1de6-c969-4f2c-aebf-1b56a83cbe72 --config wrangler.ai.jsonc --profile jotcade
 ```
 
 ## After deploying
