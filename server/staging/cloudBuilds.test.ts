@@ -1311,9 +1311,10 @@ test('quick and local edits contribute only accepted turns and keep authored met
   await call('game',{id,method:'POST',data:{draft,version:2,localChange:{after:6,prompt:'Switch to arrows.'}}})
   await job('start',{...start,prompt:'Add a moon.',projectId:id,version:3})
   const plan=(await advance({design})).task!
+  expect(plan.editing).toBe(true)
   expect(plan.priorRequests).toEqual([start.prompt,'Change the lantern.','Switch to arrows.'])
   expect(JSON.stringify(plan)).not.toContain(draft.prompt)
-  await advance({candidate:repaired})
+  expect((await advance({candidate:repaired})).task?.editing).toBe(true)
   await advance(passed)
   expect(await call('game',{id})).toMatchObject({game:{...draft,config:repaired.config,version:4}})
 })

@@ -16,6 +16,16 @@ The private chat stores a request once when the cloud build first saves, even if
 
 For an explicit addition of a single HUD label or elapsed timer, the model can supply only its content, position and style. Studio appends the label to the existing display file and keeps the simulation, controls and other files. A countdown that changes the game rules needs a regular edit.
 
+#### Correct existing Creative programs
+
+In an existing 2D or 3D game, describe the observed behavior and the expected behavior in the same chat. For example, “Corectează direcțiile inversate. Când apăs stânga, ursul trebuie să meargă la stânga, iar la dreapta să meargă la dreapta.” A physical key remap can still use **Preview controls** locally. Correcting the behavior of a key is a code change and can use paid AI calls.
+
+For focused corrections the AI selects exact expressions, lines or function bodies inside existing virtual files. A batch resolves against one snapshot. Ambiguous, overlapping and stale selections are rejected. The server keeps generated dispatch and tests outside the editable view. Only complete patches enter compilation and the usual replay and review pipeline. For a reproducible left/right inversion with a stable camera, Studio also compares visible displacement against idle before and after the fix.
+
+If a metered edit reaches the output limit, Studio discards the incomplete response and requests a smaller change. It can stage several small edits privately, within the original operation's time and token allowance and a maximum of four editor calls per operation. A stopped build can still be retried under the cloud recovery policy. A refusal or unknown spend never triggers the smaller request. New features that need new files, dedicated engines, spatial changes and specialized edits keep their own generation paths.
+
+Run `node scripts/incremental-edit-live.mjs --self-test --browser` after building the QA player to check an inverted 3D game locally. A metered `node scripts/incremental-edit-live.mjs <unique-tag> --metered-staging` run seeds that private game on a disposable account, corrects it through the Studio UI, verifies both directions, idle, defeat, victory and version history, then removes the account.
+
 Use `node scripts/project-memory-live.mjs --self-test` for an offline check. A metered staging run with `node scripts/project-memory-live.mjs <unique-tag> --metered-staging` creates a disposable account, tests two cloud builds and one local key change, then removes the test account. Append `--course` to specify a six-second game with an obstacle on the middle lane. The test checks both successful routes and defeat on idle. Inspect the resulting private report in `local-report/quality/`.
 
 ### From prompt to private play

@@ -281,7 +281,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
   if(!result.ok)return stop(db,owner,job,now,result.error)
   const task:CloudTask={kind,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
     priorRequests:kind==='design'||kind==='build'||kind==='repair'?job.priorRequests:undefined,
-    inferredPlan:job.inferredPlan,
+    inferredPlan:job.inferredPlan,editing:job.editing,
     preview:kind==='build'&&job.mode==='autonomous'&&!!job.inferredPlan&&!job.engine&&
       !job.projectId&&!job.index&&!job.pauseRequested,
     deferMechanics:kind==='design'&&!job.projectId&&!job.engine&&!!job.inferredPlan&&!job.revision,

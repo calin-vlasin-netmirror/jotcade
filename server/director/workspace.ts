@@ -19,28 +19,28 @@ const schema=record({
 
 // A virtual workspace, never a host file path. Hide generated dispatch and
 // validation data. A patch can coordinate motion, collision and rendering.
-export function workspaceFiles(game:CreativeProject){
+export function workspaceFiles(game:CreativeProject,allowPlain=false){
   const graph=readComposition(game)
-  if(!graph)return
-  const system=new Map(graph.systems.map(s=>[s.id,s.update.join('\n')]))
+  if(!graph&&(!allowPlain||!game.format))return
+  const system=new Map(graph?.systems.map(s=>[s.id,s.update.join('\n')]))
   const files:File[]=game.scripts.map(({id,source},i)=>({
     id,kind:i<3?'core':system.has(id)?'system':'helper',
-    source:id==='update'?graph.tail.join('\n'):system.get(id)??source,
+    source:graph&&id==='update'?graph.tail.join('\n'):system.get(id)??source,
   }))
-  return {files,order:graph.systems.map(s=>s.id),tests:graph.tests}
+  return {files,order:graph?.systems.map(s=>s.id)??[],tests:graph?.tests??[]}
 }
 
 // Work against the rejected game in memory. The caller must recompile and
 // execute the result in the bounded VM before considering it for review.
-export function editWorkspace(game:CreativeProject,edits:unknown):Patch|undefined{
-  const workspace=workspaceFiles(game),graph=readComposition(game)
-  if(!workspace||!graph||!Array.isArray(edits)||!edits.length||edits.length>12)return
+export function editWorkspace(game:CreativeProject,edits:unknown,allowPlain=false):Patch|undefined{
+  const workspace=workspaceFiles(game,allowPlain),graph=readComposition(game)
+  if(!workspace||!Array.isArray(edits)||!edits.length||edits.length>12)return
   const files=new Map(workspace.files.map(f=>[f.id,f]))
   for(const edit of edits){
     if(!object(edit)||Object.keys(edit).length!==3)return
     const {id,before,after}=edit as Edit
     if(typeof id!=='string'||typeof before!=='string'||typeof after!=='string'||
-       before.length+after.length>24000||before===after)return
+       (!allowPlain&&before.length+after.length>24000)||before===after)return
     const file=files.get(id)
     if(!file){
       if(before||!moduleId(id)||!after.trim())return
@@ -60,7 +60,7 @@ export function editWorkspace(game:CreativeProject,edits:unknown):Patch|undefine
   return {result:'project',title,objective,memory,format,
     init:lines('init'),update:files.get('update')!.source?lines('update'):[],draw:lines('draw'),
     modules:[...files.values()].filter(f=>f.kind==='helper').map(({id})=>({id,source:lines(id)})),
-    composition:{systems:graph.systems.map(s=>({...s,update:lines(s.id)})),tests:graph.tests,remove:[]}}
+    ...(graph?{composition:{systems:graph.systems.map(s=>({...s,update:lines(s.id)})),tests:graph.tests,remove:[]}}:{})}
 }
 
 function inspect(game:CreativeProject,probes:unknown){

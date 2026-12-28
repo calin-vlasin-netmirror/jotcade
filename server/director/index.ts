@@ -28,6 +28,7 @@ export type StageInput={
   prompt:string
   design:GameDesign
   inferredPlan?:boolean
+  editing?:boolean
   components?:boolean
   preview?:boolean
   resume?:WorldSpec['creative']
@@ -180,7 +181,8 @@ function prepareStage(input:StageInput){
   // combination turns out to require custom systems. All gates stay pinned.
   const build=(diagnostic?:object)=>course?
     pursuitRequest(prompt,design,diagnostic??(recovery?{diagnostic:recovery}:undefined)):enrich(prepared.build(diagnostic))
-  return {...prepared,creatorChecks:checks.tests,creatorScope:scope,components:input.components,victoryBrief,body:course?build():enrich(prepared.body),build,
+  return {...prepared,creatorChecks:checks.tests,creatorScope:scope,components:input.components,
+    editing:input.editing&&!repair?prompt:undefined,victoryBrief,body:course?build():enrich(prepared.body),build,
     compileBuild:course?(data:Record<string,unknown>)=>compilePursuit(data,design.title):undefined}
 }
 

@@ -1,4 +1,6 @@
 import {repairWorkspace} from './director/workspace'
+import {correctionRequest,incrementalEdit} from './director/incremental'
+import {controlFailure} from './director/controlRegression'
 import {editGuidance,editViolation} from '../src/director/editScope'
 import {appendDisplay,displayAddition,displaySpec} from './director/displayEdit'
 import type {MechanicReview} from './director/adjudicate'
@@ -293,7 +295,7 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
   return {project,format,converting,course,mission,intent,fromChat,required,codePoints,history,floorPlan,body,build,scenery,protectedIds,racing,precision,notes,artOnly,display,creatorChecks:plan.tests} as const
 }
 
-export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean;creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
+export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean;editing?:string;creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
   record:(usage:TokenUsage)=>void,
   checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[],review?:MechanicReview)=>string[]|Promise<string[]>,
   compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>,
@@ -306,11 +308,17 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   const programmable=!!checkCandidate&&!compileBuild&&!request.course&&!request.mission&&
     !request.precision&&!request.artOnly&&request.format!=='fps'
   const components=programmable&&request.components===true
+  // The second stage of a new game has a base too. Only user edits qualify.
+  const editPrompt=checkCandidate?request.editing:request.intent
+  const editable=editPrompt&&request.project?.format&&!request.project.studio&&!request.precision&&
+    !request.display&&!request.scenery&&!request.course&&!compileBuild&&!request.creatorChecks.length&&
+    !lightingEdit(request.project,request.intent)?request.project:undefined
+  let editing:Awaited<ReturnType<typeof incrementalEdit>>
   // Reallocate from the existing two-pass pool. No extra provider call or
   // higher allowance for a longer independent experiment list.
   const reserveReview=reviewOutput(request.creatorScope)
   async function pass(body:string,reserve=0) {
-    if(components){
+    if(components||editable){
       const wire=JSON.parse(body)
       const left=outputLeft(usage.outputTokens,reserve)
       if(!complete||left<500)throw new PreviewError(502,'Insufficient measured allowance for a complete pass.','incomplete')
@@ -382,6 +390,18 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       const game=creativeWorld(applyFiles(files))
       result=applySpatial(game,spatialSelection(game,request.intent),environments).creative!
     }else result=applyFiles(response)
+    if(editing&&editable){
+      // The compiler may normalize untouched files or infer art direction.
+      // Keep their original bytes, all private metadata and the test harness.
+      const scripts=editable.scripts.map(file=>editing!.changed.has(file.id)?
+        {...file,source:result.scripts.find(f=>f.id===file.id)!.source}:{...file})
+      result={...editable,scripts}
+      const error=checkProject(result)[0]
+      if(error)throw new PreviewError(422,error,'rules')
+      const before=readComposition(editable),after=readComposition(result)
+      if(JSON.stringify(before?.tests)!==JSON.stringify(after?.tests))
+        throw new PreviewError(422,'An incremental edit must preserve the original checks.','rules')
+    }
     // Quick edits lack the cloud Director's own scoped candidate check.
     if(!checkCandidate&&request.project?.format){
       const violation=editViolation(request.intent,request.project,result)
@@ -403,6 +423,22 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     }
     const parts=components?componentPlan(request.body):undefined
     let compactRetry=false
+    let editCalls=0
+    async function edit(base:CreativeProject,small=false,diagnostic?:string){
+      const update=await incrementalEdit(base,request.body,policy,async body=>{
+        const tokens=outputLeft(usage.outputTokens,reserveReview)
+        if(!complete||timeLeft()<15000||tokens<500||editCalls>=4||
+           remaining<encoder.encode(body).length+24*1024)return
+        editCalls++
+        return pass(body,reserveReview)
+      },{small,diagnostic,locked:request.protectedIds,drawingOnly:request.artOnly})
+      if(update){
+        if(editing)for(const id of editing.changed)update.changed.add(id)
+        editing=update
+        compactRetry ||= update.recovered||small
+      }
+      return update?.patch
+    }
     async function component(part:{body:string;read:(value:Record<string,unknown>)=>Record<string,unknown>},reserve:number){
       try{return part.read(await pass(part.body,reserve))}
       catch(error){
@@ -417,13 +453,27 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         return part.read(await pass(JSON.stringify(wire),reserve))
       }
     }
-    async function assemble(){
+    async function generateFiles(){
       if(!parts)return implementation(request.body)
       const rules=await component(parts.rules,reserveReview+2200)
       if(rules.result!=='project')return rules
       const view=await component(parts.view(rules),reserveReview)
       if(view.result!=='project')return view
       return {...rules,...view}
+    }
+    async function assemble(){
+      if(editable&&correctionRequest(editPrompt!)){
+        const patch=await edit(editable)
+        if(patch)return patch
+        if(editCalls)throw new PreviewError(422,'The edit did not finish within the playtest allowance.','rules')
+      }
+      try{return await generateFiles()}
+      catch(error){
+        if(!(error instanceof OutputLimitError)||!complete||!editable||parts)throw error
+        const patch=await edit(editable,true)
+        if(!patch)throw error
+        return patch
+      }
     }
     // Reopen only the private snapshot supplied by the queue. Its exact
     // compiled bytes are tested. The editable file view is for corrections.
@@ -480,6 +530,15 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             'Check title (1–60), objective (1–180), memory (0–2000). Use short plain text without angle brackets or control characters.':validation.message]
           const advice=repairAdvice(validation.message,candidate.format??request.format)
           if(advice)findings.push(advice)
+        }
+      }
+      if(project&&editable){
+        const failure=controlFailure(editable,project,editPrompt!)
+        if(failure){
+          problem=new PreviewError(422,failure,'rules')
+          findings=[failure]
+          repairReason='simulation'
+          project=undefined
         }
       }
       if(project){
@@ -644,7 +703,18 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             '. Use the actual terminal tick when testing un-timed defeat. Idle victory contradicts the survival objective. Preserve explicit timing.')
           const review=reviewRequest(request,project,probe,evidence,remaining,objective,combination,replayed.length?replayed:undefined,keyboard?.evidence,
             stage?.absent?stage.index:undefined)
-          const verdict=readReview(await pass(review.body))
+          let response
+          try{response=await pass(review.body)}
+          catch(error){
+            if(!editable||!(error instanceof OutputLimitError)||!complete||timeLeft()<15000||
+               remaining<encoder.encode(review.body).length+1024||outputLeft(usage.outputTokens)<reserveReview+300)throw error
+            const wire=JSON.parse(review.body)
+            wire.instructions+='\nCompress evidence to one short clause per requirement. Preserve all required tests, coverage IDs, experiments and problems.'
+            wire.max_output_tokens=reserveReview+300
+            response=await pass(JSON.stringify(wire))
+            reason??='validation'
+          }
+          const verdict=readReview(response)
           const checked=[...objective,...reruns]
           const newTests=verdict.tests.filter(t=>!checked.some(({test})=>
             test.actions===t.actions&&test.expect===t.expect&&test.score===t.score))
@@ -671,7 +741,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           let playerProof:{index:number;test:Interaction}|undefined
           // Real gameplay failures remain blocking. A nonexistent stage
           // prediction has a separate guard and requires a player win.
-          if(!request.precision&&!review.partial&&!gaps.length&&!fixedWin&&pinned){
+          if(!editing&&!request.precision&&!review.partial&&!gaps.length&&!fixedWin&&pinned){
             const rerun=new Map<number,Interaction>()
             // A separately designed win experiment can also correct a bad
             // builder prediction. It must pass the same physical replay,
@@ -794,6 +864,12 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       previous=findings.slice(0,6).map(e=>e.slice(0,360))
       reason=repairReason
       const repair={diagnostic:previous.join('\n').slice(0,1400),reason}
+      if(editing&&editable){
+        const patch=await edit(project??editable,false,repair.diagnostic)
+        if(!patch)throw problem
+        candidate=patch
+        continue
+      }
       if(components){
         const fingerprint=JSON.stringify(candidate)
         if(seen.has(fingerprint))throw problem

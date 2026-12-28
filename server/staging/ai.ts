@@ -260,7 +260,7 @@ export default {
           return result({candidate:engine?
             await buildDedicated(engine,{...input,base,art},key,fetch,record):
             await buildStage({...input,base:kind==='verify'?undefined:world,resume:kind==='verify'?world?.creative:undefined,
-              preview:kind==='build'&&task.preview,witnesses,retryAssembly:task.retryAssembly,components:true},key,fetch,record)})
+              preview:kind==='build'&&task.preview,editing:task.editing,witnesses,retryAssembly:task.retryAssembly,components:true},key,fetch,record)})
         }catch(error){
           // A fully metered but unusable AI output can use the existing
           // bounded recovery policy. The queue rechecks billing, version,
