@@ -85,7 +85,7 @@ try {
       const {status}=await visit(route,{},{method,...(method==='POST'?{headers:{Origin:origin}}:{})})
       assert([403,404].includes(status),method+' '+route+' returned '+status)
     }
-  for(const invalid of [{JOTCADE_ENV:'staging'},{STAGING_TEST_MODE:'open'},{STAGING_LOGIN:'none'},
+  for(const invalid of [{JOTCADE_ENV:'staging'},{STAGING_TEST_MODE:'open'},{STAGING_ACCESS:'public'},{STAGING_LOGIN:'none'},
     {STRIPE_TEST_SECRET:'fake'},{STRIPE_SECRET_KEY:'fake'},{STUDIO_TEST_SIGNING:'fake'},{OPENAI_API_KEY:'fake'}]) {
     assert.equal((await visit('/explore',invalid)).status,503)
     assert.equal((await preview(invalid)).status,503)

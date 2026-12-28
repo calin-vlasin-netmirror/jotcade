@@ -96,6 +96,7 @@ import {payoutRoute} from './creatorPayouts'
 import {refundRoute} from './connectRefunds'
 import {checkout,planEvent,stagingCheckout,syncSponsor,type PlanEnv} from './planCheckout'
 import {blenderRoute} from './blender'
+import {publicStaging} from './openAccess'
 import {sceneRequest} from '../sceneEdit'
 import {checkMapPatch,mapRequest,mapContext} from '../battlefieldEdit'
 import {editScene} from '../../src/studio3d/commands'
@@ -112,6 +113,7 @@ type Env = Providers & DeploymentEnv & BillingEnv & PlanEnv & {
   STUDIO: { getByName(name:string): Binding }
   STAGING_LOGIN?: string
   STAGING_TEST_MODE?: string
+  STAGING_ACCESS?: string
   ACCESS_TEAM?: string
   ACCESS_AUD?: string
 }
@@ -335,12 +337,13 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
     /^\/api\/play\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})$/.test(path) || (!productionBuild&&/^\/api\/(?:c\/[a-z0-9-]{1,64}|market(?:\/[a-f0-9-]{36})?)$/.test(path))
   const post = req.method === 'POST'
   const image=req.method==='GET' && !url.search && /^\/api\/artwork\/[a-f0-9-]{36}$/.test(path)
-  let privateArt=false
+  let privateArt=false, tester=false
   const studio = (endpoint = path, internal?:object) => {
     const headers = new Headers()
     headers.set('X-Visitor', req.headers.get('CF-Connecting-IP') || 'local')
     if (!guestApi && (!image || privateArt)) headers.set('Cookie', req.headers.get('Cookie') || '')
     if (endpoint==='/api/artwork' && post) headers.set('Idempotency-Key',req.headers.get('Idempotency-Key')??'')
+    if (tester && (endpoint==='/api/signup' || endpoint==='/api/login')) headers.set('X-Tester','1')
     const sendBody = internal!==undefined || post && path === endpoint
     if (sendBody) headers.set('Content-Type',internal?'application/json':req.headers.get('Content-Type') || '')
     return env.STUDIO.getByName(studioStoreName).fetch(new Request('https://studio.internal' + endpoint, {
@@ -406,6 +409,8 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
   try {
     authenticated = access ? await verifyAccess(req, env) : await verifyTemporary(req, env.STAGING_LOGIN)
   } catch { /* Bad credentials and unavailable verification both deny access. */ }
+  tester = authenticated
+  if (!access && publicStaging(env)) authenticated = true
   if (image) {
     privateArt=authenticated
     return studio()
@@ -418,7 +423,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
       status: 401, headers: { 'WWW-Authenticate': 'Basic realm="Jotcade staging"' },
     })
   }
-  if(path==='/api/blender'&&!url.search)return blenderRoute(req,env,()=>studio('/api/session'))
+  if(path==='/api/blender'&&!url.search)return blenderRoute(req,env,()=>studio(post?'/internal/export':'/api/session'))
   if(path==='/api/studio/scene'&&post&&!url.search){
     let input
     try{input=await readPromptBody(req,false,true)}catch{return Response.json({error:'Check the scene request.'},{status:400})}
@@ -562,8 +567,8 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
     return result
   }
   if(req.method==='GET' && path==='/api/creator/google')return beginGoogle(req,env,true)
-  const unlimited=env.STAGING_TEST_MODE==='open'
-  const testMode=unlimited ? {unlimited:true} : {}
+  let unlimited=env.STAGING_TEST_MODE==='open'
+  const testMode=!unlimited ? {} : publicStaging(env) ? {publicAccess:true} : {unlimited:true}
   if (!url.search && /^\/api\/studio-chat\/[a-f0-9-]{36}$/.test(path)) {
     return req.method==='GET' || (post && !productionBuild) ? studio() : new Response(null,{status:405})
   }
@@ -611,6 +616,8 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
   if((path==='/api/games/discover'||path==='/api/games/remix')&&!url.search&&post)return studio()
   if (path === '/api/preview' && !url.search) {
     if (req.method !== 'GET' && req.method !== 'POST') return new Response(null, { status: 405 })
+    // Without the gate only invited creators keep open test mode.
+    if(unlimited&&publicStaging(env))unlimited=(await (await studio('/internal/allowance')).json() as {unlimited?:boolean}).unlimited===true
     // Older clients need a positive numeric balance to enable the controls.
     // The explicit server flag is authoritative for Studio clients.
     const preview=(body:object,status=200)=>Response.json(unlimited ?

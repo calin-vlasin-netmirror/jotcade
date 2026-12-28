@@ -70,6 +70,16 @@ Without notes, Studio compares fingerprints for tracked areas against the preced
 
 Cloudflare's [version metadata](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/) identifies each running Worker. After upload, the deploy script checks the release endpoint for its unique confirmation token. The Studio store assigns the number in a SQLite transaction on first observation of that revision. If confirmation times out, check the version button before deploying again. The public endpoint accepts only GET and calls the AI service's metadata route without invoking OpenAI. Use the deploy scripts for every release, since a version replaced outside the scripts before the site ever observes it cannot be recorded.
 
+### Open to everyone
+
+`STAGING_ACCESS` set to `public` in [wrangler.staging.jsonc](../wrangler.staging.jsonc) opens the homepage, Studio, My Games and contests without the staging login. Accounts, Super Admin and private projects keep their own checks, and search engines are still told not to index the site.
+
+- Creators from before the first public deployment keep open test mode, without request or spending limits. So does anyone who logs in or signs up while the browser sends a valid staging login, which is how the live test scripts work.
+- Every other account gets the limits from **Super Admin → AI & Usage**: generations per user and the shared daily and monthly budget. The usage of unlimited creators counts toward the same budget, so it can use it up for new accounts.
+- New accounts also get the Free contest plan, six Blender conversions per hour and at most eight registrations per network every 15 minutes.
+
+To close the site again, remove `STAGING_ACCESS`, create a new login with `npm.cmd run staging:password -- --rotate` and deploy the site.
+
 ### First login
 
 For the first temporary login, leave `ACCESS_TEAM` and `ACCESS_AUD` unset and run the password command after both deployments succeed. Without a login or Access configuration the site returns HTTP 403.

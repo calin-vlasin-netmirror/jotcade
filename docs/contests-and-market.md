@@ -22,7 +22,7 @@ An organiser creates a contest at `/campaigns/new`. The game is a format, one of
 | Players in each contest | 100 | 1,000 | 10,000 | 50,000 |
 | “Made with Jotcade” link | Yes | Yes | No | No |
 
-These limits are in `contestPlans` in `src/campaigns/spec.ts`. In open test mode every creator has the Studio limits. An account keeps at most 150 contests, ended ones included. A contest that was taken down does not use up the plan, and an entry the organiser has hidden does not use up a player place.
+These limits are in `contestPlans` in `src/campaigns/spec.ts`. In open test mode every invited creator has the Studio limits, see [Open to everyone](STAGING.md#open-to-everyone). An account keeps at most 150 contests, ended ones included. A contest that was taken down does not use up the plan, and an entry the organiser has hidden does not use up a player place.
 
 ### What the server checks
 

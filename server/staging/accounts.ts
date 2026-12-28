@@ -42,6 +42,7 @@ import {deliver,type Mail,type Providers} from './providers'
 import { initAdmin, userLimit } from './admin'
 import { initUsage, policy, reserve, settle, usedToday, type BudgetEnv } from './usage'
 import {checkpoint,checkpointURL} from './operations'
+import {initTesters,publicStaging,trust,unlimitedFor,type OpenAccessEnv} from './openAccess'
 import {spatialOnly} from '../spatial'
 import { beginNpc, finishNpc, initNpc } from './npc'
 import type { StudioUsage } from '../../src/admin-types'
@@ -85,7 +86,7 @@ async function readBody(req: Request, limit: number) {
 // This object is private to the site Worker. All SQL and ownership decisions run synchronously.
 export class StudioStore {
   private sql: SqlStorage
-  constructor(private state: DurableObjectState,private env:AdminEnv & Providers & PlanEnv & BudgetEnv & CloudEnv & {STAGING_TEST_MODE?:string;ART_BUCKET?:R2Bucket}={}) {
+  constructor(private state: DurableObjectState,private env:AdminEnv & Providers & PlanEnv & BudgetEnv & CloudEnv & OpenAccessEnv & {ART_BUCKET?:R2Bucket}={}) {
     const db = this.sql = state.storage.sql
     db.exec('CREATE TABLE IF NOT EXISTS accounts (username TEXT PRIMARY KEY, salt TEXT NOT NULL, verifier TEXT NOT NULL)')
     db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, username TEXT NOT NULL, expires INTEGER NOT NULL)')
@@ -93,6 +94,7 @@ export class StudioStore {
     db.exec('CREATE TABLE IF NOT EXISTS attempts (bucket TEXT PRIMARY KEY, hits INTEGER NOT NULL, expires INTEGER NOT NULL)')
     initGames(db)
     initPlayers(db)
+    if(!productionBuild)initTesters(db,this.env)
     initArena(db)
     initDuo(db)
     initSocial(db)
@@ -163,7 +165,7 @@ export class StudioStore {
   }
 
   async fetch(req: Request): Promise<Response> {
-    if(req.method==='GET'&&req.url===checkpointURL)return checkpoint(this.state,Date.now(),this.env.STAGING_TEST_MODE==='open')
+    if(req.method==='GET'&&req.url===checkpointURL)return checkpoint(this.state,Date.now(),this.env.STAGING_TEST_MODE==='open'&&!publicStaging(this.env))
     const path = new URL(req.url).pathname
     // Creative games can upload a full offline run at four ASCII bytes per tick.
     const replay=/^\/api\/(?:player\/progress\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})|reviews\/[a-z0-9-]{1,64}\/finish)$/.test(path)
@@ -198,12 +200,12 @@ export class StudioStore {
     const response=this.state.storage.transactionSync(():Response|MarketJob => {
       const now = Date.now()
       const db = this.sql
-      const unlimited=this.env.STAGING_TEST_MODE==='open'
+      const openTo=(user?:string|null)=>unlimitedFor(db,this.env,user)
       setCreditMode(db,checkoutMode(this.env))
       const publicPlayer = path.startsWith('/api/player/')
       // Contest pages also run inside other sites, so they never use the account cookie.
       if(contestSlug)return publicCampaign(db,req.method,contestSlug,body,now,(bucket,max,ttl,cost)=>this.limited(bucket+':'+ip,max,ttl,now,cost),
-        owner=>contestPlan(db,owner,now,unlimited))
+        owner=>contestPlan(db,owner,now,openTo(owner)))
       const product=productionBuild?null:/^\/api\/market(?:\/([a-f0-9-]{36}))?$/.exec(path)
       if(product){
         if(this.limited('market:'+ip,120,60000,now))return fail('Try again in a minute.',429)
@@ -213,6 +215,7 @@ export class StudioStore {
         'SELECT s.username,(p.token IS NOT NULL) limited FROM sessions s LEFT JOIN player_sessions p ON p.token=s.token WHERE s.token=? AND s.expires>?', digest(token), now,
       ).toArray()[0] : undefined
       const username = identity && (!identity.limited || publicPlayer) ? identity.username : null
+      const unlimited=openTo(identity?.username)
       const marketEnabled=checkoutMode(this.env)==='test'
       if(req.method==='POST'&&(path==='/api/games/exchange'||path==='/api/player/store')&&
         (body.action==='stripe'||body.action==='stripeStatus'||body.action==='resolve'&&body.refund===true)){
@@ -301,7 +304,8 @@ export class StudioStore {
       // generation must not prevent settlement of a committed reservation.
       if (path === '/internal/settle' && req.method==='POST' && typeof body.id==='string') {
         const actor=username ?? unlockedOwner(db,body.id,now)
-        const turn=body.success===true && body.chat!==undefined ? finishChat(db,actor,body.id,body,unlimited,
+        const open=openTo(actor)
+        const turn=body.success===true && body.chat!==undefined ? finishChat(db,actor,body.id,body,open,
           !productionBuild && username && token && body.recovery ? digest(token) : undefined) : undefined
         const usage=settle(db,body.id,body.success===true && !(turn instanceof Response),
           (body.usage ?? null) as StudioUsage|null,now)
@@ -309,7 +313,7 @@ export class StudioStore {
         scheduleRecovery=turn?.recoverable===true
         const allowance=actor ? userLimit(db,actor)?.allowance ?? policy(db).defaultAllowance : 0
         return Response.json({ok:true,usage,...turn,
-          personalRemaining:unlimited ? 20 : actor ? balance(actor,allowance) : 0})
+          personalRemaining:open ? 20 : actor ? balance(actor,allowance) : 0})
       }
       const renew=(handle:string,limited=publicPlayer) => {
         if (token) db.exec('DELETE FROM sessions WHERE token=?', digest(token))
@@ -409,6 +413,13 @@ export class StudioStore {
           productionBuild?undefined:projectRequests(db,chat.thread)):undefined
         return Response.json({ok:true,base,chat:context,designBrief:designBrief||undefined})
       }
+      if(path==='/internal/export'){
+        // The converter starts a container. Without the gate anyone can ask for one.
+        if(!username||userLimit(db,username).suspended)return fail('Sign in to export.',401)
+        if(!unlimited&&publicStaging(this.env)&&(this.limited('export:'+username,6,3600000,now)||this.limited('export:'+ip,12,3600000,now)))
+          return fail('You have reached the export limit for this hour. Download the Blender kit instead.',429)
+        return Response.json({username})
+      }
       if (path === '/api/session' && req.method === 'GET') {
         return Response.json({ username, ...(username && isOwner(db,username) ? {owner:true} : {}) })
       }
@@ -483,7 +494,7 @@ export class StudioStore {
         if (typeof password !== 'string' || password.length < 15 || password.length > 128 || !password.trim()) {
           return fail('Use a password of 15–128 characters.')
         }
-        if (publicPlayer && authPath==='/api/signup' && this.limited('player-signup:'+ip,8,15*60000,now)) {
+        if ((publicPlayer||publicStaging(this.env)) && authPath==='/api/signup' && this.limited('player-signup:'+ip,8,15*60000,now)) {
           return fail('Too many registrations. Please try later.',429)
         }
         if (this.limited('auth:'+ip, 35, 15*60000, now) ||
@@ -521,6 +532,8 @@ export class StudioStore {
           }
           if(!publicPlayer) profile(db,handle,'creator')
         }
+        // Set by the site Worker after it checked the staging login.
+        if(!publicPlayer&&!productionBuild&&req.headers.get('X-Tester')==='1')trust(db,handle)
         return renew(handle).response
       }
       if (authPath === '/api/logout' && req.method === 'POST') {

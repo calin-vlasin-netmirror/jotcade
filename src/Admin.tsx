@@ -459,6 +459,8 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
       <p className="admin-context">{guidance[page]}</p>
       {provider.unlimited && <p className="admin-notice"><strong>Test mode</strong> · Staging limits are off.
         OpenAI charges still apply. We track usage and estimated costs.</p>}
+      {provider.publicAccess && <p className="admin-notice"><strong>Open to everyone</strong> · These limits apply to accounts created after the
+        staging password was removed. Earlier creators have no limit, and their usage counts toward the same budget.</p>}
       {!change && error && <p className="admin-notice" role="alert">{error}</p>}
       {notice && <p className="admin-notice" role="status">{notice}</p>}
       {page === 'Overview' && <section className="admin-section">

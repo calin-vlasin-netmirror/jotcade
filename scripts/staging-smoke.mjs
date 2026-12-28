@@ -5,17 +5,21 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync, existsSync, mkdirSync } from 'node:fs'
 
 const origin = 'https://staging.jotcade.com'
-const { username, password } = JSON.parse(readFileSync('.dev.vars.staging-login.txt', 'utf8'))
+// The configuration decides if the site must ask for the staging login.
+const open = /"STAGING_ACCESS": "public"/.test(readFileSync('wrangler.staging.jsonc', 'utf8'))
+const { username, password } = open ? {} : JSON.parse(readFileSync('.dev.vars.staging-login.txt', 'utf8'))
 const basic = 'Basic ' + Buffer.from(username + ':' + password).toString('base64')
 const http = (path, headers = {}) => fetch(origin + path, {
   headers, redirect: 'error', signal: AbortSignal.timeout(15000),
 })
-const signedIn = { authorization: basic }
+const signedIn = open ? {} : { authorization: basic }
 const play = '/play/rooftop-rush'
 const api = '/api/preview'
 const bundle = readFileSync('dist-staging/index.html', 'utf8').match(/src="(\/assets\/index-[^"]+\.js)"/)?.[1]
 assert(bundle)
-for (const path of ['/', '/my-games', '/api/games', '/api/session', api]) {
+// Account data needs an account, with or without the staging login.
+if (open) assert.equal((await http('/api/games')).status, 401)
+else for (const path of ['/', '/my-games', '/api/games', '/api/session', api]) {
   const response = await http(path)
   assert.equal(response.status, 401, 'Expected a password prompt on ' + path)
   assert.match(response.headers.get('www-authenticate') || '', /^Basic /)
@@ -25,7 +29,7 @@ for (const path of [play, bundle, '/art/fox.webp', '/explore', '/api/explore']) 
   assert.equal(response.status,200, 'Guest request failed on ' + path)
   assert(!response.headers.has('www-authenticate'))
 }
-assert.equal((await http('/', { authorization: 'Basic ' + btoa('jotcade:denied') })).status, 401)
+assert.equal((await http('/', { authorization: 'Basic ' + btoa('jotcade:denied') })).status, open ? 200 : 401)
 assert.equal((await http('/.dev.vars.staging-login.txt', signedIn)).status, 404)
 const home = await http('/', signedIn)
 assert.equal(home.status, 200)
@@ -47,7 +51,7 @@ const browser = await chromium.launch({ args: process.env.JOTCADE_TEST_RESOLVED
 let cleanup
 try {
   const context = await browser.newContext({
-    httpCredentials: { username, password, origin, send: 'always' }, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
+    ...(!open && { httpCredentials: { username, password, origin, send: 'always' } }), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
   })
   const page = await context.newPage()
   let posts = 0

@@ -25,7 +25,7 @@ export type AdminData = {
   username:string; policy:Policy; usage:UsageSummary; users:AdminUser[]; games:AdminGame[]; audit:Entry[]
   reviews:AdminReview[]; issues:GameIssueReport[]
   tradeHolds:TradeHold[]
-  provider:{enabled:boolean;remaining:number;available:boolean;unlimited?:boolean}; updated:number
+  provider:{enabled:boolean;remaining:number;available:boolean;unlimited?:boolean;publicAccess?:boolean}; updated:number
 }
 export type AdminAction = {reason:string} & (
   {action:'commentDecision'; id:string; hide:boolean} |

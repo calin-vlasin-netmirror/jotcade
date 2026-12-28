@@ -47,7 +47,7 @@ Open [Super Admin](https://staging.jotcade.com/admin) for creator access, releas
 
 ## Create and share a game on staging
 
-**Open test mode is active on staging.** All authenticated creators can use OpenAI without Jotcade request or spending caps. API usage remains billable and is recorded in Super Admin. See the [test mode settings](docs/qa/STUDIO-CHAT.md#privacy-and-limits) before changing environments.
+**Staging is open to everyone, without a staging login.** Creators from before the opening can use OpenAI without Jotcade request or spending caps. New accounts have the limits set in Super Admin. See [Open to everyone](docs/STAGING.md#open-to-everyone). API usage remains billable and is recorded in Super Admin. See the [test mode settings](docs/qa/STUDIO-CHAT.md#privacy-and-limits) before changing environments.
 
 Play [Giovanni in Rescue](docs/qa/Giovanni-in-Rescue.html) offline. This 60-second platformer was generated in a fresh Studio conversation. Move left or right and jump with Up or Action to reach the friend marked by a heart.
 
@@ -77,7 +77,7 @@ Try [three games created from real prompts](docs/qa/jotcade-games.html) offline.
 
 See the [accounts and publishing test report](docs/qa/ACCOUNTS-AND-PUBLISHING.md) for the live checks and known limitations.
 
-1. Open the creator homepage using the staging login. Log in with your existing Jotcade account or choose **Sign up**. Your username appears on published games. Verify your email in **My profile** to enable password recovery.
+1. Open the creator homepage. Log in with your existing Jotcade account or choose **Sign up**. Your username appears on published games. Verify your email in **My profile** to enable password recovery.
 2. Describe the controls and goal, then choose **Create game**. Choose **Custom 2D** to invent rules or **Runner** for a rooftop course. Both example games and the manual Runner preview are free. **Generate with OpenAI** uses credits and requires a signed-in creator.
 3. Choose **Save game** on the preview. Edit the title, description, gameplay and artwork under **Game settings** in Studio. Manual changes save automatically. **My Games** reopens your drafts. **Versions** restores an earlier revision as a new draft.
 4. Choose **Publish** and select **Unlisted** for a shareable link or **Public** to also appear in Explore. Copy the link after publishing. A new draft stays private until **Publish update**.

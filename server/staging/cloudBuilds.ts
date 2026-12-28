@@ -1,3 +1,4 @@
+import {unlimitedFor} from './openAccess'
 import {fetchArtwork,ownsArtwork} from './artwork'
 import {plannerModel} from './cloudPolicy'
 import {isBrowserEvidence,validDirectionEvidence} from '../vision/validation'
@@ -25,7 +26,7 @@ import {markVerified,requireReview,verifiedVersion} from './verifiedBuild'
 
 import {clearRecovery,expensiveRecovery,finishFragment,noPlayableChange,rebuildNote,repeatedReview,scheduleRecovery,workingDesign,type RecoveryState} from './stepRecovery'
 
-export type CloudEnv={ART_BUCKET?:R2Bucket;GENERATOR?:{fetch(request:Request):Promise<Response>};STAGING_TEST_MODE?:string}
+export type CloudEnv={ART_BUCKET?:R2Bucket;GENERATOR?:{fetch(request:Request):Promise<Response>};STAGING_TEST_MODE?:string;STAGING_ACCESS?:string}
 type Job=BuildRecord & RecoveryState & {
   editSourceVersion?:number
   plannerModel?:ReturnType<typeof plannerModel>
@@ -291,7 +292,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
   db.exec("DELETE FROM cloud_builds WHERE due<=? AND status<>'running'",now)
   // An opt-in staging poll may pick up only its own scheduled work. Leave
   // expired leases and the regular three queue slots to the durable alarm.
-  if(waiting&&(env.STAGING_TEST_MODE!=='open'||db.exec<{n:number}>(
+  if(waiting&&(!unlimitedFor(db,env,waiting.owner)||db.exec<{n:number}>(
     "SELECT count(*) n FROM cloud_builds WHERE request IS NOT NULL").one().n>=21))return
   const row=waiting?db.exec<Row>("SELECT owner,request,data FROM cloud_builds WHERE due<=? AND status='running' AND request IS NULL AND owner=? AND id=?",
     now,waiting.owner,waiting.id).toArray()[0]:
@@ -354,7 +355,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
   const covered=checking&&!job.stepStarted||(kind==='verify'?!job.verificationCalls:
     automatic&&(job.playableVersion===job.version||job.intermediateVersion===job.version||verificationStep(job)))
   const result=reserve(db,owner,request,user.allowance??policy(db).defaultAllowance,now,
-    kind==='review'||kind==='design'||kind==='contract'?'creativeDiscuss':covered?'creativeRecovery':'creative',env.STAGING_TEST_MODE==='open')
+    kind==='review'||kind==='design'||kind==='contract'?'creativeDiscuss':covered?'creativeRecovery':'creative',unlimitedFor(db,env,owner))
   if(!result.ok){
     if(result.status!==409)return stop(db,owner,job,now,result.error)
     // Another request from this account is still open, such as artwork or a

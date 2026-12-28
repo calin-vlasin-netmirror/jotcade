@@ -35,6 +35,7 @@ export async function blenderRoute(req:Request,env:Config,session:()=>Promise<Re
   if(req.method!=='GET'&&req.method!=='POST')return fail(405,'Use GET or POST.')
   if(req.method==='POST'&&req.headers.get('Origin')!==new URL(req.url).origin)return fail(403,'Invalid request origin.')
   const who=await session()
+  if(who.status===429)return who
   if(!who.ok||!(await who.json() as {username?:string}).username)return fail(401,'Sign in to export.')
   const url=configured(env),cloud=env.BLENDER
   if(req.method==='GET')return Response.json(cloud?{configured:true,native:true}:{configured:!!url},{headers:{'Cache-Control':'no-store'}})
