@@ -41,6 +41,7 @@ export type StageInput={
   allowFinalReplay?:boolean
   components?:boolean
   preview?:boolean
+  previewEdit?:boolean
   resume?:WorldSpec['creative']
   index:number
   base?:WorldSpec
@@ -226,8 +227,11 @@ function reviewSubject(message:string){
 
 export async function buildStage(input:StageInput,key:string,send:typeof fetch,record:(u:TokenUsage)=>void){
   const request=prepareLocally(()=>{
-    if((input.preview||input.resume)&&(!input.components||!input.inferredPlan||input.index||input.base||
-       input.repair||input.preview&&input.resume))throw new PreviewError(400,'Choose an initial autonomous step.')
+    const edit=!!(input.editing&&input.base?.creative?.format&&!input.base.creative.studio)
+    if((input.preview||input.previewEdit||input.resume)&&(!input.components||!input.inferredPlan||input.index||
+       input.preview&&input.base||input.previewEdit&&!edit||input.resume&&input.base&&!edit||
+       input.repair||input.verificationOnly||(input.preview||input.previewEdit)&&input.resume))
+      throw new PreviewError(400,'Choose an initial autonomous step.')
     return prepareStage(input)
   },record)
   let result:Awaited<ReturnType<typeof generateCreative>>
@@ -268,9 +272,12 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
         const {failures}=decision
         experiments=decision.experiments
         if(failures.length){
-          gateFailure=decision.signal==='evaluator'?'The proposed test did not isolate the required action.':
+          const failedRule=/^Mechanic (\d+) · /.exec(failures[0])
+          const mechanic=failedRule&&mechanics[Number(failedRule[1])-1]
+          gateFailure=(decision.signal==='evaluator'?'The proposed test did not isolate the required action.':
             decision.signal==='unverified'?'The available replays could not confirm the action and its counterexample.':
-            'A requested mechanic failed independent replay. Check the required action and its counterexample.'
+            'A requested mechanic failed independent replay. Check the required action and its counterexample.')+
+            (mechanic?' Check '+failedRule![1]+' · '+mechanic.control+' → '+mechanic.effect+'. '+failures[0].split(' · ').slice(2).join(' · ').slice(0,155):'')
           return failures
         }
         // These newly exercised controls can witness the other gates too.
@@ -345,7 +352,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
       needsChallengeRepair=outcome.needsChallengeRepair
       witnesses=outcome.witnesses
       return []
-    },request.compileBuild,{preview:input.preview,resume:input.resume,allowFinalReplay:input.allowFinalReplay,
+    },request.compileBuild,{preview:input.preview,previewEdit:input.previewEdit,resume:input.resume,allowFinalReplay:input.allowFinalReplay,
       measure:request.checkBoost||request.checkAnimation?game=>{
         speed=request.checkBoost?boostEvidence(game,input.prompt):undefined
         pose=request.checkAnimation?animationEvidence(game,input.prompt):undefined

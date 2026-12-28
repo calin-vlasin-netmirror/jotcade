@@ -36,6 +36,7 @@ import {buildStage, designGame, repairDiagnostic} from '../director'
 import type {BrowserWorker} from '@cloudflare/puppeteer'
 import type {PlayerAssets} from '../vision/browser'
 import {reviewVisuals} from '../vision'
+import {reviewDirections} from '../vision/directions'
 import {actionAnimation} from '../vision/animation'
 import type {CloudTask, TaskOutput} from './cloudTasks'
 type QuotaEnv={JOTCADE_ENV?:string;AI_DAILY_REQUESTS?:string;STAGING_TEST_MODE?:string}
@@ -249,9 +250,15 @@ export default {
             if(!env.BROWSER||!env.QA_ASSETS)return failure(503,'Browser playtesting is unavailable.')
             const game={title:design.title,description:'description' in base?base.description:design.concept,
               config:base,art:art??undefined,artwork:task.appearance?.artwork,kit:task.appearance?.kit}
-            const visual=await reviewVisuals({intent,key,send:fetch,onUsage:record,timeoutMs:85000,
-              player:{game,files:task.files,assets:env.QA_ASSETS,binding:env.BROWSER,alternate:task.sampleAgain,responseProbe:task.responseProbe,
-                animationProbe:!engine&&index===design.steps.length-1?actionAnimation(prompt,task.responseProbe,task.sampleAgain):undefined},
+            const player={game,files:task.files,assets:env.QA_ASSETS,binding:env.BROWSER,alternate:task.sampleAgain,responseProbe:task.responseProbe,
+              animationProbe:!task.directionPrior&&!engine&&index===design.steps.length-1?actionAnimation(prompt,task.responseProbe,task.sampleAgain):undefined}
+            if(task.directionPrior){
+              record({inputTokens:0,outputTokens:0,cachedTokens:0})
+              if(!task.editing||engine||!world?.creative?.format||world.creative.format!==task.directionPrior.format)
+                return result({error:'Choose a matching saved game for the movement comparison.',diagnosis:'evaluator'},422)
+              return result({visual:await reviewDirections(player,task.directionPrior)})
+            }
+            const visual=await reviewVisuals({intent,key,send:fetch,onUsage:record,timeoutMs:85000,player,
               ...(engine?{native:{engine,config:base,alternate:task.sampleAgain}}:{project:world!.creative!}),
               actions:task.sampleAgain?'wait 3;right 12;a;left 6;b;wait 8;c':undefined})
             if(!visual.providerAttempted&&meter==='unknown')record({inputTokens:0,outputTokens:0,cachedTokens:0})
@@ -263,8 +270,9 @@ export default {
           const input={prompt,design,index,memory,repair,directorBrief,priorRequests:task.priorRequests,recovery:task.recovery,runtimeRepair:task.runtimeRepair,inferredPlan:task.inferredPlan}
           return result({candidate:engine?
             await buildDedicated(engine,{...input,base,art},key,fetch,record):
-            await buildStage({...input,base:kind==='verify'?undefined:world,resume:kind==='verify'?world?.creative:undefined,
-              preview:kind==='build'&&task.preview,editing:task.editing,verificationOnly:kind==='build'&&task.verificationOnly,
+            await buildStage({...input,base:kind==='verify'?task.editBase:world,resume:kind==='verify'?world?.creative:undefined,
+              preview:kind==='build'&&task.preview,previewEdit:kind==='build'&&task.previewEdit,
+              editing:task.editing,verificationOnly:kind==='build'&&task.verificationOnly,
               allowFinalReplay:kind==='build'&&task.allowFinalReplay,
               witnesses,retryAssembly:task.retryAssembly,components:true},key,fetch,record)})
         }catch(error){
@@ -279,7 +287,12 @@ export default {
             const message=error instanceof InvalidPlaytest?'The AI playtest report was invalid.':
               uncertain?'The test could not establish whether this action works.':
               'The automated test was inconsistent or incomplete.'
-            return result({error:message+' Your last saved version is safe.',
+            // Director wraps replay errors with owner-safe measurements.
+            // Keep this separate from raw repair instructions and model data.
+            const checkDetail=error instanceof PreviewError&&error.issue==='playtest'&&/^Step \d+\. /.test(error.message)
+              ?error.message.split(' Your last saved draft')[0].slice(0,450)
+              :error instanceof OutputLimitError?'The reviewer reached the response limit while checking the saved game.':undefined
+            return result({error:message+' Your last saved version is safe.',checkDetail,
               diagnosis:uncertain?'unverified':'evaluator'},422)
           }
           if(error instanceof OutputLimitError){

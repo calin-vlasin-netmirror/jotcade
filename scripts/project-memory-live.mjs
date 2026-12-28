@@ -99,9 +99,9 @@ async function cloud(prompt,chatThread,chatCursor,base){
   report.jobs.push(entry)
   await message().fill(prompt)
   expected={chatThread,chatCursor,prompt,projectId:base?.id,version:base?.version}
-  const submit=page.locator('.chat-buttons').getByRole('button',{name:/^(?:Build game|Review build)$/})
+  const submit=page.locator('.chat-buttons').getByRole('button',{name:/^(?:Build game|Update game|Review build)$/})
   await submit.waitFor()
-  const confirmation=(await submit.innerText()).trim()!=='Build game'
+  const confirmation=(await submit.innerText()).trim()==='Review build'
   if(confirmation)await submit.click()
   const [response]=await Promise.all([
     page.waitForResponse(r=>r.url()===origin+'/api/builds'&&r.request().method()==='POST'&&r.request().postDataJSON()?.action==='start'),

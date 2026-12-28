@@ -18,17 +18,22 @@ const {outputFiles}=await build({
     import {lighthouse} from './src/creative/free/lighthouse'
     import {creativeWorld} from './src/creative/world'
     export {playInBrowser} from './server/vision/browser'
+    export {validDirectionEvidence} from './server/vision/validation'
+    export {directionEdit} from './server/staging/directionEdit'
+    export {creativeWorld}
     export {verifyVisualProof} from './server/director/visualProof'
     export const fixtures={runner:baseConfig,fps:mazeAdventure(),moba:arenaWorld(),frostveil:arenaWorld(frostSpec,'Frostveil'),
       creative2d:creativeWorld(pearlbound),creative3d:creativeWorld(lighthouse)}
   `,resolveDir:process.cwd()},
   bundle:true,write:false,platform:'node',format:'esm',target:'node22',external:['@cloudflare/puppeteer'],
 })
-const {fixtures,playInBrowser,verifyVisualProof}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'))
+const {fixtures,playInBrowser,verifyVisualProof,validDirectionEvidence,directionEdit,creativeWorld}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'))
 const viewport={width:960,height:720}
 const origin='https://game.invalid'
 const dir='local-report/qa-player'
 const integration=process.argv.includes('--integration')
+const direction=process.argv.indexOf('--direction')
+if(direction>=0)assert(integration&&process.argv[direction+1],'Use --integration --direction <export.jotcade.json>')
 const browser=await chromium.launch({
   channel:process.env.JOTCADE_BROWSER||(!existsSync(chromium.executablePath())&&process.platform==='win32'?'chrome':undefined),
   args:['--enable-unsafe-swiftshader','--use-angle=swiftshader',...(integration?['--enable-automation','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0']:[])],
@@ -50,11 +55,41 @@ async function integrationChecks(){
   const assets={async fetch(request){
     const url=new URL(request.url)
     assert.equal(url.origin,origin)
-    const file=resolve('dist-qa',url.pathname.slice(1))
+    const file=resolve(process.env.JOTCADE_QA_DIR||'dist-qa',url.pathname.slice(1))
     if(!existsSync(file))return new Response(null,{status:404})
     return new Response(await readFile(file),{headers:{'content-type':types[file.split('.').at(-1)]??'application/octet-stream'}})
   }}
   try{
+    // Explicit local regression. Only parse the exported game as data.
+    // Send real keys through the browser to the old and corrected players.
+    if(direction>=0){
+      const prior=JSON.parse(await readFile(process.argv[direction+1],'utf8'))
+      const prompt='Ai inversat săgețile. Corectează-le.'
+      const base=creativeWorld(prior)
+      const patch=directionEdit(base,prompt,[])
+      assert(patch,'Could not reproduce the original reversed movement.')
+      const {config:next,responseProbe}=patch.candidate
+      assert(responseProbe,'Missing visual response check')
+      for(const [version,config] of [['before',base],['after',next]]){
+        const page=await client.newPage()
+        try{
+          const game={title:prior.title,description:prior.objective,config}
+          const {images,browser:proof,browserMs}=await playInBrowser(page,{game,assets,directionPrior:prior,responseProbe})
+          assert.equal(images.length,3)
+          assert.equal(proof.input,'ArrowLeft then ArrowRight')
+          assert(proof.response.pixels>=4)
+          assert.equal(proof.direction?.after.length,2)
+          assert.equal(validDirectionEvidence(proof),version==='after',JSON.stringify(proof))
+          for(const [n,src] of images.entries())await writeFile(dir+'/directions-'+version+'-'+n+'.jpg',Buffer.from(src.split(',')[1],'base64'))
+          results.push({version,proof,browserMs})
+          console.log(version,proof.direction.after,browserMs)
+        }finally{await page.close()}
+      }
+      await writeFile(dir+'/directions.json',JSON.stringify({browser:browser.version(),prompt,revisedTests:patch.revisedTests,results},null,2)+'\n')
+      // A separate, local Studio export only after the comparison succeeded.
+      await writeFile(dir+'/directions-fixed.jotcade.json',JSON.stringify(next.creative,null,2)+'\n')
+      return
+    }
     for(const [name,config] of Object.entries(fixtures)){
       const page=await client.newPage()
       page.on('pageerror',e=>console.error(name,e.message))

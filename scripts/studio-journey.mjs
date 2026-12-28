@@ -45,6 +45,7 @@ try {
       builds.push(body)
       const done=body.action==='status'
       if(done&&dropStatus){dropStatus=false;return reply({error:'Temporary connection failure.'},503)}
+      if(body.action==='start'&&body.projectId&&background?.id==='arrow-edit')return reply({build:background})
       if(done&&background)return reply({build:background})
       if(done&&game?.reviewPending)return reply({build:{id:'sample',seq:2,mode:'autonomous',
         projectId:game.id,phase:'review',status:'running',index:0,playableVersion:1,version:1,currentVersion:1,
@@ -422,9 +423,11 @@ try {
   await ribbon.filter({hasText:'v2 ready when you finish'}).waitFor()
   await expectInput(unsent)
   assert.equal(await page.locator('.preview-metadata h3').innerText(),'Second draft')
-  await box.fill('')
+  await button('Load v2 and keep text').click()
   await ribbon.filter({hasText:'Private v2 · Verified'}).waitFor()
   assert.equal(await page.locator('.preview-metadata h3').innerText(),'Next revision')
+  await expectInput(unsent)
+  await box.fill('')
   // A different save from another tab must not be adopted as the job's new revision.
   game={...game,version:3,title:'Unrelated manual edit'}
   background={...background,seq:4,status:'stopped',currentVersion:3}
@@ -433,6 +436,51 @@ try {
   assert.equal(await ribbon.count(),0,'Unrelated manual edits cannot inherit the verified label')
   assert.equal(builds.filter(b=>b.action==='start').length,3)
   assert.equal(saves.length,2,'Following a cloud revision must never trigger an autosave')
+  // A direct correction uses the exact project and chat revision. No real
+  // build or model is invoked, and the second read may only update status.
+  const prompt='Ai inversat săgețile. Corectează-le.'
+  game={...game,id:randomUUID(),title:'Dawn Vault',version:6,verifiedVersion:6,reviewPending:false}
+  history.messages=[{role:'user',text:'Build a game',action:'build'},
+    {role:'assistant',text:'Saved private draft v6.',action:'build'}]
+  history.cursor=2
+  background={id:'arrow-edit',seq:1,mode:'autonomous',projectId:game.id,phase:'design',status:'running',
+    index:0,version:6,currentVersion:6,verifiedVersion:6,prompt,
+    milestones:[],calls:0,repairs:0,unknown:0,costMicros:0}
+  await page.goto('/studio/'+game.id)
+  await ready()
+  await box.fill(prompt)
+  await button('Update game').click()
+  await page.locator('.turn.user').filter({hasText:prompt}).waitFor()
+  assert.equal(await page.getByRole('dialog').count(),0)
+  const edit=builds.findLast(b=>b.action==='start')
+  assert.equal(edit.projectId,game.id)
+  assert.equal(edit.version,6)
+  assert.equal(edit.chatThread,game.id)
+  assert.equal(edit.chatCursor,2)
+  assert.equal(edit.prompt,prompt)
+  assert.equal(edit.engine,'creative')
+  assert.equal(edit.autoRoute,undefined)
+  game={...game,version:7,reviewPending:true}
+  history.buildId=background.id
+  history.messages.push({role:'user',action:'build',version:6,text:prompt},
+    {role:'assistant',action:'build',version:6,text:'Saved private draft v7.'})
+  history.cursor=4
+  background={...background,seq:2,version:7,currentVersion:7,playableVersion:7,phase:'review',
+    directionFix:{baseVersion:6,file:'steer',revisedTests:1}}
+  await ribbon.filter({hasText:'Private v7 · Checks pending'}).waitFor()
+  const answer=page.locator('.build-turn')
+  await answer.filter({hasText:'Private preview v7'}).waitFor()
+  await answer.filter({hasText:'No OpenAI charge'}).waitFor()
+  assert.equal(await page.locator('.turn.user').filter({hasText:prompt}).count(),1)
+  await page.getByRole('link',{name:'Tested v6'}).waitFor()
+  await snap('arrow-pending',1366,768)
+  game={...game,reviewPending:false,verifiedVersion:7}
+  background={...background,seq:3,status:'complete',verifiedVersion:7,index:1,playableVersion:undefined}
+  await ribbon.filter({hasText:'Private v7 · Verified'}).waitFor()
+  await answer.filter({hasText:'Tested v7'}).waitFor()
+  await snap('arrow-verified',390,844)
+  assert.equal(builds.filter(b=>b.action==='start').length,4)
+  assert.equal(saves.length,2)
   assert.deepEqual(issues, [])
   console.log('Studio passed. Editable linked prompts, isolated recovery, explicit retry, private save, play and approval at four widths.')
 } finally {

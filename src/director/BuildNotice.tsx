@@ -1,14 +1,65 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type MouseEvent} from 'react'
-import {Cloud,Play,X} from 'lucide-react'
+import {Cloud,Play,Sparkles,X} from 'lucide-react'
 import type {BuildRecord} from './jobs'
 import {api} from '../projects'
 
-type Props={job:BuildRecord;change:(job:BuildRecord)=>void;open:()=>void;dismiss:()=>void;showing?:boolean}
+type Props={job:BuildRecord;change:(job:BuildRecord)=>void;open:()=>void;dismiss:()=>void;showing?:boolean;preview?:()=>void}
 const phases={design:'Planning',build:'Building your game',contract:'Preparing checks',verify:'Testing gameplay',review:'Checking visuals',repair:'Repairing'}
 const status={complete:'Draft ready',ready:'Plan ready',stopped:'Build paused',cancelled:'Stopped'}
 
 type NoticeState={job?:BuildRecord;active:boolean}
 const activeBuild=(job:BuildRecord)=>job.status==='running'||job.status==='ready'||job.status==='stopped'
+
+export const diagnosisLabel={
+  gameplay:'Gameplay issue reproduced',
+  implementation:'Build issue',
+  presentation:'Visual issue',
+  evaluator:'Test issue',
+  unverified:'Check inconclusive',
+  service:'Service interruption',
+  budget:'Spending limit',
+  clarification:'Decision needed',
+} satisfies Record<NonNullable<BuildRecord['diagnosis']>,string>
+
+export function noModelCharge(job:BuildRecord){
+  return !!job.directionFix&&job.costMicros===0&&job.unknown===0
+}
+
+/** Keep a request in the current chat while the server prepares its first save.
+ * The persisted build turn takes over once the new project revision arrives. */
+export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:()=>void}){
+  if(job.mode!=='autonomous'||job.status==='cancelled'||
+    job.currentVersion!==undefined&&job.currentVersion!==job.version)return null
+  const ready=job.status==='complete'&&!!job.version&&job.verifiedVersion===job.version
+  const preview=playableDraft(job)
+  const stopped=job.status==='stopped'
+  const reported=job.directionFix
+  const action=ready?'Tested v'+job.version:
+    preview?'Private preview v'+preview.version:
+    stopped?'Update paused':buildLabel(job)
+  const direction=reported&&job.version>reported.baseVersion
+  const message=ready?(direction?'Left and right now follow the on-screen direction.':'Your private game is ready to play.'):
+    preview?(stopped?'You can play this version. Some checks are still open.':
+      'Play now while checks continue in the background.'):
+    stopped?(job.diagnosis?diagnosisLabel[job.diagnosis]+'. ':'')+'Open details to see what happened.':
+    job.status==='ready'?'Review the plan to continue.':
+    reported?'Checking both arrows in the browser.':job.design?.steps[job.index]?.title
+  return <>
+    {!saved&&<div className="turn user"><p dir="auto">{job.prompt}</p><small>Build request</small></div>}
+    <div className="turn assistant build-turn">
+      <div className="build-turn-head">
+        <strong><Sparkles aria-hidden="true"/>Jotcade AI</strong>
+        <button type="button" aria-haspopup="dialog" onClick={open}>Build details</button>
+      </div>
+      <div role="status">
+        <b>{action}</b>
+        {message&&<p dir="auto">{message}</p>}
+        {direction&&!ready&&<small>Left and right updated from v{reported.baseVersion}.</small>}
+        {noModelCharge(job)&&<small>No OpenAI charge</small>}
+      </div>
+    </div>
+  </>
+}
 
 // Session handles belong to one conversation. The account's last handle can
 // indicate work in My builds, but cannot identify an untitled conversation.
@@ -181,20 +232,25 @@ export function openBuild(event:MouseEvent<HTMLAnchorElement>){
   location.reload()
 }
 
-export function BuildNotice({job,change,open,dismiss,showing}:Props){
+export function BuildNotice({job,change,open,dismiss,showing,preview}:Props){
   const problem=useBuildStatus(job,change,job.mode==='autonomous'&&!job.projectId?1000:2400)
   const playable=playDuringBuild(job)
   const stale=job.currentVersion!==undefined&&job.version!==job.currentVersion
   const label=!stale&&job.status==='running'&&job.pauseRequested?'Pausing after this step':buildLabel(job)
   const count=job.design&&job.index+'/'+job.design.steps.length+' verified'
+  function play(event:MouseEvent<HTMLAnchorElement>){
+    if(!preview||event.button!==0||event.metaKey||event.altKey||event.ctrlKey||event.shiftKey)return openBuild(event)
+    event.preventDefault()
+    preview()
+  }
   return <div className="flow-background" data-playable={!!playable&&!showing}>
     <button onClick={open}><Cloud aria-hidden="true"/><span role="status">{problem||label}
       {playable?<small>v{playable.version} {playable.tested?'tested':'saved'}{count&&' · '+count}</small>:!problem&&!stale&&count?' · '+count:''}</span></button>
-    {playable&&!showing&&<a className="play-build" onClick={openBuild} href={playable.href}><Play aria-hidden="true"/>Play draft</a>}
+    {playable&&!showing&&<a className="play-build" onClick={play} href={playable.href}><Play aria-hidden="true"/>Play draft</a>}
     {job.projectId&&job.verifiedVersion&&job.verifiedVersion!==(job.currentVersion??job.version)?
       <a onClick={openBuild} href={'/studio/'+job.projectId+'#versions'}>Tested v{job.verifiedVersion}</a>:
       !playable&&(!showing||stale)&&job.projectId&&(stale||job.index>0||job.verifiedVersion)&&
-        <a onClick={openBuild} href={'/studio/'+job.projectId+'#preview'}>{stale?'Open latest draft':'Open draft'}</a>}
+        <a onClick={play} href={'/studio/'+job.projectId+'#preview'}>{stale?'Open latest draft':'Open draft'}</a>}
     {(!job.projectId&&job.status==='running')?null:<button aria-label="Hide build status" title="Hide status. Any running build continues." onClick={dismiss}><X aria-hidden="true"/></button>}
   </div>
 }

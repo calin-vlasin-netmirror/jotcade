@@ -96,6 +96,22 @@ test('uses the private function editor for a saved cloud game without rendering 
   expect({...game,scripts:game.scripts.slice(0,3)}).toEqual({...project,scripts:project.scripts.slice(0,3)})
   expect(project.scripts.at(-1)?.source).toContain(fragment.before)
 })
+test('an edited preview is playable before review and verification reopens exactly those files',async()=>{
+  const design:GameDesign={title:'Sleet',concept:'Skate',controls:'Arrows',format:'2d',audio:'Quiet',art:'Ice',
+    goal:'Fix movement',constraints:[],roles:[{role:'gameplay',brief:'Steer'},{role:'qa',brief:'Play'}],
+    steps:[{title:'Steer',prompt,acceptance:'Move left',check:'controls',roles:['gameplay','qa']}]}
+  const input={index:0,base:creativeWorld(project),prompt,editing:true,components:true,inferredPlan:true,design}
+  const t=run(project,prompt,patch,{...review,goal:'controls',checks:[{...review.checks[0],covers:[1,2]}],experiments:[]})
+  const preview=await buildStage({...input,previewEdit:true},'mock',t.send,t.record)
+  expect(preview.provisional).toBe(true)
+  expect(preview.responseProbe?.tick).toBeGreaterThanOrEqual(4)
+  expect(t.wires.map(w=>w.text.format.name)).toEqual(['jotcade_incremental_v1'])
+  const result=await buildStage({...input,resume:preview.config.creative},'mock',t.send,t.record)
+  expect(t.wires.map(w=>w.text.format.name)).toEqual(['jotcade_incremental_v1','jotcade_review_v1'])
+  expect(result.config.creative).toEqual(preview.config.creative)
+  expect(result.provisional).toBeUndefined()
+  expect(project.scripts.at(-1)?.source).toContain(fragment.before)
+})
 test('after a measured truncation, edits one expression at a time, atomically, with a single charge record',async()=>{
   const first={...patch,more:true,edits:[{...fragment,before:'i.left?6',after:'i.right?6'}]}
   const second={...patch,edits:[{...fragment,before:'-(i.right?',after:'-(i.left?'}]}

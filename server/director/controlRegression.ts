@@ -6,11 +6,18 @@ import {createFree,packFree} from '../../src/creative/free/game'
 // or deliberately requesting mirrored controls.
 export function directionCorrection(prompt:string){
   const text=prompt.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/\s+/g,' ')
-  if(!/\b(?:left|stanga)\b/.test(text)||!/\b(?:right|dreapta)\b/.test(text))return false
-  if(/\b(?:inverseaza|inversati|swap|reverse|invert|intentionally|deliberately|intentionat|nu corecta|don't fix|do not fix)\b/.test(text))return false
+  const horizontal=/\b(?:left|stanga)\b/.test(text)&&/\b(?:right|dreapta)\b/.test(text)
+  const arrows=/\b(?:arrows?|sageata|sagetile|sageti|sagetilor)\b/.test(text)
+  if(!horizontal&&!arrows)return false
+  if(!horizontal&&/\b(?:up|down|sus|jos)\b/.test(text))return false
+  if(/\b(?:inverseaza|inversati|swap|reverse|invert|intentionally|deliberately|intentionat|nu corecta|nu repara|don't fix|do not fix)\b/.test(text))return false
+  const controls=arrows||/\b(?:controls?|comenzile|tastele|keys?)\b/.test(text)
+  const inverted=/\b(?:invers(?:e|a|at|ate|ata)?|pe dos|gresit\w*|opusa|reversed|inverted|swapped|backwards|wrong way|opposite direction|left (?:moves|goes) right|right (?:moves|goes) left)\b/.test(text)
   return /\b(?:fix|correct|repair|restore|corecteaza|repara|rezolva|remediaza|indreapta)\b/.test(text)&&
-    /\b(?:invers(?:e|a|at|ate|ata)?|pe dos|gresit\w*|opusa|reversed|inverted|swapped|backwards|wrong way|opposite direction|left (?:moves|goes) right|right (?:moves|goes) left)\b/.test(text)
+    (inverted||horizontal&&controls)
 }
+
+export type DirectionSample={tick:number;left:number;right:number;tracking:boolean}
 
 // Compare horizontal screen positions, not state field names or key labels.
 // For a stable perspective camera its right vector can point towards -X.
@@ -33,25 +40,56 @@ function screenX({op,args}:DrawCommand,camera?:number[]){
   if(Math.abs(px)<=480&&Math.abs(py)<=270)return px
 }
 
+// A chase camera can translate with the player, but a rotating view can
+// turn sideways motion into forward travel. Abstain on orbit, zoom or tilt.
+function translation(base:number[],next:number[]){
+  const close=(a:number,b:number)=>Math.abs(a-b)<1e-6
+  return close(base[6]??55,next[6]??55)&&close(base[1],next[1])&&close(base[4],next[4])&&
+    [0,2].every(d=>close(base[d]-base[d+3],next[d]-next[d+3]))
+}
+
 function direction(frames:FreeFrame[],spatial:boolean){
+  if(frames.length!==3)return
   const [idle,left,right]=frames.map(f=>f.commands)
   if(frames.some(f=>f.status!=='running'||f.commands.length!==idle.length))return
-  const cameras=frames.map(f=>f.commands.findLast(c=>c.op==='camera')?.args)
-  if(cameras.some(c=>JSON.stringify(c)!==JSON.stringify(cameras[0])))return
-  const camera=spatial?(cameras[0]??[0,9,13,0,0,0]) as number[]:undefined
-  let sign=0
+  const cameras=frames.map(f=>(f.commands.findLast(c=>c.op==='camera')?.args??[0,9,13,0,0,0]) as number[])
+  const tracking=spatial&&cameras.some(c=>JSON.stringify(c)!==JSON.stringify(cameras[0]))
+  if(tracking&&!cameras.every(c=>translation(cameras[0],c)))return
+  const camera=spatial?cameras[0]:undefined
+  let sign=0,dxLeft=0,dxRight=0
   const moving:number[]=[]
   for(const [i,shape] of idle.entries()){
     if(left[i].op!==shape.op||right[i].op!==shape.op)return
     const x=screenX(shape,camera)
     if(x===undefined)continue
-    const a=screenX(left[i],camera),b=screenX(right[i],camera)
-    if(a===undefined||b===undefined||Math.abs(a-x)<1||Math.abs(b-x)<1||(a-x)*(b-x)>=0)continue
-    if(sign&&sign!==Math.sign(b-x))return // conflicting objects, no reliable player identity
-    sign=Math.sign(b-x)
+    // Project the idle world point through EACH input camera, just as a
+    // marker painted on the road would appear in that view. Subtracting it
+    // cancels camera motion. Panning a view over static props cannot pass.
+    const delta=(command:DrawCommand,k:number)=>{
+      const view=tracking?cameras[k]:camera
+      const base=tracking?screenX(shape,view):x
+      const current=screenX(command,view)
+      if(base===undefined||current===undefined)return
+      const movement=current-base
+      if(tracking&&Math.abs(current-x)>=1&&movement*(current-x)<0)return
+      return movement
+    }
+    const a=delta(left[i],1),b=delta(right[i],2)
+    if(a===undefined||b===undefined||Math.abs(a)<1||Math.abs(b)<1||a*b>=0)continue
+    if(sign&&sign!==Math.sign(b))return // conflicting objects, no reliable player identity
+    sign=Math.sign(b)
+    dxLeft+=a
+    dxRight+=b
     moving.push(i)
   }
-  return {sign,moving}
+  if(moving.length)return {sign,moving,tracking,left:dxLeft/moving.length,right:dxRight/moving.length}
+}
+
+// Input frames must be from the same tick and in idle, left, right order.
+export function directionSample(frames:FreeFrame[],spatial:boolean,tick:number):DirectionSample|undefined{
+  if(frames.some(frame=>frame.tick!==tick))return
+  const measured=direction(frames,spatial)
+  if(measured)return {tick,left:measured.left,right:measured.right,tracking:measured.tracking}
 }
 
 function probe(project:CreativeProject){
@@ -63,9 +101,18 @@ function probe(project:CreativeProject){
     const frames=runs.map(({game})=>game.frame())
     const {score,status,commands}=frames[0]
     const idle=JSON.stringify([score,status,runs[0].game.currentStage(),commands.filter(c=>c.op!=='text')])
-    samples.push({idle,motion:direction(frames,project.format==='3d')})
+    samples.push({idle,tick,motion:direction(frames,project.format==='3d')})
   }
   return samples
+}
+
+export function directionSamples(project:CreativeProject):DirectionSample[]|undefined{
+  try{
+    const samples=probe(project)
+    if(samples.every(s=>s.motion))return samples.map(({tick,motion})=>({
+      tick,left:motion!.left,right:motion!.right,tracking:motion!.tracking,
+    }))
+  }catch{/* No reliable comparison. */}
 }
 
 export function controlFailure(prior:CreativeProject,next:CreativeProject,prompt:string):string|undefined{

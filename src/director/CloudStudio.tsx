@@ -10,7 +10,7 @@ import './builds.css'
 import {Blueprint,ArchitectureFields} from './Blueprint'
 import {requiredProofs} from './requirements'
 import {planningHints} from './architecture'
-import {buildLabel,openBuild,playDuringBuild,useBuildStatus} from './BuildNotice'
+import {buildLabel,diagnosisLabel,noModelCharge,openBuild,playDuringBuild,useBuildStatus} from './BuildNotice'
 
 const route='/api/builds'
 const status={ready:'Awaiting approval',stopped:'Paused',complete:'Draft ready',running:'In progress',cancelled:'Stopped'}
@@ -36,6 +36,13 @@ function BrowserCheck({step,engine}:{step:Milestone;engine?:DedicatedEngine}){
       <div><dt>Player view</dt><dd>{browser.width} × {browser.height} · {browser.renderer}</dd></div>
       <div><dt>Input tested</dt><dd>{browser.input}</dd></div>
       <div><dt>Sampled ticks</dt><dd>{browser.ticks.join(' · ')}</dd></div>
+      {browser.direction&&<>
+        <div><dt>Arrow check</dt><dd>{browser.direction.after.some(sample=>sample.tracking)?'Movement relative to the track':'Movement on screen'} · compared to idle</dd></div>
+        {[browser.direction.before,browser.direction.after].map((samples,i)=><div key={i}>
+          <dt>{i?'After':'Before'}</dt>
+          <dd>{samples.map(s=>'Tick '+s.tick+' · ← '+Math.round(s.left)+' / → '+Math.round(s.right)).join(' · ')}</dd>
+        </div>)}
+      </>}
       {browser.animation&&<div><dt>Animation vs idle</dt><dd>{browser.animation.observation} · {browser.animation.ticks.length} pairs of frames</dd></div>}
       {browser.art&&<div><dt>Opening scene</dt><dd>{browser.art.ticks.length} frames · contrast {Math.round(browser.art.contrast)}/255</dd></div>}
       {browser.art?.subjects.map(item=><div key={item.role}><dt>Visible {item.role}</dt>
@@ -154,16 +161,7 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
 }
 
 const usd=(micros:number)=>'$'+(micros/1_000_000).toFixed(4)
-const diagnosisLabel={
-  gameplay:'Gameplay issue reproduced',
-  implementation:'Build issue',
-  presentation:'Visual issue',
-  evaluator:'Test issue',
-  unverified:'Check inconclusive',
-  service:'Service interruption',
-  budget:'Spending limit',
-  clarification:'Decision needed',
-} satisfies Record<NonNullable<BuildRecord['diagnosis']>,string>
+const phaseLabel={design:'Planning',build:'Build',contract:'Test design',verify:'Gameplay',review:'Browser review',repair:'Repair'}
 
 function BuildProblem({record}:{record:BuildRecord}){
   const reason=record.recovery?.reason
@@ -180,7 +178,7 @@ function BuildProblem({record}:{record:BuildRecord}){
 function BuildUsage({record}:{record:BuildRecord}){
   const {calls,repairs,costMicros,automaticCostMicros,unknown,recovery,review}=record
   return <details className="cb-usage">
-    <summary>OpenAI ~{usd(costMicros)}{unknown>0?' + pending usage':''} · Details</summary>
+    <summary>{noModelCharge(record)?'No OpenAI charge':<>OpenAI ~{usd(costMicros)}{unknown>0?' + pending usage':''}</>} · Details</summary>
     <small>{calls} cloud {calls===1?'operation':'operations'} · {repairs} {repairs===1?'repair':'repairs'} across this build</small>
     {!!automaticCostMicros&&<small>The total includes ~{usd(automaticCostMicros)} for extra automatic work.</small>}
     <small>Estimates include unsuccessful requests. Fixes made within a request are part of its cost.</small>
@@ -190,6 +188,24 @@ function BuildUsage({record}:{record:BuildRecord}){
     </div>}
     {record.phase==='repair'&&review&&review!==record.error&&<p>{review}</p>}
   </details>
+}
+
+function BuildDiagnostics({record}:{record:BuildRecord}){
+  const {directionFix:fix,diagnostics}=record
+  return <>
+    {fix&&<p className="cb-finding"><strong>Arrow controls · from v{fix.baseVersion}</strong>
+      {' · '}{fix.file}
+      {fix.revisedTests>0&&<> · {fix.revisedTests} generated {fix.revisedTests===1?'check':'checks'} updated</>}
+    </p>}
+    {!!diagnostics?.length&&<details className="cb-diagnostics">
+      <summary>Check history · {diagnostics.length}</summary>
+      <ol>{diagnostics.slice().reverse().map((item,i)=><li key={i}>
+        <strong>{diagnosisLabel[item.diagnosis]}</strong>
+        <small>{phaseLabel[item.phase]} · Step {item.step} · Attempt {item.attempt}{item.version>0?' · v'+item.version:''}</small>
+        <p dir="auto">{item.detail}</p>
+      </li>)}</ol>
+    </details>}
+  </>
 }
 
 function BuildActions({cancel,running,children}:{cancel:()=>void;running:boolean;children:ReactNode}){
@@ -450,6 +466,7 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
           {stale&&record.projectId&&record.verifiedVersion!==record.currentVersion&&
             <a className="cb-open" onClick={openBuild} href={'/studio/'+record.projectId+'#preview'}><Play aria-hidden="true"/>Open latest draft · v{record.currentVersion}<ArrowRight aria-hidden="true"/></a>}
           {running&&!stale&&(!playable||record.pauseRequested)&&<small>{record.pauseRequested?'Studio will pause after this step.':'Work continues if you close this tab. Return to Recent builds anytime.'}</small>}
+          <BuildDiagnostics record={record}/>
           <BuildUsage record={record}/>
         </section>
         {editing&&design?<DesignEditor original={design} onSave={design=>void act('edit',{design})} close={()=>edit(false)}/>:<>

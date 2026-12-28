@@ -3,6 +3,7 @@ import {arenaWorld} from '../../src/arena/project'
 import {mazeAdventure} from '../../src/game3d/adventure'
 import {nativeDimension,nativeGate} from '../../src/director/engines'
 import {buildSync} from 'esbuild'
+import {readFileSync} from 'node:fs'
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare'
 import {beforeAll,afterAll,expect,test} from 'vitest'
 import type {BuildRecord,BuildHistory} from '../../src/director/jobs'
@@ -777,6 +778,126 @@ async function savedEdit(){
   const {id}=await f.job('start',{...start,projectId,version,prompt:'Change the courier color and keep the delivery.'})
   return {...f,id}
 }
+test('a scoped edit saves its provisional change once, then rechecks against the immutable original',async()=>{
+  const {id,job,advance,stats}=await savedEdit()
+  await advance({design})
+  const partial={...preview,config:repaired.config}
+  const build=await advance({candidate:partial})
+  expect(build.task).toMatchObject({kind:'build',previewEdit:true,base:original.config})
+  expect(await job('status',{id})).toMatchObject({phase:'verify',version:2,verifiedVersion:1,playableVersion:2})
+  const next=await advance({candidate:repaired})
+  expect(next.task).toMatchObject({kind:'verify',base:repaired.config,editBase:original.config,editing:true})
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'complete',verifiedVersion:2})
+  expect((await stats()).revisions).toHaveLength(2)
+})
+test('an unresolved edit protects the previous review and retains only public evidence, not a regeneration',async()=>{
+  const {id,job,advance,stats}=await savedEdit()
+  await advance({design})
+  await advance({candidate:{...preview,config:repaired.config}})
+  const error='The replay of Right could not confirm movement.'
+  const checkDetail='Right at tick 9 moved 0 px relative to idle. Expected movement to the right.'
+  await advance({error,checkDetail,diagnosis:'unverified',rebuild:true,diagnostic:'private code'})
+  const stopped=await job('status',{id})
+  expect(stopped).toMatchObject({status:'stopped',playableVersion:2,verifiedVersion:1,error,
+    diagnostics:[{detail:checkDetail,step:1,version:2,diagnosis:'unverified',phase:'verify'}]})
+  expect(JSON.stringify(stopped)).not.toContain('private code')
+  expect((await advance()).calls).toBe(0)
+  expect((await stats()).revisions).toHaveLength(2)
+})
+test('a no-op edit cannot advance a playable checkpoint',async()=>{
+  const {id,job,advance,stats}=await savedEdit()
+  await advance({design})
+  await advance({candidate:preview})
+  expect(await job('status',{id})).toMatchObject({status:'stopped',version:1,verifiedVersion:1})
+  expect((await stats()).revisions).toHaveLength(1)
+})
+
+async function reversedEdit(){
+  const f=fixture()
+  const initial=await f.job('start',start)
+  const config=creativeWorld(applyProgram({
+    result:'project',format:'2d',title:'Curier',objective:'Deliver',memory:'',
+    init:['s.x=480;'],draw:["circle(s.x,200,30,'#ffcc00');"],update:[],modules:[],
+    composition:{systems:[{id:'steer',label:'Move',dependsOn:[],update:['if(i.left)s.x+=5;if(i.right)s.x-=5;if(i.pressA){score(100);win();}']}],
+      tests:[{actions:['left'],field:'s.x',op:'gt',value:480},{actions:['a'],field:'won',op:'eq',value:1}],remove:[]},
+  },'2d'))
+  await f.advance({design})
+  await f.advance({candidate:{...original,config}})
+  await f.advance(passed)
+  const {projectId,version}=await f.job('status',{id:initial.id})
+  const {id}=await f.job('start',{...start,projectId,version,prompt:'Ai inversat săgețile. Corectează-le.'})
+  return {...f,id,projectId,config}
+}
+const directions=(sign:number)=>[3,9].map(tick=>({tick,left:-sign*tick*5,right:sign*tick*5,
+  leftPixels:388,rightPixels:390,distinctPixels:400,tracking:false}))
+const measuredArrows={visual:{...passed.visual,providerAttempted:false,browser:{...receipt,response:{tick:9,pixels:388},
+  direction:{leftInput:1,rightInput:2,before:directions(-1),after:directions(1)}}}}
+// Opt in with a private export and the local browser capture. Only the review
+// response is replayed. The queue must reproduce the exact captured game.
+const savedExport=process.env.JOTCADE_DIRECTION_EXPORT
+if(savedExport)test('private export v6 receives one chat edit and the captured v7 passes on the same project',async()=>{
+  const {call,job,advance,stats}=fixture()
+  const prior=JSON.parse(readFileSync(savedExport,'utf8').replace(/^\uFEFF/,''))
+  const report=JSON.parse(readFileSync('local-report/qa-player/directions.json','utf8'))
+  const fixed=JSON.parse(readFileSync('local-report/qa-player/directions-fixed.jotcade.json','utf8'))
+  const proof=report.results[1].proof
+  const thread=crypto.randomUUID()
+  const draft={title:prior.title,description:prior.objective,config:creativeWorld(prior),prompt:prior.objective}
+  await call('quickTurn',{thread,position:0,prompt:prior.objective})
+  const {game:{id:projectId}}=await call<{game:{id:string}}>('saveNew',{draft,chatThread:thread,chatCursor:2})
+  // The owner export represents a snapshot, not the earlier project history.
+  for(let version=1;version<6;version++)await call('game',{id:projectId,method:'POST',data:{version,draft}})
+  const {id}=await job('start',{...start,projectId,version:6,chatThread:projectId,chatCursor:2,prompt:report.prompt})
+  const result=await advance({visual:{...passed.visual,browser:proof,frames:proof.ticks.length,providerAttempted:false}},id,'free')
+  expect(result.task?.kind).toBe('review')
+  expect(result.task?.directionPrior).toEqual(prior)
+  expect(result.task?.base).toMatchObject({creative:fixed})
+  expect(await job('status',{id})).toMatchObject({projectId,status:'complete',verifiedVersion:7,calls:1,
+    costMicros:0,unknown:0,directionFix:{baseVersion:6,revisedTests:1}})
+  expect(await call('chat',{thread})).toMatchObject({projectId,cursor:4,buildId:id})
+  const data=await stats()
+  expect(data.projects).toHaveLength(1)
+  expect(data.revisions).toHaveLength(7)
+  expect(JSON.parse(data.revisions[5].contents).config.creative).toEqual(prior)
+  expect(JSON.parse(data.revisions[6].contents).config.creative).toEqual(fixed)
+  expect((await advance()).calls).toBe(0)
+})
+test('one autonomous edit corrects and verifies both arrows without model planning, billing, or a second project',async()=>{
+  const {id,job,advance,stats,projectId,config}=await reversedEdit()
+  const result=await advance(measuredArrows,id,'free')
+  expect(result.task).toMatchObject({kind:'review',editing:true,directionPrior:config.creative,responseProbe:{actions:'left 9',tick:9}})
+  expect(result.task?.base).not.toEqual(config)
+  const saved=await job('status',{id})
+  expect(saved).toMatchObject({projectId,status:'complete',calls:1,costMicros:0,verifiedVersion:2,
+    directionFix:{baseVersion:1,file:'steer',revisedTests:1}})
+  expect(saved.milestones[0].browser?.direction?.rightInput).toBe(2)
+  expect(JSON.stringify(saved)).not.toContain('step_steer()')
+  const data=await stats()
+  expect(data.projects).toHaveLength(1)
+  expect(data.revisions).toHaveLength(2)
+})
+test('a regular visual verdict cannot promote a correction without both arrow comparisons',async()=>{
+  const {id,job,advance}=await reversedEdit()
+  await advance(passed,id,'free')
+  const stopped=await job('status',{id})
+  expect(stopped).toMatchObject({status:'stopped',playableVersion:2,verifiedVersion:1,diagnosis:'unverified'})
+  await job('retry',{id,seq:stopped.seq})
+  const next=await advance(measuredArrows,id,'free')
+  expect(next.task?.kind).toBe('review')
+  expect(await job('status',{id})).toMatchObject({status:'complete',verifiedVersion:2})
+})
+test('an interrupted comparison can only resample the identical pair once',async()=>{
+  const {id,job,advance,stats}=await reversedEdit()
+  const visual={status:'unverified',reason:'capture',providerAttempted:false,frames:0,summary:'Player interrupted'}
+  const first=await advance({visual},id,'free')
+  const second=await advance({visual},id,'free')
+  expect(second.task?.directionPrior).toEqual(first.task?.directionPrior)
+  expect(second.task?.base).toEqual(first.task?.base)
+  expect(await job('status',{id})).toMatchObject({status:'stopped',verifiedVersion:1,playableVersion:2,phase:'review'})
+  expect((await stats()).revisions).toHaveLength(2)
+  expect((await advance()).calls).toBe(0)
+})
 test.each([false,true])('a follow-up regression review does not append duplicate revisions or expose an untested repair (%s)',async changed=>{
   const {id,job,advance,stats}=await savedEdit()
   const step={...design.steps[0],title:'Preserve delivery',prompt:'Check the original finish.'}

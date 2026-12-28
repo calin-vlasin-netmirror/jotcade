@@ -11,6 +11,7 @@ export type ArtEvidence={
   subjects:{role:ArtRole;drawn:number;visible:number;peakPixels:number;seenAt:number[]}[]
 }
 export type BrowserEvidence={response?:{tick:number;pixels:number};renderer:string;input:string;ticks:number[];width:number;height:number
+  direction?:import('../qaDirections').DirectionEvidence
   art?:ArtEvidence
   animation?:{ticks:number[];actions:string;observation:string}}
 export type Milestone = {
@@ -24,6 +25,9 @@ export type Milestone = {
 }
 export type BuildRecord = {
   diagnosis?:BuildDiagnosis
+  /** A local change is provisional until the same inputs pass in the real player. */
+  directionFix?:{baseVersion:number;file:string;revisedTests:number}
+  diagnostics?:{phase:BuildPhase;step:number;version:number;diagnosis:BuildDiagnosis;detail:string;attempt:number}[]
   verificationOnly?:boolean
   engine?:import('./engines').DedicatedEngine
   id:string; seq:number; mode:BuildMode; status:BuildStatus; phase:BuildPhase

@@ -1,7 +1,7 @@
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {afterEach,beforeEach,expect,test,vi} from 'vitest'
-import {BuildNotice,noticeHandles,playableDraft,playDuringBuild} from './BuildNotice'
+import {BuildNotice,BuildTurn,noticeHandles,playableDraft,playDuringBuild} from './BuildNotice'
 import {previewTarget,BuildPreviewStatus} from './BuildPreview'
 import type {Project} from '../projects'
 import type {BuildRecord} from './jobs'
@@ -89,6 +89,25 @@ function notice(job:BuildRecord){
   const noop=()=>{}
   return renderToStaticMarkup(createElement(BuildNotice,{job,change:noop,open:noop,dismiss:noop}))
 }
+
+test('direct changes stay attached to the current draft while private verification runs',()=>{
+  const job:BuildRecord={...first,phase:'review',version:7,playableVersion:7,verifiedVersion:6,
+    directionFix:{baseVersion:6,file:'steer',revisedTests:1},costMicros:0}
+  const turn=(patch:Partial<BuildRecord>={},saved=false)=>renderToStaticMarkup(createElement(BuildTurn,
+    {job:{...job,...patch},saved,open:()=>{}}))
+  expect(turn()).toContain(job.prompt)
+  expect(turn({},true)).not.toContain(job.prompt)
+  expect(turn()).toContain('Private preview v7')
+  expect(turn()).toContain('No OpenAI charge')
+  expect(turn({unknown:1})).not.toContain('No OpenAI charge')
+  expect(turn({costMicros:1})).not.toContain('No OpenAI charge')
+  expect(turn()).not.toContain('Tested v7')
+  expect(turn({status:'stopped',diagnosis:'unverified'})).toContain('Some checks are still open')
+  expect(turn({status:'complete',verifiedVersion:7,index:1})).toContain('Tested v7')
+  expect(turn({currentVersion:8})).toBe('')
+  expect(turn({mode:'professional'})).toBe('')
+  expect(turn({status:'cancelled'})).toBe('')
+})
 
 test('the inline preview follows only versions from the active autonomous job',()=>{
   expect(previewTarget({...first,phase:'verify'})).toEqual({id:first.projectId,version:1,verified:false})

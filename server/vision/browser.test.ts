@@ -7,6 +7,8 @@ import {mazeAdventure} from '../../src/game3d/adventure'
 import {arenaWorld} from '../../src/arena/project'
 import {capturePlayer,playInBrowser,resource,type PlayerRun} from './browser'
 import {reviewVisuals} from './index'
+import {reviewDirections} from './directions'
+import {validDirectionEvidence} from './validation'
 import {actionAnimation} from './animation'
 import {openingDefect,validArt} from './art'
 import type {ArtEvidence} from '../../src/director/jobs'
@@ -31,6 +33,36 @@ function setup(config:PlayerRun['game']['config']=baseConfig){
   device.launch.mockResolvedValue({newPage:async()=>page,close})
   return {run,page,fetch,keyboard,shot,states,close,jpeg}
 }
+
+it.each(['valid','stale','same controls','invisible','missing','wrong input','invalid delta','sparse'] as const)(
+ 'compares original and corrected movement using both physical arrows without a model call (%s)',async mode=>{
+  const {run,page,keyboard,states,close}=setup(creativeWorld(pearlbound))
+  run.responseProbe={actions:'left 9',tick:9}
+  states[1].lastInput=1
+  states[2].lastInput=mode==='wrong input'?1:2
+  const readings=(sign:number)=>[3,9].map(tick=>({tick,tracking:false,left:-sign*tick,right:sign*tick,
+    leftPixels:70,rightPixels:61,distinctPixels:92}))
+  const before=readings(-1),after=readings(mode==='same controls'?-1:1)
+  if(mode==='stale')after[0].tick=4
+  if(mode==='invisible')before[1].distinctPixels=0
+  if(mode==='invalid delta')after[0].right=Infinity
+  if(mode==='sparse')delete after[1]
+  const original=vi.mocked(page.evaluate).getMockImplementation()!
+  vi.mocked(page.evaluate).mockImplementation(async(expr:unknown,...args:unknown[])=>{
+    if(typeof expr==='function'&&String(expr).includes('jotcadeDirections'))
+      return mode==='missing'?undefined:{before,after,leftInput:args[1],rightInput:args[2]}
+    if(typeof expr==='function'&&String(expr).includes('jotcadeResponse'))return {tick:9,pixels:62}
+    return Reflect.apply(original,page,[expr,...args])
+  })
+  const result=await reviewDirections(run,pearlbound)
+  expect(result.providerAttempted).toBe(false)
+  expect(result.status).toBe(mode==='valid'?'passed':'unverified')
+  expect(validDirectionEvidence(result.browser)).toBe(mode==='valid')
+  expect(keyboard.down.mock.calls).toEqual([['ArrowLeft'],['ArrowRight']])
+  expect(keyboard.up.mock.calls).toEqual(keyboard.down.mock.calls)
+  expect(keyboard.press).not.toHaveBeenCalled()
+  expect(close).toHaveBeenCalledOnce()
+})
 
 it('selects a replay for requested movement, excluding unrelated scenery or removed animation',()=>{
   expect(actionAnimation('Pe Space, să dea din bețe.')).toEqual({actions:'wait 6;a;wait 13',ticks:[7,11,16]})

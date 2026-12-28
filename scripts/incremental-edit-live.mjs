@@ -198,10 +198,12 @@ try{
   await play('before',false)
   report.stage='edit';save()
   await page.getByRole('textbox',{name:'Message Jotcade AI'}).fill(prompt)
-  await page.locator('.chat-buttons').getByRole('button',{name:'Review build'}).click()
+  const submit=page.locator('.chat-buttons').getByRole('button',{name:/^(?:Update game|Review build)$/})
+  const confirmation=(await submit.innerText()).trim()==='Review build'
+  if(confirmation)await submit.click()
   const [response]=await Promise.all([
     page.waitForResponse(r=>r.url()===origin+'/api/builds'&&r.request().method()==='POST'&&r.request().postDataJSON()?.action==='start'),
-    button('Start cloud build').click(),
+    (confirmation?button('Start cloud build'):submit).click(),
   ])
   assert(response.ok())
   job=(await response.json()).build

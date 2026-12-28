@@ -1,6 +1,7 @@
 import {fetchArtwork,ownsArtwork} from './artwork'
 import {plannerModel} from './cloudPolicy'
-import {isBrowserEvidence} from '../vision/validation'
+import {isBrowserEvidence,validDirectionEvidence} from '../vision/validation'
+import {directionEdit} from './directionEdit'
 import type { DurableObjectStorage, SqlStorage, R2Bucket } from '@cloudflare/workers-types'
 import {dedicatedEngine,isDedicated,nativeDimension,nativePlan,nativeSuggestion} from '../../src/director/engines'
 import {directorDoc} from './directorStore'
@@ -26,6 +27,7 @@ import {clearRecovery,expensiveRecovery,finishFragment,noPlayableChange,rebuildN
 
 export type CloudEnv={ART_BUCKET?:R2Bucket;GENERATOR?:{fetch(request:Request):Promise<Response>};STAGING_TEST_MODE?:string}
 type Job=BuildRecord & RecoveryState & {
+  editSourceVersion?:number
   plannerModel?:ReturnType<typeof plannerModel>
   chatThread?:string
   editing?:boolean; priorRequests?:string[]
@@ -85,7 +87,7 @@ function canReplayFinal(job:Job){
     (job.milestones[job.index-1]?.version===job.version||job.intermediateVersion===job.version)
 }
 function present(job:Job){
-  const {editing,priorRequests,pendingMechanics,draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,witnesses,directorBrief,guidance,manualRun,autoRoute,
+  const {editing,editSourceVersion,priorRequests,pendingMechanics,draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,witnesses,directorBrief,guidance,manualRun,autoRoute,
     inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,...build}=job
   delete build.chatThread
   if(verificationStep(job)&&!job.fragment&&job.phase!=='repair'&&!job.guidance&&
@@ -102,7 +104,15 @@ function save(db:SqlStorage,owner:string,job:Job,now:number,request:string|null=
     due=excluded.due,request=excluded.request,data=excluded.data`,
     job.id,owner,job.projectId??null,now,job.status,due,request,JSON.stringify(job))
 }
-function stop(db:SqlStorage,owner:string,job:Job,now:number,reason:string,diagnosis:BuildDiagnosis='service'){
+// Only public, owner-facing verifier messages belong in this history.
+// Never copy the provider payload or private recovery instructions.
+function recordCheck(job:Job,diagnosis:BuildDiagnosis,detail:string,phase=job.phase){
+  const message=detail.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,480)
+  job.diagnostics=[...(job.diagnostics??[]),{phase,step:job.index+1,version:job.version,
+    diagnosis,detail:message,attempt:job.calls}].slice(-16)
+}
+function stop(db:SqlStorage,owner:string,job:Job,now:number,reason:string,diagnosis:BuildDiagnosis='service',detail?:string){
+  recordCheck(job,diagnosis,detail||reason)
   job.diagnosis=diagnosis
   job.error=reason;job.status='stopped';delete job.pauseRequested
   save(db,owner,job,now)
@@ -215,6 +225,7 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     if(conflict)return conflict
   }
   if(action==='revise'&&job.design&&!job.index&&text(body.revision,900)){
+    delete job.directionFix;delete job.editSourceVersion
     delete job.pendingMechanics
     job.phase='design';job.revision=body.revision.trim();job.mode='professional'
     delete job.draft;delete job.retryFeedback;delete job.review;delete job.fault;delete job.runtimeRepair
@@ -271,6 +282,11 @@ export function trashBuilds(db:SqlStorage,owner:string){
 
 type Ticket={id:string;owner:string;request:string;task:CloudTask;automatic:boolean}
 type WaitingCreator={id:string;owner:string}
+function revisionDraft(db:SqlStorage,job:Job,version:number){
+  if(!job.projectId||!Number.isSafeInteger(version)||version<1||version>job.version)return
+  const row=db.exec<{contents:string}>('SELECT contents FROM revisions WHERE project=? AND version=?',job.projectId,version).toArray()[0]
+  if(row)return JSON.parse(row.contents) as Draft
+}
 function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ticket|undefined{
   db.exec("DELETE FROM cloud_builds WHERE due<=? AND status<>'running'",now)
   // An opt-in staging poll may pick up only its own scheduled work. Leave
@@ -293,7 +309,32 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     return stop(db,owner,job,now,'The saved version changed. Start from the latest draft.')
   const user=userLimit(db,owner)
   if(!env.GENERATOR||user.suspended)return stop(db,owner,job,now,'Cloud builds are unavailable.')
+  // Probe the real saved game before considering any paid planner. A successful
+  // local correction is a review-pending revision, never a new game or a pass.
+  if(job.phase==='design'&&job.editing&&job.projectId&&job.mode==='autonomous'&&!job.engine&&
+      !job.design&&!job.revision&&!job.pauseRequested&&!job.calls&&base&&'kind' in base.config&&base.config.creative){
+    const local=directionEdit(base.config,job.prompt,[revisionDraft(db,job,job.version)?.prompt,job.directorBrief,...job.priorRequests??[]],job.memory)
+    if(local){
+      if(policy(db).paused)return stop(db,owner,job,now,'Cloud builds are paused.')
+      job.design=local.design
+      const baseVersion=job.version
+      const project=checkpoint(db,owner,job,local.candidate)
+      if(!project)return stop(db,owner,job,now,'Could not save the corrected controls. Check project capacity and version.')
+      job.directionFix={baseVersion,file:local.file,revisedTests:local.revisedTests}
+      job.phase='review';job.stepStarted=job.created
+      job.draft=local.candidate
+      requireReview(db,project,job.version)
+      job.playableVersion=job.version
+      job.firstPlayable={version:job.version,elapsedMs:now-job.created,repairs:0,costMicros:0,early:true}
+    }
+  }
   const kind=job.phase
+  const before=job.directionFix?.baseVersion??job.editSourceVersion
+  const source=before&&((kind==='review'&&job.directionFix)||kind==='verify')?revisionDraft(db,job,before)?.config:undefined
+  const original=source&&'kind' in source&&source.creative?.format?source:undefined
+  if((job.directionFix&&(kind!=='review'||job.directionFix.baseVersion+1!==job.version||!original)||
+      job.editSourceVersion&&kind==='verify'&&(!original||job.editSourceVersion+1!==job.version)))
+    return stop(db,owner,job,now,'The previous revision is unavailable for comparison. Your draft is safe.','unverified')
   if((kind==='verify'||kind==='contract')&&(!job.draft?.provisional||!!job.pendingMechanics!==(kind==='contract')||job.engine||job.index||!job.projectId||
      !job.inferredPlan||!job.version||job.playableVersion!==job.version))
     return stop(db,owner,job,now,'The private preview is no longer available.')
@@ -316,7 +357,11 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     kind==='review'||kind==='design'||kind==='contract'?'creativeDiscuss':covered?'creativeRecovery':'creative',env.STAGING_TEST_MODE==='open')
   if(!result.ok)return stop(db,owner,job,now,result.error)
   const task:CloudTask={kind,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
-    priorRequests:kind==='design'||kind==='build'||kind==='repair'?job.priorRequests:undefined,
+    directionPrior:job.directionFix?original?.creative:undefined,
+    editBase:kind==='verify'&&job.editSourceVersion?original:undefined,
+    previewEdit:kind==='build'&&!!job.editing&&job.mode==='autonomous'&&!!job.inferredPlan&&!job.engine&&
+      !job.index&&!job.pauseRequested&&!job.playableVersion&&!job.fragment&&!job.recovery&&!job.guidance||undefined,
+    priorRequests:kind==='design'||kind==='build'||kind==='repair'||job.editSourceVersion?job.priorRequests:undefined,
     inferredPlan:job.inferredPlan,editing:job.editing,verificationOnly:checking||undefined,
     allowFinalReplay:canReplayFinal(job)||undefined,
     preview:kind==='build'&&job.mode==='autonomous'&&!!job.inferredPlan&&!job.engine&&
@@ -419,7 +464,8 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
   else job.unknown++
   if(job.status==='cancelled')return save(db,owner,job,now)
   if(row.request!==request||job.status!=='running')return
-  const reject=(reason:string,diagnosis?:BuildDiagnosis)=>stop(db,owner,job,now,reason,diagnosis)
+  const reject=(reason:string,diagnosis?:BuildDiagnosis)=>stop(db,owner,job,now,reason,diagnosis,
+    diagnosis===output.diagnosis?output.checkDetail:undefined)
   if(!billed&&!output.error)return reject('The provider did not confirm usage. Check usage before retrying.')
   if(!available(db,owner)||policy(db).paused)return reject('Cloud builds are paused.')
   const current=getBase(db,owner,job.projectId,job.version)
@@ -431,8 +477,13 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     // version, even if an older worker also sent a generic rebuild flag.
     if(output.diagnosis&&output.diagnosis!=='gameplay'&&output.diagnosis!=='implementation'&&output.diagnosis!=='presentation')
       return reject(reason,output.diagnosis)
-    if(!task.verificationOnly&&(task.kind==='build'||task.kind==='repair'||task.kind==='verify')&&output.rebuild===true&&billed&&
-       scheduleRecovery(job,reason,output.diagnostic,output.outputLimit))return save(db,owner,job,now)
+    if(!task.verificationOnly&&!job.directionFix&&(task.kind==='build'||task.kind==='repair'||task.kind==='verify')&&output.rebuild===true&&billed){
+      const phase=job.phase
+      if(scheduleRecovery(job,reason,output.diagnostic,output.outputLimit)){
+        recordCheck(job,output.diagnosis??'implementation',reason,phase)
+        return save(db,owner,job,now)
+      }
+    }
     if(output.rebuild&&job.recovery)job.recovery.reason=reason
     return reject(reason,output.diagnosis??(output.rebuild?'implementation':'service'))
   }
@@ -467,8 +518,10 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     job.phase='verify'
   }else if(task.kind==='build'||task.kind==='repair'||task.kind==='verify'){
     const candidate=output.candidate
+    const editPreview=task.previewEdit&&task.editing&&current&&task.kind==='build'&&task.index===0&&
+      job.projectId&&!job.playableVersion&&job.mode==='autonomous'&&task.inferredPlan
     if(!candidate?.config||!job.design||!task.design||!isDesignMemory(candidate.memory)||candidate.memory.format!==job.design.format||
-       (candidate.provisional!==undefined?(!task.preview||task.kind!=='build'||job.projectId||job.engine||!validPreview(candidate)):
+       (candidate.provisional!==undefined?(!(editPreview||task.preview&&!job.projectId)||task.kind!=='build'||job.engine||!validPreview(candidate)):
          !validSimulation(candidate,job,task.design)))
       return reject('Simulation did not confirm a playable step.')
     if(job.engine){
@@ -482,7 +535,9 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     else if(job.editing&&current&&'creative' in current.config&&current.config.creative){
       // Include recovery and old generator workers during a rolling deploy.
       // An AI patch is never allowed to erase a saved input mapping.
-      const prior=current.config.creative
+      const prior=task.editBase?.creative??current.config.creative
+      if(candidate.provisional&&JSON.stringify(prior.scripts)===JSON.stringify(candidate.config.creative.scripts))
+        return reject('The edit did not change the game files. The current version is safe.','implementation')
       const keyboard=candidate.config.creative.keyboard
       if(prior.keyboard?.horizontal!==keyboard?.horizontal||prior.keyboard?.vertical!==keyboard?.vertical)
         return reject('The proposed change would remove the saved keyboard settings. Your draft is unchanged.')
@@ -498,8 +553,10 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         return reject('The required gameplay checks could not be confirmed.')
       // Separate committed transaction before any semantic review or repair.
       // Neither simulation nor browser approvals can be earned by this receipt.
+      const sourceVersion=job.version
       const project=checkpoint(db,owner,job,candidate)
       if(!project)return reject('Could not save the playable draft. Check project capacity and version.')
+      if(job.editing)job.editSourceVersion=sourceVersion
       requireReview(db,project,job.version)
       job.playableVersion=job.version
       job.draft={...candidate,provisional:true}
@@ -568,11 +625,13 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
        visual.frames===0&&usage?.inputTokens===0&&usage.outputTokens===0&&!job.resampled&&
        !/busy|quota|limit|denied|unauthori/i.test(visual.summary)){
       job.resampled=true
+      recordCheck(job,'service','The first browser session ended before recording input. Retrying the same files once.')
       job.review='The browser session was interrupted. Trying a new session with the same draft.'
       return save(db,owner,job,now)
     }
     if(visual?.reason==='uncertain'&&visual.status==='unverified'&&visual.frames>=2){
       if(!job.resampled){
+        recordCheck(job,'unverified',visual.summary||'The first sample was inconclusive. Rechecking this version once.')
         job.resampled=true
         job.review='The first view was inconclusive. Checking a second input sequence.'
         return save(db,owner,job,now)
@@ -583,9 +642,11 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         !text(visual.summary,1200)||!Array.isArray(visual.issues))
       return reject(visual?.summary||visual?.reason||'No browser evidence was returned. Retry this review.',
         visual?.reason==='capture'||visual?.reason==='provider'||visual?.reason==='timeout'?'service':'evaluator')
+    if(job.directionFix&&(!validDirectionEvidence(visual.browser)||visual.status!=='passed'||visual.providerAttempted!==false))
+      return reject('The browser did not confirm both directions against the previous version. Your preview is still available.','unverified')
     if(visual.status==='passed'&&!isBrowserEvidence(visual.browser,draft.config,visual.frames,draft.responseProbe))
       return reject('The player did not return verified browser frames. Retry this review to keep the same draft.','unverified')
-    if(visual.status==='passed'&&!job.engine&&job.index===design.steps.length-1){
+    if(visual.status==='passed'&&!job.engine&&!job.directionFix&&job.index===design.steps.length-1){
       const expected=actionAnimation(task.prompt,draft.responseProbe,task.sampleAgain)
       const measured=visual.browser?.animation
       if(expected&&(!measured||measured.actions!==expected.actions||!text(measured.observation,200)||
@@ -605,6 +666,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         job.fault='visual'
         return reject('The visual review still found a problem. '+job.retryFeedback.slice(0,300),runtime?'gameplay':'presentation')
       }
+      recordCheck(job,runtime?'gameplay':'presentation',visual.summary)
       job.phase='repair'
     }else if(visual.status==='passed'){
       const {playtest,memory}=draft
@@ -646,6 +708,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         issueCount:issues.length,issues:issues.slice(0,12),
         elapsedMs:now-(job.stepStarted??now)})
       job.index++
+      delete job.editSourceVersion
       delete job.draft;delete job.retryFeedback;delete job.stepStarted;delete job.runtimeRepair;delete job.resampled;clearRecovery(job);delete job.guidance
       job.phase='build'
       if(job.index===design.steps.length)job.status='complete'
@@ -712,7 +775,8 @@ export async function advanceBuild(storage:DurableObjectStorage,env:CloudEnv,sch
     else if(typeof data?.error==='string')output={error:data.error,rebuild:response.status===422&&data.rebuild===true,
       diagnosis:data.diagnosis===undefined?undefined:
         ['gameplay','implementation','presentation','unverified','evaluator','service'].includes(data.diagnosis)?data.diagnosis:'service',
-      diagnostic:text(data.diagnostic,480)?data.diagnostic:undefined,outputLimit:data.outputLimit===true}
+      diagnostic:text(data.diagnostic,480)?data.diagnostic:undefined,outputLimit:data.outputLimit===true,
+      checkDetail:text(data.checkDetail,450)?data.checkDetail:undefined}
   }catch{/* Do not blindly replay an interrupted provider call. */}
   storage.transactionSync(()=>finish(db,ticket,output,usage,Date.now()))
 }

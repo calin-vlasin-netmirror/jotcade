@@ -3,6 +3,7 @@ import {Buffer} from 'node:buffer'
 import {isModelSlot} from '../../src/artwork'
 import {dedicatedEngine} from '../../src/director/engines'
 import type {BrowserEvidence,ResponseProbe} from '../../src/director/jobs'
+import type {CreativeProject} from '../../src/creative/types'
 import type {AnimationPair,AnimationProbe} from '../../src/qaAnimation'
 import {inputs} from '../../src/creative/interactions'
 import type {Draft} from '../../src/projects'
@@ -15,6 +16,7 @@ export type PlayerRun={
   game:ViewGame; files?:Record<string,string>; alternate?:boolean
   assets:PlayerAssets; binding:BrowserWorker; responseProbe?:ResponseProbe
   animationProbe?:AnimationProbe
+  directionPrior?:CreativeProject
 }
 export type Capture={images:string[];browser:BrowserEvidence;browserMs:number;animation?:AnimationPair[]}
 type State={
@@ -101,7 +103,11 @@ export async function playInBrowser(page:Page,run:PlayerRun){
   const command=moves?.find(move=>move.bits&255)
   if(probe&&(!command||engine||!Number.isSafeInteger(probe.tick)||probe.tick<1||probe.tick>600))
     throw new PlayerError('Invalid playfield response probe.')
-  const bits=command?.bits??0
+  const directions=run.directionPrior
+  const bits=directions?(command?command.bits&255:1):command?.bits??0
+  if(directions&&(engine||!creative?.format||creative.format!==directions.format||horizontal||
+      bits!==1&&bits!==2))
+    throw new PlayerError('This replay requires two horizontal arrow controls.')
   const input=bits&128?'Tap':keys.filter((_,i)=>bits&(1<<i)).join(' + ')
   const key=engine==='runner'?'ArrowUp':engine==='fps'?'KeyW':engine==='arena'?'KeyA':keys[alternate?0:1]
   if(alternate&&engine)await new Promise(resolve=>setTimeout(resolve,450))
@@ -111,19 +117,28 @@ export async function playInBrowser(page:Page,run:PlayerRun){
       await page.mouse.click(first.x+Math.min(first.width-1,first.width*((bits>>8)&255)/255),
         first.y+Math.min(first.height-1,first.height*((bits>>16)&255)/255))
     }else{
-      for(const button of probe?keys.filter((_,i)=>bits&(1<<i)):[key] as const){
+      for(const button of probe||directions?keys.filter((_,i)=>bits&(1<<i)):[key] as const){
         await page.keyboard.down(button)
         held.push(button)
       }
     }
     if(engine==='fps')await page.keyboard.press('KeyF',{delay:alternate?250:100})
-    if(!engine&&!probe)await page.keyboard.press('Space',{delay:140})
+    if(!engine&&!probe&&!directions)await page.keyboard.press('Space',{delay:140})
     if(engine==='arena')await new Promise(resolve=>setTimeout(resolve,alternate?750:320))
-    if(probe)await page.waitForFunction('window.jotcadeFrame().error || window.jotcadeFrame().lastInput',{polling:40,timeout:5000})
+    if(probe||directions)await page.waitForFunction('window.jotcadeFrame().error || window.jotcadeFrame().lastInput',{polling:40,timeout:5000})
     await snap()
   }finally{for(const button of held.reverse())await page.keyboard.up(button)}
   const middle=samples[1]
-  if(!['won','lost','win','loss','finished'].includes(middle.status)){
+  if(directions){
+    if(middle.status!=='running'||middle.lastInput!==bits)throw new PlayerError('The first arrow was not received during play.')
+    const other=bits===1?'ArrowRight':'ArrowLeft'
+    await page.keyboard.down(other)
+    try{
+      await page.waitForFunction('window.jotcadeFrame().error || window.jotcadeFrame().lastInput === '+(3-bits),{polling:40,timeout:5000})
+      await snap()
+    }finally{await page.keyboard.up(other)}
+    if(samples[2].lastInput!==3-bits)throw new PlayerError('The opposite arrow was not received during play.')
+  }else if(!['won','lost','win','loss','finished'].includes(middle.status)){
     if(!engine&&!probe)await page.keyboard.press(alternate?'KeyQ':'KeyE',{delay:70})
     if(engine==='runner'&&'jumpCount' in game.config&&game.config.jumpCount===2)await page.keyboard.press('ArrowUp',{delay:60})
     await snap()
@@ -140,6 +155,7 @@ export async function playInBrowser(page:Page,run:PlayerRun){
   // A real-time screenshot alone cannot tell input apart from idle animation.
   const browser:BrowserEvidence={renderer,width:first.width,height:first.height,ticks:samples.map(s=>s.tick),
     input:engine==='arena'?'A · push lane':engine==='fps'?'W + F · move and fire':engine==='runner'?'↑ · jump':
+      directions?input+' then '+(bits===1?'ArrowRight':'ArrowLeft'):
       input||(alternate?'Left':'Right')+' + Space'+(samples.length>2?(alternate?' · Q':' · E'):'')}
   if(!isBrowserEvidence(browser,game.config,images.length))throw new PlayerError('Browser ticks did not advance.')
   if(probe){
@@ -148,6 +164,12 @@ export async function playInBrowser(page:Page,run:PlayerRun){
     if(invalid||response?.tick!==probe.tick||!Number.isInteger(response.pixels)||response.pixels<0||response.pixels>480*222)
       throw new PlayerError('The browser could not verify the response replay.')
     browser.response=response
+  }
+  if(directions){
+    const leftInput=samples[bits===1?1:2].lastInput!,rightInput=samples[bits===1?2:1].lastInput!
+    browser.direction=await page.evaluate((prior:CreativeProject,left:number,right:number)=>
+      window.jotcadeDirections?.(prior,left,right),directions,leftInput,rightInput)
+    if(invalid)throw new PlayerError('The browser failed to render a direction comparison.')
   }
   let animation:AnimationPair[]|undefined
   if(run.animationProbe){

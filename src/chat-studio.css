@@ -98,6 +98,13 @@
 .turn small { color: var(--muted); font-size: .78em }
 .turn strong { color: var(--iris); font-size: .9em; margin-bottom: .3em }
 .turn strong svg { width: 1.1em }
+.build-turn-head {display:flex; align-items:center; justify-content:space-between; gap:.4rem; flex-wrap:wrap}
+.build-turn-head strong { margin:0 }
+.build-turn [role=status] { border-left:2px solid #747997; padding-left:.8rem; line-height:1.5 }
+.build-turn [role=status] p { color:#d7dae7; margin:.18rem 0; font-size:.96em }
+.build-turn small { display:block }
+.build-turn button { color:var(--lime); min-height:40px; font-size:.9em; font-weight:620 }
+.build-turn button:is(:hover,:focus-visible) { text-decoration:underline }
 .turn .reply-citation {
   display: inline-block; min-height: 0; margin-inline: .12em; padding-inline: .3em;
   font-size: .82em; line-height: 1.5; font-weight: 620; vertical-align: .08em;

@@ -301,7 +301,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   record:(usage:TokenUsage)=>void,
   checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[],review?:MechanicReview)=>string[]|Promise<string[]>,
   compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>,
-  checkpoint?:{preview?:boolean;resume?:CreativeProject;allowFinalReplay?:boolean;measure?:(project:CreativeProject)=>import('./director/boostEvidence').BehaviorEvidence}){
+  checkpoint?:{preview?:boolean;previewEdit?:boolean;resume?:CreativeProject;allowFinalReplay?:boolean;measure?:(project:CreativeProject)=>import('./director/boostEvidence').BehaviorEvidence}){
   const started=Date.now()
   const usage={inputTokens:0,outputTokens:0,cachedTokens:0}
   let complete=true
@@ -502,7 +502,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     // Reopen only the private snapshot supplied by the queue. Its exact
     // compiled bytes are tested. The editable file view is for corrections.
     let resume=checkpoint?.resume
-    if(resume&&(!checkCandidate||request.project||resume.studio||resume.format!==request.format||checkProject(resume).length))
+    if(resume&&(!checkCandidate||request.project&&!request.editing||resume.studio||resume.format!==request.format||checkProject(resume).length))
       throw new PreviewError(400,'Reopen a valid private preview for verification.')
     if(request.verificationOnly){
       if(!checkCandidate||!request.editing||!request.project?.format||request.project.studio||checkProject(request.project).length)
@@ -674,7 +674,18 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         // A runnable preview is not an endorsement of the model's guessed
         // assertions. Require real input, drawing and error-free sandbox runs.
         // If inconclusive, keep the full build/repair path instead of guessing.
-        if(checkpoint?.preview&&checkCandidate&&!request.project&&project.format&&!project.studio&&
+        // An edit is held to a stronger standard than the first-ever save.
+        // Never displace a working draft on a no-op, failed prior assertion,
+        // explicit deadline, author check, changed keyboard or scope violation.
+        const prior=checkpoint?.previewEdit&&request.editing&&components?request.project:undefined
+        const editPreview=prior&&project.format===prior.format&&!missedGoal&&!objective.some(t=>t.result!=='matched')&&
+          !request.animationRepair&&!request.verificationOnly&&
+          JSON.stringify(prior.keyboard)===JSON.stringify(project.keyboard)&&
+          JSON.stringify(prior.scripts)!==JSON.stringify(project.scripts)&&
+          !editViolation(request.editing!,prior,project)&&
+          !probe.issues.length&&!layout&&!interactionError&&
+          runInteractions(project,[...inherited,...request.creatorChecks]).every(r=>r.passed)
+        if((checkpoint?.preview&&!request.project||editPreview)&&checkCandidate&&project.format&&!project.studio&&
            !probe.issues.length&&!interactionError&&!objective.some(t=>t.result==='error')&&
            !layout&&probe.runs>0&&probe.ticks>0){
           const playtest:PlaytestReport={status:'partial',ticks:probe.ticks,runs:probe.runs,won:probe.won,

@@ -36,6 +36,17 @@ test.each([
   expect(html).toContain('Retry checks')
   if(diagnosis!=='gameplay')expect(html).not.toContain('Gameplay issue reproduced')
 })
+test('explains the observed direction before and after an edit and preserves earlier diagnoses',()=>{
+  const before={tick:9,tracking:true,left:112.5,right:-118,leftPixels:400,rightPixels:409,distinctPixels:533}
+  const direction={before:[before],after:[{...before,left:-118,right:112.5}],leftInput:1,rightInput:2}
+  const html=render({browser:{...frame,direction}},undefined,{directionFix:{baseVersion:6,file:'steer',revisedTests:1},
+    diagnostics:[{phase:'review',step:1,version:7,diagnosis:'unverified',detail:'Missing ArrowRight sample <safe>',attempt:2}],
+    costMicros:0,version:7,index:1,verifiedVersion:7})
+  for(const text of ['Check history · 1','Browser review · Step 1 · Attempt 2 · v7','Missing ArrowRight sample &lt;safe&gt;',
+    'Movement relative to the track','Tick 9 · ← 113 / → -118','Tick 9 · ← -118 / → 113','Arrow controls · from v6',
+    '1 generated check updated','No OpenAI charge'])expect(html).toContain(text)
+})
+
 test('browser evidence shows actual input, renderer, viewport and sampling time',()=>{
   const html=render({browser:frame,browserMs:2400,balance:adjusted})
   for(const label of ['Browser playtest','Click to move','960 × 540 · WebGL2','5 · 20 · 45','2,400 ms',

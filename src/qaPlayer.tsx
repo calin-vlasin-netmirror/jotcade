@@ -9,6 +9,8 @@ import {Player} from './Player'
 import {worldGame,type Game} from './catalog'
 import {loadArtwork} from './loadArtwork'
 import {comparePlayfield} from './qaResponse'
+import {measureDirections} from './qaDirections'
+import type {CreativeProject} from './creative/types'
 import {animationFrames,type AnimationProbe} from './qaAnimation'
 import {inspectArt} from './qaAnimationArt'
 import type {ResponseProbe} from './director/jobs'
@@ -20,6 +22,7 @@ declare global {
     mountJotcadeTest:(candidate:Candidate)=>Promise<void>
     jotcadeFrame:typeof frame
     jotcadeResponse?:(probe:ResponseProbe)=>ReturnType<typeof comparePlayfield>
+    jotcadeDirections?:(prior:CreativeProject,left:number,right:number)=>ReturnType<typeof measureDirections>
     jotcadeAnimation?:(probe:AnimationProbe)=>ReturnType<typeof animationFrames>
     jotcadeArt?:()=>ReturnType<typeof inspectArt>
   }
@@ -67,6 +70,7 @@ window.mountJotcadeTest=async({title,description,config,art,artwork,kit})=>{
   const project=spec?.creative
   if(project?.format){
     window.jotcadeResponse=probe=>comparePlayfield(project,probe,loaded)
+    window.jotcadeDirections=(prior,left,right)=>measureDirections(project,prior,left,right,loaded)
     window.jotcadeAnimation=probe=>animationFrames(project,probe,loaded)
     window.jotcadeArt=()=>inspectArt(project,loaded)
   }

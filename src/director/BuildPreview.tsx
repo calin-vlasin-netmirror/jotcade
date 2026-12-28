@@ -47,8 +47,8 @@ export function useBuildPreview(job:BuildRecord|undefined,game:Project|undefined
   return {saved:current,target}
 }
 
-export function BuildPreviewStatus({job,game,editor,open}:{
-  job?:BuildRecord;game:Project;editor:boolean;open:()=>void
+export function BuildPreviewStatus({job,game,editor,open,load}:{
+  job?:BuildRecord;game:Project;editor:boolean;open:()=>void;load?:()=>void
 }){
   const verified=game.version===(job?.verifiedVersion??game.verifiedVersion)
   const newer=previewTarget(job)
@@ -63,6 +63,7 @@ export function BuildPreviewStatus({job,game,editor,open}:{
     <button onClick={open} aria-haspopup="dialog" title="View build details">
       <Icon aria-hidden="true"/><span role="status">Private v{game.version}{job&&' · '+message}</span>
     </button>
+    {waiting&&load&&<button onClick={load}>Load v{newer.version} and keep text</button>}
     {editor&&<a onClick={openBuild} href={'/studio/'+game.id+'#preview'}>Open editor<ArrowUpRight aria-hidden="true"/></a>}
   </div>
 }
