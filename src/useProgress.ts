@@ -29,6 +29,17 @@ function equal(a:PlaySave,b:PlaySave){
   return a.round===b.round && a.checkpoint.tick===b.checkpoint.tick && a.checkpoint.tape===b.checkpoint.tape
 }
 
+// The cloud copy can be an earlier point of this very run, because the reply to
+// our own last write was lost. Continuing it cannot discard anyone's progress.
+function continues(game:Game,local:PlaySave,cloud:PlaySave){
+  const a=local.checkpoint,b=cloud.checkpoint
+  if(local.round!==cloud.round || a.schema!==b.schema || a.config!==b.config || b.tick>a.tick)return false
+  if(worldGame(game.config))return a.tape.startsWith(b.tape)
+  // Runner tapes are packed. Compare the moves, not the strings.
+  const mine=replayCheckpoint(game.config,a)?.moves,theirs=replayCheckpoint(game.config,b)?.moves
+  return !!mine && !!theirs && theirs.every((move,i)=>move===mine[i])
+}
+
 // All writes for one player/game/compatibility are serialized. A late response
 // may advance our server revision, but cannot replace a newer local checkpoint.
 class GameProgress {
@@ -94,7 +105,11 @@ class GameProgress {
     if(cloud.player && local?.pending && (!cloud.save || !equal(cloud.save,local.save))){
       save=local.save
       pending=true
-      if(cloud.save && cloud.save.revision!==save.revision)conflict=cloud.save
+      if(cloud.save && cloud.save.revision!==save.revision){
+        if(continues(this.game,save,cloud.save))
+          save={...save,revision:cloud.save.revision,best:Math.max(save.best,cloud.save.best)}
+        else conflict=cloud.save
+      }
     }
     let imported=false
     try{imported=!!guest && localStorage.getItem('jotcade.import.'+this.key)===guest.save.round+':'+guest.save.updated}catch{ /* optional */ }
@@ -204,7 +219,13 @@ class GameProgress {
       const current=this.state.save!
       if(data.conflict && data.save && !equal(data.save,save)){
         this.confirmed=data.save
-        this.patch({conflict:data.save,syncing:false})
+        if(!continues(this.game,save,data.save)){
+          this.patch({conflict:data.save,syncing:false})
+          return
+        }
+        this.patch({save:{...current,revision:data.save.revision,best:Math.max(data.save.best,current.best)},syncing:false})
+        this.persist()
+        void this.sync()
         return
       }
       if(!data.save || (!result.ok && !data.conflict)){

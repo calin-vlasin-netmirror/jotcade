@@ -17,6 +17,12 @@ export function initOwner(db:SqlStorage) {
 }
 export const isOwner = (db:SqlStorage,username:string) =>
   db.exec('SELECT 1 FROM owner_account WHERE username=?',username).toArray().length>0
+// Unlocking replaces the owner's session. A reply requested just before still
+// belongs to them, as long as they are signed in somewhere. A logout discards it.
+export const unlockedOwner = (db:SqlStorage,request:string,now:number) =>
+  db.exec<{username:string}>(`SELECT o.username FROM owner_account o JOIN ai_usage a ON a.username=o.username
+    WHERE a.id=? AND a.finished IS NULL AND EXISTS(SELECT 1 FROM sessions s WHERE s.username=o.username AND s.expires>?
+      AND s.token NOT IN (SELECT token FROM player_sessions))`,request,now).toArray()[0]?.username ?? null
 
 function seal(secret:string,key:Buffer,user:string) {
   const iv=randomBytes(12)

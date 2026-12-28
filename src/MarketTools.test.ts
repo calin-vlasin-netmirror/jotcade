@@ -1,7 +1,7 @@
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {expect,test} from 'vitest'
-import {MarketLibrary,permission,revenueTip,type MarketDetails} from './MarketTools'
+import {MarketLibrary,PastPurchases,permission,revenueTip,SaleNotice,type MarketDetails,type PastPurchase} from './MarketTools'
 import {splitCoins} from '../server/staging/marketTeams'
 import {estimateSales,MarketCalculator} from './MarketCalculator'
 
@@ -78,4 +78,39 @@ test('library presents usable license receipts and drops play and edit links aft
   data.receipts=[{...receipt,state:'refunded'},{...receipt,offer:'template',kind:'template',state:'refunded',copy:'private-uuid'}]
   expect(render()).not.toMatch(/Play edition|Open copy|Request a refund/)
   expect(render()).toContain('license ended')
+})
+
+test('a license without a copy offers a new one, unless the copy waits in Trash',()=>{
+  const receipt={kind:'template' as const,version:1,premiumVersion:null,slug:null,state:'active',title:'Sky run',
+    offer:'pack',owner:'fox',gross:25,created:Date.now(),release:1,copy:null as string|null,trashed:0 as 0|1,slots:null}
+  const render=(more={})=>renderToStaticMarkup(createElement(MarketLibrary,{busy:false,refresh:async()=>{},
+    data:{viewer:'lynx',teams:[],shares:[],receipts:[{...receipt,...more}]}}))
+  expect(render()).toContain('Get a new copy')
+  expect(render({copy:'private-uuid'})).toContain('/studio/private-uuid')
+  expect(render({trashed:1})).toContain('Restore it in My Games')
+  for(const more of [{copy:'private-uuid'},{trashed:1},{state:'refunded'},{kind:'frame'},{kind:'art'}])
+    expect(render(more)).not.toContain('Get a new copy')
+})
+
+test('past shop purchases keep the refund request, but only an edition stays playable',()=>{
+  const item:PastPurchase={offer:'one',kind:'pass',version:1,title:'Sky run',state:'active',created:Date.now()}
+  const render=(more:Partial<PastPurchase>={})=>renderToStaticMarkup(createElement(PastPurchases,
+    {items:[{...item,...more}],slug:'fox',busy:false,refresh:async()=>{}}))
+  expect(render()).toContain('Your previous supporter pass · v1')
+  expect(render()).toContain('Request a refund')
+  expect(render()).not.toContain('Play edition')
+  expect(render({kind:'premium'})).toContain('/play/fox?edition=one')
+  expect(render({kind:'premium'})).not.toContain('This item ended')
+  expect(render({state:'open'})).toContain('Refund request · open')
+  for(const more of [{state:'open'},{created:Date.now()-15*86400000}])expect(render(more)).not.toContain('Request a refund')
+})
+
+test('a listing is presented as on sale only for the current public version',()=>{
+  const sale={version:1,price:100,active:1,slug:'fox' as string|null,stripe:1 as const,stripeReady:1 as const}
+  const render=(more={})=>renderToStaticMarkup(createElement(SaleNotice,{sale:{...sale,...more},busy:false,relist:()=>{}}))
+  expect(render()).toContain('Test checkout is available')
+  expect(render({slug:null})).toContain('This listing belongs to v1')
+  expect(render({slug:null})).toContain('List the current version')
+  expect(render({slug:null})).not.toContain('Test checkout')
+  expect(render({active:0,slug:null})).toBe('')
 })

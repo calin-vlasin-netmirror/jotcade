@@ -17,7 +17,7 @@ export function initStudioMarket(db:SqlStorage){
 }
 
 const fail=(error:string,status=409)=>Response.json({error},{status})
-const studio=(r:Revision)=>worldGame(r.config)?readScene(r.config):undefined
+const studio=(r:Pick<Revision,'config'>)=>worldGame(r.config)?readScene(r.config):undefined
 
 // Derive the pack from the immutable public revision. Never trust a client
 // payload, linked project, private draft, seller name, price or license field.
@@ -69,20 +69,22 @@ export function downloadStudioPack(db:SqlStorage,user:string,id:string){
   return Response.json(JSON.parse(record.pack),{headers:{'Cache-Control':'private, no-store'}})
 }
 
-export function usesLicensedObjects(r:Revision){
+export function usesLicensedObjects(r:Pick<Revision,'config'>){
   return studio(r)?.nodes.some(licensed)
 }
 
 export function missingStudioLicense(db:SqlStorage,id:string,version:number){
   const row=db.exec<{owner:string;contents:string}>(`SELECT p.owner,r.contents FROM revisions r
     JOIN projects p ON p.id=r.project WHERE r.project=? AND r.version=?`,id,version).toArray()[0]
-  if(!row)return false
-  const scene=studio(JSON.parse(row.contents) as Revision)
+  return !!row&&lacksStudioLicense(db,row.owner,JSON.parse(row.contents))
+}
+export function lacksStudioLicense(db:SqlStorage,owner:string,r:Pick<Revision,'config'>){
+  const scene=studio(r)
   if(!scene)return false
   const required=new Set(scene.nodes.flatMap(n=>[n.license,n.materialLicense]).filter(Boolean))
   if(!required.size)return false
   const grants=db.exec<{offer:string;kind:string}>(`SELECT offer,kind FROM lab_studio_grant WHERE buyer=? AND ended=0
-    AND offer IN (SELECT value FROM json_each(?))`,row.owner,JSON.stringify([...required])).toArray()
+    AND offer IN (SELECT value FROM json_each(?))`,owner,JSON.stringify([...required])).toArray()
   const allowed=new Map(grants.map(g=>[g.offer,g.kind]))
   return required.size!==grants.length||scene.nodes.some(n=>
     (n.materialLicense&&allowed.get(n.materialLicense)!=='material')||(n.license&&allowed.get(n.license)==='material'))

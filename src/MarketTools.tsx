@@ -6,9 +6,10 @@ export const labels={maps:'FPS map pack',audio:'Sound pack',textures:'Procedural
 export type Product=keyof typeof labels
 type Basics={title:string;kind:Product;version:number}
 type Team=Basics&{id:string;offer:string;owner:string;partner:string;percent:number;accepted:number|null;copy:string|null;proposal:string|null}
-type Receipt=Basics&{offer:string;owner:string;created:number;gross:number;state:string;slug:string|null;release:number|null;copy:string|null;premiumVersion:number|null;slots:string|null;stripe?:boolean|0|1}
+type Receipt=Basics&{offer:string;owner:string;created:number;gross:number;state:string;slug:string|null;release:number|null;copy:string|null;trashed?:0|1;premiumVersion:number|null;slots:string|null;stripe?:boolean|0|1}
 type PartnerIncome=Basics&{id:string;owner:string;earned:number;orders:number}
 export type MarketDetails={viewer:string;teams:Team[];receipts:Receipt[];shares:PartnerIncome[]}
+export type PastPurchase=Basics&{offer:string;state:string;created:number}
 type Actions={busy:boolean;refresh:(body?:object,message?:string)=>Promise<void>}
 
 export function RefundRequest({id,busy,refresh}:{id:string}&Actions){
@@ -19,8 +20,24 @@ export function RefundRequest({id,busy,refresh}:{id:string}&Actions){
   </details>
 }
 
+// Deleting a purchased copy keeps the license, so the buyer can get it again for free.
+export const copied=(kind:Product)=>kind==='template'||kind==='maps'
+export function NewCopy({id,trashed,busy,refresh}:{id:string;trashed?:boolean|0|1}&Actions){
+  return trashed?<b>Your copy is in Trash. Restore it in My Games.</b>:
+    <button className="primary" disabled={busy} onClick={()=>refresh({action:'newCopy',id},'Private copy added to My Games.')}>Get a new copy</button>
+}
+
 export function editionLink(slug:string,offer:string){
   return '/play/'+slug+'?edition='+encodeURIComponent(offer)
+}
+export function PastPurchases({items,slug,busy,refresh}:{items:PastPurchase[];slug:string}&Actions){
+  return items.map(e=><article key={e.offer}>
+    <small>Your previous {e.kind==='premium'?'edition':labels[e.kind].toLowerCase()} · v{e.version}</small><h3>{e.title}</h3>
+    {e.kind!=='premium'&&<p>This item ended when the creator updated the game or stopped the listing.</p>}
+    {e.state!=='active'&&<p>Refund request · {e.state}</p>}
+    {e.kind==='premium'&&e.state!=='refunded'&&<a className="primary" href={editionLink(slug,e.offer)}>Play edition</a>}
+    {e.state==='active'&&Date.now()-e.created<=14*86400000&&<RefundRequest id={e.offer} busy={busy} refresh={refresh}/>}
+  </article>)
 }
 export const permission=(kind:Product)=>kind==='premium'?'Play this edition while the base game is public. No editing or redistribution.':
   ['pass','frame'].includes(kind)?'Personal use on this game release while the item is listed.':
@@ -37,7 +54,7 @@ export function MarketLibrary({data,busy,refresh}:Actions&{data:MarketDetails}){
         <h3>{t.title}</h3>
         <p>@{t.owner} keeps {100-t.percent}% and @{t.partner} gets {t.percent}% of creator proceeds. A refund reverses both shares.</p>
           <p>For Stripe test sales, both creators need to finish Connect setup in <a className="lab-origin" href="/my-games?connect=account">Earnings &amp; payouts</a>.</p>
-        <p>Acceptance allows one editable copy with source credit, excluding artwork, premium content and private notes. You can publish a variation. Ending the split only affects future sales.</p>
+        <p>Acceptance allows one editable copy with source credit, excluding artwork, premium content and private notes. Games with licensed 3D items cannot be copied. You can publish a variation. Ending the split only affects future sales.</p>
         <div className="lab-actions">
           {partner&&!t.accepted&&<button className="primary" disabled={busy} onClick={()=>refresh({action:'accept',id:t.id,agree:true},'Collaboration active.')}>Accept terms</button>}
           {partner&&!!t.accepted&&(t.copy?<a className="primary" href={'/studio/'+t.copy}>Edit your copy</a>:
@@ -65,13 +82,24 @@ export function MarketLibrary({data,busy,refresh}:Actions&{data:MarketDetails}){
         <p>{terms}</p>
         <div className="lab-actions">
           {!refunded&&r.kind==='premium'&&r.slug&&<a className="primary" href={editionLink(r.slug,r.offer)}>Play edition</a>}
-          {!refunded&&r.copy&&<a className="primary" href={'/studio/'+r.copy}>Open copy</a>}
+          {!refunded&&copied(r.kind)&&(r.copy?<a className="primary" href={'/studio/'+r.copy}>Open copy</a>:
+            <NewCopy id={r.offer} trashed={r.trashed} busy={busy} refresh={refresh}/>)}
           <a className="outline" download={'jotcade-'+r.offer+'.json'} href={'data:application/json;charset=utf-8,'+encodeURIComponent(license)}>Save receipt</a>
           {r.gross>0&&r.state==='active'&&Date.now()-r.created<=14*86400000&&<RefundRequest id={r.offer} busy={busy} refresh={refresh}/>}
         </div>
       </article>
     })}
   </>
+}
+
+type SaleState={version:number;price:number;active:number;slug?:string|null;stripe?:boolean|0|1;stripeReady?:boolean|0|1}
+export function SaleNotice({sale,busy,relist}:{sale:SaleState;busy:boolean;relist?:()=>void}){
+  if(!sale.active)return null
+  // Only the current public version is on sale, even if an older listing is still active.
+  if(!sale.slug)return <><p className="lab-tip"><b>Not on sale</b> This listing belongs to v{sale.version}, which is not your current public version.</p>
+    {relist&&<button className="outline" disabled={busy} onClick={relist}>List the current version</button>}</>
+  return sale.stripe?<p className="lab-tip"><b>Stripe sandbox · {testUSD(sale.price)} USD</b>
+    {sale.stripeReady?'Test checkout is available.':'Connect setup pending. Each creator must finish onboarding in Earnings & payouts.'}</p>:null
 }
 
 export function InvitePartner({busy,refresh,id,team}:{id:string;team?:Team}&Actions){

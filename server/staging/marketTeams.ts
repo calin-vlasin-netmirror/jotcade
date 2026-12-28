@@ -2,7 +2,7 @@ import type {SqlStorage} from '@cloudflare/workers-types'
 import {worldGame} from '../../src/catalog'
 import type {Draft,Revision} from '../../src/projects'
 import {liveCondition} from './releases'
-import {missingStudioLicense} from './studioMarket'
+import {missingStudioLicense,usesLicensedObjects} from './studioMarket'
 import {releaseRisk} from './safety'
 
 // Both payment methods use the same consent and allocation rules.
@@ -119,6 +119,9 @@ export function teamAction(db:SqlStorage,user:string,body:Record<string,unknown>
     const revision=JSON.parse(source.contents)
     const warning=releaseRisk(revision,'')
     if(warning)return fail(warning,422)
+    // The owner's 3D licenses do not cover a partner, who could never publish the copy.
+    if(usesLicensedObjects(revision))
+      return fail('This game uses licensed 3D items, so it cannot be copied. The revenue split is unaffected.')
     const copy=fork(playableCopy(revision))
     if(typeof copy!=='string')return copy
     credit(revision)
@@ -176,6 +179,7 @@ export function marketDetails(db:SqlStorage,user:string){
       AND NOT EXISTS(SELECT 1 FROM user_limits WHERE username=p.owner AND suspended=1)
       THEN p.slug END slug,
     a.release,t.offer,cp.id copy,e.version premiumVersion,
+    EXISTS(SELECT 1 FROM project_lifecycle WHERE project=t.copy AND trashed_at IS NOT NULL) trashed,
     coalesce(json_extract(e.playable,'$.title'),json_extract(r.contents,'$.title')) title,
     (SELECT group_concat(aa.slot,', ') FROM lab_art_license l JOIN art_assets aa ON aa.id=l.asset
       WHERE l.offer=t.offer AND aa.owner=t.buyer) slots

@@ -355,7 +355,14 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     automatic&&(job.playableVersion===job.version||job.intermediateVersion===job.version||verificationStep(job)))
   const result=reserve(db,owner,request,user.allowance??policy(db).defaultAllowance,now,
     kind==='review'||kind==='design'||kind==='contract'?'creativeDiscuss':covered?'creativeRecovery':'creative',env.STAGING_TEST_MODE==='open')
-  if(!result.ok)return stop(db,owner,job,now,result.error)
+  if(!result.ok){
+    if(result.status!==409)return stop(db,owner,job,now,result.error)
+    // Another request from this account is still open, such as artwork or a
+    // cancelled build. Its lease always expires, so look again in a moment.
+    save(db,owner,job,now)
+    db.exec('UPDATE cloud_builds SET due=? WHERE id=? AND owner=?',now+5000,job.id,owner)
+    return
+  }
   const task:CloudTask={kind,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
     directionPrior:job.directionFix?original?.creative:undefined,
     editBase:kind==='verify'&&job.editSourceVersion?original:undefined,

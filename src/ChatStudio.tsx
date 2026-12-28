@@ -767,7 +767,9 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     const repair=action==='build' && !environmentRequest && !teamBrief ? retry : undefined
     const combined=action==='build' && !repair && search && !environmentRequest && !teamBrief
     pending.current=true
-    setReplaced(undefined)
+    // A tool request takes over the composer. Keep an unsent message restorable,
+    // unless the tool already used it as its own description.
+    setReplaced((environmentRequest||teamBrief)&&text&&!request.includes(text)?prompt:undefined)
     setWorking(combined?'discuss':action)
     setCatchUp(false)
     setSending(request)

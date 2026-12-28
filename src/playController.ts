@@ -21,10 +21,15 @@ export function keys(pad:ReturnType<typeof controller>,fps:boolean){
 }
 // Creative reads the device directly. Bridge standard pads for Runner and World only.
 export function installController(){
-  let previous=new Set<string>()
+  let previous=new Set<string>(),target:HTMLElement|undefined
+  // Embedded players accept only keys from inside their own panel. Send them
+  // from the player and let them bubble to the listeners on window.
+  function send(type:string,code:string){
+    (target?.isConnected?target:window).dispatchEvent(new KeyboardEvent(type,{code,bubbles:true,cancelable:true}))
+  }
   function set(next:Set<string>){
-    for(const code of previous)if(!next.has(code))window.dispatchEvent(new KeyboardEvent('keyup',{code}))
-    for(const code of next)if(!previous.has(code))window.dispatchEvent(new KeyboardEvent('keydown',{code}))
+    for(const code of previous)if(!next.has(code))send('keyup',code)
+    for(const code of next)if(!previous.has(code))send('keydown',code)
     previous=next
   }
   let frame=0
@@ -32,9 +37,13 @@ export function installController(){
     const pad=document.hasFocus()&&!document.hidden?controller():undefined
     const player=pad&&document.querySelector<HTMLElement>('.player.active')
     if(player&&!document.querySelector('dialog[open],[role=dialog],input:focus,textarea:focus')&&
-      (player.classList.contains('world-player')||player.querySelector('[data-testid=game]')))
+      (player.classList.contains('world-player')||player.querySelector('[data-testid=game]'))){
+      if(player!==target){
+        set(new Set())
+        target=player
+      }
       set(keys(pad,player.dataset.maze==='true'))
-    else if(previous.size)set(new Set())
+    }else if(previous.size)set(new Set())
     frame=requestAnimationFrame(poll)
   }
   const reset=()=>set(new Set())

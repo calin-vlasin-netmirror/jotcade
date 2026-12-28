@@ -21,6 +21,7 @@ beforeAll(async()=>{
       import {StudioStore} from './server/staging/accounts'
       import {buildAction,advanceBuild,advanceQueue,nextBuild} from './server/staging/cloudBuilds'
       import {games} from './server/staging/games'
+      import {reserve,settle} from './server/staging/usage'
       import {checkQuickChat,readBuildChat} from './server/staging/buildThreads'
       import {prepareChat} from './server/staging/chat'
       export class Store extends StudioStore{
@@ -44,6 +45,13 @@ beforeAll(async()=>{
             db.exec("INSERT INTO studio_turns(thread,position,action,version,prompt,reply) VALUES(?,?,'build',?,?,'Proposed game')",
               body.thread,body.position,body.version??null,body.prompt)
             return readBuildChat(db,owner,body.thread,true)
+          }
+          if(action==='other')return Response.json(reserve(db,owner,crypto.randomUUID(),5,Date.now(),body.operation,true))
+          if(action==='settleOther'){
+            for(const {id} of db.exec('SELECT id FROM ai_usage WHERE finished IS NULL AND username=?',owner).toArray())
+              settle(db,id,true,{inputTokens:1,cachedTokens:0,outputTokens:1},Date.now())
+            db.exec("UPDATE cloud_builds SET due=0 WHERE owner=? AND status='running'",owner)
+            return Response.json({})
           }
           if(action==='saveNew')return storage.transactionSync(()=>games(db,'POST','/api/games',body,owner))
           if(action==='chat')return readBuildChat(db,owner,body.thread,true)
@@ -76,6 +84,13 @@ beforeAll(async()=>{
             task=await request.json()
             key=request.headers.get('Idempotency-Key')
             if(interrupt==='cancel'||interrupt==='pause')run({action:interrupt,id:body.id})
+            if(interrupt==='restart'){
+              run({action:'cancel',id:body.id})
+              const next=run({action:'start',mode:'autonomous',format:'auto',prompt:'Corrected courier'})
+              if(!next.ok)throw Error('Could not start the corrected build')
+              // The cancelled call is still open, so this pass must not reach the provider.
+              await advanceBuild(storage,env,async()=>{schedules++})
+            }
             if(interrupt==='change'){
               const row=db.exec('SELECT project,version,contents FROM revisions ORDER BY version DESC LIMIT 1').one()
               const draft={...JSON.parse(row.contents),title:'Edited during review'}
@@ -1479,6 +1494,54 @@ test('a concurrent manual edit during review cannot be overwritten by the late r
   await call('start',{...start,...target},409)
 })
 
+test.each(['art','npc','discuss','creativeDiscuss'])('a build waits for an open %s request, then continues without a second charge',async operation=>{
+  const {job,call,advance,stats}=fixture()
+  await call('other',{operation})
+  const {id}=await job('start',start)
+  expect(await advance({design})).toMatchObject({calls:0})
+  const waiting=await job('status',{id})
+  expect(waiting).toMatchObject({status:'running',phase:'design',calls:0})
+  expect(waiting.error).toBeUndefined()
+  const {due,ledger}=await stats()
+  expect(due!-Date.now()).toBeGreaterThan(1000)
+  expect(due!-Date.now()).toBeLessThanOrEqual(5000)
+  expect(ledger).toHaveLength(1)
+  expect(await advance({design})).toMatchObject({calls:0})
+  await call('settleOther')
+  expect(await advance({design})).toMatchObject({calls:1})
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'build',calls:1})
+  await call('other',{operation})
+  expect(await advance({candidate:original})).toMatchObject({calls:0})
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'build',calls:1})
+})
+test('a build restarted during the cancelled call waits for that call to settle',async()=>{
+  const {job,call,advance}=fixture()
+  const {id}=await job('start',start)
+  expect(await advance({design},id,'restart')).toMatchObject({calls:1})
+  const {recent}=await call<BuildHistory>('history')
+  const next=recent.find(build=>build.id!==id)!
+  expect(next).toMatchObject({status:'running',phase:'design'})
+  await call('settleOther')
+  expect(await advance({design})).toMatchObject({calls:1})
+  expect(await job('status',{id:next.id})).toMatchObject({status:'running',phase:'build',prompt:'Corrected courier'})
+})
+test('a saved local correction is not repeated while its review waits',async()=>{
+  const {id,job,call,advance,stats}=await reversedEdit()
+  await call('other',{operation:'npc'})
+  expect(await advance(measuredArrows,id,'free')).toMatchObject({calls:0})
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'review',version:2})
+  await call('settleOther')
+  expect((await advance(measuredArrows,id,'free')).task).toMatchObject({kind:'review',responseProbe:{actions:'left 9',tick:9}})
+  expect(await job('status',{id})).toMatchObject({status:'complete',verifiedVersion:2})
+  expect((await stats()).revisions).toHaveLength(2)
+})
+test('a missing allowance still stops a build instead of waiting',async()=>{
+  const {job,advance}=fixture(0)
+  const {id}=await job('start',start)
+  expect(await advance({design},id)).toMatchObject({calls:1})
+  expect(await advance({candidate:original},id)).toMatchObject({calls:0})
+  expect(await job('status',{id})).toMatchObject({status:'stopped',error:'No generation allowance left today for this account.'})
+})
 test('cancellation while waiting for AI settles the receipt without saving the late result',async()=>{
   const {job,advance,stats}=fixture()
   const {id}=await job('start',start)

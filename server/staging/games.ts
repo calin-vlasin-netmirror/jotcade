@@ -1,6 +1,7 @@
 import type { SqlStorage } from '@cloudflare/workers-types'
-import {initExchange,exchange} from './exchange'
+import {initExchange,exchange,refundWindow} from './exchange'
 import {endedLicense} from './marketTeams'
+import {usesLicensedObjects} from './studioMarket'
 import {initMembership,openClubProjects} from './billing'
 import { createHash } from 'node:crypto'
 import type { Draft, Project, ReleaseIdentity, Revision, GameCollection } from '../../src/projects'
@@ -147,10 +148,12 @@ function playerGame(sql: SqlStorage, row: Playable, ratings: boolean) {
   return { title, description, config, art, artwork, kit, slug: row.slug, creator: row.owner, release,...(support?{support}:{}),
     ...(origin?{origin}:{}),
     // Existing buyers still need premium snapshots and the membership portal after delisting.
+    // A paid frame or pass keeps the shop open until its refund window closes.
     ...(row.visibility==='public'&&sql.exec(`SELECT 1 FROM lab_offer o JOIN projects p ON p.id=o.project
-      WHERE p.slug=? AND (o.kind='premium' OR (p.live_version=o.version AND o.active=1 AND o.kind IN ('frame','pass')))
+      WHERE p.slug=? AND (o.kind='premium' OR (o.kind IN ('frame','pass') AND (p.live_version=o.version AND o.active=1
+        OR EXISTS(SELECT 1 FROM lab_order t WHERE t.offer=o.id AND t.gross>0 AND t.created>=?))))
       UNION ALL SELECT 1 FROM lab_member WHERE game=? AND customer IS NOT NULL AND subscription IS NOT NULL
-      AND state NOT IN ('deleted','expired') LIMIT 1`,row.slug,row.game_id).toArray().length?{shopEnabled:true}:{}),
+      AND state NOT IN ('deleted','expired') LIMIT 1`,row.slug,Date.now()-refundWindow,row.game_id).toArray().length?{shopEnabled:true}:{}),
     ...(ratings && row.visibility==='public' ? {rating:summaryFor(sql,row.game_id)} : {}) }
 }
 
@@ -247,14 +250,14 @@ function play(sql: SqlStorage, slug: string, method: string, body: unknown) {
 }
 
 const retentionMs=30*24*60*60*1000
-const projectLimit=50
+export const projectLimit=50
 const actions=['rename','duplicate','archive','unarchive','trash','restore','delete']
 const clubHold=()=>failure(409,'This game has a pending Club checkout or subscription. Keep its public link available until checkouts expire and subscriptions end.')
 function hasClub(db:SqlStorage,id:string,now:number){
   return !!db.exec(openClubProjects+' AND i.project=? LIMIT 1',now-3600000,id).toArray().length
 }
 
-function projectCount(db:SqlStorage,owner:string) {
+export function projectCount(db:SqlStorage,owner:string) {
   return db.exec<{n:number}>(`SELECT count(*) AS n FROM projects p
     LEFT JOIN project_lifecycle l ON l.project=p.id
     WHERE p.owner=? AND l.trashed_at IS NULL`,owner).one().n
@@ -419,6 +422,7 @@ export function games(sql: SqlStorage, method: string, path: string, body: unkno
     if(!source)return failure(409,'This release is no longer available for remix.')
     if(projectCount(sql,username)>=projectLimit)return failure(409,'Make space in My Games first.')
     const game=playerGame(sql,source,false)
+    if(usesLicensedObjects(game))return failure(409,'This game uses licensed 3D items, so it cannot be remixed.')
     // Use the same public projection as play, with no owned artwork, prompt, memory or chat.
     const draft=parseDraft({...game,artwork:undefined,prompt:'',title:game.title.slice(0,52).replace(/[\uD800-\uDBFF]$/,'')+' · Remix'})
     if(!draft)return failure(409,'This template is incompatible.')

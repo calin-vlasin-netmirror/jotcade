@@ -31,11 +31,19 @@ export function duoBoard(canvas:HTMLCanvasElement,project:CreativeProject,art:Lo
   if(free){
     const physical=keyboardBindings(project.keyboard)
     const keyboard=(e:KeyboardEvent)=>{
-      if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||!running||e.target instanceof HTMLInputElement)return
-      if(e.code==='KeyP'&&e.type==='keydown')pause()
+      const down=e.type==='keydown'
+      // Focus or modifiers can change between keydown and keyup, so a release
+      // always counts. macOS sends no other keyup while Cmd is held.
+      if(!down){
+        if(e.key==='Meta')held.clear()
+        else button(e.code,false)
+      }
+      if(e.metaKey||e.ctrlKey||e.altKey||!running||e.target instanceof HTMLInputElement)return
+      if(e.code==='KeyP'&&down&&!e.repeat)pause()
       if(physical.has(e.code)){
+        // Cancel every repeat of a held key or the browser scrolls the page.
         e.preventDefault()
-        button(e.code,e.type==='keydown')
+        if(down&&!e.repeat)button(e.code,true)
       }
     }
     window.addEventListener('keydown',keyboard,opt)

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Game } from './catalog'
+import { worldGame, type Game } from './catalog'
 import type { Checkpoint } from './game/checkpoint'
+import { TICK_RATE } from './game/engine'
+import { FRAME_RATE } from './game2d/rules'
 import { api, hosted, type ReleaseIdentity } from './projects'
 import type { ReviewEntry, ReviewPage } from './reviewTypes'
 
@@ -35,6 +37,7 @@ type Result = { eligibleRelease: number | null; guest: boolean }
 export function useReviews(game: Game, release?: ReleaseIdentity) {
   const endpoint = hosted && !game.preview && release && !game.slug.startsWith('u/') ? '/api/reviews/' + game.slug : ''
   const gameId = release?.gameId
+  const rate = worldGame(game.config) ? FRAME_RATE : TICK_RATE
   const key = 'jotcade.review.' + gameId
   const [page, setPage] = useState<ReviewPage>()
   const [dialog, setDialog] = useState<ReviewDialog>()
@@ -148,8 +151,10 @@ export function useReviews(game: Game, release?: ReleaseIdentity) {
     const search=new URLSearchParams(location.search)
     const ref=search.get('via')??''
     const channel=search.has('beat')?'challenge':['discord','tiktok','youtube','newsletter','community'].includes(ref)?ref:'direct'
+    let received = 0
     const start = api<{ticket:string;hint?:boolean}>(endpoint + '/start', {...identity,visitor:visitor.current,channel,
       device:matchMedia('(pointer:coarse)').matches?'touch':'desktop'}).then(r=>{
+      received = performance.now()
       if(r.hint&&activeTicket.current===round)showHint(true)
       return r
     }).catch(() => null)
@@ -159,6 +164,10 @@ export function useReviews(game: Game, release?: ReleaseIdentity) {
       try {
         const proof = await start
         if (!proof) throw new Error()
+        // The server times the round from when /start reached it and allows one
+        // second of jitter. After a slow start, wait until the round is old enough.
+        const wait = checkpoint.tick * 1000 / rate - 950 - (performance.now() - received)
+        if (wait > 0) await new Promise(done => setTimeout(done, Math.ceil(wait)))
         await api<Result>(endpoint + '/finish', { ...identity, ticket: proof.ticket, checkpoint })
       } catch {
         if (canRate.current) setNotice('Could not verify that round for ratings. Try again after your next run.')
@@ -166,7 +175,7 @@ export function useReviews(game: Game, release?: ReleaseIdentity) {
       await refresh()
       setChecking(false)
     }
-  }, [endpoint, refresh, release])
+  }, [endpoint, rate, refresh, release])
 
   function signIn(initial?: ReviewDraft) {
     if (initial) {

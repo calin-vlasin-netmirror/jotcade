@@ -358,11 +358,18 @@ function RunnerPlayer({ game, onExit, save, embedded }: PlayerProps<RunnerConfig
       if (!(event.relatedTarget instanceof Node) || !scope?.contains(event.relatedTarget)) stop()
     }
     const key = (e: KeyboardEvent) => {
+      const down = e.type === 'keydown'
+      // Focus or modifiers can change between keydown and keyup, so a release
+      // always counts. macOS sends no other keyup while Cmd is held.
+      if (!down) {
+        const all = e.key === 'Meta'
+        if (all || e.code === 'ArrowLeft' || e.code === 'KeyA') input.current.left = false
+        if (all || e.code === 'ArrowRight' || e.code === 'KeyD') input.current.right = false
+      }
       const state = run.current
       if (!state || e.target instanceof Element && e.target.closest('dialog,input,select,textarea,[contenteditable=true]')) return
       if (scope && (!(e.target instanceof Node) || !scope.contains(e.target) ||
         (e.code === 'Space' && e.target instanceof HTMLButtonElement))) return
-      const down = e.type === 'keydown'
       if (e.code === 'Escape' || e.code === 'KeyP') {
         if (down && !e.repeat) state.status === 'paused' ? unpause() : stop()
         return

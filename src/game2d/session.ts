@@ -127,6 +127,12 @@ export function startSession(spec:WorldSpec,canvas:HTMLCanvasElement,tape:string
     if(!(event.relatedTarget instanceof Node) || !scope?.contains(event.relatedTarget))pause()
   }
   const key=(e:KeyboardEvent)=>{
+    // Focus or modifiers can change between keydown and keyup, so a release
+    // always counts. macOS sends no other keyup while Cmd is held.
+    if(e.type==='keyup'){
+      if(e.key==='Meta')held.clear()
+      else input(e.code,0)
+    }
     if (!snapshot || e.altKey || e.ctrlKey || e.metaKey || ended) return
     if(e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input,textarea,select')))return
     if(scope && (!(e.target instanceof Node) || !scope.contains(e.target) ||
@@ -144,7 +150,7 @@ export function startSession(spec:WorldSpec,canvas:HTMLCanvasElement,tape:string
     const move=fps ? mazeKeys[e.code] : spec.scene3d ? navigation[e.code] : fire ? 8 : directions[e.code]
     if(!move || paused)return
     e.preventDefault()
-    if(!e.repeat)input(e.code,e.type==='keydown'?move:0)
+    if(e.type==='keydown' && !e.repeat)input(e.code,move)
   }
   function stop(){
     if(ended)return

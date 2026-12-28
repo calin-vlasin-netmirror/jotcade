@@ -5,7 +5,11 @@ import type {BuildRetry} from './creative/buildRetry'
 const plain=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[\s-]+/g,' ').trim()
 const placeholders=new Set(['Make an implementation plan for the idea we just discussed.','Build the game we just planned.','Apply the changes we just discussed.'])
 const assent=/^(?:(?:ok|yes|sure|da|perfect|bun|bine)[.,! ]*)?(?:go ahead|go for it|build it|make it|apply (?:it|that|this|the changes)|do it|as discussed|use that|fa(?: mi)? (?:asa|asta|tot)|hai sa (?:facem|implementam)|aplica|implementeaza|cum am (?:discutat|stabilit))\b/
-const ask=/^(?:what|how|which|where|why|should|would|could we|can (?:i|we)|is (?:it|this)|tell me|give me ideas|suggest|explain|brainstorm|cum|ce|cate?|unde|cand|de ce|pot|putem|oare|crezi|recomanda|sugereaza|explica|spune mi|as putea|am putea|da mi (?:idei|sugestii))\b/
+// A short yes accepts the whole proposal. "Make it faster" asks for something else.
+const approval=/^(?:(?:ok|okay|yes|sure|da|sigur|perfect|exact|bun|bine)\b[.,! ]*)+(?:(?:please|te rog)[.,! ]*)?$/
+const tweak=/^(?:(?:ok|yes|sure|da|perfect|bun|bine)[.,! ]*)?(?:make it (?!(?:now|today|please|(?:all )?happen|work|exactly|for me|with|right (?:now|away)|(?:so|all|real)(?=[.,!]|$)|(?:just )?(?:like (?:that|this|you|we)|as (?:is|you|we|discussed|agreed|planned|described|suggested|proposed))|the way (?:you|we))(?!\w))|fa(?: mi)? (?:asa|asta|tot) (?:sa |(?:(?:si|putin|un pic) )?mai (?!intai\b)))/
+const accepts=(s:string)=>approval.test(s)||assent.test(s)&&!tweak.test(s)
+const ask=/^(?!cum am (?:discutat|stabilit)\b)(?:what|how|which|where|why|should|would|could we|can (?:i|we)|is (?:it|this)|tell me|give me ideas|suggest|explain|brainstorm|cum|ce|cate|cati|cat (?:de|costa|timp|dureaza|ar|mai|e|este|va|ma|sa|trebuie)|unde|cand|de ce|pot (?:sa|eu|si|fi|avea|adauga|face|folosi|schimba|modifica|edita|genera|pune|muta|sterge|crea|juca|publica|vinde|vedea|exporta|importa|descarca|invita)|putem|oare|crezi|recomanda|sugereaza|explica|spune mi|as putea|am putea|da mi (?:idei|sugestii))\b/
 const change=/^(?:(?:please|te rog|ok|da|hai|acum)[, ]+)*(?:build|generate|make|create|add|put|move|give|improve|fix|increase|decrease|apply|update|implement|redesign|remove|change|edit|adjust|set|turn|let me|i (?:want|need)|vreau|fa|adauga|schimba|cre[e]?aza|genereaza|pune|mareste|scade|muta|repara|modifica|scoate|elimina|transforma|construieste|sa (?:facem|cre[aă]m|fie|adaugam|implementam))\b/
 const planOnly=/\b(?:doar (?:discutam|idei|planifica\w*|explica\w*)|nu (?:construi|implementa|genera|modifica)|just (?:discuss|ideas|explain|plan)|do (?:not|nothing)|don['’]t (?:build|change|implement|generate)|brainstorm only)\b/
 // A design request can start with "I want" and still explicitly rule out a build.
@@ -23,11 +27,14 @@ export function studioIntent(text:string,planned=false){
   return 'idea'
 }
 
+// "In fundal" also describes music and scenery behind the game.
+const background=/\b(?:(?:construieste|construiti|ruleaza|lucreaza|continua)(?: (?!muzic|sunet|melodi)\w+){0,2}|(?:fa|genereaza|creeaza)(?: mi)?(?: (?:l|o|asta|tot|totul|jocul|build ul|versiunea|nivelul))?|jocul|build ul) in fundal\b/
 export function needsPlan(text:string){
   const s=plain(text)
   if(text.length>2400)return true
   if(studioIntent(text)==='chat')return false
-  return /\b(?:autonomous(?:ly)?|build (?:this |it |the game )?in (?:the )?cloud|cloud build|in cloud|in fundal|ruleaza autonom|pas cu pas|step by step|multi step|(?:in |cu )?(?:[2-8]|mai multe|multiple|several) (?:build steps|etape de (?:constructie|implementare)))\b/.test(s)
+  return /\b(?:autonomous(?:ly)?|build (?:this |it |the game )?in (?:the )?cloud|cloud build|in cloud|ruleaza autonom|pas cu pas|step by step|multi step|(?:in |cu )?(?:[2-8]|mai multe|multiple|several) (?:build steps|etape de (?:constructie|implementare)))\b/.test(s)
+    || background.test(s)
     || (text.length>=1000&&text.split(/[\n;•]/).filter(x=>x.trim()).length>=5)
 }
 
@@ -100,7 +107,7 @@ export function conversationBrief(messages:Message[],draft:string,version:number
     if(prior?.role==='assistant'){
       const selected=selectedProposal(prior,text)
       if(selected)add(selected)
-      else if(active&&selected===undefined&&(assent.test(plain(text))||(!text&&prior.action==='plan'))){
+      else if(active&&selected===undefined&&(accepts(plain(text))||(!text&&prior.action==='plan'))){
         const proposal=proposalText(prior.text)
         if(proposal)add('Proposed design for review\n'+proposal)
       }

@@ -4,6 +4,9 @@ import type {Message} from './studioChat'
 import {suggestStudioEngine} from './studioChat'
 import {saveComposer,readComposer} from './studioJourney'
 import {authorChecks} from './creative/authorChecks'
+import {audioEdit} from './creative/audioDesign'
+import {orbit} from './creative/free/examples'
+import {homeBuild} from './studioHandoff'
 
 test.each([
   ['Ce putem face mai bine?', 'chat'], ['How would you add checkpoints', 'chat'],
@@ -17,7 +20,11 @@ test.each([
   ['Compare option 1 and option 2','chat'], ['Nu vreau varianta 2','chat'], ['Aleg varianta 2', 'build'],
   ['Varianta 1. Implementam','build'], ['Varianta 1. Implementăm!','build'],
   ['Option 2. Build it','build'], ['Option 1, just discuss for now','chat'],
-  ['Neon Drift', 'idea']
+  ['Neon Drift', 'idea'],
+  ['Cat platformer with double jump','idea'], ['Pot of gold platformer','idea'], ['Pot Smasher arcade','idea'],
+  ['Cât costă','chat'], ['Cat de greu e jocul','chat'], ['Câte niveluri are','chat'], ['Câți inamici sunt','chat'],
+  ['Pot să adaug un boss','chat'], ['Pot folosi un controller','chat'],
+  ['Cum am discutat','build'], ['Cum am stabilit!','build'], ['Cum am discutat?','chat'], ['Cum am putea continua','chat']
 ])('routes %s to %s',(prompt,action)=>expect(studioIntent(prompt)).toBe(action))
 test('large plans use an explicit review and simple ideas stay in chat',()=>{
   expect(needsPlan('Build this in the cloud')).toBe(true)
@@ -26,6 +33,32 @@ test('large plans use an explicit review and simple ideas stay in chat',()=>{
   expect(needsPlan('Three levels, one character with two jumps')).toBe(false)
   expect(needsPlan('x'.repeat(2401))).toBe(true)
   expect(studioIntent('',true)).toBe('build')
+})
+test.each(['Cat Rescue: a cat jumps over rooftops and collects fish','Pot of gold platformer'])('Home can build an idea that looks like a Romanian question: %s',idea=>
+  expect(homeBuild(idea)).toBeDefined())
+test.each(['Adaugă muzică calmă în fundal','Pune muzică în fundal','Pune sunete de ploaie în fundal','Vreau muzică în fundal'])('background audio stays a free local edit: %s',text=>{
+  expect(audioEdit(orbit,text)).toBeDefined()
+  expect(needsPlan(text)).toBe(false)
+})
+test('only building in the background asks for a cloud build',()=>{
+  for(const text of ['Construiește jocul în fundal','Construiește în fundal','Fă asta în fundal','Fă-l în fundal','Lucrează în fundal',
+    'Rulează build-ul în fundal','Continuă în fundal','Generează jocul în fundal','Construiește nivelul doi în fundal'])expect(needsPlan(text),text).toBe(true)
+  for(const text of ['Generează muzică calmă în fundal','Rulează muzica în fundal','Adaugă munți în fundal','Fă un cer violet în fundal'])expect(needsPlan(text),text).toBe(false)
+})
+const talk:Message[]=[
+  {role:'user',action:'discuss',version:1,text:'Ce ai îmbunătăți la joc?'},
+  {role:'assistant',action:'discuss',version:1,text:'Aș adăuga un boss la final și un scut. Vrei să fac asta?'},
+]
+const brief=(text:string)=>conversationBrief(talk,text,1,6000).text
+test('a build brief carries the proposal after an approval',()=>{
+  for(const text of ['Da','Da!','Yes','Ok','Da, te rog','Perfect','Yes please','Do it','Make it','Make it, please','Build it now','Go ahead','Make it happen',
+    'Make it so','Make it like you said','Make it as discussed','Build it with the shield first','Do it but keep the timer','Da, fă asta','Fă asta pentru mine',
+    'Fă asta mai întâi','Fă asta în fundal','Fă tot','da, implementează','Cum am discutat'])expect(brief(text),text).toContain('boss')
+})
+test('a separate edit never adds a proposal the creator did not accept',()=>{
+  for(const text of ['Make it faster','Make it blue','Make it harder and add rain','Make it so the car is faster','Make it as fast as possible','Ok, make it slower',
+    'Fă asta mai rapid','Fă-mi asta mai mare','Fă tot mai luminos','Da, dar fără boss?','Ok adaugă muzică'])
+    expect(brief(text),text).toBe('Ce ai îmbunătăți la joc?\n\n'+text)
 })
 test('conversational requirements are scoped to the project revision and last build',()=>{
   const m:Message[]=[

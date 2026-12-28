@@ -25,20 +25,29 @@ export function attachControls(canvas:HTMLCanvasElement,active:()=>boolean,pause
   }
   const abort=new AbortController(),options={signal:abort.signal}
   const listener=(e:KeyboardEvent)=>{
-    if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return
+    const down=e.type==='keydown'
+    // Focus or modifiers can change between keydown and keyup, so a release
+    // always counts. macOS sends no other keyup while Cmd is held.
+    if(!down){
+      if(e.key==='Meta')held.clear()
+      else set(e.code,false)
+    }
+    if(e.ctrlKey||e.altKey||e.metaKey)return
     if(e.target instanceof HTMLElement && (e.target.isContentEditable||
       e.target.closest('input,textarea,select,[role="dialog"]')))return
-    const down=e.type==='keydown'
     if(down&&(e.code==='KeyP'||e.code==='Escape')){
+      if(e.repeat)return
       if(active())pause()
       else if(e.code==='KeyP')resume()
       return
     }
     if(!active()||!['KeyW','KeyS','KeyA','KeyD','KeyE','KeyR','KeyF','Space',
       'ArrowRight','ArrowLeft','ArrowUp','ArrowDown'].includes(e.code))return
+    // A held key repeats. Cancel every repeat or the browser scrolls the page.
     e.preventDefault()
-    if(down)unlock()
-    set(e.code,down)
+    if(!down||e.repeat)return
+    unlock()
+    set(e.code,true)
   }
   window.addEventListener('keydown',listener,options)
   window.addEventListener('keyup',listener,options)

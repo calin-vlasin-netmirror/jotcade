@@ -1,16 +1,46 @@
+import {tokenizer,tokTypes,type Token} from 'acorn'
 import type {SqlStorage} from '@cloudflare/workers-types'
 import type {Draft} from '../../src/projects'
 import {worldGame} from '../../src/catalog'
 import {readScene} from '../../src/studio3d/scene'
 import {sha} from './providers'
 
-const privateContact=/\b(?:[\w.+-]{1,64}@[\w.-]{1,64}\.[a-z]{2,12}|(?:discord\.gg|t\.me|wa\.me)\/\S+)|(?:\+|00)\d{1,3}(?:[- ().]*\d){8,13}\b/i
+const privateContact=/\b(?:[\w.+-]{1,64}@[\w.-]{1,64}\.[a-z]{2,12}|(?:discord\.gg|t\.me|wa\.me)\/\S+)/i
+const phone=/(\+|(?<!\d[.,]?)00)([1-9]\d{0,2}(?:[- ().]*\d){8,13})\b/
+// Outside a string, a plus sign after a value is arithmetic.
+const codePhone=/(?<![\w.)\]])\+[1-9]\d{0,2}(?:[- ().]*\d){8,13}\b/
 const privateRequest=/\b(?:send|share|enter|type|tell me|give me|trimite|spune|scrie|introdu|da-mi|zi-mi)\b.{0,35}\b(?:your password|your address|your phone|school address|your email|parola|adresa ta|numarul tau|datele cardului|poze intime|nudes)\b/i
 const scam=/\b(?:free (?:credits|robux|coins)|claim (?:a |your )?(?:prize|cash)|castiga bani|credite gratuite)\b.{0,48}(?:https?:|www\.|bit\.ly|telegram|whatsapp)|\b(?:sk-(?:proj-)?[a-z0-9_-]{24,}|sk_(?:test|live)_[a-z0-9]{12,})\b/i
-export function publicRisk(text:string){
-  const value=text.normalize('NFKD').replace(/[\p{M}\p{Cf}]/gu,'').replace(/\s+/g,' ')
-  if(privateContact.test(value)||privateRequest.test(value))return 'Remove private contact details or requests for personal information before sharing.'
+const contactRisk='Remove private contact details or requests for personal information before sharing.'
+const normalized=(text:string)=>text.normalize('NFKD').replace(/[\p{M}\p{Cf}]/gu,'').replace(/\s+/g,' ')
+function wordRisk(value:string){
+  if(privateContact.test(value)||privateRequest.test(value))return contactRisk
   if(scam.test(value))return 'Remove credentials or external reward claims before sharing.'
+}
+export function publicRisk(text:string){
+  const value=normalized(text)
+  return phone.test(value)?contactRisk:wordRisk(value)
+}
+// One line of a string in a script. Tile maps and number tables live there too:
+// skip rows that repeat a tile or two, and a leading 00 with no words around it.
+function displaysPhone(line:string,drawn:boolean){
+  return [...line.matchAll(new RegExp(phone,'g'))].some(({0:match,1:prefix,2:digits,index})=>
+    new Set(digits.replace(/\D/g,'')).size>2&&(prefix==='+'||
+      !/\w/.test(line[index-1]??'')&&(drawn||/\p{L}{2}/u.test(line.replace(match,'')))))
+}
+// Decimals, seeds and arithmetic are ordinary game code. Check the strings a
+// script can show to players, then its comments, never the numbers in between.
+function scriptPhone(source:string){
+  let notes:string[]=[]
+  try{
+    for(const token of tokenizer(source,{ecmaVersion:2022,onComment:(_,text)=>{notes.push(text)}})){
+      if(token.type!==tokTypes.string&&token.type!==tokTypes.template)continue
+      const {value}=token as Token&{value:unknown}
+      const drawn=/\b(?:text|worldLabel|tutorial)\s*\(\s*\x60?$/.test(source.slice(Math.max(0,token.start-24),token.start))
+      if(typeof value==='string'&&value.split('\n').some(line=>displaysPhone(normalized(line),drawn)))return true
+    }
+  }catch{notes=[source]}
+  return notes.some(text=>codePhone.test(normalized(text)))
 }
 export function releaseRisk(draft:Draft,notes:string){
   const {title,description,config}=draft
@@ -19,8 +49,15 @@ export function releaseRisk(draft:Draft,notes:string){
     lines.push(config.instructions,config.title,config.description,...(config.stages??[]).map(s=>s.name))
     for(const node of readScene(config)?.nodes??[])lines.push(node.name)
     if(config.creative){
-      lines.push(config.creative.objective,config.creative.title,...config.creative.scripts.map(s=>s.source),
-        ...config.creative.scenes.flatMap(s=>[s.name,...s.entities.map(e=>e.label)]))
+      const {objective,title,scripts,scenes,format}=config.creative
+      lines.push(objective,title,...scenes.flatMap(s=>[s.name,...s.entities.map(e=>e.label)]))
+      for(const {source} of scripts){
+        // Older rule files are plain lines. Their messages have no quotes.
+        if(!format)lines.push(...source.split('\n'))
+        else if(scriptPhone(source))return contactRisk
+        const reason=wordRisk(normalized(source))
+        if(reason)return reason
+      }
     }
   }
   for(const line of lines)if(line){const reason=publicRisk(line);if(reason)return reason}

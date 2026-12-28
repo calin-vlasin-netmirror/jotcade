@@ -7,11 +7,16 @@ export type StudioIdeas={suggestions?:Suggestion[];citations?:Citation[]}
 export function requestsResearch(prompt:string){
   const s=prompt.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[-‐‑–—]/g,' ').replace(/\s+/g,' ')
   if(/\b(?:without|no|skip|avoid|do not|don['’]?t|never|fara|nu)\b.{0,36}\b(?:search\w*|brows\w*|look up|research|web|online|internet|net|caut\w*|documenta\w*|verifica)\b/.test(s))return false
-  const lookup=String.raw`(?:research|cauta\w*|cautare|cauti|studiaza|verifica\w*|gaseste|documenteaza\w*|inspira\w*|exploreaza|uita te|vezi|search(?:ing)?|look up|look for|find|check|browse|consult|use|foloseste)`
+  // Ordinary game text: play online with friends, look up at the sky, a research lab.
+  const r=s.replace(/\b(?:(?:play|joaca|joace|jucam) online|online (?:with|cu|leaderboards?|multiplayer|friends|players|rivals|matches)|look up (?:at|and|to|into|from|while|when)|research (?:station|lab|base|center|facility|outpost|ship|vessel|team|tree))\b/g,' ')
+  const lookup=String.raw`(?:research|cauta\w*|cautare|cauti|studiaza|verifica\w*|gaseste|documenteaza\w*|inspira\w*|exploreaza|search(?:ing)?|look up|browse|consult)`
   const web=String.raw`\b(?:pe (?:net|internet|web)|de pe (?:net|internet|web)|online|the internet|the web|on the web|web search|google)\b`
-  return new RegExp('\\b'+lookup+'\\b[^.!?\\n]{0,80}'+web).test(s)||
-    /\b(?:fa(?: mi)? (?:un |o )?research|do (?:some )?(?:web )?research|research (?:the |how |some |on |about )|search (?:online|the web)|web (?:search|research)|browse (?:online|for)|search for sources|cauta surse|google it)\b/.test(s)||
-    /^(?:please )?(?:look up|research|google)\s+\S/.test(s)
+  // Everyday verbs only count beside an explicit place to search.
+  const casual=/\b(?:find|check|look|use|vezi|uita te|foloseste)(?: [\w']+){0,4} (?:pe (?:net|internet|web)|google|web search)\b|\b(?:find|check|look) online\b|\b(?:use|check) the (?:internet (?:to|for)|web to (?:find|search|look|research|check|learn))\b|\b(?:find|look for|check)(?: [\w']+){0,4} (?:ideas|examples|references|sources|inspiration)\b(?: [\w']+){0,4} (?:online|on the (?:web|internet))\b/
+  return casual.test(r)||new RegExp('\\b'+lookup+'\\b[^.!?\\n]{0,80}'+web).test(r)||
+    /\b(?:fa(?: mi)? (?:un |o )?research|do (?:some )?(?:web )?research|search (?:online|the web)|web (?:search|research)|browse (?:online|for)|search for sources|cauta surse|google it)\b/.test(r)||
+    /(?:^|[.!?] |\b(?:please|te rog) )research (?:the|how|some|on|about) |\b(?:and|then) research (?:how|some|about) /.test(r)||
+    /^(?:please )?(?:look up|research|google)\s+\S/.test(r)
 }
 
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v)

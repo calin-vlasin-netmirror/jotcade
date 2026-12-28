@@ -11,7 +11,7 @@ import {advanceBuild,advanceQueue,buildAction,initBuilds,nextBuild,trashBuilds,r
 import { productionBuild } from '../deploymentTarget'
 import {directorDoc} from './directorStore'
 import { worldGame } from '../../src/catalog'
-import { initOwner, isOwner, ownerAccess, type AdminEnv } from './owner'
+import { initOwner, isOwner, ownerAccess, unlockedOwner, type AdminEnv } from './owner'
 import {exchange} from './exchange'
 import {openMarketOrder} from './marketLedger'
 import {marketDue,marketEvent,marketNext,marketRequest,processMarket,type MarketJob} from './marketFlow'
@@ -285,15 +285,16 @@ export class StudioStore {
       // Internal calls originate in the site Worker only. A logout during an active
       // generation must not prevent settlement of a committed reservation.
       if (path === '/internal/settle' && req.method==='POST' && typeof body.id==='string') {
-        const turn=body.success===true && body.chat!==undefined ? finishChat(db,username,body.id,body,unlimited,
-          !productionBuild && token && body.recovery ? digest(token) : undefined) : undefined
+        const actor=username ?? unlockedOwner(db,body.id,now)
+        const turn=body.success===true && body.chat!==undefined ? finishChat(db,actor,body.id,body,unlimited,
+          !productionBuild && username && token && body.recovery ? digest(token) : undefined) : undefined
         const usage=settle(db,body.id,body.success===true && !(turn instanceof Response),
           (body.usage ?? null) as StudioUsage|null,now)
         if (turn instanceof Response) return turn
         scheduleRecovery=turn?.recoverable===true
-        const allowance=username ? userLimit(db,username)?.allowance ?? policy(db).defaultAllowance : 0
+        const allowance=actor ? userLimit(db,actor)?.allowance ?? policy(db).defaultAllowance : 0
         return Response.json({ok:true,usage,...turn,
-          personalRemaining:unlimited ? 20 : username ? balance(username,allowance) : 0})
+          personalRemaining:unlimited ? 20 : actor ? balance(actor,allowance) : 0})
       }
       const renew=(handle:string,limited=publicPlayer) => {
         if (token) db.exec('DELETE FROM sessions WHERE token=?', digest(token))
