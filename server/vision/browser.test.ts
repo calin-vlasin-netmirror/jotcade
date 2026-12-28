@@ -222,6 +222,20 @@ it('sends actual individual frames for vision, stores only the review, and close
   expect(JSON.stringify(output)).not.toContain('base64')
 })
 
+it.each([32,0])('accepts what the browser measured without asking a model (%s changed pixels)',async pixels=>{
+  const {run,page,close}=setup(creativeWorld(pearlbound))
+  run.responseProbe={actions:'left 9',tick:9}
+  const original=vi.mocked(page.evaluate).getMockImplementation()!
+  vi.mocked(page.evaluate).mockImplementation(async(expr:unknown,...args:unknown[])=>
+    args[0]===run.responseProbe?{tick:9,pixels}:Reflect.apply(original,page,[expr,...args]))
+  const send=vi.fn(),onUsage=vi.fn()
+  const result=await reviewVisuals({player:run,project:pearlbound,key:'test',send,onUsage,intent:'Swim',measuredOnly:true})
+  expect(result).toMatchObject({status:pixels?'passed':'repair',providerAttempted:false,frames:3,browser:{response:{tick:9,pixels}}})
+  expect(send).not.toHaveBeenCalled()
+  expect(onUsage).not.toHaveBeenCalled()
+  expect(close).toHaveBeenCalledOnce()
+})
+
 it('sends the measured tap, rejects a visually inert game before paying for vision, and closes Chromium',async()=>{
   const {run,page,close,keyboard}=setup(creativeWorld(pearlbound))
   run.responseProbe={actions:'tap 480 270;wait 6',tick:4}

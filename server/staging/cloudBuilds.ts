@@ -39,7 +39,7 @@ type Job=BuildRecord & RecoveryState & {
   pendingMechanics?:TaskOutput['pendingMechanics']
   autoRoute?:boolean; manualRun?:boolean; inferredPlan?:boolean
   witnesses?:Witness[]; directorBrief?:string; guidance?:string
-  draft?:Candidate; revision?:string; retryFeedback?:string; stepStarted?:number; fault?:string;resampled?:boolean;runtimeRepair?:boolean
+  draft?:Candidate; revision?:string; retryFeedback?:string; stepStarted?:number; fault?:string;resampled?:boolean;runtimeRepair?:boolean;browserOnly?:boolean
 }
 type Row={owner:string; data:string; request:string|null}
 const day=86400000
@@ -92,7 +92,7 @@ function canReplayFinal(job:Job){
     (job.milestones[job.index-1]?.version===job.version||job.intermediateVersion===job.version)
 }
 function present(job:Job){
-  const {editing,editSourceVersion,priorRequests,pendingMechanics,draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,witnesses,directorBrief,guidance,manualRun,autoRoute,
+  const {editing,editSourceVersion,priorRequests,pendingMechanics,draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,browserOnly,witnesses,directorBrief,guidance,manualRun,autoRoute,
     inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,...build}=job
   delete build.chatThread
   if(verificationStep(job)&&!job.fragment&&job.phase!=='repair'&&!job.guidance&&
@@ -409,6 +409,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     witnesses:kind==='repair'?job.draft?.witnesses:kind==='build'?job.witnesses:undefined,
     runtimeRepair:kind==='repair'?job.runtimeRepair:undefined,
     sampleAgain:kind==='review'&&job.resampled,
+    browserOnly:kind==='review'&&job.browserOnly||undefined,
     responseProbe:kind==='review'?job.draft?.responseProbe:undefined,
     revision:job.revision,repair:kind==='repair'?job.retryFeedback:undefined,
     recovery:kind==='build'?rebuildNote(job):undefined,
@@ -616,8 +617,19 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       if(job.editing)job.editSourceVersion=sourceVersion
       requireReview(db,project,job.version)
       job.playableVersion=job.version
-      job.draft={...candidate,provisional:true}
-      job.phase=job.pendingMechanics?'contract':'verify'
+      // In a measured batch, paid checks after this point used a third of the
+      // money and improved 3 of 76 games. The automatic player has tried this
+      // one, so a paid repair needs a defect that the browser can show. A
+      // complex game keeps its included AI check.
+      if(candidate.autoplay&&!editPreview&&!job.rich&&job.design.steps.length===1){
+        job.draft={...candidate,provisional:undefined}
+        job.browserOnly=true
+        delete job.pendingMechanics
+        job.phase='review'
+      }else{
+        job.draft={...candidate,provisional:true}
+        job.phase=job.pendingMechanics?'contract':'verify'
+      }
       job.repairs+=candidate.playtest.repairCount??Number(candidate.playtest.repaired)
       job.firstPlayable={version:job.version,elapsedMs:now-job.created,repairs:job.repairs,costMicros:job.costMicros,early:true}
       return save(db,owner,job,now)
@@ -724,6 +736,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         return reject('The visual review still found a problem. '+job.retryFeedback.slice(0,300),runtime?'gameplay':'presentation')
       }
       recordCheck(job,runtime?'gameplay':'presentation',visual.summary)
+      delete job.browserOnly
       job.phase='repair'
     }else if(visual.status==='passed'){
       const {playtest,memory}=draft

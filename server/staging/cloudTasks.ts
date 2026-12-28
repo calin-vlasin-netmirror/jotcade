@@ -14,6 +14,8 @@ export type CloudTask = {
   editBase?:import('../../src/game2d/rules').WorldSpec
   previewEdit?:boolean
   verificationOnly?:boolean
+  /** Look at the game in a browser only. No AI is asked, so it costs nothing. */
+  browserOnly?:boolean
   /** Permit one full replay of the already verified base if a final patch is empty. */
   allowFinalReplay?:boolean
   preview?:boolean; deferMechanics?:boolean; editing?:boolean
@@ -25,5 +27,5 @@ export type CloudTask = {
   directorBrief?:string; priorRequests?:string[]; witnesses?:Witness[]
   retryAssembly?:boolean; runtimeRepair?:boolean; sampleAgain?:boolean; index:number; base?:GameConfig; engine?:DedicatedEngine; art?:number|null; repair?:string; recovery?:string
 }
-export type Candidate={replayedBase?:boolean;provisional?:boolean;responseProbe?:ResponseProbe;needsChallengeRepair?:boolean;balance?:import('../../src/director/balance').BalanceReport;witnesses?:Witness[];config:GameConfig;art?:number|null;playtest:PlaytestReport;memory:DesignMemory;repaired:boolean}
+export type Candidate={autoplay?:Pick<import('../freePlayer').FreePlay,'verdict'>;replayedBase?:boolean;provisional?:boolean;responseProbe?:ResponseProbe;needsChallengeRepair?:boolean;balance?:import('../../src/director/balance').BalanceReport;witnesses?:Witness[];config:GameConfig;art?:number|null;playtest:PlaytestReport;memory:DesignMemory;repaired:boolean}
 export type TaskOutput = {pendingMechanics?:import('../director/design').PendingMechanics;design?:GameDesign;candidate?:Candidate;visual?:VisualReview;error?:string;rebuild?:boolean;outputLimit?:boolean;diagnostic?:string;diagnosis?:BuildDiagnosis;checkDetail?:string}

@@ -295,6 +295,44 @@ test('keeps an incomplete review pending after a local input edit',async()=>{
   expect(await call('game',{id:projectId})).toMatchObject({game:{version:2,reviewPending:true}})
 })
 
+const played:Candidate={...preview,autoplay:{verdict:'unsure'},playtest:{...preview.playtest,checks:[...preview.playtest.checks,
+  {origin:'proof',requirement:'Automatic player',status:'unverified',evidence:'The automatic player did not reach the victory.'}]}}
+test('a game that the automatic player tried is finished by the browser alone, with an honest note',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design,pendingMechanics:'Check the reward'})
+  await advance({candidate:played})
+  const review=await advance(passed,undefined,'free')
+  expect(review.task).toMatchObject({kind:'review',browserOnly:true,base:played.config})
+  const done=await job('status',{id})
+  expect(done).toMatchObject({status:'complete',version:1,verifiedVersion:1,calls:3,repairs:0})
+  expect(done).not.toHaveProperty('browserOnly')
+  expect(done.milestones).toMatchObject([{version:1,issues:['Automatic player'],
+    evidence:expect.arrayContaining([expect.objectContaining({role:'Automatic player',passed:false})])}])
+  expect((await stats()).ledger.at(-1)).toMatchObject({cost:0,success:1})
+  expect((await advance()).calls).toBe(0)
+})
+test('a defect that the browser shows still gets its repair and the full check',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:played})
+  await advance(rejected,undefined,'free')
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'repair',playableVersion:1})
+  expect((await advance({candidate:repaired})).task).toMatchObject({kind:'repair',repair:expect.stringContaining('Obstacle hidden')})
+  expect((await advance(passed)).task).toMatchObject({kind:'review',base:repaired.config})
+  expect((await job('status',{id})).status).toBe('complete')
+})
+test('a complex game and a plan with more steps keep their AI check',async()=>{
+  const two={...design,steps:[{...design.steps[0],check:'play' as const},design.steps[0]]}
+  for(const [body,plan] of [[{...start,size:'complex'},design],[start,two]] as const){
+    const {job,advance}=fixture()
+    const {id}=await job('start',body)
+    await advance({design:plan})
+    await advance({candidate:played})
+    expect(await job('status',{id})).toMatchObject({status:'running',phase:'verify'})
+  }
+})
 test.each([false,true])('commits a private preview before independent QA and browser review (changed: %s)',async changed=>{
   const {job,advance,stats,call}=fixture()
   const {id}=await job('start',start)

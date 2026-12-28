@@ -32,6 +32,8 @@ type Options=({project:CreativeProject;native?:never}|{project?:never;native:Nat
   onUsage?:(usage:TokenUsage)=>void
   actions?:string
   timeoutMs?:number
+  /** Accept what the browser itself can prove, without asking a model. */
+  measuredOnly?:boolean
 }
 
 const guidance={
@@ -78,7 +80,7 @@ function plain(text:unknown,max:number){
 
 // The screenshot and provider response never enter a game, log or client DTO.
 // Only bounded observations plus fixed repair suggestions leave this module.
-export async function reviewVisuals({browser,player,project,native,intent,key,send=fetch,onUsage,actions,timeoutMs=18_000}:Options):Promise<VisualReview>{
+export async function reviewVisuals({browser,player,project,native,intent,key,send=fetch,onUsage,actions,timeoutMs=18_000,measuredOnly}:Options):Promise<VisualReview>{
   const deadline=Date.now()+Math.min(player?95_000:30_000,Math.floor(timeoutMs))
   let ticks:number[]=[]
   let browserMs:number|undefined,proof:BrowserEvidence|undefined
@@ -119,6 +121,10 @@ export async function reviewVisuals({browser,player,project,native,intent,key,se
       }
       const obscured=proof.art&&openingDefect(proof.art,intent)
       if(obscured)return result('repair','An explicitly visible subject is hidden in the opening replay.',[obscured],'visibility')
+      if(measuredOnly){
+        if(animation)proof.animation={...animation,observation:'The action changes the pose compared with standing still.'}
+        return result('passed','The game opened in a real browser, drew its scene and answered the controls.')
+      }
       scene={actions:proof.input,json:'',frames:ticks.map(tick=>({tick,score:0,status:'running'}))}
     }catch(error){return skip('capture',error instanceof PlayerError?error.message:'Could not run the game in the test browser.')}
   }else{

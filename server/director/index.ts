@@ -8,6 +8,7 @@ import {markSimulationSignal,simulationSignal} from '../creativeSignals'
 import {interactionFailure} from '../interactionFailure'
 import {repairAdvice} from '../creativeBindings'
 import {rememberFailure} from '../creativeRepair'
+import {playFree} from '../freePlayer'
 import {PreviewError,type ChatHistory} from '../openai'
 import {prepareLocally,validateContext} from './design'
 import {checkpointMemory,recapProject,verifyGates} from './evidence'
@@ -356,6 +357,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
       witnesses=outcome.witnesses
       return []
     },request.compileBuild,{preview:input.preview,previewEdit:input.previewEdit,resume:input.resume,allowFinalReplay:input.allowFinalReplay,
+      play:input.preview||input.previewEdit?game=>playFree(game):undefined,
       measure:request.checkBoost||request.checkAnimation?game=>{
         speed=request.checkBoost?boostEvidence(game,input.prompt):undefined
         pose=request.checkAnimation?animationEvidence(game,input.prompt):undefined

@@ -1,3 +1,4 @@
+import {freePlayCheck,type FreePlay} from './freePlayer'
 import {repairWorkspace} from './director/workspace'
 import {correctionRequest,incrementalEdit} from './director/incremental'
 import {controlFailure} from './director/controlRegression'
@@ -302,7 +303,9 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   record:(usage:TokenUsage)=>void,
   checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[],review?:MechanicReview)=>string[]|Promise<string[]>,
   compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>,
-  checkpoint?:{preview?:boolean;previewEdit?:boolean;resume?:CreativeProject;allowFinalReplay?:boolean;measure?:(project:CreativeProject)=>import('./director/boostEvidence').BehaviorEvidence}){
+  checkpoint?:{preview?:boolean;previewEdit?:boolean;resume?:CreativeProject;allowFinalReplay?:boolean;measure?:(project:CreativeProject)=>import('./director/boostEvidence').BehaviorEvidence
+    /** The automatic player. It uses no AI, so it may try every version. */
+    play?:(project:CreativeProject)=>FreePlay}){
   const started=Date.now()
   const usage={inputTokens:0,outputTokens:0,cachedTokens:0}
   let complete=true
@@ -695,8 +698,18 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           if(attempts.size>1)playtest.repairCount=attempts.size
           try{
             const {actions,tick}=verifyVisualProof(project,playtest,interactions.map(t=>t.actions))
-            return {config:creativeWorld(project),repaired:playtest.repaired,playtest,
-              provisional:true as const,responseProbe:{actions,tick}}
+            const autoplay=checkpoint?.play?.(project)
+            // A proven defect goes straight to the correction below, with the
+            // exact failure. An unfinished game is no defect.
+            if(autoplay?.issue)probe.issues.push(autoplay.issue)
+            else{
+              if(autoplay){
+                playtest.checks.push(freePlayCheck(autoplay));playtest.won||=!!autoplay.won
+                playtest.runs+=autoplay.runs;playtest.ticks+=autoplay.ticks
+              }
+              return {config:creativeWorld(project),repaired:playtest.repaired,playtest,
+                provisional:true as const,responseProbe:{actions,tick},autoplay:autoplay&&{verdict:autoplay.verdict}}
+            }
           }catch(error){
             if(!(error instanceof PreviewError&&error.issue==='playtest'))throw error
           }

@@ -277,7 +277,7 @@ export default {
                 return result({error:'Choose a matching saved game for the movement comparison.',diagnosis:'evaluator'},422)
               return result({visual:await reviewDirections(player,task.directionPrior)})
             }
-            const visual=await reviewVisuals({intent,key,send:fetch,onUsage:record,timeoutMs:85000,player,
+            const visual=await reviewVisuals({intent,key,measuredOnly:task.browserOnly,send:fetch,onUsage:record,timeoutMs:85000,player,
               ...(engine?{native:{engine,config:base,alternate:task.sampleAgain}}:{project:world!.creative!}),
               actions:task.sampleAgain?'wait 3;right 12;a;left 6;b;wait 8;c':undefined})
             if(!visual.providerAttempted&&meter==='unknown')record({inputTokens:0,outputTokens:0,cachedTokens:0})
