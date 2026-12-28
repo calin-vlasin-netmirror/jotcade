@@ -3,6 +3,7 @@ import {createRemoteJWKSet, jwtVerify, SignJWT} from 'jose'
 import {renderEmail,siteOrigin,type Mail} from './email'
 import {templateRoute} from '../../src/artKits'
 import {remixLink} from '../../src/remixLink'
+import {creatorRoute} from '../../src/creatorRoute'
 export {siteOrigin,type Mail}
 
 type Message={from:{email:string;name:string};to:string;subject:string;text:string;html:string
@@ -51,8 +52,8 @@ function redirect(path:string,state?:string,session?:string|null){
   if(session)headers.append('Set-Cookie',session)
   return new Response(null,{status:303,headers})
 }
-const safeReturn=(route:string,creator:boolean)=>creator ?
-  (/^\/(?:admin|my-games|try|studio(?:\/[a-f0-9-]{36})?)?$/.test(route)||templateRoute(route)||remixLink(route)?route:'/') :
+export const safeReturn=(route:string,creator:boolean)=>creator ?
+  (/^\/(?:admin|my-games|try|studio(?:\/[a-f0-9-]{36})?)?$/.test(route)||templateRoute(route)||remixLink(route)||creatorRoute(route)?route:'/') :
   (/^\/(?:explore|dashboard|library|profile|play\/[a-z0-9-]{1,64})$/.test(route)?route:'/dashboard')
 
 export async function beginGoogle(req:Request,env:Providers,creator:boolean){

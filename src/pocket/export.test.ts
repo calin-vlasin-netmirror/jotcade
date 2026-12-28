@@ -18,6 +18,11 @@ const get=(text=template)=>async()=>new Response(new Uint8Array(zipSync({'player
 const decode=(s:string)=>JSON.parse(Buffer.from(s,'base64').toString('utf8'))
 
 describe('single file release',()=>{
+  test('keeps the keyboard setting of the creator',()=>{
+    const keyboard={dash:'KeyK'} as unknown as typeof pearlbound.keyboard
+    expect(decode(packData({...pearlbound,keyboard}))).toMatchObject({keyboard})
+    expect(decode(packData({...pearlbound,keyboard:undefined}))).not.toHaveProperty('keyboard')
+  })
   for(const game of [pearlbound,lighthouse])test('builds '+game.title+' from a release and preserves attribution as inert data',async()=>{
     const project=sample(game)
     project.origin={slug:'r',owner:'test-remix',release:8}

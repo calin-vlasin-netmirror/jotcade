@@ -153,12 +153,12 @@ export class StudioStore {
     }finally{await this.scheduleTrash()}
   }
 
-  private limited(bucket: string, max: number, ttl: number, now: number) {
-    const { hits } = this.sql.exec<{hits:number}>(`INSERT INTO attempts VALUES (?, 1, ?)
+  private limited(bucket: string, max: number, ttl: number, now: number, cost = 1) {
+    const { hits } = this.sql.exec<{hits:number}>(`INSERT INTO attempts VALUES (?, ?, ?)
       ON CONFLICT(bucket) DO UPDATE SET
-      hits=CASE WHEN expires<=? THEN 1 ELSE hits+1 END,
+      hits=CASE WHEN expires<=? THEN excluded.hits ELSE hits+excluded.hits END,
       expires=CASE WHEN expires<=? THEN excluded.expires ELSE expires END RETURNING hits`,
-    digest(bucket), now+ttl, now, now).one()
+    digest(bucket), cost, now+ttl, now, now).one()
     return hits > max
   }
 
@@ -202,7 +202,7 @@ export class StudioStore {
       setCreditMode(db,checkoutMode(this.env))
       const publicPlayer = path.startsWith('/api/player/')
       // Contest pages also run inside other sites, so they never use the account cookie.
-      if(contestSlug)return publicCampaign(db,req.method,contestSlug,body,now,(bucket,max,ttl)=>this.limited(bucket+':'+ip,max,ttl,now),
+      if(contestSlug)return publicCampaign(db,req.method,contestSlug,body,now,(bucket,max,ttl,cost)=>this.limited(bucket+':'+ip,max,ttl,now,cost),
         owner=>contestPlan(db,owner,now,unlimited))
       const product=productionBuild?null:/^\/api\/market(?:\/([a-f0-9-]{36}))?$/.exec(path)
       if(product){
@@ -328,9 +328,9 @@ export class StudioStore {
       const reviews = /^\/api\/reviews\/([a-z0-9-]{1,64})(?:\/(start|finish|claim|issue))?$/.exec(path)
       if (reviews) {
         const actor = identity?.username ?? null
-        return handleReviews(db,req,actor,reviews[1],reviews[2],body,now,(bucket,max,ttl)=>
-          this.limited('reviews:'+bucket+':ip:'+ip,actor?max*3:max,ttl,now) ||
-          (!!actor && this.limited('reviews:'+bucket+':account:'+actor,max,ttl,now)))
+        return handleReviews(db,req,actor,reviews[1],reviews[2],body,now,(bucket,max,ttl,cost)=>
+          this.limited('reviews:'+bucket+':ip:'+ip,actor?max*3:max,ttl,now,cost) ||
+          (!!actor && this.limited('reviews:'+bucket+':account:'+actor,max,ttl,now,cost)))
       }
       if(path.startsWith('/api/auth/')||path==='/internal/google'){
         return identityRoute(db,this.env,path,req.method,body,identity?.username??null,ip,now,{
@@ -339,6 +339,8 @@ export class StudioStore {
         })
       }
       if (path.startsWith('/api/admin')) {
+        // Closing a contest starts the countdown for its personal data.
+        scheduleRecovery=body.action==='contestDecision'
         return ownerAccess(db,this.env,path,req.method,body,username,digest(token??''),now,
           ()=>this.limited('second-factor:'+ip,15,300000,now)||this.limited('second-factor:'+username,8,300000,now),
           currentPassword,()=>renew(username!))

@@ -1,6 +1,6 @@
 # Creator economy and marketplace · stages 31–32
 
-Open **My Games → Marketplace** on staging. Each account begins with 1,000 test coins. Sellers can also offer a one-time **Stripe sandbox** card purchase. Test coins and Stripe settlements have separate ledgers. Neither has cash value or funds AI credits. Production disables the marketplace.
+Open **My Games → Marketplace** on staging. Each account begins with 1,000 test coins. Sellers can also offer a one-time **Stripe sandbox** card purchase. Test coins and Stripe settlements have separate ledgers. Neither has cash value or funds AI credits. Production disables the marketplace. Visitors without an account can browse the same offers in the [public market](contests-and-market.md#public-market).
 
 ## Test a Stripe Connect sale
 
@@ -45,6 +45,7 @@ The calculator rounds expected purchases down and shows test coins per sale and 
 | Product | How to use it |
 | --- | --- |
 | Editable template or FPS map pack | Choose **Open copy** in Browse or Library. Edit the private game and publish a variation. The copy includes gameplay, maps and built-in art selections. Custom artwork, chat, prompts and creative memory stay with the seller. |
+| Contest licence | Choose **Create a contest** in Browse or Library. The buyer runs the exact listed version under their own brand and receives no project files. See [contests](contests-and-market.md#contest-licence). |
 | 2D artwork or 3D model pack | Review the included slots, then open **Art Studio** in a compatible project. Select a matching slot and apply the copied asset. Imports and other assets with local data are eligible. Remote-only files and previously purchased copies are excluded. |
 | Logic modules | In a Creative program open **Project files → Reusable modules → My purchases**. Choose a file or select **Review complete pack** for dependencies. **Add functions only** installs helpers. **Install & connect** also wires any declared [SDK hooks](module-sdk.md). A name clash with different code stops installation. Identical files are skipped. The project must still pass the normal source budget and simulation checks. |
 | Procedural sound, texture or animation packs | Sellers publish a helper named `audio_pack`, `texture_pack` or `animation_pack`. Each single-file listing delivers that file alone. Use a logic pack for multiple dependent files. |

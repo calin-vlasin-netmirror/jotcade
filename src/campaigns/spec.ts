@@ -30,13 +30,15 @@ export type ContestSettings={
   winners:number
 }
 // `own` is one of the organiser's published games. `licence` is a version bought on the market.
-export type ContestGame={kind:'kit';spec:KitSpec}|{kind:'own';slug:string}|{kind:'licence';offer:string}
+export type ContestGame={kind:'kit';spec:KitSpec}|{kind:'own';project:string}|{kind:'licence';offer:string}
 export type ContestStatus='draft'|'scheduled'|'live'|'ended'
 export type BoardRow={name:string;score:number;you?:boolean}
 export type PublicContest={
   slug:string;status:Exclude<ContestStatus,'draft'>;settings:ContestSettings
   game:{title:string;objective:string;project:CreativeProject;artwork?:Artwork;by?:string}
   board:BoardRow[];players:number;badge:boolean;now:number
+  // The closing time moved after publishing, so it no longer matches the rules.
+  extended:boolean
 }
 export type Contest={
   id:string;slug:string;status:ContestStatus;settings:ContestSettings;game:ContestGame
@@ -47,7 +49,7 @@ export type Contest={
 export type ContestSummary={id:string;slug:string;status:ContestStatus;name:string;title:string;opens:number;closes:number;players:number;rounds:number}
 export type ContestDay={day:string;views:number;starts:number;finishes:number;entries:number;clicks:number}
 export type ContestEntry={id:number;name:string;email:string;marketing:boolean;score:number|null;at:number|null;plays:number;created:number;hidden:boolean;note:string;replay:boolean}
-export type ContestSource={kind:'own';slug:string;title:string}|{kind:'licence';offer:string;title:string;by:string}
+export type ContestSource={kind:'own';project:string;slug:string;title:string}|{kind:'licence';offer:string;title:string;by:string}
 export type ContestPlan={sku:SKU|'free';name:string;live:number;players:number;badge:boolean}
 
 export const contestPlans:Record<SKU|'free',ContestPlan>={
@@ -59,7 +61,7 @@ export const contestPlans:Record<SKU|'free',ContestPlan>={
   pack:{sku:'free',name:'Free',live:1,players:100,badge:true},
 }
 export const contestLimits={name:60,organiser:60,intro:400,prize:200,rules:6000,contact:160,url:300,marketing:200,button:30,player:24,
-  days:366,winners:100,drafts:60,
+  days:366,winners:100,drafts:60,total:150,
   // Long enough to read the intro and finish the longest round.
   ticks:14*60*30}
 // Personal data is removed this long after a contest closes.

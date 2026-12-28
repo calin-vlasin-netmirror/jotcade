@@ -14,6 +14,8 @@ const en={
   leave:'Remove my entry',leaveSure:'Remove your name and all your scores from this contest?',yes:'Yes, remove',no:'Keep it',left:'Your entry was removed.',
   report:'Report this contest',reason:'What is wrong with it?',send:'Send report',sent:'Thank you. We will look at it.',
   missing:'This contest is not available',missingNote:'It may have been removed, or the link is incomplete.',retry:'Try again',made:'Made with',open:'Open in a new tab',
+  extended:(date:string)=>'The organiser extended this contest. It closes on '+date+', later than the rules say.',
+  stillIn:'You entered this contest from this device. You can still remove your name and scores.',
   signedAs:'Playing as',lost:'Connection lost. Check your connection and try again.',loading:'Loading contest…',
 }
 const ro:typeof en={
@@ -30,6 +32,8 @@ const ro:typeof en={
   leave:'Șterge înscrierea mea',leaveSure:'Ștergi numele și toate scorurile tale din acest concurs?',yes:'Da, șterge',no:'Păstrează',left:'Înscrierea ta a fost ștearsă.',
   report:'Raportează concursul',reason:'Ce este în neregulă?',send:'Trimite raportul',sent:'Mulțumim. Vom verifica.',
   missing:'Concursul nu este disponibil',missingNote:'Poate a fost șters sau linkul nu este complet.',retry:'Încearcă din nou',made:'Făcut cu',open:'Deschide într-o filă nouă',
+  extended:date=>'Organizatorul a prelungit concursul. Se încheie pe '+date+', mai târziu decât scrie în regulament.',
+  stillIn:'Te-ai înscris în acest concurs de pe acest dispozitiv. Îți poți șterge în continuare numele și scorurile.',
   signedAs:'Joci ca',lost:'Conexiunea s-a întrerupt. Verifică internetul și încearcă din nou.',loading:'Se încarcă concursul…',
 }
 export const words:Record<ContestLanguage,typeof en>={en,ro}
@@ -39,7 +43,8 @@ const messages:[RegExp,string][]=[
   [/has ended/,'Concursul s-a încheiat.'],[/not started/,'Concursul nu a început încă.'],
   [/round is not available|Play a round/,'Runda nu mai este disponibilă. Începe una nouă.'],
   [/could not be (read|verified)|faster than|Finish the whole/,'Runda nu a putut fi verificată. Joacă încă una.'],
-  [/number of players/,'Concursul a atins numărul maxim de jucători.'],[/already entered/,'Te-ai înscris deja.'],
+  [/already entered with this round/,'Alt jucător s-a înscris deja cu această rundă. Joacă propria rundă.'],[/entries for today/,'De pe această rețea s-au făcut deja toate înscrierile permise azi. Încearcă de pe altă conexiune.'],
+  [/number of players/,'Concursul a atins numărul maxim de jucători.'],
   [/^Use a name/,'Folosește un nume de 2 până la 24 de caractere.'],[/contact details/,'Nu pune date de contact sau linkuri în numele public.'],
   [/^Name/,'Numele conține caractere care nu pot fi afișate.'],
   [/^Add your email/,'Adaugă adresa de email.'],[/^Check the email/,'Verifică adresa de email.'],[/^Accept the rules/,'Acceptă regulamentul ca să te înscrii.'],

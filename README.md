@@ -2,6 +2,8 @@
 
 Jotcade lets creators build, test and share browser games from a prompt. For an offline example, download [Desert Chase](docs/examples/desert-chase.html) and open it in your browser. Use the arrow keys to change lanes and Space to jump. The [editable project](docs/examples/desert-chase.json) can also be imported into Studio.
 
+[Formats, contests and the public market](docs/contests-and-market.md) covers the ten ready game formats, branded contests with scores checked on the server, and product pages for creator offers.
+
 [Creative cloud builds, stages 50–56](docs/creative-cloud-builds.md) explains Studio's build modes, editable designs, game memory, checkpoint reviews, Quality Lab and staging tests.
 
 [Stages 27–34](docs/launch-27-34.md) covers Game Director, visual workflows, verified playtest metrics, community sharing, marketplace licensing and partner splits, offline releases and operational safeguards. Read the pilot limits before scheduling a launch.

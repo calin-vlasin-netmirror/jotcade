@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState,type ReactNode} from 'react'
+import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react'
 import {CalendarClock,Plus,Users} from 'lucide-react'
 import {Shell} from '../site/Shell'
 import {Account} from '../Account'
@@ -48,14 +48,20 @@ function Mine(){
 function One({id}:{id?:string}){
   const [data,set]=useState<Omit<Detail,'contest'>&{contest?:Contest}>()
   const [error,setError]=useState('')
+  // A new contest gets its id with the first save.
+  const current=useRef(id)
   const load=useCallback(()=>{
-    act<Detail>(id?'get':'list',id?{id}:{}).then(d=>set({...d,days:d.days??[],reports:d.reports??0})).catch((e:Error)=>setError(e.message))
-  },[id])
+    const own=current.current
+    act<Detail>(own?'get':'list',own?{id:own}:{}).then(d=>set({...d,days:d.days??[],reports:d.reports??0})).catch((e:Error)=>setError(e.message))
+  },[])
   useEffect(load,[load])
   if(error)return <Problem message={error}/>
   if(!data)return <Waiting/>
   const update=(contest:Contest)=>{
-    if(!id){location.replace('/campaigns/'+contest.id);return}
+    if(!current.current){
+      current.current=contest.id
+      history.replaceState(null,'','/campaigns/'+contest.id)
+    }
     set(d=>d&&{...d,contest})
   }
   return data.contest&&data.contest.status!=='draft'?<Results detail={data as Detail} update={update} reload={load}/>:

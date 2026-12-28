@@ -5,6 +5,7 @@ import {checkWorld} from '../../src/game2d/rules'
 import {checkCourse} from '../../src/game/validator'
 import type {ScriptFile} from '../../src/creative/types'
 import {contestReady} from '../../src/campaigns/ready'
+import {endContestLicence,grantContest,initContestLicences} from './campaigns'
 import {moduleTemplates} from '../../src/creative/free/modules'
 import {verifyPack} from '../../src/creative/free/moduleSdk'
 import type {Revision,Draft} from '../../src/projects'
@@ -49,6 +50,7 @@ export function initExchange(db:SqlStorage){
   db.exec(`CREATE TABLE IF NOT EXISTS lab_payout(
     owner TEXT REFERENCES accounts(username) ON DELETE CASCADE,created INTEGER,amount INTEGER)`)
   initStudioMarket(db)
+  initContestLicences(db)
   initMarketTeams(db)
   initMarketLedger(db)
 }
@@ -374,6 +376,7 @@ export function exchange(db:SqlStorage,user:string,body:Record<string,unknown>,n
         attributeCopy(db,copy,offer.project)
         db.exec('INSERT INTO lab_copy_license(project,offer) VALUES(?,?)',copy,id)
       }
+      if(offer.kind==='contest')grantContest(db,user,offer,now)
       if(copy||moduleType(offer.kind))credit(JSON.parse(offer.contents),offer.kind)
       if(sale){
         db.exec('INSERT INTO lab_order VALUES(?,?,?,?,?,?)',user,id,price,sale.owner_amount,now,copy)
@@ -476,6 +479,7 @@ export function exchange(db:SqlStorage,user:string,body:Record<string,unknown>,n
     {headers:{'Cache-Control':'private, no-store'}})
 }
 export function revokeMarketLicense(db:SqlStorage,buyer:string,offer:string){
+  endContestLicence(db,buyer,offer)
   db.exec('UPDATE lab_studio_grant SET ended=1 WHERE buyer=? AND offer=?',buyer,offer)
   db.exec('DELETE FROM lab_modules WHERE owner=? AND offer=?',buyer,offer)
   db.exec(`UPDATE lab_copy_license SET ended=1 WHERE offer=? AND project IN

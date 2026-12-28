@@ -11,6 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "build:staging": "tsc --noEmit && vite build --mode staging --outDir dist-staging && node scripts/build-runtime.mjs && node scripts/build-pocket.mjs && node scripts/qa-player-build.mjs",
     "test:journeys": "node scripts/creator-journeys.mjs",
+    "test:market": "node scripts/formats-local.mjs && node scripts/contests-local.mjs && node scripts/contest-edges-local.mjs && node scripts/market-local.mjs && node scripts/marketplace-local.mjs",
     "test:creator": "npm run build:staging && npm run test:journeys",
     "test:portable": "node scripts/portable-check.mjs",
     "test:studio3d": "vitest run src/studio3d && node src/studio3d/render-browser.mjs && node scripts/studio-3d-editor.mjs && node scripts/studio-market.mjs && node scripts/blender-browser.mjs",

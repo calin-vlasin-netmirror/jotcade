@@ -11,13 +11,15 @@ import { SupportSettings } from './Support'
 import {
   Archive, ArchiveRestore, ArrowUpRight, Check, CheckSquare, Clock3, Copy, Ellipsis,
   FolderOpen, Gamepad2, Globe, Link, LockKeyhole, Pencil, Plus, RotateCcw, Trash2, X,
-  ArrowDownUp, ChevronDown, CircleHelp, Eye, Layers, Play, Search, SearchX,
+  ArrowDownUp, ChevronDown, CircleHelp, Eye, Layers, Play, Search, SearchX, SlidersHorizontal,
 } from 'lucide-react'
 import { api, type GameCollection, type ManagedProject, type TrashedProject } from './projects'
 import { Modal } from './ui'
 import { PersonalBar } from './PersonalBar'
 import { GameArt } from './GameArt'
 import { Rating } from './Rating'
+import { worldGame } from './catalog'
+import { formatOf } from './kits/names'
 import './my-games.css'
 
 const endpoint = '/api/games/manage'
@@ -156,6 +158,7 @@ function ProjectArt({game}:{game:ManagedProject}){
 const ProjectInfo=memo(function ProjectInfo({game,selecting}:{game:ManagedProject;selecting:boolean}){
   const {live}=game
   const studio='/studio/'+game.id
+  const format=worldGame(game.config)?formatOf(game.config.creative):undefined
   const info=<>
     <ProjectArt game={game}/>
     <div className="project-meta">
@@ -178,6 +181,7 @@ const ProjectInfo=memo(function ProjectInfo({game,selecting}:{game:ManagedProjec
       <a href={studio+'#preview'} className="project-preview" aria-label={'Preview draft of '+game.title}
         title="Open the private preview in Studio"><Play aria-hidden="true"/>Preview</a>
     </div>
+    {format&&<a className="review-card-link" href={'/kits/'+format+'?project='+game.id}><SlidersHorizontal aria-hidden="true"/>Change format options</a>}
     {game.rating && live?.visibility==='public' &&
       <a className="review-card-link" href={live.path+'#reviews'}>
         <Rating summary={game.rating}/><span>Reviews ({game.rating.written})</span>

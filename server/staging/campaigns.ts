@@ -7,27 +7,46 @@ import {createFree,validFreeTape} from '../../src/creative/free/game'
 import {HZ} from '../../src/creative/tape'
 import {buildKit,cleanSpec} from '../../src/kits'
 import {cleanSettings,contestLimits,contestPlans,contestRisk,emailAddress,keepDays,liveChange,playerName,statusOf,
-  type BoardRow,type Contest,type ContestDay,type ContestEntry,type ContestGame,type ContestPlan,type ContestSettings,type ContestSummary,type PublicContest} from '../../src/campaigns/spec'
+  type BoardRow,type Contest,type ContestDay,type ContestEntry,type ContestGame,type ContestPlan,type ContestSettings,type ContestSource,type ContestSummary,type PublicContest} from '../../src/campaigns/spec'
 import {contestReady} from '../../src/campaigns/ready'
 import {resolveRelease} from './games'
+import {replayBudget} from './reviewRounds'
 import {secretToken,sha} from './providers'
 import {planOf} from './studioCredits'
-import {userLimit} from './admin'
 
 const fail=(status:number,error:string)=>Response.json({error},{status})
 const roundTime=35*60*1000
+// A checked round waits this long for the player's name.
+const nameTime=2*3600*1000
 // Replays of the leading rounds stay available to the organiser.
 const keptTapes=50
 export const contestTapeKB=Math.ceil(contestLimits.ticks*4/1024)+2
 
+/** Part of the store. The buyer keeps the version they paid for, also when the seller deletes the game or the account. */
+export function initContestLicences(db:SqlStorage){
+  db.exec(`CREATE TABLE IF NOT EXISTS contest_licences(
+    buyer TEXT NOT NULL REFERENCES accounts(username) ON DELETE CASCADE,offer TEXT NOT NULL,project TEXT NOT NULL,play TEXT NOT NULL,
+    created INTEGER NOT NULL,ended INTEGER NOT NULL DEFAULT 0,taken INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(buyer,offer))`)
+  db.exec('CREATE INDEX IF NOT EXISTS contest_licence_source ON contest_licences(project)')
+}
 export function initCampaigns(db:SqlStorage){
   db.exec(`CREATE TABLE IF NOT EXISTS campaigns(
     id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES accounts(username) ON DELETE CASCADE,slug TEXT NOT NULL UNIQUE,
     settings TEXT NOT NULL,game TEXT NOT NULL,play TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL,
     published INTEGER,closed INTEGER,ends INTEGER NOT NULL,wiped INTEGER NOT NULL DEFAULT 0,
-    held INTEGER NOT NULL DEFAULT 0)`)
+    held INTEGER NOT NULL DEFAULT 0,source TEXT,taken INTEGER NOT NULL DEFAULT 0,promised INTEGER)`)
   db.exec('CREATE INDEX IF NOT EXISTS campaign_owner ON campaigns(owner,updated)')
   db.exec('CREATE INDEX IF NOT EXISTS campaign_wipe ON campaigns(wiped,ends)')
+  db.exec('CREATE INDEX IF NOT EXISTS campaign_source ON campaigns(source)')
+  // Blocking a game takes its contests down. Unpublishing or deleting the game
+  // afterwards must not bring them back, so only a real restore clears the mark.
+  db.exec(`CREATE TRIGGER IF NOT EXISTS contest_block AFTER INSERT ON blocked_games BEGIN
+    UPDATE campaigns SET taken=1 WHERE source=NEW.project;
+    UPDATE contest_licences SET taken=1 WHERE project=NEW.project; END`)
+  db.exec(`CREATE TRIGGER IF NOT EXISTS contest_restore AFTER DELETE ON blocked_games
+    WHEN EXISTS(SELECT 1 FROM projects WHERE id=OLD.project) BEGIN
+    UPDATE campaigns SET taken=0 WHERE source=OLD.project;
+    UPDATE contest_licences SET taken=0 WHERE project=OLD.project; END`)
   db.exec(`CREATE TABLE IF NOT EXISTS campaign_entries(
     id INTEGER PRIMARY KEY AUTOINCREMENT,campaign TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
     player TEXT NOT NULL,name TEXT NOT NULL,email TEXT NOT NULL DEFAULT '',marketing INTEGER NOT NULL DEFAULT 0,created INTEGER NOT NULL,
@@ -52,18 +71,22 @@ export function initCampaigns(db:SqlStorage){
   db.exec(`CREATE TABLE IF NOT EXISTS campaign_reports(
     campaign TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,reason TEXT NOT NULL,created INTEGER NOT NULL)`)
 }
-type Row={id:string;owner:string;slug:string;settings:string;game:string;play:string;created:number;updated:number;published:number|null;closed:number|null;ends:number;wiped:number;held:number}
+type Row={id:string;owner:string;slug:string;settings:string;game:string;play:string;created:number;updated:number;published:number|null;closed:number|null;ends:number;wiped:number
+  held:number;source:string|null;taken:number;promised:number|null}
 type Play={title:string;objective:string;project:CreativeProject;artwork?:Artwork;by?:string}
-const heldLicence=`NOT EXISTS(SELECT 1 FROM lab_claim c WHERE c.offer=t.offer AND c.buyer=t.buyer AND c.state='refunded')`
-type Limit=(bucket:string,max:number,ttl:number)=>boolean
+export type Limit=(bucket:string,max:number,ttl:number,cost?:number)=>boolean
 
-/** Stops a contest when its source is taken down or its licence ended. */
-function sourceHeld(db:SqlStorage,row:Row){
-  const game=JSON.parse(row.game) as ContestGame
-  if(game.kind==='kit')return false
-  if(game.kind==='own')return db.exec('SELECT 1 FROM blocked_games b JOIN projects p ON p.id=b.project WHERE p.slug=? AND p.owner=?',game.slug,row.owner).toArray().length>0
-  return !db.exec(`SELECT 1 FROM lab_order t JOIN lab_offer o ON o.id=t.offer WHERE t.buyer=? AND t.offer=? AND ${heldLicence}
-    AND NOT EXISTS(SELECT 1 FROM blocked_games b WHERE b.project=o.project)`,row.owner,game.offer).toArray().length
+/** True while `c` may be shown: not closed by Jotcade, its game not blocked, its licence not refunded. */
+export const contestOpen=`(c.published IS NOT NULL AND c.held=0 AND c.taken=0
+  AND NOT EXISTS(SELECT 1 FROM contest_licences l WHERE l.buyer=c.owner AND l.offer=json_extract(c.game,'$.offer') AND l.ended=1)
+  AND NOT EXISTS(SELECT 1 FROM user_limits u WHERE u.username=c.owner AND u.suspended=1))`
+export function grantContest(db:SqlStorage,buyer:string,offer:{id:string;owner:string;project:string;contents:string},now:number){
+  db.exec(`INSERT INTO contest_licences(buyer,offer,project,play,created) VALUES(?,?,?,?,?)
+    ON CONFLICT(buyer,offer) DO UPDATE SET play=excluded.play,created=excluded.created,ended=0,taken=0`,
+    buyer,offer.id,offer.project,JSON.stringify(playOf(offer.contents,offer.owner)),now)
+}
+export function endContestLicence(db:SqlStorage,buyer:string,offer:string){
+  db.exec('UPDATE contest_licences SET ended=1 WHERE buyer=? AND offer=?',buyer,offer)
 }
 /** Reports for the administrator, who can close the contest. */
 export function contestFlags(db:SqlStorage){
@@ -92,6 +115,8 @@ export function nextCampaignWipe(db:SqlStorage){
 export function contestPlan(db:SqlStorage,user:string,now:number,unlimited:boolean):ContestPlan{
   return contestPlans[unlimited?'studio':planOf(db,user,now)??'free']
 }
+// Two people cannot press the same buttons at the same instants, unless neither of them pressed any.
+const ownInputs=(tape:string)=>tape!==tape.slice(0,4).repeat(tape.length/4)
 const count=(db:SqlStorage,sql:string,...args:(string|number)[])=>db.exec<{n:number}>(sql,...args).one().n
 function track(db:SqlStorage,campaign:string,column:'views'|'starts'|'finishes'|'entries'|'clicks',now:number){
   const day=new Date(now).toISOString().slice(0,10)
@@ -110,8 +135,16 @@ function board(db:SqlStorage,campaign:string,entry?:number):BoardRow[]{
 
 // ---- Public contest page. Never reads the account cookie. ----
 export function publicCampaign(db:SqlStorage,method:string,slug:string,body:Record<string,unknown>,now:number,limited:Limit,plan:(owner:string)=>ContestPlan){
-  const row=db.exec<Row>('SELECT * FROM campaigns WHERE slug=? AND published IS NOT NULL',slug).toArray()[0]
-  if(!row||row.held||userLimit(db,row.owner).suspended||sourceHeld(db,row))return fail(404,'This contest is not available.')
+  const row=db.exec<Row&{open:number}>(`SELECT c.*,${contestOpen} open FROM campaigns c WHERE slug=? AND published IS NOT NULL`,slug).toArray()[0]
+  if(!row)return fail(404,'This contest is not available.')
+  // Players can always take their data out, above all when a contest was taken down.
+  if(method==='POST'&&body.action==='leave'){
+    if(limited('contest-read',120,60000))return fail(429,'Please wait a minute.')
+    const left=typeof body.player==='string'&&/^[\w-]{43}$/.test(body.player)&&
+      db.exec('DELETE FROM campaign_entries WHERE campaign=? AND player=? RETURNING id',row.id,sha(body.player)).toArray().length
+    return left?Response.json({ok:true}):fail(404,'This entry no longer exists.')
+  }
+  if(!row.open)return fail(404,'This contest is not available.')
   const settings=JSON.parse(row.settings) as ContestSettings
   const status=statusOf(row,settings,now) as PublicContest['status']
   const allowance=plan(row.owner)
@@ -124,6 +157,7 @@ export function publicCampaign(db:SqlStorage,method:string,slug:string,body:Reco
     if(!limited('contest-view:'+slug,1,30*60000))track(db,row.id,'views',now)
     const play=JSON.parse(row.play) as Play
     return Response.json({slug,status,settings,game:play,board:publicBoard(),badge:allowance.badge,now,
+      extended:row.promised!==null&&settings.closes>row.promised,
       players:count(db,'SELECT count(*) n FROM campaign_entries WHERE campaign=? AND hidden=0',row.id)} satisfies PublicContest)
   }
   if(method!=='POST')return fail(405,'Method not allowed.')
@@ -143,13 +177,6 @@ export function publicCampaign(db:SqlStorage,method:string,slug:string,body:Reco
     db.exec('INSERT INTO campaign_reports VALUES(?,?,?)',row.id,body.reason.trim(),now)
     return Response.json({ok:true})
   }
-  if(action==='leave'){
-    if(limited('contest-read',120,60000))return fail(429,'Please wait a minute.')
-    const entry=entryOf()
-    if(!entry)return fail(404,'This entry no longer exists.')
-    db.exec('DELETE FROM campaign_entries WHERE id=?',entry.id)
-    return Response.json({ok:true})
-  }
   if(status!=='live')return fail(409,status==='ended'?'This contest has ended.':'This contest has not started yet.')
   if(action==='start'){
     if(limited('contest-start',90,60000))return fail(429,'Too many rounds from this network. Wait a minute.')
@@ -166,39 +193,55 @@ export function publicCampaign(db:SqlStorage,method:string,slug:string,body:Reco
     db.exec('UPDATE campaign_entries SET plays=plays+1 WHERE id=?',entry.id)
     if(entry.score===null||score>entry.score){
       const proof=sha(tape)
-      // The same button presses at the same instants cannot come from two people.
-      const copied=score>0&&db.exec('SELECT 1 FROM campaign_entries WHERE campaign=? AND proof=? AND id<>? LIMIT 1',row.id,proof,entry.id).toArray().length>0
+      const copied=ownInputs(tape)&&db.exec('SELECT 1 FROM campaign_entries WHERE campaign=? AND proof=? AND id<>? LIMIT 1',row.id,proof,entry.id).toArray().length>0
       db.exec('UPDATE campaign_entries SET score=?,at=?,proof=?,note=? WHERE id=?',score,at,proof,copied?'Same inputs as another entry':'',entry.id)
       db.exec('INSERT INTO campaign_tapes VALUES(?,?,?) ON CONFLICT(entry) DO UPDATE SET tape=excluded.tape',entry.id,row.id,tape)
-      db.exec(`DELETE FROM campaign_tapes WHERE campaign=? AND entry NOT IN (SELECT id FROM campaign_entries WHERE ${ranked} ORDER BY score DESC,at,id LIMIT ${keptTapes})`,row.id,row.id)
+      // A hidden entry keeps its replay, because the organiser may still be checking it.
+      db.exec(`DELETE FROM campaign_tapes WHERE campaign=? AND entry NOT IN (SELECT id FROM campaign_entries WHERE ${ranked} ORDER BY score DESC,at,id LIMIT ${keptTapes})
+        AND entry NOT IN (SELECT id FROM campaign_entries WHERE campaign=? AND hidden=1)`,row.id,row.id,row.id)
     }
-    if(round)db.exec('DELETE FROM campaign_rounds WHERE ticket=?',round.ticket)
+    // The answer can be lost on the way, so the round remembers its score for a repeated request.
+    if(round)db.exec('UPDATE campaign_rounds SET score=?,at=?,tape=NULL WHERE ticket=?',score,at,round.ticket)
     const saved=db.exec<typeof entry>('SELECT id,name,score,at,hidden,plays FROM campaign_entries WHERE id=?',entry.id).one()
     return {score,board:publicBoard(saved.id),me:standing(saved)}
   }
   if(action==='finish'){
     if(limited('contest-finish',60,60000))return fail(429,'Too many rounds from this network. Wait a minute.')
-    if(!round||round.score!==null)return fail(403,'This round is not available any more. Start a new one.')
+    if(!round)return fail(403,'This round is not available any more. Start a new one.')
+    const entry=entryOf()
+    const waiting=(score:number)=>Response.json({score,board:publicBoard(),me:null,
+      place:1+count(db,`SELECT count(*) n FROM campaign_entries WHERE ${ranked} AND score>=?`,row.id,score)})
+    if(round.score!==null){
+      if(!entry)return waiting(round.score)
+      return Response.json(round.tape===null?{score:round.score,board:publicBoard(entry.id),me:standing(entry)}:credit(entry,round.score,round.at!,round.tape))
+    }
     const {tape}=body
     if(!validFreeTape(tape)||tape.length>contestLimits.ticks*4)return fail(400,'This round could not be read.')
     const ticks=tape.length/4
     if(now-round.started+1500<ticks*1000/HZ)return fail(400,'This round finished faster than it can be played.')
+    // Checking a round costs as much as its length. One network cannot keep the store busy.
+    if(limited('contest-replay',replayBudget,60000,tape.length))return fail(429,'Too many rounds from this network. Wait a minute.')
     let state
-    try{state=createFree((JSON.parse(row.play) as Play).project,tape).state}catch{return fail(400,'This round could not be verified.')}
-    if(state.tick!==ticks||state.status==='running')return fail(400,'Finish the whole round first.')
+    try{state=createFree((JSON.parse(row.play) as Play).project,tape).state}catch{/* Reported below. */}
+    if(!state||state.tick!==ticks||state.status==='running'){
+      // The same controls would fail again, so one round is checked only once.
+      db.exec('DELETE FROM campaign_rounds WHERE ticket=?',round.ticket)
+      return fail(400,'This round could not be verified. Start a new one.')
+    }
     const score=Math.max(0,Math.floor(state.score))
     track(db,row.id,'finishes',now)
-    const entry=entryOf()
     if(entry)return Response.json(credit(entry,score,now,tape))
     // Keep the verified result so the player can add a name afterwards.
-    db.exec('UPDATE campaign_rounds SET score=?,at=?,tape=? WHERE ticket=?',score,now,tape,round.ticket)
-    const ahead=count(db,`SELECT count(*) n FROM campaign_entries WHERE ${ranked} AND score>=?`,row.id,score)
-    return Response.json({score,board:publicBoard(),me:null,place:ahead+1})
+    db.exec('UPDATE campaign_rounds SET score=?,at=?,tape=?,expires=max(expires,?) WHERE ticket=?',score,now,tape,now+nameTime,round.ticket)
+    return waiting(score)
   }
   if(action==='join'){
     if(limited('contest-join',60,600000))return fail(429,'Too many entries from this network. Wait a few minutes.')
+    // The page chooses the player's secret, so repeating a lost request finds the same entry.
+    const player=typeof body.player==='string'&&/^[\w-]{43}$/.test(body.player)?body.player:secretToken()
+    const mine=entryOf()
+    if(mine)return Response.json({score:round?.score??mine.score??0,board:publicBoard(mine.id),me:standing(mine),player})
     if(!round||round.score===null||round.tape===null)return fail(403,'Play a round before you enter.')
-    if(entryOf())return fail(409,'This player has already entered.')
     let name
     try{name=playerName(body.name)}catch(e){return fail(400,(e as Error).message)}
     const email=typeof body.email==='string'&&settings.email!=='none'?body.email.trim().toLowerCase():''
@@ -206,9 +249,13 @@ export function publicCampaign(db:SqlStorage,method:string,slug:string,body:Reco
     if(email&&!emailAddress(email))return fail(400,'Check the email address.')
     if(body.rules!==true)return fail(400,'Accept the rules to enter.')
     if(settings.age&&body.age!==true)return fail(400,'Confirm your age to enter.')
-    if(count(db,'SELECT count(*) n FROM campaign_entries WHERE campaign=?',row.id)>=allowance.players)
+    if(ownInputs(round.tape)&&db.exec('SELECT 1 FROM campaign_entries WHERE campaign=? AND proof=? LIMIT 1',row.id,sha(round.tape)).toArray().length)
+      return fail(409,'Another player already entered with this round. Play your own.')
+    // Entries the organiser has hidden do not take a place.
+    if(count(db,'SELECT count(*) n FROM campaign_entries WHERE campaign=? AND hidden=0',row.id)>=allowance.players)
       return fail(409,'This contest has reached its number of players.')
-    const player=secretToken()
+    // A shop or a school shares one address, but one address never fills the contest in a day.
+    if(limited('contest-places:'+slug,Math.ceil(allowance.players/2),86400000))return fail(429,'This network has used its entries for today.')
     const {id}=db.exec<{id:number}>(`INSERT INTO campaign_entries(campaign,player,name,email,marketing,created) VALUES(?,?,?,?,?,?) RETURNING id`,
       row.id,sha(player),name,email,Number(!!settings.marketing&&!!email&&body.marketing===true),now).one()
     track(db,row.id,'entries',now)
@@ -219,41 +266,47 @@ export function publicCampaign(db:SqlStorage,method:string,slug:string,body:Reco
 }
 
 // ---- Organiser tools. The caller has already checked the creator session. ----
-function snapshot(db:SqlStorage,user:string,game:ContestGame):Play{
-  const problem=(message:string):never=>{throw new Error(message)}
+function playOf(contents:string,by?:string):Play{
+  const {title,config,artwork}=JSON.parse(contents) as {title:string;config:GameConfig;artwork?:Artwork}
+  if(!worldGame(config)||!config.creative||!contestReady(config))throw new Error('Contests need a Creative 2D or 3D game that ends in a win or a loss.')
+  // Notes for the assistant stay with the creator.
+  const project={...config.creative,memory:''}
+  return {title,objective:project.objective,project,...(artwork&&{artwork}),...(by&&{by})}
+}
+/** The playable copy a contest uses, and the project it came from. */
+function snapshot(db:SqlStorage,user:string,game:ContestGame):{play:Play;source:string|null}{
   if(game.kind==='kit'){
     const project=buildKit(cleanSpec(game.spec))
-    return checkProject(project).length?problem('This game could not be prepared. Reset its options.'):{title:project.title,objective:project.objective,project}
+    if(checkProject(project).length)throw new Error('This game could not be prepared. Reset its options.')
+    return {play:{title:project.title,objective:project.objective,project},source:null}
   }
-  const row=game.kind==='own'?
-    resolveRelease(db,game.slug)?db.exec<{owner:string;contents:string}>(`SELECT p.owner,r.contents FROM projects p
-      JOIN revisions r ON r.project=p.id AND r.version=p.live_version WHERE p.slug=? AND p.owner=?`,game.slug,user).toArray()[0]:undefined:
-    db.exec<{owner:string;contents:string}>(`SELECT p.owner,r.contents FROM lab_order t JOIN lab_offer o ON o.id=t.offer
-      JOIN projects p ON p.id=o.project JOIN revisions r ON r.project=p.id AND r.version=o.version
-      WHERE t.buyer=? AND o.id=? AND o.kind='contest' AND ${heldLicence}`,user,game.offer).toArray()[0]
-  if(!row)return problem(game.kind==='own'?'Publish this game before you use it in a contest.':'This contest licence is no longer active.')
-  const {title,config,artwork}=JSON.parse(row.contents) as {title:string;config:GameConfig;artwork?:Artwork}
-  if(!worldGame(config)||!config.creative||!contestReady(config))return problem('Contests need a Creative 2D or 3D game that ends in a win or a loss.')
-  const project={...config.creative,memory:''}
-  return {title,objective:project.objective,project,...(artwork&&{artwork}),...(row.owner!==user&&{by:row.owner})}
+  if(game.kind==='licence'){
+    const row=db.exec<{project:string;play:string}>('SELECT project,play FROM contest_licences WHERE buyer=? AND offer=? AND ended=0 AND taken=0',user,game.offer).toArray()[0]
+    if(!row)throw new Error('This contest licence is no longer active.')
+    return {play:JSON.parse(row.play) as Play,source:row.project}
+  }
+  const row=db.exec<{slug:string|null;contents:string}>(`SELECT p.slug,r.contents FROM projects p
+    JOIN revisions r ON r.project=p.id AND r.version=p.live_version WHERE p.id=? AND p.owner=?`,game.project,user).toArray()[0]
+  if(!row?.slug||!resolveRelease(db,row.slug))throw new Error('Publish this game before you use it in a contest.')
+  return {play:playOf(row.contents),source:game.project}
 }
-export function contestSources(db:SqlStorage,user:string){
-  const own=db.exec<{slug:string;contents:string}>(`SELECT p.slug,r.contents FROM projects p JOIN revisions r ON r.project=p.id AND r.version=p.live_version
+export function contestSources(db:SqlStorage,user:string):ContestSource[]{
+  const own=db.exec<{project:string;slug:string;contents:string}>(`SELECT p.id project,p.slug,r.contents FROM projects p JOIN revisions r ON r.project=p.id AND r.version=p.live_version
     WHERE p.owner=? AND p.visibility IS NOT NULL AND p.slug IS NOT NULL AND NOT EXISTS(SELECT 1 FROM blocked_games b WHERE b.project=p.id)
     ORDER BY r.version DESC LIMIT 100`,user).toArray()
-  const bought=db.exec<{offer:string;by:string;contents:string}>(`SELECT o.id offer,p.owner by,r.contents FROM lab_order t JOIN lab_offer o ON o.id=t.offer
-    JOIN projects p ON p.id=o.project JOIN revisions r ON r.project=p.id AND r.version=o.version
-    WHERE t.buyer=? AND o.kind='contest' AND ${heldLicence} AND NOT EXISTS(SELECT 1 FROM blocked_games b WHERE b.project=o.project) ORDER BY t.created DESC LIMIT 100`,user).toArray()
-  const read=(contents:string)=>JSON.parse(contents) as {title:string;config:GameConfig}
+  const bought=db.exec<{offer:string;play:string}>('SELECT offer,play FROM contest_licences WHERE buyer=? AND ended=0 AND taken=0 ORDER BY created DESC LIMIT 100',user).toArray()
   return [
-    ...own.flatMap(r=>{const g=read(r.contents);return contestReady(g.config)?[{kind:'own' as const,slug:r.slug,title:g.title}]:[]}),
-    ...bought.map(r=>({kind:'licence' as const,offer:r.offer,title:read(r.contents).title,by:r.by})),
+    ...own.flatMap(({project,slug,contents})=>{
+      const {title,config}=JSON.parse(contents) as {title:string;config:GameConfig}
+      return contestReady(config)?[{kind:'own' as const,project,slug,title}]:[]
+    }),
+    ...bought.map(({offer,play})=>{const {title,by}=JSON.parse(play) as Play;return {kind:'licence' as const,offer,title,by:by??''}}),
   ]
 }
 function readGame(value:unknown):ContestGame{
-  const o=value as {kind?:unknown;spec?:unknown;slug?:unknown;offer?:unknown}|null
+  const o=value as {kind?:unknown;spec?:unknown;project?:unknown;offer?:unknown}|null
   if(o&&o.kind==='kit')return {kind:'kit',spec:cleanSpec(o.spec)}
-  if(o&&o.kind==='own'&&typeof o.slug==='string'&&/^[a-z0-9-]{1,64}$/.test(o.slug))return {kind:'own',slug:o.slug}
+  if(o&&o.kind==='own'&&typeof o.project==='string'&&/^[a-z0-9-]{1,64}$/.test(o.project))return {kind:'own',project:o.project}
   if(o&&o.kind==='licence'&&typeof o.offer==='string'&&/^[\w-]{1,64}$/.test(o.offer))return {kind:'licence',offer:o.offer}
   throw new Error('Choose a game for the contest.')
 }
@@ -270,10 +323,12 @@ const contest=(row:Row,now:number):Contest=>{
   return {id:row.id,slug:row.slug,status:statusOf(row,settings,now),settings,game:JSON.parse(row.game) as ContestGame,
     updated:row.updated,published:row.published,closed:row.closed,held:!!row.held,title:(JSON.parse(row.play) as Play).title}
 }
-const live='published IS NOT NULL AND closed IS NULL AND ends>?'
 export function organise(db:SqlStorage,user:string,body:Record<string,unknown>,now:number,plan:ContestPlan):Response{
   const {action,id}=body
-  const usage=()=>({plan,live:count(db,`SELECT count(*) n FROM campaigns WHERE owner=? AND ${live}`,user,now)})
+  const usage=()=>({plan,live:count(db,`SELECT count(*) n FROM campaigns c WHERE owner=? AND closed IS NULL AND ends>? AND ${contestOpen}`,user,now)})
+  // Every contest keeps a copy of its game, so old ones have to make room.
+  const crowded=()=>count(db,'SELECT count(*) n FROM campaigns WHERE owner=? AND published IS NULL',user)>=contestLimits.drafts?'Delete an old draft first.':
+    count(db,'SELECT count(*) n FROM campaigns WHERE owner=?',user)>=contestLimits.total?'You have '+contestLimits.total+' contests. Download the results of an old one and delete it first.':''
   if(action==='list'){
     const rows=db.exec<Row&{players:number;rounds:number}>(`SELECT c.*,(SELECT count(*) FROM campaign_entries WHERE campaign=c.id) players,
       (SELECT coalesce(sum(finishes),0) FROM campaign_days WHERE campaign=c.id) rounds FROM campaigns c WHERE c.owner=? ORDER BY c.updated DESC LIMIT 200`,user).toArray()
@@ -285,7 +340,7 @@ export function organise(db:SqlStorage,user:string,body:Record<string,unknown>,n
   const row=typeof id==='string'?db.exec<Row>('SELECT * FROM campaigns WHERE id=? AND owner=?',id,user).toArray()[0]:undefined
   if(id!==undefined&&!row)return fail(404,'Contest not found.')
   if(action==='save'){
-    let settings,game,play
+    let settings,game,taken
     const isLive=!!row&&row.published!==null
     try{
       settings=cleanSettings(body.settings,now,!isLive)
@@ -293,20 +348,21 @@ export function organise(db:SqlStorage,user:string,body:Record<string,unknown>,n
         const before=JSON.parse(row.settings) as ContestSettings
         if(row.closed!==null||now>=before.closes)return fail(409,'This contest has ended. Duplicate it to run it again.')
         if(!liveChange(before,settings))return fail(409,'After publishing you can change only the introduction, contact, privacy link, button and a later closing time.')
-      }else{game=readGame(body.game);play=snapshot(db,user,game)}
+      }else{game=readGame(body.game);taken=snapshot(db,user,game)}
     }catch(e){return fail(400,(e as Error).message)}
     const risk=contestRisk(settings,...(game?.kind==='kit'?[game.spec.title,game.spec.brand,...game.spec.questions.flatMap(q=>[q.q,...q.a])]:[]))
     if(risk)return fail(422,risk)
     if(row){
       if(body.updated!==row.updated)return fail(409,'This contest was changed in another tab. Reload it before saving.')
       const updated=Math.max(now,row.updated+1)
-      db.exec('UPDATE campaigns SET settings=?,game=?,play=?,updated=?,ends=? WHERE id=?',JSON.stringify(settings),game?JSON.stringify(game):row.game,
-        play?JSON.stringify(play):row.play,updated,settings.closes,row.id)
+      db.exec('UPDATE campaigns SET settings=?,updated=?,ends=? WHERE id=?',JSON.stringify(settings),updated,settings.closes,row.id)
+      if(taken)db.exec('UPDATE campaigns SET game=?,play=?,source=?,taken=0 WHERE id=?',JSON.stringify(game),JSON.stringify(taken.play),taken.source,row.id)
     }else{
-      if(count(db,'SELECT count(*) n FROM campaigns WHERE owner=? AND published IS NULL',user)>=contestLimits.drafts)return fail(409,'Delete an old draft first.')
+      const full=crowded()
+      if(full)return fail(409,full)
       const fresh=crypto.randomUUID()
-      db.exec('INSERT INTO campaigns(id,owner,slug,settings,game,play,created,updated,ends) VALUES(?,?,?,?,?,?,?,?,?)',fresh,user,address(db,settings.name),
-        JSON.stringify(settings),JSON.stringify(game),JSON.stringify(play),now,now,settings.closes)
+      db.exec('INSERT INTO campaigns(id,owner,slug,settings,game,play,created,updated,ends,source) VALUES(?,?,?,?,?,?,?,?,?,?)',fresh,user,address(db,settings.name),
+        JSON.stringify(settings),JSON.stringify(game),JSON.stringify(taken!.play),now,now,settings.closes,taken!.source)
       return Response.json({contest:contest(db.exec<Row>('SELECT * FROM campaigns WHERE id=?',fresh).one(),now)})
     }
     return Response.json({contest:contest(db.exec<Row>('SELECT * FROM campaigns WHERE id=?',row.id).one(),now)})
@@ -320,16 +376,19 @@ export function organise(db:SqlStorage,user:string,body:Record<string,unknown>,n
   }
   if(action==='publish'){
     if(row.published!==null)return fail(409,'This contest is already published.')
+    // Prize and rules are fixed from here on, so publish only what the organiser is looking at.
+    if(body.updated!==row.updated)return fail(409,'This contest was changed in another tab. Reload it before publishing.')
     if(usage().live>=plan.live)return fail(409,`Your ${plan.name} plan runs ${plan.live===1?'one contest':plan.live+' contests'} at a time. End one or choose a larger plan.`)
-    let play
+    let taken
     try{
       cleanSettings(settings,now,false)
       // Take the game again so the published version matches what the organiser sees now.
-      play=snapshot(db,user,JSON.parse(row.game) as ContestGame)
+      taken=snapshot(db,user,JSON.parse(row.game) as ContestGame)
     }catch(e){return fail(400,(e as Error).message)}
     const slug=/^contest-[a-z0-9]{5}$/.test(row.slug)?address(db,settings.name):row.slug
-    db.exec('UPDATE campaigns SET published=?,updated=?,play=?,slug=? WHERE id=?',now,Math.max(now,row.updated+1),JSON.stringify(play),slug,row.id)
-    for(const asset of new Set(Object.values(play.artwork??{})))db.exec('INSERT OR IGNORE INTO campaign_art VALUES(?,?)',row.id,asset)
+    db.exec('UPDATE campaigns SET published=?,updated=?,play=?,slug=?,source=?,taken=0,promised=? WHERE id=?',now,Math.max(now,row.updated+1),JSON.stringify(taken.play),slug,
+      taken.source,settings.closes,row.id)
+    for(const asset of new Set(Object.values(taken.play.artwork??{})))db.exec('INSERT OR IGNORE INTO campaign_art VALUES(?,?)',row.id,asset)
     return Response.json({contest:contest(db.exec<Row>('SELECT * FROM campaigns WHERE id=?',row.id).one(),now)})
   }
   if(action==='end'){
@@ -338,11 +397,12 @@ export function organise(db:SqlStorage,user:string,body:Record<string,unknown>,n
     return Response.json({contest:contest(db.exec<Row>('SELECT * FROM campaigns WHERE id=?',row.id).one(),now)})
   }
   if(action==='duplicate'){
-    if(count(db,'SELECT count(*) n FROM campaigns WHERE owner=? AND published IS NULL',user)>=contestLimits.drafts)return fail(409,'Delete an old draft first.')
+    const full=crowded()
+    if(full)return fail(409,full)
     const fresh=crypto.randomUUID(),opens=Math.ceil(now/3600000)*3600000
     const next={...settings,opens,closes:opens+(settings.closes-settings.opens)}
-    db.exec('INSERT INTO campaigns(id,owner,slug,settings,game,play,created,updated,ends) VALUES(?,?,?,?,?,?,?,?,?)',fresh,user,address(db,settings.name),
-      JSON.stringify(next),row.game,row.play,now,now,next.closes)
+    db.exec('INSERT INTO campaigns(id,owner,slug,settings,game,play,created,updated,ends,source,taken) VALUES(?,?,?,?,?,?,?,?,?,?,?)',fresh,user,address(db,settings.name),
+      JSON.stringify(next),row.game,row.play,now,now,next.closes,row.source,row.taken)
     return Response.json({contest:contest(db.exec<Row>('SELECT * FROM campaigns WHERE id=?',fresh).one(),now)})
   }
   if(action==='delete'){

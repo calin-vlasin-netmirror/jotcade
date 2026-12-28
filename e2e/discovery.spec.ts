@@ -39,6 +39,7 @@ test.beforeEach(async({page})=>{
       '/api/player/session':{player:{username:'hero',id:'fixture',creator:false,avatar:0}},
       '/api/player/discover':feed,
       '/api/explore':catalog,
+      '/api/explore/mia':{games:games.filter(game=>game.creator==='mia')},
     }
     if(route.request().method()==='POST'&&url.pathname!=='/api/player/discover')return route.abort()
     return replies[url.pathname]?route.fulfill({json:replies[url.pathname]}):route.abort()

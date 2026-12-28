@@ -87,9 +87,9 @@ function Editor({id}:{id:KitId}){
             hosted&&!project&&<button className="primary" disabled={!!busy||!!problem} onClick={()=>{
               if(!sendToStudio(cleanSpec(spec)))setError('Your browser blocked the transfer to Studio. Allow site storage and try again.')
             }}><PencilLine/>Open in Studio</button>}
-          {commerce&&!project&&<a className="outline" href={'/campaigns/new?kit='+id} onClick={()=>{
+          {commerce&&!project&&(problem?<button className="outline" disabled><Trophy/>Use in a contest</button>:<a className="outline" href={'/campaigns/new?kit='+id} onClick={()=>{
             try{sessionStorage.setItem('jotcade.contest.kit',JSON.stringify(spec))}catch{/* The contest starts from the default options. */}
-          }}><Trophy/>Use in a contest</a>}
+          }}><Trophy/>Use in a contest</a>)}
           {hosted&&<button className="outline" disabled={!!busy||!!problem} onClick={()=>void download()}>
             {busy==='file'?<LoaderCircle className="spin"/>:<Download/>}Download as a web page</button>}
         </div>

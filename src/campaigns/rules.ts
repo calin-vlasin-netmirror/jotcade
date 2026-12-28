@@ -1,6 +1,8 @@
-import {when} from './words'
 import {keepDays,type ContestSettings} from './spec'
 
+// Rules are read long after they were written, so the year is always there.
+const when=(at:number,language:ContestSettings['language'])=>new Date(at).toLocaleString(language==='ro'?'ro-RO':'en-GB',
+  {day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})
 /** Starting text for the rules. The organiser remains responsible for them. */
 export function rulesTemplate(s:ContestSettings){
   const who=s.organiser||(s.language==='ro'?'Organizatorul':'The organiser')
@@ -27,3 +29,13 @@ export function rulesTemplate(s:ContestSettings){
     `8. Personal data: names${s.email==='none'?'':', email addresses'} and scores are used only for this contest and deleted ${keepDays} days after it closes.`,
   ].join('\n')
 }
+
+/** The line of the template that names the contest dates. */
+export const datesLine=(s:ContestSettings)=>rulesTemplate(s).split('\n')[1]
+const dated=/^2\. (?:Dates: from |Perioada: de la ).*$/m
+/** True when the rules came from the template and name other dates than the contest. */
+export function staleDates(s:ContestSettings){
+  const line=dated.exec(s.rules)?.[0]
+  return line!==undefined&&line!==datesLine(s)
+}
+export const withDates=(s:ContestSettings):ContestSettings=>staleDates(s)?{...s,rules:s.rules.replace(dated,()=>datesLine(s))}:s

@@ -5,6 +5,7 @@ import { api } from './projects'
 import { EmailField, PasswordField, UsernameField } from './AuthFields'
 import {templateRoute} from './artKits'
 import {remixLink} from './remixLink'
+import {creatorRoute} from './creatorRoute'
 import './hosted-auth.css'
 
 type Options = { email: boolean; google: boolean }
@@ -31,7 +32,7 @@ export function Account({ initial, close, done, player = false }: {
     byEmail ? (sent ? 'Resend verification email' : 'Send verification email') :
       signup ? 'Create account' : 'Log in'
   const fullPath=location.pathname+location.search
-  const path = !player&&(templateRoute(fullPath)||remixLink(fullPath))?fullPath:location.pathname.startsWith('/play/u/') ? '/dashboard' : location.pathname
+  const path = !player&&(templateRoute(fullPath)||remixLink(fullPath)||creatorRoute(fullPath))?fullPath:location.pathname.startsWith('/play/u/') ? '/dashboard' : location.pathname
   const google = (player ? '/api/auth/google' : '/api/creator/google') + '?return=' + encodeURIComponent(path)
 
   useEffect(() => {

@@ -40,7 +40,10 @@ import {verifiedFinish} from './discovery'
 import {recordFinish} from './insights'
 import {opening,finishSample} from './experiments'
 import {trackRepeat} from './safety'
-type Limit = (bucket:string, max:number, ttl:number) => boolean
+type Limit = (bucket:string, max:number, ttl:number, cost?:number) => boolean
+/** Characters of recorded controls that one visitor can have checked in a minute.
+ *  A replay costs as much as its length, whatever the number of requests. */
+export const replayBudget=480000
 export function handleReviews(db: SqlStorage, req: Request, username:string|null,
   slug:string, action:string|undefined, body:Record<string,unknown>, now:number, limited:Limit) {
   const post = req.method==='POST'
@@ -114,6 +117,8 @@ export function handleReviews(db: SqlStorage, req: Request, username:string|null
   if (!row || row.username!==username) return fail(403,'This round is unavailable.')
   // Never trust a submitted result, elapsed time, score, or a guest save. Verify
   // the final move against the published course and allow small network jitter.
+  const recorded=(body.checkpoint as {tape?:unknown}|null|undefined)?.tape
+  if (typeof recorded==='string' && limited('replay',replayBudget,60000,recorded.length)) return fail(429,'Too many requests. Try again later.')
   const course = builtin(slug) ?? resolveRelease(db,slug)
   // A signed-in player's last verified gate can also cut review verification
   // down to the final stage. Guests and divergent tapes get full verification.

@@ -77,7 +77,7 @@ test.describe('Staging previews', () => {
     await page.route(api, route => {
       const request = route.request()
       if (request.method() === 'GET') {
-        return route.fulfill({ json: { enabled: true, remaining: ++checks === 1 ? 0 : 30 } })
+        return route.fulfill({ json: { enabled: true, remaining: ++checks <= 2 ? 0 : 30 } })
       }
       requests.push({ key: request.headers()['idempotency-key'], prompt: request.postDataJSON().prompt })
       if (requests.length === 1) {
@@ -87,6 +87,8 @@ test.describe('Staging previews', () => {
         personalRemaining: 3, receipt: { tokens:870, costMicros:848 } } })
     })
     await page.goto(root)
+    // Home asks once for signed-in creators. Each opened dialog asks again.
+    await expect.poll(() => checks).toBe(1)
     const prompt = 'Make a fox double jump'
     await page.getByLabel('Game idea').fill(prompt)
     const open = page.getByRole('button', { name: 'Create game' })
@@ -94,7 +96,7 @@ test.describe('Staging previews', () => {
     await open.click()
     await expect(page.getByRole('button', {name:'Custom 2D'})).toHaveAttribute('aria-pressed','true')
     await page.getByRole('button', {name:'Runner',exact:true}).click()
-    await expect(page.getByRole('dialog')).toContainText('0 of 30 requests left today (UTC)')
+    await expect(page.getByRole('dialog')).toContainText('has 0 of 30 requests left today (UTC)')
     await expect(generate).toBeDisabled()
     await page.getByRole('button', { name: 'Close' }).click()
     await open.click()
@@ -108,7 +110,7 @@ test.describe('Staging previews', () => {
     await generate.click()
     await expect(page.getByText('Your AI runner')).toBeVisible()
     await expect(page.getByText('1 credit used · 3 left today · Est. $0.000848')).toBeVisible()
-    expect(checks).toBe(2)
+    expect(checks).toBe(3)
     expect(requests.map(request => request.prompt)).toEqual([prompt, prompt])
     for (const request of requests) {
       expect(request.key).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i)

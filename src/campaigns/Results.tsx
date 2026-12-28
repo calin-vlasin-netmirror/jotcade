@@ -13,6 +13,7 @@ import {resultsCsv} from './csv'
 import {DateField,OpenFields} from './Editor'
 import {act,statusNames,type Detail} from './Organiser'
 import {keepDays,type Contest,type ContestDay,type ContestEntry} from './spec'
+import {staleDates,withDates} from './rules'
 import {when} from './words'
 
 const totals=(days:ContestDay[])=>days.reduce((sum,d)=>({views:sum.views+d.views,starts:sum.starts+d.starts,finishes:sum.finishes+d.finishes,entries:sum.entries+d.entries,clicks:sum.clicks+d.clicks}),
@@ -23,7 +24,7 @@ export function Results({detail:{contest,days,reports,plan},update,reload}:{deta
   const [settings,setSettings]=useState(contest.settings)
   const [busy,setBusy]=useState(false)
   const url=location.origin+'/c/'+contest.slug
-  const frame=`<iframe src="${location.origin}/embed/c/${contest.slug}" title="${contest.settings.name.replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" style="width:100%;height:900px;border:0" allow="fullscreen; gamepad; clipboard-write"></iframe>`
+  const frame=`<iframe src="${location.origin}/embed/c/${contest.slug}" title="${contest.settings.name.replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" style="width:100%;height:900px;border:0" allow="fullscreen; gamepad; clipboard-write; web-share"></iframe>`
   const sum=totals(days),running=contest.status!=='ended'
   const copy=(text:string,name:string)=>navigator.clipboard.writeText(text).then(()=>setNote(name+' copied.'),()=>setError('Copying is blocked here. Select the text instead.'))
   async function run(action:string,more:object={}){
@@ -32,7 +33,12 @@ export function Results({detail:{contest,days,reports,plan},update,reload}:{deta
     try{
       const r=await act<{contest?:Contest}>(action,{id:contest.id,...more})
       if(action==='delete')location.assign('/campaigns/mine')
-      else if(action==='duplicate')location.assign('/campaigns/'+r.contest!.id)
+      else if(action==='duplicate'){
+        // The copy has new dates, so the date line of the rules template moves with them.
+        const {id,updated,settings,game}=r.contest!
+        if(staleDates(settings))await act('save',{id,updated,settings:withDates(settings),game}).catch(()=>{/* The editor points out the old dates. */})
+        location.assign('/campaigns/'+id)
+      }
       else if(r.contest){update(r.contest);setSettings(r.contest.settings);setNote(action==='save'?'Changes saved.':'The contest is closed.')}
     }catch(e){setError((e as Error).message)}
     setBusy(false)

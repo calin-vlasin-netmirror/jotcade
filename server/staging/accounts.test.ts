@@ -848,6 +848,16 @@ test('the server checks public source, elapsed time, replay, ticket, browser and
   expect((await send(reviewPath, vote(), player)).status).toBe(201)
 }, 15000)
 
+test('one guest cannot keep the server busy with long recordings that never finish', async () => {
+  const { send, start, age } = reviewFixture()
+  const { browser, finish } = await start()
+  await age(10)
+  // The largest upload costs as much as minutes of normal play, whatever its content.
+  const tape = '0'.repeat(180000), answers: number[] = []
+  for (let i = 0; i < 3; i++) answers.push((await send(reviewPath + '/finish', { ...finish, checkpoint: { ...finish.checkpoint, tape } }, browser)).status)
+  expect(answers).toEqual([400, 400, 429])
+}, 15000)
+
 test('both unfinished round tickets and completed guest claims expire', async () => {
   const { send, signIn, read, start, age } = reviewFixture()
   const pending = await start()

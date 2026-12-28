@@ -5,6 +5,7 @@ import { paintCover } from './world-render'
 import { createFree } from '../creative/free/game'
 import type { Artwork } from '../artwork'
 import { loadArtwork } from '../loadArtwork'
+import type { Locale } from '../creative/free/rewards'
 
 // Loading a gallery can resolve dozens of lazy imports in the same task.
 // Limit GPU setup and readback to one new Creative cover per animation frame.
@@ -25,11 +26,12 @@ function paintNext(){
   else painting=false
 }
 
-export function WorldArt({spec,artwork}:{spec:WorldSpec;artwork?:Artwork}){
+/** `language` sets the words inside the picture when a page has its own language. */
+export function WorldArt({spec,artwork,language}:{spec:WorldSpec;artwork?:Artwork;language?:Locale}){
   if(spec.arena)return <ArenaCover spec={spec.arena}/>
-  return <LegacyArt spec={spec} artwork={artwork}/>
+  return <LegacyArt spec={spec} artwork={artwork} language={language}/>
 }
-function LegacyArt({spec,artwork}:{spec:WorldSpec;artwork?:Artwork}){
+function LegacyArt({spec,artwork,language}:{spec:WorldSpec;artwork?:Artwork;language?:Locale}){
   const canvas=useRef<HTMLCanvasElement>(null)
   const [unavailable,setUnavailable]=useState<WorldSpec>()
   useEffect(()=>{
@@ -47,7 +49,7 @@ function LegacyArt({spec,artwork}:{spec:WorldSpec;artwork?:Artwork}){
           if(cancelled)return
           cancelCover=queueCover(()=>{
             try{
-              const frame=localizedFrame(createFree(project).frame(),preference())
+              const frame=localizedFrame(createFree(project).frame(),language??preference())
               const view=freeRenderer(node,format,true,images,project)
               try{view.draw(frame)}finally{view.dispose()}
             }catch{setUnavailable(spec)}
@@ -82,7 +84,7 @@ function LegacyArt({spec,artwork}:{spec:WorldSpec;artwork?:Artwork}){
     },{rootMargin:'200px'})
     watcher.observe(node)
     return ()=>{cancel();watcher.disconnect()}
-  },[spec,artwork])
+  },[spec,artwork,language])
   return <div aria-hidden="true" className="world-art">
     <canvas key={JSON.stringify(artwork)} ref={canvas} width={800} height={spec.creative?.format?450:480} data-testid={spec.scene3d||spec.creative?'scene-poster':undefined}
       style={{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'cover',imageRendering:spec.scene3d||spec.creative||spec.style?'auto':'pixelated'}}/>

@@ -1,10 +1,10 @@
 import {useEffect,useMemo,useState} from 'react'
 import {CircleAlert,Save,Send} from 'lucide-react'
-import {kitIds,kitLimits,kits,starterSpec,cleanSpec,type KitSpec} from '../kits'
+import {kitIds,kitLimits,kits,starterSpec,cleanSpec,type KitId,type KitSpec} from '../kits'
 import {KitOptions} from '../kits/KitOptions'
 import {KitPreview} from '../kits/KitPreview'
 import {cleanSettings,contestLimits,contestRisk,startingSettings,type Contest,type ContestGame,type ContestSettings,type ContestSource} from './spec'
-import {rulesTemplate} from './rules'
+import {datesLine,rulesTemplate,staleDates,withDates} from './rules'
 import {act,type Usage} from './Organiser'
 import '../kits/kits.css'
 
@@ -44,7 +44,7 @@ function firstKit():KitSpec{
   }catch{/* Start from the defaults. */}
   return starterSpec(id)
 }
-const sourceKey=(g:ContestGame|ContestSource)=>g.kind==='own'?'own:'+g.slug:g.kind==='licence'?'licence:'+g.offer:'kit'
+const sourceKey=(g:ContestGame|ContestSource)=>g.kind==='own'?'own:'+g.project:g.kind==='licence'?'licence:'+g.offer:'kit'
 
 export function Editor({contest,usage,sources,update}:{contest?:Contest;usage:Usage;sources:ContestSource[];update:(c:Contest)=>void}){
   const [settings,setSettings]=useState(()=>contest?.settings??startingSettings(Date.now(),navigator.language.startsWith('ro')?'ro':'en'))
@@ -52,15 +52,18 @@ export function Editor({contest,usage,sources,update}:{contest?:Contest;usage:Us
     const offer=new URLSearchParams(location.search).get('licence')
     return contest?.game??(sources.some(x=>x.kind==='licence'&&x.offer===offer)?{kind:'licence',offer:offer!}:{kind:'kit',spec:firstKit()})
   })
-  const [kit,keepKit]=useState<KitSpec>(()=>game.kind==='kit'?game.spec:firstKit())
+  const [kit,setKit]=useState<KitSpec>(()=>game.kind==='kit'?game.spec:firstKit())
+  // Questions and options of every format tried here, so looking at another one loses nothing.
+  const [kept,remember]=useState<Partial<Record<KitId,KitSpec>>>({})
+  const keepKit=(spec:KitSpec)=>{setKit(spec);remember(k=>({...k,[kit.kit]:kit,[spec.kit]:spec}))}
   const [busy,setBusy]=useState('')
   const [error,setError]=useState('')
   const [saved,setSaved]=useState(()=>contest?JSON.stringify([contest.settings,contest.game]):'')
   const set:Set=part=>{
     setSettings(s=>{
       const next={...s,...part}
-      // An untouched template follows the dates, prize and contact.
-      if(part.rules===undefined&&s.rules&&s.rules===rulesTemplate(s))next.rules=rulesTemplate(next)
+      // An untouched template follows the dates, prize and contact. An edited one still follows the dates.
+      if(part.rules===undefined&&s.rules)next.rules=s.rules===rulesTemplate(s)?rulesTemplate(next):s.rules.replace(datesLine(s),()=>datesLine(next))
       return next
     })
     // The game shows the organiser until a different name is typed there.
@@ -93,18 +96,17 @@ export function Editor({contest,usage,sources,update}:{contest?:Contest;usage:Us
     setBusy(publish?'publish':'save');setError('')
     try{
       const body={settings,game,...(contest&&{id:contest.id,updated:contest.updated})}
-      let next=dirty||!contest?(await act<{contest:Contest}>('save',body)).contest:contest
+      const next=dirty||!contest?(await act<{contest:Contest}>('save',body)).contest:contest
       setSaved(JSON.stringify([settings,game]))
-      if(publish)try{next=(await act<{contest:Contest}>('publish',{id:next.id})).contest}catch(e){
-        // The draft is safe even when publishing is refused.
-        if(contest)update(next)
-        throw e
-      }
-      // Let the unload warning go away before a new contest gets its own address.
-      setTimeout(()=>update(next),0)
+      // The draft is safe even when publishing is refused.
+      update(next)
+      if(publish)update((await act<{contest:Contest}>('publish',{id:next.id,updated:next.updated}).catch((e:Error)=>{
+        throw new Error(e.message+' Your draft is saved.')
+      })).contest)
     }catch(e){setError((e as Error).message)}
     setBusy('')
   }
+  const source=game.kind==='kit'?undefined:sources.find(x=>sourceKey(x)===sourceKey(game))
   const s=settings,full=usage.live>=usage.plan.live
   return <>
     <section className="site-hero contest-hero"><h1>{contest?s.name||'Untitled contest':'New contest'}</h1>
@@ -115,8 +117,8 @@ export function Editor({contest,usage,sources,update}:{contest?:Contest;usage:Us
           <label className="field"><span className="form-label">Game to play</span>
             <select value={game.kind==='kit'?'kit:'+game.spec.kit:sourceKey(game)} onChange={e=>{
               const [kind,id]=e.target.value.split(/:(.*)/)
-              if(kind==='kit')changeKit(kit.kit===id?kit:{...starterSpec(kitIds.find(k=>k===id)!),look:kit.look,brand:kit.brand})
-              else setGame(kind==='own'?{kind:'own',slug:id}:{kind:'licence',offer:id})
+              if(kind==='kit')changeKit(kit.kit===id?kit:{...(kept[id as KitId]??starterSpec(id as KitId)),look:kit.look,brand:kit.brand})
+              else setGame(kind==='own'?{kind:'own',project:id}:{kind:'licence',offer:id})
             }}>
               <optgroup label="Formats">{kits.map(k=><option key={k.id} value={'kit:'+k.id}>{k.name}</option>)}</optgroup>
               {(['own','licence'] as const).map(kind=>sources.some(x=>x.kind===kind)&&<optgroup key={kind} label={kind==='own'?'My published games':'Licensed on the market'}>
@@ -160,6 +162,7 @@ export function Editor({contest,usage,sources,update}:{contest?:Contest;usage:Us
         <section className="site-panel form"><h2>4. Rules</h2>
           <label className="field"><span className="form-label">Rules players must accept</span>
             <textarea className="contest-rules-text" value={s.rules} maxLength={contestLimits.rules} onChange={e=>set({rules:e.target.value})}/></label>
+          {staleDates(s)&&<p className="contest-todo"><CircleAlert aria-hidden/><span>The dates in the rules differ from the dates above. <button type="button" className="outline" onClick={()=>set({rules:withDates(s).rules})}>Use the contest dates</button></span></p>}
           <div className="site-actions"><button type="button" className="outline" onClick={()=>{
             if(!s.rules.trim()||confirm('Replace the current rules with the template?'))set({rules:rulesTemplate(s)})
           }}>Fill in a template</button></div>
@@ -180,8 +183,8 @@ export function Editor({contest,usage,sources,update}:{contest?:Contest;usage:Us
         </div>
       </form>
       <aside className="kit-stage">{game.kind==='kit'?<KitPreview spec={game.spec}/>:
-        <div className="site-panel"><h3>{sources.find(x=>sourceKey(x)===sourceKey(game))?.title??'Selected game'}</h3>
-          <p className="site-note">{game.kind==='own'?<a href={'/play/'+game.slug} target="_blank" rel="noopener">Play the published version</a>:'Included in your contest licence.'}</p></div>}
+        <div className="site-panel"><h3>{source?.title??'This game is not available any more'}</h3>
+          <p className="site-note">{source?.kind==='own'?<a href={'/play/'+source.slug} target="_blank" rel="noopener">Play the published version</a>:source?'Included in your contest licence.':'Choose another game before you save or publish.'}</p></div>}
         <p className="site-note">Players see this game with your contest name, prize and leaderboard around it.</p></aside>
     </div>
   </>

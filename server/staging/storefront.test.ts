@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {buildSync} from 'esbuild'
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare'
 import {afterAll,beforeAll,expect,test} from 'vitest'
@@ -17,6 +18,7 @@ beforeAll(async()=>{
       async fetch(req){
         const path=new URL(req.url).pathname
         if(path==='/test/sql')return Response.json(this.db.exec((await req.json()).sql).toArray())
+        if(path==='/test/alarm')return Response.json(await this.state.storage.getAlarm())
         if(path==='/test/flags')return Response.json(contestFlags(this.db))
         if(path==='/test/resolve'){const {id,close}=await req.json();return Response.json(resolveContest(this.db,id,close,Date.now()))}
         return super.fetch(req)
@@ -37,7 +39,7 @@ function fixture(){
     headers:{'Content-Type':'application/json','X-Visitor':'192.0.2.1',Cookie:cookie},...(body===undefined?{}:{method:'POST',body:JSON.stringify(body)})})
   const json=async<T,>(r:Promise<{status:number;json():Promise<unknown>}>,status=200)=>{
     const response=await r,data=await response.json()
-    expect({status:response.status,data}).toMatchObject({status})
+    expect(response.status,JSON.stringify(data).slice(0,300)).toBe(status)
     return data as T
   }
   const signIn=async(username:string)=>{
@@ -45,18 +47,28 @@ function fixture(){
     expect(r.status).toBe(200)
     return r.headers.get('Set-Cookie')!.split(';')[0]
   }
-  const publish=async(cookie:string,kit:Kit='catch',title='Berry Basket')=>{
-    const draft={title,description:'Catch the falling fruit.',prompt:'PRIVATE NOTE',config:creativeWorld(buildKit({...starterSpec(kit),title}))}
+  const publish=async(cookie:string,kit:Kit='catch',title='Berry Basket',more:object={},visibility='public')=>{
+    const draft={title,description:'Catch the falling fruit.',prompt:'PRIVATE NOTE',config:creativeWorld(buildKit({...starterSpec(kit),title})),...more}
     const {game}=await json<{game:{id:string;version:number}}>(send('games',{draft},cookie))
-    await json(send('games/'+game.id+'/publish',{version:game.version,visibility:'public'},cookie))
+    await json(send('games/'+game.id+'/publish',{version:game.version,visibility},cookie))
     return {id:game.id,version:game.version}
+  }
+  const manage=async(cookie:string,id:string,action:'trash'|'delete')=>{
+    const {games,trash}=await json<Record<'games'|'trash',{id:string;token:string}[]>>(send('games/manage',undefined,cookie))
+    await json(send('games/manage',{action,targets:[{id,token:[...games,...trash].find(g=>g.id===id)!.token}],...(action==='delete'&&{confirm:'DELETE'})},cookie))
+  }
+  const settings={...startingSettings(Date.now()-3600000),name:'Berry Week',organiser:'Corner Shop',rules:'The best score wins when the contest closes.',contact:'hello@example.com'}
+  const run=async(cookie:string,game:object)=>{
+    const {contest}=await json<{contest:Contest}>(send('campaigns',{action:'save',settings,game},cookie))
+    return (await json<{contest:Contest}>(send('campaigns',{action:'publish',id:contest.id,updated:contest.updated},cookie))).contest
   }
   const store=<T=unknown,>(cookie:string,body:object,status=200)=>json<T>(send('games/exchange',body,cookie),status)
   const list=(cookie:string,game:{id:string;version:number},kind:string,price=0,status=200)=>
     store(cookie,{action:'list',id:game.id,version:game.version,kind,price,license:true},status)
   const market=(more:object={})=>json<MarketPage>(send('market',more))
   const sql=<T=object,>(text:string)=>json<T[]>(send('/test/sql',{sql:text}))
-  return {send,json,signIn,publish,store,list,market,sql}
+  const status=async(path:string)=>(await send(path)).status
+  return {send,json,signIn,publish,manage,run,store,list,market,sql,status}
 }
 
 test('anyone can browse, filter, sort and open products without an account or a trace',async()=>{
@@ -133,7 +145,7 @@ test('a contest licence runs a contest until it is refunded, and reports reach t
   const {sources}=await json<{sources:ContestSource[]}>(send('campaigns',{action:'list'},bari))
   expect(sources).toEqual([{kind:'licence',offer:id,title:'Berry Basket',by:'alba'}])
   const {contest}=await json<{contest:Contest}>(save())
-  await json(send('campaigns',{action:'publish',id:contest.id},bari))
+  await json(send('campaigns',{action:'publish',id:contest.id,updated:contest.updated},bari))
   // A creator who stops selling does not end a licence that was already sold.
   await store(alba,{action:'hide',id})
   const status=async()=>(await send('c/'+contest.slug)).status
@@ -162,7 +174,7 @@ test('an administrator can close a reported contest while the organiser keeps th
   const owner=await signIn('organiser')
   const settings={...startingSettings(Date.now()-3600000),name:'Catch Day',organiser:'Corner Shop',rules:'The best score wins when the contest closes.',contact:'hello@example.com'}
   const {contest}=await json<{contest:Contest}>(send('campaigns',{action:'save',settings,game:{kind:'kit',spec:starterSpec('catch')}},owner))
-  await json(send('campaigns',{action:'publish',id:contest.id},owner))
+  await json(send('campaigns',{action:'publish',id:contest.id,updated:contest.updated},owner))
   await json(send('c/'+contest.slug,{action:'report',reason:'This pretends to be another company.'}))
   expect(await json(send('/test/resolve',{id:contest.id,close:true}))).toBe(true)
   expect(await json(send('/test/resolve',{id:contest.id,close:true}))).toBe(false)
@@ -170,4 +182,93 @@ test('an administrator can close a reported contest while the organiser keeps th
   expect((await send('c/'+contest.slug,{action:'start'})).status).toBe(404)
   expect(await json(send('campaigns',{action:'get',id:contest.id},owner))).toMatchObject({contest:{held:true,status:'ended'}})
   await json(send('campaigns',{action:'results',id:contest.id},owner))
+},60000)
+
+const block=(id:string)=>`INSERT INTO blocked_games SELECT id,visibility,live_version FROM projects WHERE id='${id}'`
+test('blocking a game takes its contests and pictures down for good, whatever the creator does next',async()=>{
+  const {json,send,signIn,publish,manage,run,sql,status}=fixture()
+  const alba=await signIn('alba'),asset=crypto.randomUUID()
+  await sql(`INSERT INTO art_assets VALUES('${asset}','alba','background','sky','x',1,0)`)
+  await sql(`INSERT INTO art_chunks VALUES('${asset}',0,x'00')`)
+  const act=(game:{id:string},action:string,body:object={})=>json(send('games/'+game.id+'/'+action,body,alba))
+  const steps:Record<string,(game:{id:string;version:number})=>Promise<unknown>>={
+    unpublish:g=>act(g,'unpublish',{version:g.version}),
+    trash:g=>manage(alba,g.id,'trash'),
+    delete:async g=>{await manage(alba,g.id,'trash');await manage(alba,g.id,'delete')},
+  }
+  for(const [name,step] of Object.entries(steps)){
+    const game=await publish(alba,'catch','Game '+name,{artwork:{background:asset}})
+    const contest=await run(alba,{kind:'own',project:game.id})
+    expect([await status('c/'+contest.slug),await status('artwork/'+asset)]).toEqual([200,200])
+    await sql(block(game.id))
+    expect([await status('c/'+contest.slug),await status('artwork/'+asset)],name).toEqual([404,404])
+    await step(game)
+    expect([await status('c/'+contest.slug),await status('artwork/'+asset)],name).toEqual([404,404])
+    if(name==='delete')expect(await sql('SELECT * FROM blocked_games WHERE project=\''+game.id+'\'')).toEqual([])
+    else{
+      // Only a restore by an administrator brings the contest back.
+      await sql(`DELETE FROM blocked_games WHERE project='${game.id}'`)
+      expect(await status('c/'+contest.slug),name).toBe(200)
+      await json(send('campaigns',{action:'end',id:contest.id},alba))
+      await json(send('campaigns',{action:'delete',id:contest.id},alba))
+    }
+  }
+  // An unlisted game can run a contest, and changing its address does not hide it from a block.
+  const hidden=await publish(alba,'snake','Quiet Snake',{},'unlisted')
+  const quiet=await run(alba,{kind:'own',project:hidden.id})
+  await act(hidden,'publish',{version:hidden.version,visibility:'public'})
+  expect(await status('c/'+quiet.slug)).toBe(200)
+  await sql(block(hidden.id))
+  expect(await status('c/'+quiet.slug)).toBe(404)
+  expect((await send('campaigns',{action:'save',settings:quiet.settings,game:quiet.game},alba)).status).toBe(400)
+  // Nobody can run a contest with another creator's project.
+  const bari=await signIn('bari'),other=await publish(bari)
+  expect((await send('campaigns',{action:'save',settings:quiet.settings,game:{kind:'own',project:other.id}},alba)).status).toBe(400)
+},60000)
+
+test('a paid contest licence survives the seller, but not a block of the game',async()=>{
+  const {json,send,signIn,publish,manage,run,store,list,market,sql,status}=fixture()
+  const alba=await signIn('alba'),bari=await signIn('bari')
+  const buy=async(title:string)=>{
+    const game=await publish(alba,'catch',title)
+    await list(alba,game,'contest',20)
+    const {id}=(await market({query:title})).items[0]
+    await store(bari,{action:'browse',focus:id})
+    await store(bari,{action:'buy',id,price:20})
+    return {game,offer:id,contest:await run(bari,{kind:'licence',offer:id})}
+  }
+  const sources=async()=>(await json<{sources:ContestSource[]}>(send('campaigns',{action:'list'},bari))).sources.map(s=>s.title)
+  const remove=async(game:{id:string})=>{await manage(alba,game.id,'trash');await manage(alba,game.id,'delete')}
+  const blocked=await buy('Blocked Berries')
+  await sql(block(blocked.game.id))
+  await remove(blocked.game)
+  // A contest that was taken down does not use up the plan of the buyer.
+  const kept=await buy('Kept Berries')
+  await remove(kept.game)
+  expect(await sql('SELECT * FROM lab_order')).toEqual([])
+  expect(await sources()).toEqual(['Kept Berries'])
+  expect([await status('c/'+kept.contest.slug),await status('c/'+blocked.contest.slug)]).toEqual([200,404])
+  await json(send('campaigns',{action:'end',id:kept.contest.id},bari))
+  // The buyer can start another contest with what they paid for. A blocked game cannot return this way.
+  await run(bari,{kind:'licence',offer:kept.offer})
+  expect((await send('campaigns',{action:'save',settings:kept.contest.settings,game:{kind:'licence',offer:blocked.offer}},bari)).status).toBe(400)
+},60000)
+
+test('players can remove themselves from a contest that was taken down, and closing one starts the deletion of personal data',async()=>{
+  const {json,send,signIn,run,sql,status}=fixture()
+  const owner=await signIn('organiser'),contest=await run(owner,{kind:'kit',spec:starterSpec('catch')})
+  await sql(`UPDATE campaigns SET settings=json_set(settings,'$.closes',${Date.now()+300*86400000}),ends=${Date.now()+300*86400000}`)
+  const player='q'.repeat(43)
+  await sql(`INSERT INTO campaign_entries(campaign,player,name,email,created) VALUES('${contest.id}','${createHash('sha256').update(player).digest('base64url')}','Ana','ana@example.com',1)`)
+  await json(send('c/'+contest.slug,{action:'report',reason:'This pretends to be another company.'}))
+  // The real administrator route, with the grant that two-factor sign-in would create.
+  await sql("INSERT INTO owner_account(id,username,sealed,counter) VALUES(1,'organiser','x',0)")
+  await sql("INSERT INTO owner_grants(session,expires) SELECT token,9e15 FROM sessions WHERE username='organiser'")
+  await json(send('admin',{action:'contestDecision',id:contest.id,hide:true,reason:'Impersonates a shop'},owner))
+  expect(await status('c/'+contest.slug)).toBe(404)
+  const alarm=await json<number>(send('/test/alarm',{}))
+  expect(alarm-Date.now()).toBeLessThan(91*86400000)
+  expect((await send('c/'+contest.slug,{action:'leave',player:'r'.repeat(43)})).status).toBe(404)
+  await json(send('c/'+contest.slug,{action:'leave',player}))
+  expect(await sql('SELECT * FROM campaign_entries')).toEqual([])
 },60000)

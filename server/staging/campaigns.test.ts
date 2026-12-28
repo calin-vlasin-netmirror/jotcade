@@ -31,6 +31,11 @@ beforeAll(async()=>{
           await super.alarm()
           return Response.json({alarm:await this.state.storage.getAlarm()})
         }
+        if(path==='/test/busy'){
+          // As if this network had already made that many requests of every kind.
+          this.db.exec('UPDATE attempts SET hits=?',(await req.json()).hits)
+          return Response.json({})
+        }
         if(path==='/test/raw')return Response.json(this.db.exec((await req.json()).sql).toArray())
         return super.fetch(req)
       }
@@ -71,7 +76,7 @@ function fixture(){
     (await json<{contest:Contest}>(send('campaigns',{action:'save',settings:settings(more),game},cookie))).contest
   const open=async(cookie:string,more:Partial<ContestSettings>={},game?:object)=>{
     const draft=await create(cookie,more,game)
-    return (await json<{contest:Contest}>(send('campaigns',{action:'publish',id:draft.id},cookie))).contest
+    return (await json<{contest:Contest}>(send('campaigns',{action:'publish',id:draft.id,updated:draft.updated},cookie))).contest
   }
   const play=async(slug:string,run=good,player?:string,visitor?:string)=>{
     const {ticket}=await json<{ticket:string}>(send('c/'+slug,{action:'start'},'',visitor))
@@ -92,7 +97,7 @@ test('a contest goes from a private draft to verified results without an account
   expect((await send('c/'+draft.slug)).status).toBe(404)
   expect((await send('campaigns',{action:'get',id:draft.id},other)).status).toBe(404)
   expect((await send('campaigns',{action:'list'})).status).toBe(401)
-  await json(send('campaigns',{action:'publish',id:draft.id},owner))
+  await json(send('campaigns',{action:'publish',id:draft.id,updated:draft.updated},owner))
   const view=await json<PublicContest>(send('c/'+draft.slug))
   expect(view).toMatchObject({status:'live',players:0,board:[],badge:true,settings:{name:'Summer Catch'}})
   expect(JSON.stringify(view)).not.toMatch(/baker|"owner"/)
@@ -131,23 +136,76 @@ test('rounds are replayed and cannot be invented, rushed, reused or moved to ano
   expect((await finish('A'.repeat(43),tapeOf(good))).status).toBe(403)
   expect((await finish(ticket,tapeOf(good),two.slug)).status).toBe(403)
   expect((await finish(ticket,'nonsense!')).status).toBe(400)
-  expect((await finish(ticket,tapeOf(good).slice(0,400))).status).toBe(400)
-  expect((await finish(ticket,tapeOf(good)+tapeOf(good).slice(0,40))).status).toBe(400)
   expect((await join(one.slug,ticket)).status).toBe(403)
-  expect((await finish(ticket,tapeOf(good))).status).toBe(200)
-  expect((await finish(ticket,tapeOf(good))).status).toBe(403)
+  // A round that does not check out is replayed once and never again.
+  for(const wrong of [tapeOf(good).slice(0,400),tapeOf(good)+tapeOf(good).slice(0,40)]){
+    const other=await start()
+    await send('/test/age',{seconds:60})
+    expect((await finish(other,wrong)).status).toBe(400)
+    expect((await finish(other,tapeOf(good))).status).toBe(403)
+  }
+  const checked=await json(finish(ticket,tapeOf(good)))
+  // The first answer can get lost. Asking again returns the same score and nothing else.
+  expect(await json(finish(ticket,tapeOf(lazy)))).toEqual(checked)
   await json(join(one.slug,ticket))
   expect((await join(one.slug,ticket,{name:'Again'})).status).toBe(403)
   // An expired round cannot be finished.
   const late=await start()
   await send('/test/age',{seconds:3600})
   expect((await finish(late,tapeOf(good))).status).toBe(403)
-  // Copying the leader's inputs is pointed out to the organiser.
+  // The leader's inputs cannot enter twice. Used later, they are pointed out to the organiser.
   const copy=await play(one.slug)
-  await json(join(one.slug,copy.ticket,{name:'Copycat',email:'ana@example.com'}))
+  expect(await json(join(one.slug,copy.ticket,{name:'Copycat'}),409)).toMatchObject({error:expect.stringContaining('Another player')})
+  const idle=await play(one.slug,lazy)
+  const {player}=await json<Result>(join(one.slug,idle.ticket,{name:'Copycat',email:'ana@example.com'}))
+  await play(one.slug,good,player)
   const {entries}=await json<{entries:ContestEntry[]}>(send('campaigns',{action:'results',id:one.id},owner))
   expect(entries[1].note).toBe('Same inputs as another entry. Email used by 2 entries')
   expect(entries[0].note).toBe('Email used by 2 entries')
+},60000)
+
+test('a lost answer never costs a player their round or creates a second entry',async()=>{
+  const {send,signIn,json,open,play,join}=fixture()
+  const owner=await signIn('patient'),contest=await open(owner),player='p'.repeat(43)
+  const {ticket}=await play(contest.slug)
+  // A checked round waits longer than an unfinished one, for example while the player keeps playing.
+  await send('/test/age',{seconds:3600})
+  const first=await json<Result>(join(contest.slug,ticket,{player}))
+  expect(first).toMatchObject({player,score:good.score,me:{name:'Ana',best:good.score,place:1}})
+  expect(await json(join(contest.slug,ticket,{player}))).toEqual(first)
+  // The same for a round of somebody who already entered.
+  const again=await json<{ticket:string}>(send('c/'+contest.slug,{action:'start'}))
+  await send('/test/age',{seconds:60})
+  const finish=()=>json<Result>(send('c/'+contest.slug,{action:'finish',ticket:again.ticket,tape:tapeOf(lazy),player}))
+  expect(await finish()).toEqual(await finish())
+  expect(await json(send('campaigns',{action:'results',id:contest.id},owner))).toMatchObject({entries:[{name:'Ana',plays:2,score:good.score}]})
+},60000)
+
+test('one visitor can neither fill a contest nor keep the server busy',async()=>{
+  const {send,signIn,json,open,play,join}=fixture()
+  const contest=await open(await signIn('popular'))
+  await send('/test/raw',{sql:`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100)
+    INSERT INTO campaign_entries(campaign,player,name,created,score,at) SELECT '${contest.id}','p'||i,'Player '||i,1,1,1 FROM n`})
+  const {ticket}=await play(contest.slug)
+  expect(await json(join(contest.slug,ticket),409)).toMatchObject({error:expect.stringContaining('number of players')})
+  // Entries the organiser has hidden make room again.
+  await send('/test/raw',{sql:"UPDATE campaign_entries SET hidden=1 WHERE player='p1'"})
+  await json(join(contest.slug,ticket))
+  await send('/test/raw',{sql:"DELETE FROM campaign_entries WHERE player LIKE 'p%'"})
+  const second=await play(contest.slug,lazy)
+  await send('/test/busy',{hits:50})
+  expect(await json(join(contest.slug,second.ticket,{name:'Bob'}),429)).toMatchObject({error:expect.stringContaining('for today')})
+  await json(join(contest.slug,second.ticket,{name:'Bob'},'192.0.2.7'))
+
+  // Fourteen minutes of recorded controls cost far more than a normal round.
+  const visitor='192.0.2.8',long='0000'.repeat(14*60*30),answers:number[]=[]
+  for(let i=0;i<5;i++){
+    const next=await json<{ticket:string}>(send('c/'+contest.slug,{action:'start'},'',visitor))
+    await send('/test/age',{seconds:14*60})
+    answers.push((await send('c/'+contest.slug,{action:'finish',ticket:next.ticket,tape:long},'',visitor)).status)
+  }
+  expect(answers).toEqual([400,400,400,400,429])
+  expect((await play(contest.slug,lazy)).result.score).toBe(lazy.score)
 },60000)
 
 test('the entry form follows the organiser settings and players can remove themselves',async()=>{
@@ -184,8 +242,12 @@ test('organisers can hide entries, edit only safe fields while live, end, duplic
   const {entries:[{id:entry}]}=await json<{entries:ContestEntry[]}>(act('results'))
   await json(act('hide',{entry,hidden:true}))
   expect(await json(send('c/'+contest.slug,{action:'me',player}))).toMatchObject({me:{place:null},board:[]})
+  // The evidence stays while the organiser checks a hidden entry and others keep playing.
+  const other=await play(contest.slug,lazy)
+  const bob=await json<Result>(join(contest.slug,other.ticket,{name:'Bob'}))
   await json(act('hide',{entry,hidden:false}))
   expect(await json(act('replay',{entry}))).toMatchObject({tape:tapeOf(good)})
+  await json(send('c/'+contest.slug,{action:'leave',player:bob.player}))
   expect((await act('replay',{entry:entry+1})).status).toBe(404)
 
   const kept=contest.settings
@@ -194,6 +256,9 @@ test('organisers can hide entries, edit only safe fields while live, end, duplic
   expect((await act('save',{updated:contest.updated-1,settings:{...kept,intro:'Hello'}})).status).toBe(409)
   const saved=await json<{contest:Contest}>(act('save',{updated:contest.updated,settings:{...kept,intro:'Hello'}}))
   expect(saved.contest.settings.intro).toBe('Hello')
+  expect(await json(send('c/'+contest.slug))).toMatchObject({extended:false})
+  await json(act('save',{updated:saved.contest.updated,settings:{...saved.contest.settings,closes:kept.closes+3600000}}))
+  expect(await json(send('c/'+contest.slug))).toMatchObject({extended:true})
   expect((await act('delete')).status).toBe(409)
   await json(act('end'))
   expect((await send('c/'+contest.slug,{action:'start'})).status).toBe(409)
@@ -208,11 +273,26 @@ test('organisers can hide entries, edit only safe fields while live, end, duplic
   expect(r.status).toBe(422)
 },60000)
 
+test('publishing needs the draft the organiser is looking at, and old contests have to make room',async()=>{
+  const {send,signIn,json,settings,create}=fixture()
+  const owner=await signIn('twotabs'),draft=await create(owner,{prize:'A mug'})
+  const other=await json<{contest:Contest}>(send('campaigns',{action:'save',id:draft.id,updated:draft.updated,settings:settings({prize:'A car'}),game:draft.game},owner))
+  for(const updated of [draft.updated,undefined])
+    expect(await json(send('campaigns',{action:'publish',id:draft.id,updated},owner),409)).toMatchObject({error:expect.stringContaining('another tab')})
+  await json(send('campaigns',{action:'publish',id:draft.id,updated:other.contest.updated},owner))
+  await send('/test/raw',{sql:`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<149)
+    INSERT INTO campaigns(id,owner,slug,settings,game,play,created,updated,published,closed,ends) SELECT 'c'||i,owner,'c'||i,settings,game,play,created,updated,1,1,ends FROM campaigns,n`})
+  for(const body of [{action:'duplicate',id:draft.id},{action:'save',settings:settings(),game:draft.game}])
+    expect(await json(send('campaigns',body,owner),409)).toMatchObject({error:expect.stringContaining('150 contests')})
+  await json(send('campaigns',{action:'delete',id:'c1'},owner))
+  await json(send('campaigns',{action:'duplicate',id:draft.id},owner))
+},60000)
+
 test('plans limit live contests, scheduled contests wait and personal data is removed after 90 days',async()=>{
   const {send,signIn,json,create,open,play,join}=fixture()
   const owner=await signIn('planner'),contest=await open(owner)
   const next=await create(owner,{name:'Second'})
-  const refused=await send('campaigns',{action:'publish',id:next.id},owner)
+  const refused=await send('campaigns',{action:'publish',id:next.id,updated:next.updated},owner)
   expect(refused.status).toBe(409)
   expect((await refused.json() as {error:string}).error).toContain('one contest at a time')
   const early=await open(await signIn('early'),{opens:Date.now()+3600000,closes:Date.now()+86400000})

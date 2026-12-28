@@ -21,6 +21,10 @@ export function KitPreview({spec}:{spec:KitSpec}){
     return ()=>clearTimeout(timer)
   },[spec,changed])
   useEffect(()=>{if(!changed)setError('')},[changed])
+  // Play the options as they are now, also right after a key press.
+  function play(){
+    try{buildKit(spec);show(spec);setRound(n=>n+1)}catch(e){setError((e as Error).message)}
+  }
   const game=useMemo(()=>{
     const project=buildKit(shown)
     return {project,world:creativeWorld(project),guide:controlGuide(project)}
@@ -29,7 +33,7 @@ export function KitPreview({spec}:{spec:KitSpec}){
     {round?<FreePlayer key={round} project={game.project} guide={game.guide} autoPlay
       onRestart={()=>setRound(n=>n+1)} onExit={()=>setRound(0)}/>:
       <div className="kit-poster"><WorldArt spec={game.world}/>
-        <button type="button" className="primary" onClick={()=>setRound(1)}>{playIcon}Play this version</button></div>}
+        <button type="button" className="primary" onClick={play}>{playIcon}Play this version</button></div>}
     {error&&<p className="site-error" role="status">{error}.</p>}
   </div>
 }

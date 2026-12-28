@@ -1,4 +1,5 @@
 import {productionBuild} from '../deploymentTarget'
+import {contestOpen} from './campaigns'
 import type { SqlStorage, R2Bucket, DurableObjectState } from '@cloudflare/workers-types'
 import { artSlots,isModelSlot,type ArtAsset,type Artwork } from '../../src/artwork'
 import {isModelSpec,modelByteLimit,importByteLimit} from '../../src/modelSpec'
@@ -222,9 +223,9 @@ export async function finishArtwork(state:DurableObjectState,bucket:R2Bucket|und
 }
 
 // A published contest keeps showing the pictures of the version it was made with.
+// The same rule as the contest page: a block, a refund or a report hides them.
 const contestArt=(db:SqlStorage,id:string)=>db.exec(`SELECT 1 FROM campaign_art a JOIN campaigns c ON c.id=a.campaign
-  WHERE a.asset=? AND c.published IS NOT NULL AND c.held=0
-  AND NOT EXISTS(SELECT 1 FROM user_limits u WHERE u.username=c.owner AND u.suspended=1) LIMIT 1`,id).toArray().length>0
+  WHERE a.asset=? AND ${contestOpen} LIMIT 1`,id).toArray().length>0
 export function fetchArtwork(db:SqlStorage,username:string|null,id:string,bucket?:R2Bucket):Response|Promise<Response> {
   if (!uuid.test(id)) return missing()
   const row=db.exec<{owner:string;remote:number;slot:string}>(`SELECT owner,remote,slot FROM art_assets WHERE id=?

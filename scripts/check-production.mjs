@@ -31,7 +31,7 @@ assert.deepEqual(ai.vars,{JOTCADE_ENV:'production',AI_DAILY_REQUESTS:'200',JOTCA
 
 async function bundle(entry,define) {
   const result = buildSync({entryPoints:[entry],bundle:true,platform:'browser',format:'esm',write:false,
-    external:['node:crypto'],define})
+    external:['node:*'],define})
   return import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'))
 }
 const origin='https://jotcade.com', staging='https://staging.jotcade.com', service='https://ai.internal'
@@ -79,6 +79,12 @@ try {
   assert.equal(new URL(oauth.headers.get('location')).searchParams.get('redirect_uri'),origin+'/api/auth/google/callback')
   for(const route of ['billing/webhook','billing/studio-webhook','player/membership','player/sponsor','player/sponsors','player/store','creator/plans','games/exchange','games/sponsors'])
     assert.equal((await visit('/api/'+route,{},{method:'POST',headers:{Origin:origin}})).status,404,route)
+  // Contests and the public market are closed as well, for pages and requests.
+  for(const route of ['/api/market','/api/market/'+crypto.randomUUID(),'/api/c/summer','/api/campaigns','/market','/campaigns','/campaigns/new','/c/summer','/embed/c/summer'])
+    for(const method of route.startsWith('/api/')?['GET','POST']:['GET']){
+      const {status}=await visit(route,{},{method,...(method==='POST'?{headers:{Origin:origin}}:{})})
+      assert([403,404].includes(status),method+' '+route+' returned '+status)
+    }
   for(const invalid of [{JOTCADE_ENV:'staging'},{STAGING_TEST_MODE:'open'},{STAGING_LOGIN:'none'},
     {STRIPE_TEST_SECRET:'fake'},{STRIPE_SECRET_KEY:'fake'},{STUDIO_TEST_SIGNING:'fake'},{OPENAI_API_KEY:'fake'}]) {
     assert.equal((await visit('/explore',invalid)).status,503)
