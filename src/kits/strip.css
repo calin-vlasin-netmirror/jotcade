@@ -1,0 +1,7 @@
+.format-strip { padding:0 var(--gutter); margin-bottom:clamp(30px,3.6cqw,64px) }
+.format-strip nav { display:grid; grid-auto-flow:column; grid-auto-columns:clamp(150px,15.2cqw,250px); gap:clamp(12px,1.2cqw,22px); overflow-x:auto; overscroll-behavior-x:contain;
+  scroll-snap-type:x proximity; margin-inline:calc(-1*var(--gutter)); padding:5px var(--gutter) 10px; scrollbar-width:thin; scrollbar-color:#454a5c transparent }
+.format-strip nav a { display:grid; gap:.55rem; scroll-snap-align:start; scroll-margin-inline:var(--gutter); font:700 1rem/1.2 var(--display); letter-spacing:-.02em; border-radius:12px }
+.format-strip img { width:100%; height:auto; aspect-ratio:16/9; object-fit:cover; border-radius:12px; border:1px solid #ffffff1f }
+.format-strip a:is(:hover,:focus-visible) span { color:var(--lime) }
+.format-strip a:is(:hover,:focus-visible) img { border-color:var(--lime) }

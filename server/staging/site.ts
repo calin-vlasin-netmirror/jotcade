@@ -318,7 +318,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
     }))
   }
   const staticFile = /^\/(?:assets\/[\w.-]+\.(?:css|js|woff2|png|webp|wav)|brand\/[\w-]+\.webp|art\/[\w-]+\.(?:webp|svg)|jotcade\.svg)$/.test(path)
-  const guestPage = /^\/(?:explore|dashboard|profile|library|verify-email|reset-password|play\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32}))\/?$/.test(path)
+  const guestPage = /^\/(?:explore|dashboard|profile|library|verify-email|reset-password|kits(?:\/[a-z]{1,20})?|play\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32}))\/?$/.test(path)
   if(read&&embedRoute.test(path)&&!url.search)return env.ASSETS.fetch(new Request(origin+'/index.html',{method:req.method}))
   if (read && (guestPage || staticFile)) {
     const page=await env.ASSETS.fetch(new Request(origin + (guestPage ? '/index.html' : path), { method: req.method }))

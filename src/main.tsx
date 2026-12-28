@@ -15,7 +15,7 @@ import {frostveilDemo,hostedProduction} from './deploymentTarget'
 
 const path = window.location.pathname.replace(/\/+$/, '') || '/'
 const winter=!hostedProduction&&(path===frostveilDemo||path==='/frostveil')
-if(!winter&&(path==='/try'||/^\/(play|embed|studio)\//.test(path)||path==='/explore'&&location.search==='?family=1'))installController()
+if(!winter&&(path==='/try'||/^\/(play|embed|studio|kits)\//.test(path)||path==='/explore'&&location.search==='?family=1'))installController()
 const Player = lazy(()=>import('./Player').then(m=>({default:m.Player})))
 const TryStudio = lazy(()=>import('./TryStudio'))
 const Workspace = lazy(()=>import('./Hosted').then(m=>({default:m.Workspace})))
@@ -43,6 +43,9 @@ function leaveFrostveil(){
   }else location.assign(path===frostveilDemo?'/explore':'/')
 }
 const FamilyArcade=lazy(()=>import('./FamilyArcade'))
+const KitsPage=lazy(()=>import('./kits/KitsPage'))
+const kitPage=path.match(/^\/kits(?:\/([a-z]{1,20}))?$/)
+if(kitPage)document.title='Game formats • Jotcade'
 const studioId = path.match(/^\/studio\/([a-f0-9-]{36})$/)?.[1]
 const newStudio = path === '/studio' || path === '/studio/new'
 if (hosted && (studioId || newStudio || path === '/my-games')) document.title = (studioId || newStudio ? 'Studio' : 'My Games') + ' • Jotcade'
@@ -75,6 +78,7 @@ const view=winter?
   </Suspense> :
   hosted && path==='/admin' ? <Suspense fallback={<main className="missing">Checking access…</main>}><AdminAccess/></Suspense> :
   explore&&location.search==='?family=1'?<Suspense fallback={<p>Loading arcade…</p>}><FamilyArcade/></Suspense>:
+  kitPage?<KitsPage kit={kitPage[1]}/>:
   game ? <Player game={game} /> :
     hosted && path==='/try' ? <TryStudio authError={googleError}/> :
     hosted && path.startsWith('/play/') ? <GuestGame path={path}/> :

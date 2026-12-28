@@ -6,6 +6,7 @@ import { Account } from './Account'
 import { api, type Project } from './projects'
 import type { Game } from './catalog'
 import {remixLink} from './remixLink'
+import {creativeWorld} from './creative/world'
 
 const Studio = lazy(() => import('./Studio').then(m => ({default:m.Studio})))
 const NewStudio = lazy(() => import('./ChatStudio').then(m => ({default:m.NewStudio})))
@@ -66,6 +67,27 @@ function RemixStart({slug,release}:{slug:string;release:number}){
     <a className="outline" href={'/play/'+slug}>View original</a></div>
   </main>
 }
+// Options chosen on a format page become a private project after login.
+function KitStart(){
+  const [error,fail]=useState('')
+  useEffect(()=>{
+    void (async()=>{
+      const {takeKit,keepKit}=await import('./kits/handoff')
+      const spec=takeKit()
+      // A reload must not create a second copy.
+      if(!spec){location.replace('/my-games');return}
+      try{
+        const {buildKit,kitOf}=await import('./kits')
+        const creative=buildKit(spec)
+        const {game}=await api<{game:Project}>('/api/games',{draft:{title:creative.title,
+          description:kitOf(spec.kit).pitch,prompt:'',config:creativeWorld(creative)}})
+        location.replace('/studio/'+game.id)
+      }catch(e){keepKit(spec);fail((e as Error).message)}
+    })()
+  },[])
+  return error?<main className="missing workspace-state"><Brand/><h1>Your game was not saved</h1><p role="alert">{error}</p>
+    <div><TryAgain/><a className="outline" href="/kits">Back to formats</a></div></main>:<Loading/>
+}
 export function Workspace({ id, create }: {id?:string; create?:boolean}) {
   const [owner,setOwner] = useState<string|null>()
   const [error,setError] = useState('')
@@ -84,6 +106,7 @@ export function Workspace({ id, create }: {id?:string; create?:boolean}) {
   if (!owner || (id && !game)) return <Loading/>
   const remix=create&&remixLink(location.pathname+location.search)
   if(remix)return <RemixStart slug={remix[1]} release={Number(remix[2])}/>
+  if(create&&new URLSearchParams(location.search).get('kit')==='1')return <KitStart/>
   return <Suspense fallback={<Loading/>}>
     {create ? <NewStudio owner={owner}/> : game ? <Studio username={owner} initial={game}/> : <Library username={owner}/>}
   </Suspense>

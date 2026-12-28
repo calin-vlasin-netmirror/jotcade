@@ -1,12 +1,13 @@
 import { demoPath, hostedProduction } from './deploymentTarget'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowRight, Dices, Menu, X, Save, Library, Sparkles, Box, Compass, CircleHelp,
-  Undo2, WandSparkles, Layers, Share2, PencilLine, ChevronDown, Play } from 'lucide-react'
+  Undo2, WandSparkles, Layers, Share2, PencilLine, ChevronDown, Play, LayoutGrid, Store, Trophy } from 'lucide-react'
 import { api, hosted, type Project } from './projects'
 import { examples, worlds, worldGame, type Game } from './catalog'
 import type { RatingSummary } from './reviewTypes'
 import { Brand, Modal, playIcon } from './ui'
 import {GameLibrary} from './GameLibrary'
+import {FormatStrip} from './kits/FormatStrip'
 import {catalogPath} from './creatorBrowse'
 import {homeBuild,openStudio} from './studioHandoff'
 import {noticeHandles} from './director/BuildNotice'
@@ -82,6 +83,8 @@ function Header({ open, owner, admin, logout, explore }: { explore:boolean; open
   const links = <>
     <a href="/" aria-current={explore?undefined:'page'}><WandSparkles aria-hidden/>Create</a>
     <a href="/explore" aria-current={explore?'page':undefined}><Compass aria-hidden/>Explore</a>
+    <a href="/kits"><LayoutGrid aria-hidden/>Formats</a>
+    {hosted&&!hostedProduction&&<><a href="/market"><Store aria-hidden/>Market</a><a href="/campaigns"><Trophy aria-hidden/>Contests</a></>}
     {hosted && <a href="/studio"><Layers aria-hidden/>Studio</a>}
     {owner && <a href="/dashboard">Dashboard</a>}
     {admin && owner && <a href="/admin">Super Admin</a>}
@@ -364,6 +367,7 @@ export function Home({ explore }: { explore: boolean }) {
         </div>
       </section>}
       {hosted&&owner&&!explore&&<a href="/explore?view=personal" className="dc-personal">For you · Favorites and creators you follow <ArrowRight/></a>}
+      {!explore&&<FormatStrip/>}
       <GameLibrary {...{explore,published,ratings,loading}}/>
     </main>
     <footer className="home-footer">

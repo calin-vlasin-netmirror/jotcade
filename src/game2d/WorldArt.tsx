@@ -43,11 +43,11 @@ function LegacyArt({spec,artwork}:{spec:WorldSpec;artwork?:Artwork}){
       const project=spec.creative
       if(project?.format){
         const format=project.format
-        void import('../creative/free/render').then(({freeRenderer})=>{
+        void Promise.all([import('../creative/free/render'),import('../creative/free/rewards')]).then(([{freeRenderer},{localizedFrame,preference}])=>{
           if(cancelled)return
           cancelCover=queueCover(()=>{
             try{
-              const frame=createFree(project).frame()
+              const frame=localizedFrame(createFree(project).frame(),preference())
               const view=freeRenderer(node,format,true,images,project)
               try{view.draw(frame)}finally{view.dispose()}
             }catch{setUnavailable(spec)}

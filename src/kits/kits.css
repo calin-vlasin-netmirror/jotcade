@@ -1,0 +1,40 @@
+.kit-head { padding:clamp(20px,2.4cqw,40px) 0 clamp(16px,1.8cqw,30px); display:grid; gap:.45rem }
+.kit-head>a { display:inline-flex; align-items:center; gap:.4em; color:var(--violet); font-weight:600; justify-self:start }
+.kit-head h1 { font-size:clamp(1.9rem,3.2cqw,3.2rem) }
+.kit-head p { color:#d1d2dc; font-size:1.06rem; line-height:1.5 }
+.kit-editor { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr); gap:clamp(18px,2.2cqw,40px); align-items:start }
+.kit-stage { position:sticky; top:14px; display:grid; gap:1rem; min-width:0 }
+.kit-poster { position:relative; aspect-ratio:16/9; border-radius:16px; overflow:hidden; border:1px solid #ffffff1c; background:var(--panel) }
+.kit-poster>.world-art { position:absolute; inset:0 }
+.kit-poster>button { position:absolute; left:50%; bottom:7%; transform:translateX(-50%); min-height:52px; padding-inline:1.4em; font-size:1.06rem; white-space:nowrap; box-shadow:0 10px 30px #0006 }
+.kit-poster>button:active:not(:disabled) { transform:translateX(-50%) scale(.97) }
+.kit-preview { display:grid; gap:.8rem; min-width:0 }
+.kit-looks { display:grid; grid-template-columns:repeat(auto-fill,minmax(98px,1fr)); gap:.55rem }
+.kit-looks label { position:relative; display:grid; gap:.35rem; font-size:.83rem; line-height:1.2; cursor:pointer; color:#d0d3df }
+.kit-looks span { height:46px; border-radius:10px; border:2px solid #ffffff24; display:flex; align-items:flex-end; gap:4px; padding:6px }
+.kit-looks i { width:12px; height:12px; border-radius:50%; border:1px solid #0005 }
+.kit-looks input,.kit-pictures input { position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; cursor:pointer }
+.kit-looks label:has(:checked) { color:var(--white); font-weight:650 }
+.kit-looks label:has(:checked) span { border-color:var(--lime); box-shadow:0 0 0 2px var(--lime) }
+:is(.kit-looks,.kit-pictures) label:has(:focus-visible) { outline:3px solid var(--violet); outline-offset:3px; border-radius:10px }
+.kit-pictures { display:flex; flex-wrap:wrap; gap:.5rem }
+.kit-pictures label { position:relative; width:56px; height:56px; border-radius:12px; background:#0f1117; border:2px solid #ffffff1c; cursor:pointer; overflow:hidden }
+.kit-pictures canvas { width:100%; height:100%; display:block }
+.kit-pictures label:has(:checked) { border-color:var(--lime); background:#1b2030 }
+.kit-accent { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .8rem }
+.form .kit-accent input[maxlength] { width:7.4em }
+.kit-questions>div { display:grid; gap:.6rem; padding:1rem 0; border-top:1px solid var(--border) }
+.kit-answer { display:grid; grid-template-columns:24px minmax(0,1fr) auto; gap:.6rem; align-items:center }
+.kit-answer input[type=radio] { width:20px; height:20px; margin:0; accent-color:var(--lime) }
+.kit-reset { margin-top:1.4rem }
+.kit-more { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr)); gap:.7rem }
+.kit-more a { display:flex; align-items:center; gap:.7rem; font-weight:650; border:1px solid var(--border); border-radius:12px; padding:.45rem .8rem .45rem .45rem; min-width:0 }
+.kit-more img { width:72px; height:auto; border-radius:7px }
+.kit-more svg { margin-left:auto; color:var(--muted) }
+.kit-more a:hover { border-color:var(--lime) }
+.spin { animation:kit-spin 1s linear infinite }
+@keyframes kit-spin { to { transform:rotate(1turn) } }
+@container (max-width:980px) {
+  .kit-editor { grid-template-columns:minmax(0,1fr) }
+  .kit-stage { position:static }
+}

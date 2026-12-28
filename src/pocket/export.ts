@@ -16,8 +16,9 @@ export function eligible(game:Game){
 // Never put the API response, a draft, chat messages, account details, or a
 // JavaScript program in the template. Only the interpreter reads project data.
 export function packData(project:CreativeProject,title=project.title,origin?:Game['origin']){
-  const {version,format,objective,scripts,audio,environments,studio}=project
-  const data={version,format,title,objective,audio,environments,studio,
+  const {version,format,objective,scripts,audio,environments,studio,keyboard}=project
+  // Without the keyboard setting the file would bring back keys the creator turned off.
+  const data={version,format,title,objective,audio,environments,studio,keyboard,
     scripts:scripts.map(({id,source})=>({id,source})),scenes:[],memory:'',
     ...(origin?{attribution:'Remixed from @'+origin.owner+' / '+origin.slug+' v'+origin.release}:{})}
   const bytes=strToU8(JSON.stringify(data))
@@ -31,7 +32,11 @@ const marker='__JOTCADE_PROJECT_BASE64__'
 const invalid=()=>Error('The offline player is unavailable. Please try again or download the ZIP.')
 export async function standalone(game:Game,get:typeof fetch=fetch){
   if(!eligible(game)||!worldGame(game.config)||!game.config.creative)throw Error('This release needs the full ZIP player.')
-  const encoded=packData(game.config.creative,game.title,game.origin)
+  return fill(packData(game.config.creative,game.title,game.origin),get)
+}
+/** One offline file from a project that has no account data, artwork or licences. */
+export const standaloneProject=(project:CreativeProject,get:typeof fetch=fetch)=>fill(packData(project),get)
+async function fill(encoded:string,get:typeof fetch){
   const res=await get('/pocket-runtime.zip',{credentials:'omit',redirect:'error'})
   if(!res.ok)throw invalid()
   const bytes=new Uint8Array(await res.arrayBuffer())
