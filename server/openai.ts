@@ -202,6 +202,11 @@ export async function requestStructured(body: string, timeout: number, key: stri
     onUsage=claude.other(body,onUsage)
     timeout=Math.max(1,timeout-(Date.now()-started))
   }
+  // The cache hint is ours. Only the Claude transport reads it.
+  if(body.includes('"cache":{"at":')){
+    const {cache,...wire}=JSON.parse(body)
+    if(cache)body=JSON.stringify(wire)
+  }
   return parseMessage(await requestResponse(body,timeout,key,send,onUsage))
 }
 

@@ -3,6 +3,7 @@ import {transformJSONSchema} from '@anthropic-ai/sdk/lib/transform-json-schema'
 import {allowTime,claudeRoute,withClaude} from './claude'
 import {requestStructured,structuredBody} from './openai'
 import {prepareCreative} from './creative'
+import {componentPlan} from './creativeComponents'
 import {designGame} from './director/design'
 
 const schema={type:'object',properties:{title:{type:'string',maxLength:40},lives:{type:'integer',minimum:1,maximum:9}},
@@ -140,4 +141,31 @@ it('converts every schema used to plan and build a game',async()=>{
     node.anyOf?.forEach(walk)
   }
   for(const source of bodies)walk(transformJSONSchema(JSON.parse(source).text.format.schema))
+})
+it('opens both passes of a build with the same bytes, so the second one reads the cache',async()=>{
+  const logic={title:'Pong',objective:'Win',memory:'',init:['s.x=1;'],composition:null,update:['s.x+=1;'],modules:[]}
+  const {send,calls}=network(
+    ()=>stream(JSON.stringify({result:'project',format:'2d',component:{part:'rules',...logic}})),
+    ()=>stream(JSON.stringify({result:'project',format:'2d',component:{part:'view',draw:["clear('#112233');"]}})))
+  const route=withClaude(send,'fixture-key','medium',true)
+  const parts=componentPlan(prepareCreative('A calm game of pong',undefined,[],'2d').body)!
+  const rules=parts.rules.read(await requestStructured(parts.rules.body,60_000,'k',route))
+  expect(rules).toEqual({result:'project',format:'2d',...logic})
+  const view=parts.view(rules)
+  expect(view.read(await requestStructured(view.body,60_000,'k',route))).toEqual({result:'project',format:'2d',draw:["clear('#112233');"]})
+  const [first,second]=calls.map(c=>c.body)
+  expect(first.system[0]).toMatchObject({type:'text',cache_control:{type:'ephemeral'}})
+  expect(second.system[0]).toEqual(first.system[0])
+  expect(second.output_config).toEqual(first.output_config)
+  expect(first.system[0].text.length).toBeGreaterThan(20_000)
+  // Each pass keeps the advice that only it may read, after the shared text.
+  expect(first.system[1].text).toContain('2d example {')
+  expect(second.system.map((b:{text:string})=>b.text).join('')).not.toContain('2d example {')
+  expect(second.system[1].text).toMatch(/part "view"\.$/)
+})
+it('keeps the cache hint away from OpenAI',async()=>{
+  const {send,calls}=network()
+  await requestStructured(componentPlan(prepareCreative('A calm game of pong',undefined,[],'2d').body)!.rules.body,1000,'k',send)
+  expect(calls[0].body).not.toHaveProperty('cache')
+  expect(calls[0].body.text.format.schema.properties).toHaveProperty('composition')
 })

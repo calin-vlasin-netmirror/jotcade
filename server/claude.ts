@@ -32,7 +32,9 @@ const scaleLimits=(text:string,scale:number)=>text.replace(/\b(Stay (?:below|und
 const haikuLong=100_000
 
 type Body={instructions:string;input:unknown;max_output_tokens:number;model:string
-  text:{format:{schema:Record<string,unknown>}}}
+  text:{format:{schema:Record<string,unknown>}}
+  /** Another pass of this build opens with the same text up to `at`, and shares this schema. */
+  cache?:{at:number;part:string;schema:Record<string,unknown>}}
 type Report=(usage:TokenUsage)=>void
 export type ClaudeRoute={
   patience:number
@@ -66,6 +68,7 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
   async function ask(source:string,timeout:number,onUsage?:Report){
     const body=JSON.parse(source) as Body
     if(!available||typeof body.input!=='string')return
+    const shared=body.cache
     const signal=AbortSignal.timeout(Math.max(1,timeout))
     let started=false
     let message:Anthropic.Beta.BetaMessage
@@ -73,12 +76,14 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
       const stream=client.beta.messages.stream({
         model:route.model,
         max_tokens:Math.ceil(body.max_output_tokens*scale)+route.thinking,
-        // No cache markers: instructions and schema change between the passes of
-        // a build, so a cache write would cost more than it saves.
-        system:scaleLimits(body.instructions,scale),
+        // Writing to the cache costs more than plain input, so only the text
+        // that a second pass will certainly read again is marked.
+        system:shared?[{type:'text',text:scaleLimits(body.instructions.slice(0,shared.at),scale),cache_control:{type:'ephemeral'}},
+          {type:'text',text:scaleLimits(body.instructions.slice(shared.at),scale)+
+            '\nReturn this component with part "'+shared.part+'".'}]:scaleLimits(body.instructions,scale),
         messages:[{role:'user',content:body.input}],
         output_config:{effort:route.effort,format:{type:'json_schema',
-          schema:transformJSONSchema(body.text.format.schema as Parameters<typeof transformJSONSchema>[0]) as Record<string,unknown>}},
+          schema:transformJSONSchema((shared?.schema??body.text.format.schema) as Parameters<typeof transformJSONSchema>[0]) as Record<string,unknown>}},
         // Haiku has no server-side fallback.
         ...(route.model===tierInfo.simple.id?{}:{betas:['server-side-fallback-2026-07-01'],fallbacks:'default' as const}),
       },{signal,timeout:Math.max(1,timeout)})
@@ -96,7 +101,11 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
       return
     }
     report(message,onUsage)
-    return read(message)
+    const answer=read(message)
+    if(!shared||!answer.component||typeof answer.component!=='object')return answer
+    const {component,...rest}=answer
+    const {part:_part,...fields}=component as Record<string,unknown>
+    return {...rest,...fields}
   }
   function report({model,usage}:Anthropic.Beta.BetaMessage,onUsage?:Report){
     // A declined request can run on a second model. Each attempt is billed at
