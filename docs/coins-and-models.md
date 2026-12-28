@@ -77,6 +77,20 @@ To go back to OpenAI only, delete the secret. To switch coins off, remove `STUDI
 
 The costs of Claude builds are estimates until real builds are measured. Compare the report with the [Claude Console](https://platform.claude.com/) after the first week and adjust `sized` in `src/coins.ts`.
 
+## Release and way back
+
+On staging since 28 December 2026 as v0.1.250 (AI service) and v0.1.251 (site). The same site release opened staging without the shared login.
+
+The versions that ran before are `84996b7b-88f6-4d42-8ca3-75b4e367916e` (site, v0.1.249) and `68931698-03a3-4225-9849-5a632d8af281` (AI service, v0.1.248 with the Claude key installed). They ignore the coin tables, so balances and purchases stay. That site asks for the shared login, which has expired. Create a new one with `npm.cmd run staging:password -- --rotate` after going back.
+
+```powershell
+npx.cmd wrangler rollback 84996b7b-88f6-4d42-8ca3-75b4e367916e --config wrangler.staging.jsonc --profile jotcade
+```
+
+```powershell
+npx.cmd wrangler rollback 68931698-03a3-4225-9849-5a632d8af281 --config wrangler.ai.jsonc --profile jotcade
+```
+
 ## Tests
 
 `server/staging/coins.test.ts` runs the ledger, prices and build queue with a simulated AI service. `server/claude.test.ts` covers the Claude requests. `node scripts/coins-local.mjs` opens the screens in a browser with local answers for both providers. None of them calls a paid service.

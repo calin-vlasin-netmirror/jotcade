@@ -1,6 +1,6 @@
 # Release: formats, contests and the public market
 
-Branch `v2-marketplace`. Deployed to staging on 28 December 2026 as v0.1.248 (AI service) and v0.1.249 (site). The commands below publish to the staging site only. Production keeps contests, the market and payments closed.
+Branch `v2-marketplace`. Deployed to staging on 28 December 2026 as v0.1.248 (AI service) and v0.1.249 (site). The commands below publish to the staging site only. Production keeps contests, the market and payments closed. The next release is in [Coins and automatic model choice](coins-and-models.md).
 
 ## Before deploying
 
