@@ -44,7 +44,7 @@ test('the real keyboard test requires the exact score and cannot override the pl
   const browser={launched:true,status:'won',presses:3,passed:true,errors:[],score:spec.tests.at(-1)[2]}
   const row=score(spec,{...result,status:'stopped'},audit,undefined,browser)
   assert(!row.verified&&row.keyboardWon)
-  assert.deepEqual(metrics([row]).keyboard,{eligible:1,launched:1,passed:1,errors:0})
+  assert.deepEqual(metrics([row]).keyboard,{eligible:1,launched:1,passed:1,alsoPassedHidden:1,errors:0})
   assert.throws(()=>score(spec,result,audit,undefined,{...browser,score:browser.score+1}))
 })
 
