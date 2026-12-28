@@ -1,4 +1,5 @@
 import {fetchArtwork,ownsArtwork} from './artwork'
+import {plannerModel} from './cloudPolicy'
 import {isBrowserEvidence} from '../vision/validation'
 import type { DurableObjectStorage, SqlStorage, R2Bucket } from '@cloudflare/workers-types'
 import {dedicatedEngine,isDedicated,nativeDimension,nativePlan,nativeSuggestion} from '../../src/director/engines'
@@ -25,6 +26,7 @@ import {clearRecovery,expensiveRecovery,finishFragment,noPlayableChange,rebuildN
 
 export type CloudEnv={ART_BUCKET?:R2Bucket;GENERATOR?:{fetch(request:Request):Promise<Response>};STAGING_TEST_MODE?:string}
 type Job=BuildRecord & RecoveryState & {
+  plannerModel?:ReturnType<typeof plannerModel>
   chatThread?:string
   editing?:boolean; priorRequests?:string[]
   pendingMechanics?:TaskOutput['pendingMechanics']
@@ -63,7 +65,7 @@ export function remember(db:SqlStorage,id?:string):DesignMemory|undefined{
   const memory=JSON.parse(row.data) as DesignMemory
   // Other Studio workflows can edit or restore the game between cloud builds.
   // Carry the creative direction, but never claim an old build's tests still hold.
-  if(row.version!==row.current)return {...memory,verified:[],mechanics:[],decisions:[
+  if(row.version!==row.current)return {...memory,visual:undefined,verified:[],mechanics:[],decisions:[
     'Historical design from v'+row.version+'. Treat current files as authoritative.',...memory.decisions.slice(0,15),
   ]}
   return memory
@@ -72,6 +74,15 @@ function verificationStep(job:Job){
   const step=job.design?.steps[job.index]
   return !!(job.editing&&!job.engine&&step&&job.verifiedVersion===job.version&&
     job.milestones[job.index-1]?.version===job.version&&isVerificationStep(step,job.index))
+}
+// This option accompanies a normal, metered build. It cannot start another
+// request or count an early/unverified preview as a finished implementation.
+function canReplayFinal(job:Job){
+  return job.phase==='build'&&job.mode==='autonomous'&&job.inferredPlan===true&&job.editing===false&&
+    !job.engine&&!job.guidance&&!job.manualRun&&!job.pauseRequested&&!job.fragment&&!job.playableVersion&&
+    !job.pendingMechanics&&!job.draft&&!job.retryFeedback&&!!job.design?.mechanics?.length&&
+    job.index===job.design.steps.length-1&&!!job.projectId&&job.version>0&&job.verifiedVersion===job.version&&
+    (job.milestones[job.index-1]?.version===job.version||job.intermediateVersion===job.version)
 }
 function present(job:Job){
   const {editing,priorRequests,pendingMechanics,draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,witnesses,directorBrief,guidance,manualRun,autoRoute,
@@ -258,9 +269,16 @@ export function trashBuilds(db:SqlStorage,owner:string){
 }
 
 type Ticket={id:string;owner:string;request:string;task:CloudTask;automatic:boolean}
-function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
+type WaitingCreator={id:string;owner:string}
+function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ticket|undefined{
   db.exec("DELETE FROM cloud_builds WHERE due<=? AND status<>'running'",now)
-  const row=db.exec<Row>("SELECT owner,request,data FROM cloud_builds WHERE due<=? AND status='running' ORDER BY due,id LIMIT 1",now).toArray()[0]
+  // An opt-in staging poll may pick up only its own scheduled work. Leave
+  // expired leases and the regular three queue slots to the durable alarm.
+  if(waiting&&(env.STAGING_TEST_MODE!=='open'||db.exec<{n:number}>(
+    "SELECT count(*) n FROM cloud_builds WHERE request IS NOT NULL").one().n>=21))return
+  const row=waiting?db.exec<Row>("SELECT owner,request,data FROM cloud_builds WHERE due<=? AND status='running' AND request IS NULL AND owner=? AND id=?",
+    now,waiting.owner,waiting.id).toArray()[0]:
+    db.exec<Row>("SELECT owner,request,data FROM cloud_builds WHERE due<=? AND status='running' ORDER BY due,id LIMIT 1",now).toArray()[0]
   if(!row)return
   const {owner,data}=row
   const job=JSON.parse(data) as Job
@@ -299,6 +317,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
   const task:CloudTask={kind,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
     priorRequests:kind==='design'||kind==='build'||kind==='repair'?job.priorRequests:undefined,
     inferredPlan:job.inferredPlan,editing:job.editing,verificationOnly:checking||undefined,
+    allowFinalReplay:canReplayFinal(job)||undefined,
     preview:kind==='build'&&job.mode==='autonomous'&&!!job.inferredPlan&&!job.engine&&
       !job.projectId&&!job.index&&!job.pauseRequested,
     deferMechanics:kind==='design'&&!job.projectId&&!job.engine&&!!job.inferredPlan&&!job.revision,
@@ -320,6 +339,11 @@ function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
       'SELECT contents FROM revisions WHERE project=? AND version=?',job.projectId,job.version).one().contents) as Draft
     task.appearance={artwork,kit}
     if(job.engine==='runner'&&job.draft?.art===undefined)task.art=art
+  }
+  if(kind==='design'){
+    job.plannerModel=plannerModel(task)
+    if(job.plannerModel==='gpt-5.4-nano')
+      db.exec("UPDATE ai_usage SET model=?,rates=? WHERE id=? AND finished IS NULL",job.plannerModel,'2026-12-27',request)
   }
   job.calls++
   if(kind==='verify')job.verificationCalls=(job.verificationCalls??0)+1
@@ -356,8 +380,9 @@ function checkpoint(db:SqlStorage,owner:string,job:Job,draft:Candidate) {
   const previous=job.projectId?JSON.parse(db.exec<{contents:string}>(
     'SELECT contents FROM revisions WHERE project=? AND version=?',job.projectId,job.version).one().contents) as Draft:undefined
   const art=job.engine==='runner'?(draft.art===undefined?previous?.art:draft.art??undefined):undefined
-  if(previous&&(job.playableVersion===job.version||verificationStep(job))&&previous.art===art&&
+  if(previous&&(job.playableVersion===job.version||verificationStep(job)||draft.replayedBase)&&previous.art===art&&
       JSON.stringify(previous.config)===JSON.stringify(config))return job.projectId
+  if(draft.replayedBase)return
   const design=job.design!
   const snapshot:Draft={title:(previous?.title||design.title).slice(0,60),
     description:previous?.description??('description' in config?config.description:design.concept.replace(/[<>]/g,'')).slice(0,180),
@@ -458,6 +483,10 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       const violation=editViolation(job.prompt,prior,candidate.config.creative)
       if(violation)return reject(violation)
     }
+    if(candidate.replayedBase&&(!task.allowFinalReplay||task.kind!=='build'||candidate.provisional||
+      candidate.needsChallengeRepair||!current||verifiedVersion(db,job.projectId!)!==job.version||
+      JSON.stringify(current.config)!==JSON.stringify(candidate.config)))
+      return reject('The saved draft did not match the final replay.')
     if(candidate.provisional||job.pendingMechanics){
       if(job.pendingMechanics&&(!task.inferredPlan||job.projectId||job.engine||task.kind!=='build'))
         return reject('The required gameplay checks could not be confirmed.')
@@ -501,13 +530,13 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     }
     // Do not pay for another browser review of the same rejected game. A
     // missing challenge proof can be fixed with new evidence alone.
-    if(task.kind!=='verify'&&job.playableVersion===job.version&&!job.draft?.needsChallengeRepair&&
+    if(task.kind!=='verify'&&(job.playableVersion===job.version||job.draft?.replayedBase)&&!job.draft?.needsChallengeRepair&&
        (job.engine!=='runner'||candidate.art===undefined||(candidate.art??null)===(task.art??null))&&
        JSON.stringify(candidate.config)===JSON.stringify(task.base))
       return reject('The repair repeated the same playable draft. Your saved game is unchanged.')
     // Expose the simulated game immediately. Repairs remain isolated until their
     // own browser pass, so an incomplete repair cannot displace a playable draft.
-    if(!job.playableVersion&&!verificationStep(job)){
+    if(!job.playableVersion&&!verificationStep(job)&&!candidate.replayedBase&&!job.draft?.replayedBase){
       const project=checkpoint(db,owner,job,candidate)
       if(!project)return reject('Could not save the playable draft. Check project capacity and version.')
       requireReview(db,project,job.version)
@@ -572,7 +601,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       job.phase='repair'
     }else if(visual.status==='passed'){
       const {playtest,memory}=draft
-      const checking=verificationStep(job)&&job.version
+      const checking=(verificationStep(job)||draft.replayedBase)&&job.version
       const project=checkpoint(db,owner,job,draft)
       if(!project)return reject('Could not save the validated draft. Check project capacity and version.')
       job.memory=memory;job.witnesses=draft.witnesses
@@ -632,9 +661,9 @@ export async function advanceQueue(storage:DurableObjectStorage,env:CloudEnv,sch
 
 // One phase per ticket. No cookies, credentials, account data or ownership
 // decisions travel with the project. Re-read ownership before each commit.
-export async function advanceBuild(storage:DurableObjectStorage,env:CloudEnv,schedule:()=>Promise<void>){
+export async function advanceBuild(storage:DurableObjectStorage,env:CloudEnv,schedule:()=>Promise<void>,waiting?:WaitingCreator){
   const db=storage.sql
-  const ticket=storage.transactionSync(()=>claim(db,Date.now(),env))
+  const ticket=storage.transactionSync(()=>claim(db,Date.now(),env,waiting))
   if(!ticket)return
   await schedule()
   let output:TaskOutput={error:'The build was interrupted. Check usage before retrying.'}

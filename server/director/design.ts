@@ -13,11 +13,13 @@ import {programCapabilities} from '../creativeProgram'
 import {buildContext,PreviewError,requestStructured,structuredBody} from '../openai'
 import {pursuitCatalog} from './pursuit'
 import {nativeOptions} from './routing'
+import {runnerScenery} from './visualMemory'
 import {withProjectContext} from './projectContext'
 import {editGuidance} from '../../src/director/editScope'
 import {displayAddition} from './displayEdit'
 import {auditEditPlan,editPlanGuide} from './planAudit'
-import {creatorConstraints,creatorGoal,legacyPassage,planningSources,sourceStarts} from './acceptance'
+import {creatorConstraints,creatorGoal,legacyPassage,planningSources,reviewKind,sourceStarts} from './acceptance'
+import {explicitControl} from './explicitControls'
 
 export type DesignInput = {
   prompt:string
@@ -164,6 +166,7 @@ const commonDirection=[
   'For a new game, infer the simplest complete playable loop from the intent in any language, even if the creator gave only a scene. Identify the player, motivation and challenge. Fill gaps in format, camera, controls, feedback, pacing, style and outcomes with coherent genre defaults. Put those decisions in the relevant design fields, never in creator constraints. Omitted details are not conflicts. Keep sandbox or passive experiences open-ended. Never override an explicit detail or ask the creator to supply missing defaults.',
   'For edits use current as evidence. Keep the working loop, art, controls and mechanics unless the request changes them. memory.verified is historical evidence only. A revision updates the previous plan according to the latest decision while preserving unrelated decisions. Use the required format if supplied. A first-person camera needs 3d.',
   'memory.architecture is earlier approved design intent, never proof of implemented features. Preserve its relevant systems and relationships unless current files, the new request or the latest revision supersede them.',
+  'memory.visual describes the saved opening scene. Keep its characters, colors, scenery and camera unless the user requests a change. Current files take precedence.',
   'Act as a game architect. State who plays and which entities interact, how the map connects, how challenge progresses and what resources are gained or spent. For absent features say none, never invent them. Specify one to eight small systems in dependency order. Each input names an actual player event or prerequisite and each output is an observable state transition usable by the next system. Use explicit units, concise plain language and keep relationships consistent across steps.',
   'Use conflicts=[] by default. ONLY when two explicit requirements cannot both be met, name each contradiction and a concrete proposed resolution for the creator to review. Do not implement a suggested resolution without approval. Stylistic choices, optional alternatives, and unknown details are not conflicts. When revising honor the latest decision and remove resolved conflicts.',
 ]
@@ -217,7 +220,7 @@ const capabilities={
 function nativeInventory(input:NativeDesignInput){
   const {base,art}=input
   if(!base)return
-  if(!('kind' in base))return {...base,scenery:art==null?'sunset':['coast','blossom','moonlight','lanterns'][art]}
+  if(!('kind' in base))return {...base,scenery:runnerScenery(art)}
   if(!base.arena)return {title:base.title,scene:base.scene3d&&{...base.scene3d,studio:undefined},description:base.description}
   const {theme,art:visual,weather,timeOfDay,lanes,teamSize,minutes,fog,difficulty,towerPower,waveSeconds,startingGold,heroes,rules,customHeroes,customItems}=base.arena
   return {title:base.title,theme,visual,weather,timeOfDay,lanes,teamSize,minutes,fog,difficulty,towerPower,waveSeconds,startingGold,heroes,rules,
@@ -282,7 +285,7 @@ function coupledChase(t:string){
     /\b(?:auto\w*|runner|inainteaza)\b/.test(t)
 }
 
-function prepareDesign(input:DesignInput|NativeDesignInput){
+function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'|'gpt-5.4-nano'){
   if('engine' in input)return prepareNative(input)
   const {prompt,base,memory,prior,revision}=input
   const checks=validateContext(input)
@@ -307,7 +310,7 @@ function prepareDesign(input:DesignInput|NativeDesignInput){
     nativeOptions(normalized):{engines:[],suggested:undefined}
   const count=integrated?1:requested
   const body=structuredBody({
-    name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,natives,sources,mechanics}),
+    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,natives,sources,mechanics}),
     // 40 KiB input and 4,000 output tokens still fit the plan reservation.
     maxOutput:mechanics?4000:count&&count<=4?2600:3600,
     instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+nativeGuide(natives)+
@@ -465,10 +468,19 @@ function commitMechanics(design:GameDesign,input:DesignInput,rows:unknown,source
   }
   if(!isMechanics(rows)||interactive&&!rows.some(row=>row.control!=='idle'))return 'invalid'
   if(rows.some(({quote})=>!prompt.includes(quote)&&!revision?.includes(quote)&&!prior?.mechanics?.some(m=>m.quote===quote)))return 'source'
-  const hasLoss=rows.some(row=>row.effect==='lost')
+  // Only fresh, inferred rules can be routed to presentation or invariant
+  // review. Never remove creator checks, inherited proofs or terminal cases.
+  const selected=sources&&!prior&&!revision?rows.filter(row=>{
+    if(!sources.includes(row.quote)||row.effect==='won'||row.effect==='lost'||row.effect==='blocked')return true
+    const kind=reviewKind(row.quote)
+    if(kind==='press and hold'||kind==='invariant')return row.control!=='idle'
+    return !kind
+  }):rows
+  if(interactive&&!selected.some(row=>row.control!=='idle'))return 'invalid'
+  const hasLoss=selected.some(row=>row.effect==='lost')
   if(loss==='required'&&!hasLoss)return 'loss'
   if(loss==='forbidden'&&hasLoss)return 'excludedLoss'
-  design.mechanics=rows
+  design.mechanics=sources?selected.map(explicitControl):selected
 }
 
 function requireDesign(result:unknown){
@@ -478,8 +490,8 @@ function requireDesign(result:unknown){
 }
 
 export async function designGame(input:DesignInput|NativeDesignInput,key:string,send:typeof fetch,recordUsage:(u:TokenUsage)=>void,
-  onPendingMechanics?:(reason:PendingMechanics)=>void):Promise<GameDesign>{
-  const prepared=prepareLocally(()=>prepareDesign(input),recordUsage)
+  onPendingMechanics?:(reason:PendingMechanics)=>void,model?:'gpt-5.4-mini'|'gpt-5.4-nano'):Promise<GameDesign>{
+  const prepared=prepareLocally(()=>prepareDesign(input,model),recordUsage)
   const {body,format,count}=prepared
   const request=input.base?withProjectContext(body,input.priorRequests,40):body
   const {result,hazardGoal,assembly,nativeGaps,outcome,mechanics,...design}=await requestStructured(request,65_000,key,send,recordUsage)

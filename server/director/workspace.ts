@@ -4,6 +4,7 @@ import {parseInteraction,runInteractions} from '../../src/creative/interactions'
 import {creativeLimits} from '../../src/creative/limits'
 import {readComposition} from '../creativeComposition'
 import {PreviewError} from '../openai'
+import type {Focus} from '../creativeRepair'
 
 type Patch=Record<string,unknown>
 type File={id:string;kind:'system'|'core'|'helper';source:string}
@@ -74,10 +75,19 @@ function inspect(game:CreativeProject,probes:unknown){
   }))
 }
 
+// Inspection can read all scripts, but may never widen the failing
+// component's write scope. In particular, visual QA cannot tune a win.
+export function repairFiles(workspace:{files:File[]},target:Focus['target']){
+  return workspace.files.filter(file=>target.system?file.id===target.system:
+    target.part==='rules'?file.id!=='draw':target.fields.includes(file.id)).map(file=>file.id)
+}
+
 export async function repairWorkspace(game:CreativeProject,original:string,diagnostic:string,
-  attempt:(body:string)=>Promise<Patch|undefined>){
+  attempt:(body:string)=>Promise<Patch|undefined>,target?:Focus['target']){
   const workspace=workspaceFiles(game)
   if(!workspace)return
+  const writable=target&&repairFiles(workspace,target)
+  if(writable&&!writable.length)return
   const wire=JSON.parse(original),context=JSON.parse(wire.input)
   wire.text.format={...wire.text.format,name:'jotcade_workspace_v1',schema}
   wire.reasoning={effort:'none'}
@@ -89,7 +99,8 @@ export async function repairWorkspace(game:CreativeProject,original:string,diagn
   ].join('\n')
   let observed
   for(let round=0;round<2;round++){
-    wire.input=JSON.stringify({request:context.request,implementation:context.implementation,workspace,diagnostic,observed})
+    wire.input=JSON.stringify({request:context.request,implementation:context.implementation,workspace,diagnostic,observed,writable})
+    if(writable&&round===0)wire.instructions+='\nEdit only the file IDs in writable. Other files are read-only.'
     wire.max_output_tokens=2400
     const body=JSON.stringify(wire)
     if(new TextEncoder().encode(body).length>creativeLimits.buildKiB*1024)return
@@ -98,7 +109,10 @@ export async function repairWorkspace(game:CreativeProject,original:string,diagn
     const result=answer.result
     if(result==='rights'||result==='unsafe'||result==='unsupported')
       throw new PreviewError(422,'Try an original single-player game idea.',result)
-    if(result==='patch'&&Array.isArray(answer.probes)&&!answer.probes.length)return editWorkspace(game,answer.edits)
+    if(result==='patch'&&Array.isArray(answer.probes)&&!answer.probes.length){
+      if(writable&&(!Array.isArray(answer.edits)||!answer.edits.every(e=>object(e)&&typeof e.id==='string'&&writable.includes(e.id))))return
+      return editWorkspace(game,answer.edits)
+    }
     if(round||result!=='inspect'||!Array.isArray(answer.edits)||answer.edits.length)return
     observed=inspect(game,answer.probes)
     if(!observed)return

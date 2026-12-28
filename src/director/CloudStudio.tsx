@@ -37,6 +37,9 @@ function BrowserCheck({step,engine}:{step:Milestone;engine?:DedicatedEngine}){
       <div><dt>Input tested</dt><dd>{browser.input}</dd></div>
       <div><dt>Sampled ticks</dt><dd>{browser.ticks.join(' · ')}</dd></div>
       {browser.animation&&<div><dt>Animation vs idle</dt><dd>{browser.animation.observation} · {browser.animation.ticks.length} pairs of frames</dd></div>}
+      {browser.art&&<div><dt>Opening scene</dt><dd>{browser.art.ticks.length} frames · contrast {Math.round(browser.art.contrast)}/255</dd></div>}
+      {browser.art?.subjects.map(item=><div key={item.role}><dt>Visible {item.role}</dt>
+        <dd>{item.visible} of {item.drawn} drawn frames · {item.peakPixels.toLocaleString('en-US')} pixels at peak</dd></div>)}
       {browser.response&&<div><dt>Screen change vs idle</dt><dd>{browser.response.pixels.toLocaleString('en-US')} pixels at tick {browser.response.tick}</dd></div>}
       {browserMs!==undefined&&<div><dt>Capture time</dt><dd>{browserMs.toLocaleString('en-US')} ms</dd></div>}
     </dl>
@@ -95,13 +98,23 @@ function CheckResult({step}:{step:Milestone}){
     !!step.browser?.response?.pixels&&'Input changed the screen',
   ].filter(Boolean)
   if(!boost&&!findings&&!measured.length&&!step.verificationOnly)return null
-  return <div className="cb-result" role="group" aria-label={'Check results for v'+step.version}>
-    <strong>Checked on v{step.version}</strong>
+  return <details className="cb-result" aria-label={'Check results for v'+step.version}>
+    <summary>Checked on v{step.version}
+      {findings>0&&<span data-attention="true"> · {findings===1?'1 item needs':findings+' items need'} manual review</span>}
+      {boost&&!boost.passed&&!findings&&<span data-attention="true"> · Unverified speed boost</span>}
+    </summary>
     {step.verificationOnly&&<small>No game changes were needed.</small>}
     {!!measured.length&&<small>{measured.join(' · ')}</small>}
     {boost&&<p data-attention={!boost.passed}><b>Speed boost · {boost.passed?'Measured':'Unverified'}</b> {boost.note}</p>}
-    {findings>0&&<small data-attention="true">{findings===1?'1 item needs':findings+' items need'} manual review. See the step below.</small>}
-  </div>
+    {findings>0&&<small>Open the tested step for the full checklist.</small>}
+  </details>
+}
+
+function BuildDetails({compact,children}:{compact:boolean;children:ReactNode}){
+  return compact?<details className="cb-details">
+    <summary>Build details · Steps, tests and game memory</summary>
+    {children}
+  </details>:<>{children}</>
 }
 
 function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
@@ -211,6 +224,14 @@ function Memory({memory,forget}:{memory:DesignMemory;forget?:()=>void}){
   return <details>
     <summary>Game memory · {memory.title}</summary>
     <p>{memory.objective}</p>
+    {memory.visual&&<section className="cb-report" aria-label="Visual memory">
+      <h4>Saved appearance</h4>
+      {!!memory.visual.palette.length&&<div className="cb-palette">{memory.visual.palette.map(shade=>
+        <span key={shade}><i aria-hidden="true" style={{backgroundColor:shade}}/>{shade}</span>)}</div>}
+      {!!memory.visual.scenery.length&&<p><b>Scene</b> {memory.visual.scenery.join(' · ')}</p>}
+      {!!memory.visual.subjects.length&&<p><b>Assets</b> {memory.visual.subjects.join(' · ')}</p>}
+      {memory.visual.camera&&<p><b>Camera</b> {memory.visual.camera.join(', ')}</p>}
+    </section>}
     <ul>{[...memory.decisions,...memory.verified].map((line,i)=><li key={i}>{line}</li>)}</ul>
     {memory.mechanics.length>0&&<p>{memory.mechanics.join(' · ')}</p>}
     {forget&&(confirm?<div className="cb-actions">
@@ -321,7 +342,8 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
   const current=record&&design?.steps[record.index]
   const stale=record?.currentVersion!==undefined&&record.version!==record.currentVersion
   const checked=record?.milestones.at(-1)
-  const playable=record&&playDuringBuild(record)
+  const finished=record?.status==='complete'&&!stale&&record.projectId&&record.version&&record.verifiedVersion===record.version
+  const playable=finished?{version:record.version,href:'/studio/'+record.projectId+'#preview',tested:true}:record&&playDuringBuild(record)
   const ready=record?.status==='ready'&&!stale
   const stopped=record?.status==='stopped'&&!stale
   const canPause=running&&record.mode==='autonomous'&&(!design||record.index+1<design.steps.length)
@@ -400,7 +422,7 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
           {running&&!stale&&!verifying&&record.phase==='build'&&record.progress&&<p className="cb-progress">{record.progress.label}</p>}
           {playable&&<div className="cb-playable">
             <div>{playable.tested?<><strong><ShieldCheck aria-hidden="true"/> Tested v{playable.version}</strong>
-              <small>{running?'Play while Studio continues in the background.':'You can play this draft while the build is paused.'}</small></>:
+              <small>{finished?'Your private draft is ready to play.':running?'Play while Studio continues in the background.':'You can play this draft while the build is paused.'}</small></>:
               <><strong>Private draft v{playable.version} saved</strong>
               <small>{running?'Play while checks continue in the background.':
                 record.phase==='review'?'Browser review is incomplete. You can still play.':'Checks are incomplete. You can still play.'}</small></>}
@@ -414,7 +436,7 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
             <TestedDraft project={record.projectId} verified={record.verifiedVersion} version={record.currentVersion??record.version}/>}
           {stale&&record.projectId&&record.verifiedVersion!==record.currentVersion&&
             <a className="cb-open" onClick={openBuild} href={'/studio/'+record.projectId+'#preview'}><Play aria-hidden="true"/>Open latest draft · v{record.currentVersion}<ArrowRight aria-hidden="true"/></a>}
-          {running&&!stale&&<small>{record.pauseRequested?'Studio will pause after this step.':'Work continues if you close this tab. Return to Recent builds anytime.'}</small>}
+          {running&&!stale&&(!playable||record.pauseRequested)&&<small>{record.pauseRequested?'Studio will pause after this step.':'Work continues if you close this tab. Return to Recent builds anytime.'}</small>}
           <BuildUsage record={record}/>
         </section>
         {editing&&design?<DesignEditor original={design} onSave={design=>void act('edit',{design})} close={()=>edit(false)}/>:<>
@@ -441,7 +463,7 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
           </button>}
           {running&&<button className={playable?'outline':'primary'} onClick={close}>Continue in background</button>}
         </BuildActions>}
-        {design&&<>
+        {design&&<BuildDetails key={record.id} compact={record.mode==='autonomous'&&!ready&&!design.architecture?.conflicts.length}>
           <StepList record={record} design={design}/>
           {!record.index&&ready&&!design.architecture?.conflicts.length&&<button className="cb-link" onClick={()=>edit(true)}><Pencil/>Edit design</button>}
           {!record.index&&(ready||stopped)&&<details><summary>Ask the director for a revision</summary>
@@ -457,7 +479,7 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
           <details><summary>AI team · {design.roles.length} {design.roles.length===1?'role':'roles'}</summary>
             {design.roles.map(item=><p key={item.role}><b>{item.role}</b> {item.brief}</p>)}</details>
           {record.memory&&<Memory memory={record.memory}/>}
-        </>}
+        </BuildDetails>}
         </>}
         </>}
       </fieldset>

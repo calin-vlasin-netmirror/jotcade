@@ -188,10 +188,11 @@ export async function generateEdit({ body, base }: ReturnType<typeof prepareRunn
 // only supply the game request, never API parameters or extra instructions.
 export function structuredBody(request: {
   name: string; schema: object; instructions: string; input: string; maxOutput: number
+  model?: 'gpt-5.4-mini'|'gpt-5.4-nano'
   effort?: 'none'|'low'
 }) {
   return JSON.stringify({
-    model: 'gpt-5.4-mini',
+    model: request.model??'gpt-5.4-mini',
     instructions: request.instructions,
     input: request.input,
     store: false,

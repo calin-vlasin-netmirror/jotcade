@@ -68,6 +68,26 @@ test('a final review requires bounded input pairs for every mechanic, separate f
     expect(body.instructions).toContain(phrase)
 })
 
+test('the server owns the checklist mapping, including the last omission in a long prompt',()=>{
+  for(let length=1;length<=12;length++){
+    const request={...scope,prompt:Array.from({length},(_,i)=>'Task '+i+'.').join(' ')}
+    const schema=wire(request).text.format.schema.properties.checks
+    expect(schema.required).toHaveLength(Math.min(length,6))
+    const checks=Object.fromEntries(schema.required.map((id:string)=>[id,{requirement:id,status:'matched',evidence:'Measured.'}]))
+    const reply={checks,goal:'win',problems:[],tests:[]}
+    const review=readReview(reply,request)
+    expect(review.checks.flatMap(row=>row.covers)).toEqual(Array.from({length},(_,i)=>i+1))
+    expect(concerns(review,request)).toEqual([])
+    const last=schema.required.at(-1)
+    checks[last].status='unverified'
+    expect(concerns(readReview(reply,request),request)).toHaveLength(1)
+    delete checks[last]
+    expect(()=>readReview(reply,request)).toThrow(InvalidPlaytest)
+    checks.wrong={requirement:'unrelated',status:'matched',evidence:'Not the requested check'}
+    expect(()=>readReview(reply,request)).toThrow(InvalidPlaytest)
+  }
+})
+
 test('legacy and deferred requests keep the normal schema and budget, explicit empty contracts still get an omission check',()=>{
   for(const legacy of [undefined,{prompt,mechanics},{prompt,goal:'win' as const},{...scope,deferred:['Stack']}]){
     const body=wire(legacy)

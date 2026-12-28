@@ -2,6 +2,21 @@ import {createFree} from '../../src/creative/free/game'
 import type {CreativeProject} from '../../src/creative/types'
 import {route} from '../../src/creative/probes'
 
+// A stationary merchant can be the main character of a complete trading
+// puzzle. Direction keys, winning and "show every transition" do not imply
+// traversal. The reviewer still has to identify the relevant moving actor.
+export function requestsTravel(intent:string){
+  const text=intent.replace(/^Work in progress\. Check visible requirements in the current part only\. Scope hint:[^\n]*\n/,'')
+    .normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+  const traversal=/\b(?:walks?|travels?|teleports?|cross(?:es)?|flies|swims?|climbs?|traverseaz\w*|deplas\w*|alearg\w*|zboar\w*|inoat\w*|decoleaz\w*|aterizeaz\w*|pasest\w*|ma mut\w*|se mut\w*)\b/
+  const direction=/\b(?:moves?|moving|jumps?|runs?|go(?:es)?|returns?|drives?|slides?|sails?|reel|muta|merge|merg|ajung\w*|sare|sar|trece\w*)\b(?:\s+[\w-]+){0,4}\s+(?:left|right|up|down|forward|back|across|between|toward\w*|from|to|through|stanga|dreapta|sus|jos|inainte|inapoi|spre|pe|prin|in|la|de|linia)\b/
+  const direct=/\b(?:move|steer|muta|misca|condu)\s+(?:(?:the|a|un)\s+)?(?:player|hero|character|avatar|ship|boat|car|jucator\w*|erou\w*|personaj\w*|nava|barca|masina)\b/
+  return text.split(/[.!?;,\n]|\b(?:but|dar|insa|and|si|while|iar)\b/).some(clause=>
+    !/\b(?:camera|background|cursor|pointer|indicator|hud|menu|overlay|scenery|progress bar|fundal\w*|meniu\w*|cursor\w*)\b/.test(clause)&&
+    !/\b(?:not|never|no|without|don't|stay still|stationary|nu|fara|nemiscat\w*)\b/.test(clause)&&
+    (traversal.test(clause)||direction.test(clause)||direct.test(clause)))
+}
+
 // A successful logical transition can leave its visual subject behind. Measure
 // unique actors at every tick of short winning paths. Never infer identity when
 // instances are duplicated, appear partway through, or change their kind.

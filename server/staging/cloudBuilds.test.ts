@@ -90,7 +90,7 @@ beforeAll(async()=>{
               interrupt==='expensive'?JSON.stringify({inputTokens:3000,cachedTokens:0,outputTokens:1000}):
               interrupt==='free'?JSON.stringify({inputTokens:0,cachedTokens:0,outputTokens:0}):interrupt==='unmetered'?'unknown':JSON.stringify({inputTokens:1000,cachedTokens:0,outputTokens:100})}})
           }}}
-          await advanceBuild(storage,env,async()=>{schedules++})
+          await advanceBuild(storage,env,async()=>{schedules++},body.wait?{id:body.id,owner}:undefined)
           return Response.json({task,key,calls,schedules})
         }
       }
@@ -689,6 +689,54 @@ test('an uncertain frame triggers one different sample and retains honest histor
 })
 
 const twoSteps={...design,steps:[...design.steps,{...design.steps[0],title:'Blue delivery'}]}
+const finalRules:GameDesign['mechanics']=[{quote:'Space',rule:'Delivery',control:'a',effect:'won',field:'won'}]
+const replayed:Candidate={...original,replayedBase:true,playtest:{...original.playtest,checks:[
+  ...original.playtest.checks,{origin:'proof',requirement:'Mechanic 1 · won',status:'matched',evidence:'Won with Space only.'},
+]}}
+async function replayFinal(){
+  const f=fixture()
+  const {id}=await f.job('start',start)
+  await f.advance({design:{...twoSteps,mechanics:finalRules}})
+  const initial=await f.advance({candidate:original})
+  expect(initial.task?.allowFinalReplay).toBeUndefined()
+  await f.advance(passed)
+  return {...f,id}
+}
+test('a final replay reuses an approved original only after all new proofs and a fresh billed browser review',async()=>{
+  const {id,advance,stats,job}=await replayFinal()
+  const build=await advance({candidate:replayed})
+  expect(build.task).toMatchObject({kind:'build',base:original.config,allowFinalReplay:true,index:1})
+  expect(build.task?.verificationOnly).toBeUndefined()
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'review',verifiedVersion:1,index:1})
+  expect((await stats()).revisions).toHaveLength(1)
+  expect((await advance(passed)).task?.kind).toBe('review')
+  const result=await job('status',{id})
+  expect(result).toMatchObject({status:'complete',index:2,verifiedVersion:1,version:1,calls:5})
+  expect(result.milestones[1]).toMatchObject({verificationOnly:true,version:1,browser:receipt})
+  const after=await stats()
+  expect(after.revisions).toHaveLength(1)
+  expect(after.ledger).toHaveLength(5)
+  expect(after.ledger.every(row=>row.finished!==null)).toBe(true)
+})
+test('final replay rejects edited files, missing mechanic evidence and incomplete browser checks',async()=>{
+  for(const invalid of ['changed','proof','browser']){
+    const {id,advance,stats,job}=await replayFinal()
+    await advance({candidate:invalid==='changed'?{...replayed,config:repaired.config}:
+      invalid==='proof'?{...replayed,playtest:original.playtest}:replayed})
+    if(invalid==='browser')await advance({visual:{...passed.visual,browser:undefined}})
+    expect(await job('status',{id})).toMatchObject({status:'stopped',index:1,version:1,verifiedVersion:1})
+    expect((await stats()).revisions).toHaveLength(1)
+  }
+})
+test('a replay cannot reuse the rejected screen as its own repair',async()=>{
+  const {id,advance,job,stats}=await replayFinal()
+  await advance({candidate:replayed})
+  await advance(rejected)
+  const repair=await advance({candidate:{...replayed,replayedBase:undefined}})
+  expect(repair.task?.allowFinalReplay).toBeUndefined()
+  expect(await job('status',{id})).toMatchObject({status:'stopped',index:1,version:1,error:expect.stringContaining('repeated')})
+  expect((await stats()).revisions).toHaveLength(1)
+})
 async function savedEdit(){
   const f=fixture()
   const first=await f.job('start',start)
@@ -781,6 +829,24 @@ test('a first failed autonomous build saves a small preview before retrying the 
   expect(integrated.task?.design).toEqual(full)
   await advance(passed)
   expect(await job('status',{id})).toMatchObject({status:'complete',verifiedVersion:2,index:1})
+})
+
+test('a verified fragment can only finish its parent step by replaying the full unsplit contract',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  const full={...design,mechanics:finalRules,steps:[complex.steps[1]]}
+  await advance({design:full})
+  await advance(failedCheck)
+  const partial=await advance({candidate:{...original,witnesses:[{step:0,proof:0,actions:'a'}]}})
+  expect(partial.task?.allowFinalReplay).toBeUndefined()
+  await advance(passed)
+  const integrated=await advance({candidate:{...replayed,witnesses:proven.map(w=>({...w,step:0}))}})
+  expect(integrated.task).toMatchObject({allowFinalReplay:true,design:full,base:original.config})
+  expect((await job('status',{id})).index).toBe(0)
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'complete',verifiedVersion:1,index:1,
+    milestones:[{verificationOnly:true,version:1,intermediateVersion:1}]})
+  expect((await stats()).revisions).toHaveLength(1)
 })
 
 test('an expensive first fragment stays playable without authorizing another automatic expense',async()=>{
@@ -1181,6 +1247,18 @@ test('a missing win, a zero-tick simulation or absent visual measurements cannot
   await advance({visual:{status:'passed',summary:'Looks fine',issues:[]}})
   expect((await job('status',{id})).status).toBe('stopped')
   expect(await stats()).toMatchObject({projects:[{version:1}],memory:[]})
+})
+
+test('staging foreground dispatch remains owner-bound, opt-in, and bills only simple plans at the lower rate',async()=>{
+  const {job,call,advance,stats}=fixture()
+  const {id}=await job('start',{...start,prompt:'Un joc 2D cu un curier care livrează un colet.'})
+  expect(await call('advance',{wait:true,id},200,'owl',{design})).toMatchObject({calls:0})
+  expect(await call('advance',{wait:true,id,allowance:5},200,'fox',{design})).toMatchObject({calls:0})
+  expect((await stats()).ledger).toHaveLength(0)
+  expect(await call('advance',{wait:true,id},200,'fox',{design})).toMatchObject({calls:1})
+  expect(await job('status',{id})).toMatchObject({plannerModel:'gpt-5.4-nano',phase:'build',costMicros:325})
+  await advance({candidate:original})
+  expect((await stats()).ledger.map(row=>row.cost)).toEqual([325,1200])
 })
 
 test('one queue pass advances distinct creators exactly once',async()=>{

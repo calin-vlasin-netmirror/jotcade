@@ -48,7 +48,15 @@ export type GameDesign = {
   roles: {role:DirectorRole;brief:string}[]
   steps: DesignStep[]
 }
+/** Render data only. This is a reference for future edits, never proof of visibility. */
+export type VisualMemory = {
+  palette: string[]
+  subjects: string[]
+  scenery: string[]
+  camera?: number[]
+}
 export type DesignMemory = {
+  visual?: VisualMemory
   /** Approved design intent. Older checkpoints contain only the recap fields. */
   architecture?: Architecture
   title: string
@@ -110,8 +118,15 @@ export function isGameDesign(value:unknown):value is GameDesign{
     new Set(step.roles).size===step.roles.length&&step.roles.every(role=>roles.has(role)))&&
     (value.engine===undefined||isDedicated(value.engine)&&value.assembly===undefined&&nativePlan(value.engine,value as GameDesign))
 }
+function validVisual(value:unknown):value is VisualMemory{
+  return object(value,['palette','subjects','scenery','camera'])&&
+    list(value.palette,8,80)&&list(value.subjects,12,120)&&list(value.scenery,8,120)&&
+    (value.camera===undefined||Array.isArray(value.camera)&&[6,7].includes(value.camera.length)&&
+      value.camera.every(n=>Number.isFinite(n)&&Math.abs(n)<=1000000))
+}
 export function isDesignMemory(value:unknown):value is DesignMemory{
-  return object(value,['title','format','objective','decisions','mechanics','verified','architecture'])&&
+  return object(value,['title','format','objective','decisions','mechanics','verified','architecture','visual'])&&
+    (value.visual===undefined||validVisual(value.visual))&&
     (value.architecture===undefined||(isArchitecture(value.architecture)&&!value.architecture.conflicts.length))&&
     line(value.title,60)&&dimension(value.format)&&line(value.objective,340)&&
     list(value.decisions,16,360)&&list(value.mechanics,24,120)&&list(value.verified,12,240)

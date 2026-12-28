@@ -7,7 +7,7 @@ import { claimChat, dismissRecovery, finishChat, prepareChat, readChat, localTur
 import { initRecovery, nextRecoveryExpiry, pruneChangedRecoveries, purgeExpiredRecoveries, recoveryKiB } from './buildRecovery'
 import {checkQuickChat,readBuildChat} from './buildThreads'
 import {projectNotes,projectRequests} from './projectDirection'
-import {advanceQueue,buildAction,initBuilds,nextBuild,trashBuilds,remember,type CloudEnv} from './cloudBuilds'
+import {advanceBuild,advanceQueue,buildAction,initBuilds,nextBuild,trashBuilds,remember,type CloudEnv} from './cloudBuilds'
 import { productionBuild } from '../deploymentTarget'
 import {directorDoc} from './directorStore'
 import { worldGame } from '../../src/catalog'
@@ -187,6 +187,7 @@ export class StudioStore {
     }
     const notifications:Mail[]=[]
     let scheduleRecovery=false
+    let waiting:{owner:string;id:string}|undefined
     const response=this.state.storage.transactionSync(():Response|MarketJob => {
       const now = Date.now()
       const db = this.sql
@@ -511,7 +512,10 @@ export class StudioStore {
       if (!username) return fail('Please log in to continue.', 401)
       if(!productionBuild&&path==='/api/builds'&&req.method==='POST'){
         if(body.action!=='status'&&body.action!=='history'&&this.limited('builds:'+username,60,60000,now))return fail('Wait a moment and try again.',429)
-        return buildAction(db,username,body,now)
+        const result=buildAction(db,username,body,now)
+        if(unlimited&&result.ok&&body.action==='status'&&body.waitForStep===true&&typeof body.id==='string')
+          waiting={owner:username,id:body.id}
+        return result
       }
       if (path==='/api/artwork') return artLibrary(db,username,req,body,now,unlimited)
       if (path.startsWith('/api/studio-chat/')) {
@@ -541,6 +545,14 @@ export class StudioStore {
       }
       return fail('Not found.',404)
     })
+    if(waiting&&token){
+      try{await advanceBuild(this.state.storage,this.env,()=>this.scheduleTrash(),waiting)}
+      finally{await this.scheduleTrash()}
+      const now=Date.now()
+      if(!this.sql.exec('SELECT 1 FROM sessions WHERE token=? AND username=? AND expires>?',digest(token),waiting.owner,now).toArray().length)
+        return fail('Please log in to continue.',401)
+      return buildAction(this.sql,waiting.owner,{action:'status',id:waiting.id},now)
+    }
     if(path==='/api/builds'&&body.action!=='status'&&body.action!=='history'&&response instanceof Response&&response.ok)
       await this.scheduleTrash()
     if(scheduleRecovery)this.state.waitUntil(this.scheduleTrash().catch(()=>console.warn('Studio recovery cleanup could not be scheduled.')))

@@ -51,6 +51,26 @@ describe('Creative visual review',()=>{
     expect((await check('200','')).status).toBe('passed')
     expect((await check('200','ship')).status).toBe('passed')
   })
+  it.each([
+    ['Trade at the harbor. Left buys salt, Right exchanges salt for silk, Space delivers silk. No other scoring or automatic movement. Make each transition visible.','passed'],
+    ['Stânga cumpără sare. Dreapta o schimbă pe mătase. Fără mișcare automată.','passed'],
+    ['Do not move the hero. The camera moves right.','passed'],
+    ['Work in progress. Check visible requirements in the current part only. Scope hint: Move right\nLeft buys salt. Right trades.','passed'],
+    ['Dreapta mă mută pe Luna și Stânga pe Sol, instantaneu.','repair'],
+    ['Right moves from the depot to the dock.','repair'],
+    ['Move the hero between platforms. No automatic movement.','repair'],
+    ['The player moves right to the fixed platform and the camera follows.','repair'],
+  ])('bounds a stationary actor defect by requested travel in %s',async(intent,status)=>{
+    const level=structuredClone(project)
+    level.scripts[1].source='if(i.left)s.x=1;if(i.right&&s.x===1)s.x=2;if(i.pressA&&s.x===2)win();'
+    level.scripts[2].source="sprite('hero',200,120,35,'#ffffff');"
+    const send=answer({...passed,movingActor:'hero'})
+    const result=await reviewVisuals({...fixture,intent,project:level,actions:'left;right;a',browser,send})
+    expect(result.status).toBe(status)
+    const text=JSON.parse(String(send.mock.calls[0][1]?.body)).input[0].content[0].text
+    expect(JSON.parse(text).motion).toEqual(status==='repair'?[{name:'hero',stationary:true}]:[])
+    if(status==='repair')expect(result.issues[0]).toContain('replay left;right;a')
+  })
   it('captures actual action ticks without leaking scripts or credentials, and counts usage once',async()=>{
     expect(checkProject(project)).toEqual([])
     const onUsage=vi.fn(),send=answer(passed),quickAction=vi.fn<VisualBrowser['quickAction']>(async()=>jpeg())

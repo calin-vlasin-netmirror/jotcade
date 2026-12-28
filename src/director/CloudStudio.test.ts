@@ -190,6 +190,24 @@ test('an existing version can be checked without implying it was changed or pass
   expect(render({},undefined,{...checking,phase:'repair'})).not.toContain('Verification only')
 })
 
+test('a finished game opens directly while the saved appearance and browser evidence stay in optional details',()=>{
+  const art={ticks:[0,8],contrast:117,subjects:[{role:'player' as const,drawn:2,visible:1,peakPixels:1234,seenAt:[8]}]}
+  const html=render({browser:{...frame,art}},'arena',{projectId:'first-game',verifiedVersion:1,
+    memory:{format:'3d',title:'Glacier',objective:'Protect the core',decisions:[],verified:[],mechanics:[],
+      visual:{palette:['#abc'],scenery:['ice'],subjects:['archer']}}})
+  const [main,details]=html.split('<details class="cb-details">')
+  expect(main).toContain('Play draft')
+  expect(main).toContain('Your private draft is ready to play.')
+  expect(main).toContain('OpenAI ~$0.0012')
+  expect(html.match(/#preview/g)).toHaveLength(1)
+  expect(main).not.toContain('Browser playtest')
+  expect(details).toContain('contrast 117/255')
+  expect(details).toContain('1 of 2 drawn frames · 1,234 pixels at peak')
+  expect(details).toContain('Saved appearance')
+  expect(details).toContain('archer')
+  expect(details).toContain('#abc')
+})
+
 test('measured boost and visual response belong only to the tested version',()=>{
   const step:Partial<Milestone>={verificationOnly:true,won:true,issues:['Confirm the soundtrack'],
     browser:{...frame,response:{tick:45,pixels:1275}},

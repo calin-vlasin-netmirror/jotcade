@@ -299,7 +299,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   record:(usage:TokenUsage)=>void,
   checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[],review?:MechanicReview)=>string[]|Promise<string[]>,
   compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>,
-  checkpoint?:{preview?:boolean;resume?:CreativeProject;measure?:(project:CreativeProject)=>import('./director/boostEvidence').BehaviorEvidence}){
+  checkpoint?:{preview?:boolean;resume?:CreativeProject;allowFinalReplay?:boolean;measure?:(project:CreativeProject)=>import('./director/boostEvidence').BehaviorEvidence}){
   const started=Date.now()
   const usage={inputTokens:0,outputTokens:0,cachedTokens:0}
   let complete=true
@@ -320,6 +320,10 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   // Reallocate from the existing two-pass pool. No extra provider call or
   // higher allowance for a longer independent experiment list.
   const reserveReview=reviewOutput(request.creatorScope)
+  let reviewRetried=false
+  // A full evidence request can exceed the old fixed margin, especially
+  // with independent tests. Reserve its measured size before buying a patch.
+  let reviewBytes=20*1024
   async function pass(body:string,reserve=0) {
     if(components||editable){
       const wire=JSON.parse(body)
@@ -347,7 +351,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   let disputed=false
   const dispute:MechanicReview=async body=>{
     if(disputed||!complete||!components||timeLeft()<15000||
-       remaining<encoder.encode(body).length+20*1024||
+       remaining<encoder.encode(body).length+reviewBytes||
        outputLeft(usage.outputTokens,reserveReview)<JSON.parse(body).max_output_tokens)return
     disputed=true
     return pass(body,reserveReview)
@@ -432,7 +436,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       const update=await incrementalEdit(base,request.body,policy,async body=>{
         const tokens=outputLeft(usage.outputTokens,reserveReview)
         if(!complete||timeLeft()<15000||tokens<500||editCalls>=4||
-           remaining<encoder.encode(body).length+24*1024)return
+           remaining<encoder.encode(body).length+Math.max(24*1024,reviewBytes))return
         editCalls++
         return pass(body,reserveReview)
       },{small,diagnostic,locked:request.protectedIds,drawingOnly:request.artOnly||!!request.animationRepair||!!motionBase,
@@ -497,7 +501,10 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     }
     const snapshot=resume&&authoringSnapshot(resume,programSnapshot(resume))
     let candidate:Record<string,unknown>=snapshot?{
-      result:'project',modules:[],...snapshot,...(resume?.environments?{environments:resume.environments}:{})
+      result:'project',modules:[],...snapshot,
+      // A scoped repair merges into this wire patch. The saved programmable
+      // 3D scene has one stable ID ("world"), which is map 1 on the wire.
+      ...(resume?.environments?{environments:resume.environments.map(({environment})=>({maps:[1],...environment}))}:{})
     }:await assemble()
     if(snapshot)delete candidate.audio
     const inherited=programmable?readComposition(request.project)?.tests??[]:[]
@@ -531,6 +538,14 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       try{project=resume??apply(candidate);resume=undefined}
       catch(error){
         if(!(error instanceof PreviewError)||!['rules','no_change'].includes(error.issue??''))throw error
+        // An earlier approved step may have already delivered the entire
+        // request. Discard the empty patch, including all its suggested tests.
+        // The original files still owe every final check in this reservation.
+        if(error.issue==='no_change'&&checkpoint?.allowFinalReplay&&components&&request.project&&
+            !request.verificationOnly&&!attempts.size&&!rejected){
+          project=request.project
+          request={...request,verificationOnly:true}
+        }
         let validation=error
         const fallback=request.format==='fps'&&!request.project&&defaultProps(candidate,request.intent,error.message)
         if(fallback){
@@ -603,7 +618,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         if(graph&&!pinned){
           pinned=graph.tests.slice()
           const chord=request.notes?.chord
-          if(chord&&!request.creatorChecks.length&&!probe.issues.length){
+          if(chord&&!request.verificationOnly&&!request.creatorChecks.length&&!probe.issues.length){
             const correction=chordTrial(project,pinned,chord)
             if(correction){
               pinned[correction.index]=correction.next
@@ -720,18 +735,23 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           const behavior=checkpoint?.measure?.(project)
           const review=reviewRequest(request,project,probe,evidence,remaining,objective,combination,replayed.length?replayed:undefined,keyboard?.evidence,
             stage?.absent?stage.index:undefined,behavior)
+          if(components)reviewBytes=Math.max(20*1024,encoder.encode(review.body).length)
           let response
           try{response=await pass(review.body)}
           catch(error){
-            if(!editable||!(error instanceof OutputLimitError)||!complete||timeLeft()<15000||
+            // A truncated assessment says nothing about whether the game
+            // needs rewriting. Retry the identical evidence once within the
+            // existing pooled allowance, only when the first call was metered.
+            if(reviewRetried||(!editable&&!components)||!(error instanceof OutputLimitError)||!complete||timeLeft()<15000||
                remaining<encoder.encode(review.body).length+1024||outputLeft(usage.outputTokens)<reserveReview+300)throw error
+            reviewRetried=true
             const wire=JSON.parse(review.body)
             wire.instructions+='\nCompress evidence to one short clause per requirement. Preserve all required tests, coverage IDs, experiments and problems.'
             wire.max_output_tokens=reserveReview+300
             response=await pass(JSON.stringify(wire))
             reason??='validation'
           }
-          const verdict=readReview(response)
+          const verdict=readReview(response,request.creatorScope)
           const checked=[...objective,...reruns]
           const newTests=verdict.tests.filter(t=>!checked.some(({test})=>
             test.actions===t.actions&&test.expect===t.expect&&test.score===t.score))
@@ -906,35 +926,33 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         if(seen.has(fingerprint))throw problem
         seen.add(fingerprint)
       }
+      const frameFault=components&&(problem.message.startsWith('Playtest requirement mismatch. Visual response')||
+        problem.message==='Playtest runtime failure.'&&
+        findings.some(f=>/^(?:start|mixed|interact|idle|tap|up|advance \+ fire) frame at tick \d+: /.test(f)))
+      const isolated=programmable&&(repairReason==='validation'||components)?
+        isolateRepair(candidate,frameFault?'draw.js: frame fault':problem.message,components):undefined
       // A verified executable gives the developer a better starting point
       // than a fresh generation. Inspect it and edit only the implicated files.
       if(snapshot&&components&&project&&attempts.size===1&&!request.scenery&&timeLeft()>20000){
         const patch=await repairWorkspace(project,request.body,repair.diagnostic,async body=>{
-          if(!complete||timeLeft()<15000||remaining<encoder.encode(body).length+32*1024||
+          if(!complete||timeLeft()<15000||remaining<encoder.encode(body).length+Math.max(32*1024,reviewBytes)||
             outputLeft(usage.outputTokens,reserveReview)<1000)return
           return pass(body,reserveReview)
-        })
+        },isolated?.target)
         if(patch){
           candidate=patch
           continue
         }
       }
-      const frameFault=components&&(problem.message.startsWith('Playtest requirement mismatch. Visual response')||
-        problem.message==='Playtest runtime failure.'&&
-        findings.some(f=>/^(?:start|mixed|interact|idle|tap|up|advance \+ fire) frame at tick \d+: /.test(f)))
-      let isolated=programmable&&(repairReason==='validation'||components)?
-        isolateRepair(candidate,frameFault?'draw.js: frame fault':problem.message,components):undefined
       let body:string
       try{
         body=request.build({...repair,...(isolated?{scope:isolated.scope}:{}),rejectedPatch:levelData??candidate})
-        if(encoder.encode(body).length>remaining-20*1024)throw problem
+        if(encoder.encode(body).length>remaining-reviewBytes)throw problem
       }catch{
-        // The original base must always remain intact. If the rejected
-        // patch cannot fit, regenerate from that base plus the test results.
-        isolated=undefined
-        try{body=request.build(repair)}catch{throw problem}
+        // Reduce context, never widen permissions on an expensive fallback.
+        try{body=request.build({...repair,scope:isolated?.scope})}catch{throw problem}
       }
-      if(encoder.encode(body).length>remaining-20*1024)throw problem
+      if(encoder.encode(body).length>remaining-reviewBytes)throw problem
       if(attempts.size>1){
         // Reuse only measured, unspent output from the original two-build,
         // two-review reservation. Leave a full independent review in reserve.

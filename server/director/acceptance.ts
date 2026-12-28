@@ -5,6 +5,25 @@ import {MAX_MECHANIC_QUOTE,type Mechanic} from '../../src/director/mechanics'
 
 export type MechanicExperiment={id:number,actions:string,comparison:string}
 
+// Independent review still sees these clauses verbatim. A direction about
+// appearance or an invariant cannot be witnessed by a change to a numeric
+// field. Match complete, unambiguous clauses only. Mixed cases stay intact.
+export function reviewKind(quote:string){
+  const q=quote.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim()
+    .replace(/[.!]+$/,'').replace(/\s+/g,' ')
+  if(/^(?:start(?:ing)?(?: (?:score|points?))?(?: at| with)? (?:zero|0)(?: points?)?|(?:pornesc|incep|porneste|incepe) (?:de la|cu) (?:zero|0)(?: puncte)?|(?:score|scorul) (?:starts at|porneste de la|incepe de la) (?:zero|0))$/.test(q))
+    return 'initial state'
+  if(/^(?:(?:show|display|indicate|arata|afiseaza) (?:the |my )?(?:progress|progresul)|make (?:each|every|all) (?:step|transition|change)s? visible|(?:arata|afiseaza) fiecare (?:tranzitie|schimbare|pas))$/.test(q))
+    return 'visual feedback'
+  if(/^(?:art direction|visual style|stil vizual|directie artistica)[: ]+[\p{L} -]{1,48}$/u.test(q)&&
+    !/\b(?:when|until|after|if|before|while|cand|pana|dupa|daca|la|inainte|on|and|si)\b/.test(q))
+    return 'art direction'
+  if(/^(?:no (?:other )?(?:scoring|automatic (?:movement|motion)|timer)(?:(?:, | or | and )(?:automatic (?:movement|motion)|timer|scoring))*|fara (?:alte puncte|miscare automata|cronometru)(?:(?:, | sau | si )(?:fara )?(?:miscare automata|cronometru|timp|timer))*)$/.test(q))
+    return 'invariant'
+  if(/^(?:one (?:key )?press per action(?:, no timer(?: or automatic movement)?)?|o apasare (?:per|pentru fiecare) actiune)$/.test(q))
+    return 'press and hold'
+}
+
 export type CreatorScope={
   mechanics?:Mechanic[]
   compareIdle?:boolean

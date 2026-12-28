@@ -6,6 +6,7 @@ import type {DesignMemory,GameDesign} from '../../src/director/types'
 import {readBrief} from '../../src/creative/brief'
 import {mechanicLabels,readComposition} from '../creativeComposition'
 import {PreviewError} from '../openai'
+import {visualMemory} from './visualMemory'
 
 /** Snapshot.prior stores the raw input. Including it would "prove" controls
  * in a program that ignores every button, even on a fully static scene. */
@@ -86,8 +87,10 @@ export function recapProject(game:CreativeProject):DesignMemory{
   if(!game.format)throw new PreviewError(400,'Open a programmable 2D or 3D project.','unsupported')
   const graph=readComposition(game)
   const notes=readBrief(game.memory)
+  const visual=visualMemory(game)
   return {
     title:game.title,format:game.format,objective:game.objective,
+    ...(visual?{visual}:{}),
     decisions:compact([notes.brief,notes.notes],2,360),
     mechanics:compact(graph?mechanicLabels(graph).map(m=>m.label):game.scripts.slice(3).map(f=>f.id),24,120),
     verified:[],

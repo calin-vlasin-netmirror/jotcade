@@ -9,6 +9,7 @@ import * as crypto from 'node:crypto'
 import {matrix} from './studio-prompts.mjs'
 import {matrix as fresh} from './studio-prompts76.mjs'
 import {summarize} from './studio-benchmark.mjs'
+import {chooseQuickBuild} from './studio-controls.mjs'
 
 const ids=Object.keys(matrix)
 const hash=id=>crypto.createHash('sha256').update(JSON.stringify(matrix[id])).digest('hex')
@@ -50,6 +51,7 @@ function memory(){
 // file reads must fail rather than reaching live credentials or a network client.
 async function run(script,args,mem,mocks={}){
   const imports={'node:assert/strict':assert,'node:crypto':crypto,'node:fs':mem.fs,playwright:{},vite:{},
+    './studio-controls.mjs':{chooseQuickBuild},
     './studio-prompts.mjs':{matrix},'./studio-prompts76.mjs':{matrix:fresh},'./studio-benchmark.mjs':{summarize},...mocks}
   const source=readFileSync(new URL('./'+script,import.meta.url),'utf8')
     .replace(/^import ([\w,{} ]+) from ('[^']+')$/gm,(_,bindings,id)=>'const '+bindings.replace(/ +as +/g,':')+'=load('+id+')')
@@ -143,7 +145,8 @@ function batch({statuses=[422],costMicros=125,unlimited=true,wrongOwner=false,me
     setDefaultTimeout(){},on(){},route:async(_,cb)=>{route=cb},goto:async()=>{},close:async()=>{},
     getByRole:()=>({fill:async()=>{},click:async()=>{}}),
     url:()=>origin+'/studio/'+gameId,waitForURL:async()=>{},waitForFunction:async()=>{},
-    getByTestId:()=>({getAttribute:async()=>'1',screenshot:async()=>null}),
+    getByTestId:id=>id==='quick-build'?{isVisible:async()=>true,click:async()=>{}}:
+      id==='use-developer'?{waitFor:async()=>{}}:{getAttribute:async()=>'1',screenshot:async()=>null},
     async waitForResponse(){
       const id=ids[index],{prompt,format}=matrix[id],url=origin+'/api/preview'
       const body={dimension:'creative',prompt,format,chat:{action:'build',after:0}}

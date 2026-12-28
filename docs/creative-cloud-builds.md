@@ -1,5 +1,7 @@
 # AI Game Developer on staging
 
+See [autonomous checks and the 500-prompt benchmark](ai-developer-62.md) for the verification limits, model routing, edit tests and cost definitions.
+
 ## Start from a single prompt
 
 In Studio, leave **Auto** selected and describe a game. In staging test mode a fresh, unambiguous brief can start with **Build game**. If Studio offers **Review build**, check the combined brief and estimated reservations, then select **Start cloud build**. Reviewing the brief and switching modes are free. Questions still use chat. **Quick build** switches to a single generation in chat. **Tools → Manual steps** opens the separate editor for hand-written tests and project conversion.

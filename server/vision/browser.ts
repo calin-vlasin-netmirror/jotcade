@@ -7,6 +7,7 @@ import type {AnimationPair,AnimationProbe} from '../../src/qaAnimation'
 import {inputs} from '../../src/creative/interactions'
 import type {Draft} from '../../src/projects'
 import {expectedRenderer,isBrowserEvidence} from './validation'
+import {validArt} from './art'
 
 export type ViewGame=Omit<Draft,'prompt'>
 export type PlayerAssets={fetch:(request:Request)=>Promise<Response>}
@@ -92,14 +93,17 @@ export async function playInBrowser(page:Page,run:PlayerRun){
   const first=samples[0]
   if(first.status!=='running')throw new PlayerError('The game ended before the browser could play.')
   const probe=run.responseProbe
-  const keys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyE','KeyQ'] as const
+  const creative='kind' in game.config?game.config.creative:undefined
+  const horizontal=creative?.keyboard?.horizontal==='letters',vertical=creative?.keyboard?.vertical==='letters'
+  const keys=[horizontal?'KeyA':'ArrowLeft',horizontal?'KeyD':'ArrowRight',vertical?'KeyW':'ArrowUp',
+    vertical?'KeyS':'ArrowDown','Space','KeyE','KeyQ'] as const
   const moves=probe&&probe.actions.length<=200?inputs(probe.actions):undefined
   const command=moves?.find(move=>move.bits&255)
   if(probe&&(!command||engine||!Number.isSafeInteger(probe.tick)||probe.tick<1||probe.tick>600))
     throw new PlayerError('Invalid playfield response probe.')
   const bits=command?.bits??0
   const input=bits&128?'Tap':keys.filter((_,i)=>bits&(1<<i)).join(' + ')
-  const key=engine==='runner'?'ArrowUp':engine==='fps'?'KeyW':engine==='arena'?'KeyA':alternate?'ArrowLeft':'ArrowRight'
+  const key=engine==='runner'?'ArrowUp':engine==='fps'?'KeyW':engine==='arena'?'KeyA':keys[alternate?0:1]
   if(alternate&&engine)await new Promise(resolve=>setTimeout(resolve,450))
   const held:(typeof keys[number]|typeof key)[]=[]
   try{
@@ -154,6 +158,11 @@ export async function playInBrowser(page:Page,run:PlayerRun){
     if(invalid||!Array.isArray(animation)||animation.length!==3||animation.some((pair,i)=>
       pair?.tick!==plan.ticks[i]||!jpeg(pair.active)||!jpeg(pair.idle)))
       throw new PlayerError('The browser did not return paired animation frames.')
+  }
+  if(creative?.format&&await page.evaluate('typeof window.jotcadeArt')==='function'){
+    const art=await page.evaluate(()=>window.jotcadeArt?.())
+    if(invalid||art!==undefined&&!validArt(art))throw new PlayerError('The browser returned invalid visibility measurements.')
+    if(art)browser.art=art
   }
   return {images,browser,browserMs:Date.now()-started,animation}
 }

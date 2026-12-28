@@ -177,6 +177,6 @@ test('never sends a full regeneration on refusal or commits an unfinished series
   expect(project.scripts.at(-1)?.source).toContain(fragment.before)
 })
 test('separates focused corrections from new content and explicit rewrites',()=>{
-  for(const text of ['Când apăs stânga se duce la dreapta.',prompt,'Fix the collision','Change only jump speed'])expect(correctionRequest(text)).toBe(true)
+  for(const text of ['Când apăs stânga se duce la dreapta.',prompt,'Fix the collision','Change only jump speed','Inversează tastele','Rebind jump to Space'])expect(correctionRequest(text)).toBe(true)
   for(const text of ['Rescrie tot jocul','Add a new level','Create a new game'])expect(correctionRequest(text)).toBe(false)
 })

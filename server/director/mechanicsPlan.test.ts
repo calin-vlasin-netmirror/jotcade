@@ -1,7 +1,7 @@
 import {expect,test,vi} from 'vitest'
 import {isMechanics,MAX_MECHANICS,type Mechanic} from '../../src/director/mechanics'
 import {isGameDesign,type GameDesign} from '../../src/director/types'
-import {planningSources} from './acceptance'
+import {planningSources,reviewKind} from './acceptance'
 import {designGame,repairMechanics,type DesignInput,type PendingMechanics} from './design'
 
 const prompt='Move right. Space opens the gate only with a key. Reach the exit to win. If the clock hits zero you lose, even at the exit.'
@@ -30,6 +30,23 @@ function plan(input:DesignInput,rows?:unknown,outcome='finite',overrides:Record<
   const result=designGame(input,'test',send,vi.fn(),pending)
   return {result,send,request:()=>JSON.parse(String(send.mock.calls[0][1]?.body))}
 }
+
+test('inferred static facts stay in review rather than becoming impossible interactive changes',async()=>{
+  const prompt='Move right. Start at zero. No other scoring or automatic movement. One press per action, no timer. Make each transition visible. Art direction copper sunset.'
+  const service=plan({prompt,inferredPlan:true},[
+    {...move,quote:undefined,sourceId:1},
+    ...['initial score','no score gain','one press','visible transitions','art direction'].map((rule,i)=>({
+      rule,sourceId:i+2,field:'score',control:i===1||i===2?'idle':'any',effect:i===1?'decrease':i===2?'cycle':'change',
+    })),
+  ])
+  expect((await service.result).mechanics).toEqual([{...move,quote:'Move right.'}])
+  expect(planningSources(prompt).map(reviewKind)).toEqual([undefined,'initial state','invariant','press and hold','visual feedback','art direction'])
+  expect(reviewKind('Stil vizual polar night.')).toBe('art direction')
+  expect(reviewKind('Arată progresul.')).toBe('visual feedback')
+  for(const line of ['Start at zero and win at 10.','Art direction changes when damaged.',
+    'Arată progresul și oprește jocul la 5 puncte.','One press per action until alarm.','No timer after victory.'])
+    expect(reviewKind(line)).toBeUndefined()
+})
 
 test('the original planner call commits distinct rules, including an idle loss and a boundary loss',async()=>{
   const refs=[1,2,2,3,4,4]

@@ -21,6 +21,8 @@ const schema=shape({
 export function correctionRequest(prompt:string){
   const text=prompt.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
   if(/\b(?:redesign|rewrite|rebuild|rescrie|reconstruieste|new game|joc nou|rename|redenume\w*|soundtrack|muzica|audio)\b/.test(text))return false
+  if(/\b(?:remap|rebind|reasigneaza|remapeaza|inverseaza|swap|inlocuieste|muta)\b/.test(text)&&
+    /\b(?:jump|dash|left|right|keys?|controls?|space|sageti\w*|taste\w*|saritura|stanga|dreapta)\b/.test(text))return true
   return /\b(?:fix(?:es)?|repair|correct(?:ion)?|debug|broken|bug|wrong|inverted|reversed|doesn['’]t work|not working|gresit\w*|eror\w*|eroare|defect\w*|invers(?:e|at[ae]?)?|corect(?:eaza|are|ezi)|repara|repari|rezolva|remediaza|nu (?:imi |se )?(?:merge|misca|functioneaza|raspunde|duce)|cand apas|when i press)\b/.test(text)||
     /\b(?:tweak|adjust|schimba|modifica|change|update|ajusteaza|scade|reduce|creste|increase|decrease|mareste|micsoreaza)\b/.test(text)&&
     /\b(?:doar|only|just|function|functia|line|linia|speed|viteza|taste\w*|keys?|control\w*|direction\w*|directi\w*|miscare\w*|movement|jump|sarit\w*|collisio\w*|coliziun\w*)\b/.test(text)

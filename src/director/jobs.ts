@@ -3,7 +3,13 @@ export type BuildPhase = 'design'|'build'|'contract'|'verify'|'review'|'repair'
 export type BuildMode = 'professional'|'autonomous'
 export type BuildStatus = 'running'|'ready'|'stopped'|'complete'|'cancelled'
 export type ResponseProbe={actions:string;tick:number}
+export type ArtRole='player'|'enemy'|'obstacle'|'item'|'goal'
+export type ArtEvidence={
+  ticks:number[];contrast:number
+  subjects:{role:ArtRole;drawn:number;visible:number;peakPixels:number;seenAt:number[]}[]
+}
 export type BrowserEvidence={response?:{tick:number;pixels:number};renderer:string;input:string;ticks:number[];width:number;height:number
+  art?:ArtEvidence
   animation?:{ticks:number[];actions:string;observation:string}}
 export type Milestone = {
   /** A regression check confirmed the existing revision, without changing files. */

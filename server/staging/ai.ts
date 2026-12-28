@@ -1,4 +1,5 @@
 import { quotaName, productionBuild } from '../deploymentTarget'
+import {plannerModel} from './cloudPolicy'
 import { generateEdit, generatePreview, isEditBase, prepareRunnerEdit, PreviewError, ProviderResponseError, OutputLimitError } from '../openai'
 import { InvalidPlaytest } from '../creativeReview'
 import {arenaPrompt} from '../../src/arena/project'
@@ -229,7 +230,7 @@ export default {
             let pendingMechanics:TaskOutput['pendingMechanics']
             const plan=await designGame(engine?{...brief,engine,base,art}:{...brief,base:world,autoRoute:task.autoRoute===true&&!base&&!revision},
               key,fetch,record,task.deferMechanics&&!engine&&!base&&!revision&&task.inferredPlan?
-                reason=>{pendingMechanics=reason}:undefined)
+                reason=>{pendingMechanics=reason}:undefined,plannerModel(task))
             return result({design:plan,pendingMechanics})
           }
           if(!design?.steps[index])return failure(400,'Choose a design step.')
@@ -263,6 +264,7 @@ export default {
             await buildDedicated(engine,{...input,base,art},key,fetch,record):
             await buildStage({...input,base:kind==='verify'?undefined:world,resume:kind==='verify'?world?.creative:undefined,
               preview:kind==='build'&&task.preview,editing:task.editing,verificationOnly:kind==='build'&&task.verificationOnly,
+              allowFinalReplay:kind==='build'&&task.allowFinalReplay,
               witnesses,retryAssembly:task.retryAssembly,components:true},key,fetch,record)})
         }catch(error){
           // A fully metered but unusable AI output can use the existing

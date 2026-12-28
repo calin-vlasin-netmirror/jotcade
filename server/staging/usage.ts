@@ -221,7 +221,7 @@ function reported(usage: StudioUsage | null, research:boolean): usage is StudioU
 export function settle(db: SqlStorage, id: string, success: boolean, usage: StudioUsage | null, now: number) {
   // Never release a research reservation from a token-only receipt. A failed
   // follow-up can still have incurred the provider's separate search fee.
-  const row=db.exec<{prompt_version:string}>('SELECT prompt_version FROM ai_usage WHERE id=? AND finished IS NULL',id).toArray()[0]
+  const row=db.exec<{prompt_version:string;model:string}>('SELECT prompt_version,model FROM ai_usage WHERE id=? AND finished IS NULL',id).toArray()[0]
   if(!row)return
   const research=row.prompt_version===promptVersion.research
   if (!reported(usage,research)) {
@@ -235,6 +235,7 @@ export function settle(db: SqlStorage, id: string, success: boolean, usage: Stud
   const calls=usage.webSearchCalls??0
   // Image generations accept text only. No image inputs or separate tool fee.
   const cost = row.prompt_version===promptVersion.art ? inputTokens*5 + outputTokens*30 :
+    row.model==='gpt-5.4-nano' ? Math.ceil(((inputTokens-cachedTokens)*20+cachedTokens*2+outputTokens*125)/100) :
     Math.ceil(((inputTokens - cachedTokens) * 30 + cachedTokens * 3 + outputTokens * 180) / 40) +
     calls*webSearchFeeMicros
   const updated = db.exec(`UPDATE ai_usage SET finished=?,success=?,held=0,cost=?,input_tokens=?,cached_tokens=?,output_tokens=?,web_search_calls=?

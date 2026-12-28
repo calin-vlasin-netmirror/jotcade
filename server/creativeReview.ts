@@ -12,7 +12,7 @@ import {programSnapshot} from './creativeProgram'
 import {displayEvidence} from './director/displayEdit'
 import {PreviewError,structuredBody,type ChatHistory} from './openai'
 import {stageChecks,type StageCheck} from '../src/director/types'
-import {reviewChecklist,type CreatorScope,type MechanicExperiment} from './director/acceptance'
+import {reviewChecklist,reviewKind,type CreatorScope,type MechanicExperiment} from './director/acceptance'
 import type {BehaviorEvidence} from './director/boostEvidence'
 import {MAX_MECHANICS} from '../src/director/mechanics'
 
@@ -32,6 +32,16 @@ export function experimentSchema(count:number,failedIds?:number[]){
     comparison:{...text,pattern:'^[A-Za-z0-9+; ]{0,200}$'},
   }),failedIds?.length??count),minItems:failedIds?0:count}
 }
+// A fixed property for each block prevents the reviewer from satisfying
+// the count by repeating an easy passage and omitting a harder one.
+function coverageGroups(total:number){
+  const pairs=Math.max(0,total-6)
+  return Array.from({length:total-pairs},(_,i)=>{
+    const id=i+Math.min(i,pairs)+1
+    const covers=i<pairs?[id,id+1]:[id]
+    return {key:'source_'+covers.join('_'),covers}
+  })
+}
 function finalMechanics(scope?:CreatorScope){
   return scope?.goal&&!scope.deferred?.length?scope.mechanics:undefined
 }
@@ -41,12 +51,13 @@ export function reviewOutput(scope?:CreatorScope){
 const approvedScope='For a Developer build, evaluate only the active step and its acceptance test. Project-wide goals describe future work. Only check them now when explicitly requested for this step. Regressions of completed behavior remain defects.'
 const automaticScope='Request is the original creator brief. Check every explicit fact and exclusion, plus real playability, controls, causality and regressions. An optional schedule identifies what is deferred only on intermediate builds. On the final build check the entire request. The schedule, AI notes, proposed tests and game code never add requirements. Missing unrequested audio, timing, scoring, visual details or specific bindings are not defects. Do not infer a required score or ending from a generated test. Use observe for uncertain routes. Keep explicit creator inputs and targets exact.'
 const finalScope=[
+  'Check any verify annotations directly in the code and observations: initial values at spawn, visual feedback after each transition, requested art, invariants during idle and action, one press versus holding a key. These remain mandatory. Never demand an idle score change to prove a stable score or a new input to prove a visual style.',
   'Independently classify the creator goal from request in its own language, ignoring the proposed implementation and test difficulty. Use win for a finite game, including an implicit objective, puzzle, contest, fixed survival period, completion target or limited attempts. Use controls for genuinely open-ended play or interactive edits without a new completion goal. Use play only for a passive experience or a presentation-only edit. An unknown, difficult or long solution never makes a goal open-ended.',
-  'checklist contains the full source grouped by id. In checks.covers cite one or two relevant ids per check, covering EVERY id. Inspect every essential within each group, including negation, counts in words, exact limits, prerequisites, exceptions, deadlines described by events and loss rules. State concrete supporting facts in evidence. Split compound requirements across checks if needed. If any part is missing, mark missing. If evidence cannot establish a core part, mark unverified. A passed builder assertion cannot excuse a discrepancy.',
+  'checklist contains the full source grouped by id. Return a separate verdict in each required checks property. source_1_2 covers checklist ids 1 and 2 together, source_3 covers id 3. Give evidence for each id in the group. Inspect every essential within each group, including negation, counts in words, exact limits, prerequisites, exceptions, deadlines described by events and loss rules. State concrete supporting facts in evidence. Every part in the group must be supported for a match. If any part is missing, mark missing. If evidence cannot establish a core part, mark unverified. A passed builder assertion cannot excuse a discrepancy.',
   'Trace each requested interaction from real input to changes in gameplay, draw and outcome. Verify the right actor, object or camera visibly moves or changes shape in response, with correct direction and timing. Labels, HUD counters, unrelated animation, hidden state or a fixed illustration cannot substitute. Check normal starting conditions, target geometry and reachability. Reject pre-solved pieces, free progress, cosmetic choices, bypassed challenge or a trivial shortcut that skips a requested action. Distinguish a legitimately simple request. For a win, ensure the real target drives success, never merely a timer or scripted input sequence unless requested.',
 ]
 const mechanicCoverage=[
-  'Independently inventory each gameplay rule from the full request first. Compare that inventory to top-level mechanics. Flag omissions in problems, including missing negative tests for each requested loss, forbidden action, prerequisite or limit. Check both sides of boundaries and the exact event, timing, object, direction and consequence. Do not require a loss or restriction the creator never asked for. Use only checklist ids in checks.covers.',
+  'Independently inventory each gameplay rule from the full request first. Compare that inventory to top-level mechanics. Flag omissions in problems, including missing negative tests for each requested loss, forbidden action, prerequisite or limit. Check both sides of boundaries and the exact event, timing, object, direction and consequence. Do not require a loss or restriction the creator never asked for. Use only the checklist ids assigned to each checks property.',
   'Trace each exact field from initialization through the real trigger to gameplay and visible results. Verify collision bounds, movement and hit tests match the geometry and coordinates in draw. Reject a proxy counter, disconnected flag, cosmetic feedback or an unrelated cause of the same ending. A passing numeric test cannot establish any of these facts alone. Report contradictions as missing and unresolved requirements as unverified.',
 ]
 export const replayInstructions=[
@@ -89,7 +100,7 @@ export function reviewRequest(request:Context,project:CreativeProject,probe:Crea
   provisionalStage?:number,behavior?:BehaviorEvidence){
   const cap=Math.min(limit,creativeLimits.reviewKiB*1024)
   const scope=request.creatorScope
-  const checklist=scope?.goal&&!scope.deferred?.length?reviewChecklist(scope.prompt).map((quote,i)=>({id:i+1,quote})):undefined
+  const checklist=scope?.goal&&!scope.deferred?.length?reviewChecklist(scope.prompt).map((quote,i)=>({id:i+1,quote,verify:reviewKind(quote)})):undefined
   const mechanics=finalMechanics(scope)?.map((mechanic,i)=>({...mechanic,id:i+1}))
   const maxOutput=reviewOutput(scope)
   const disputed=combination?.tests.some(t=>!t.passed&&t.outcome!=='Simulation budget reached.')
@@ -107,9 +118,7 @@ export function reviewRequest(request:Context,project:CreativeProject,probe:Crea
   // even when the supplied mechanic contracts omit a requirement.
   const reviewSchema=checklist?record({
     goal:{type:'string',enum:stageChecks},...baseSchema.properties,
-    checks:{...list(record({...checkFields,covers:{
-      ...list({type:'integer',minimum:1,maximum:checklist.length},2),minItems:1,
-    }}),6),minItems:Math.ceil(checklist.length/2)},
+    checks:record(Object.fromEntries(coverageGroups(checklist.length).map(({key})=>[key,record(checkFields)]))),
     ...(mechanics?.length?{experiments:experimentSchema(mechanics.length)}:{}),
   }):baseSchema
   const candidate=description(project)
@@ -138,7 +147,7 @@ export function reviewRequest(request:Context,project:CreativeProject,probe:Crea
     ...instructions.slice(0,2),
     'Independently evaluate a requested HUD addition. The request is a delta to a saved game. Read the actual before and candidate files and the display measurements. Check each requested word, placement, data source, update behavior and preservation constraint. A single read-only label is a presentation edit (goal play), even in a finite game. If the request ALSO changes gameplay then flag the missing change. The prior game objective is not the goal of this edit.',
     'display contains the exact added text command on idle frames at 30 Hz, in [text,x,y,size,color,alignment] order. The viewport is 960 by 540, origin top left, right alignment extends leftward from x. time is elapsed seconds. Every previous draw command and the score and status matched the baseline on each listed frame. Check directly for clipping or overlap. The keyboard mapping is applied at runtime to both controls and corresponding A/D and W/S hint pairs. Check for actual differences in the simulation, controls, camera or other drawings between the files. Do not request unrelated repairs to unchanged features.',
-    'Report short evidence for each requirement. Flag missing or contradicted behavior and mark uncertain requirements unverified. Group checks to cover every checklist id in covers. Keep problems specific. Use tests [] when the measurements already establish the requested effects. Never invent a new victory deadline for an unchanged game.',
+    'Report short evidence for each requirement. Flag missing or contradicted behavior and mark uncertain requirements unverified. Address every checklist id assigned to each checks property. Keep problems specific. Use tests [] when the measurements already establish the requested effects. Never invent a new victory deadline for an unchanged game.',
     controls.program,
   ]
   const make=(history:ChatHistory,original:unknown,game:unknown,partial:boolean,variations?:object)=>structuredBody({
@@ -229,10 +238,21 @@ function plain(v:unknown,max:number){
   return v.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,' ')
     .replace(/(?:https?:\/\/|www\.)\S+/gi,'[link]').replace(/[<>]/g,'').replace(/\s+/g,' ').trim().slice(0,max)
 }
-export function readReview(data:Record<string,unknown>):Review{
-  if(!Array.isArray(data.checks)||!data.checks.length||data.checks.length>6||!Array.isArray(data.problems)||
+export function readReview(data:Record<string,unknown>,scope?:CreatorScope):Review{
+  let rows=data.checks
+  if(object(rows)&&scope?.goal&&!scope.deferred?.length){
+    const named=rows
+    const groups=coverageGroups(reviewChecklist(scope.prompt).length)
+    if(Object.keys(named).length!==groups.length)invalid()
+    rows=groups.map(({key,covers})=>{
+      const check=named[key]
+      if(!Object.hasOwn(named,key)||!object(check)||Object.hasOwn(check,'covers'))invalid()
+      return {...check,covers}
+    })
+  }
+  if(!Array.isArray(rows)||!rows.length||rows.length>6||!Array.isArray(data.problems)||
     data.problems.length>3||!Array.isArray(data.tests)||data.tests.length>2)invalid()
-  const checks=data.checks.map((v:unknown):Verdict=>{
+  const checks=rows.map((v:unknown):Verdict=>{
     if(!object(v)||!['matched','missing','unverified'].includes(String(v.status))||typeof v.status!=='string')invalid()
     if(v.covers!==undefined&&(!Array.isArray(v.covers)||!v.covers.length||v.covers.length>2||
        v.covers.some(id=>!Number.isInteger(id)||id<1||id>12)))invalid()

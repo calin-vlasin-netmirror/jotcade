@@ -12,6 +12,7 @@ import {prepareLocally,validateContext} from './design'
 import {checkpointMemory,recapProject,verifyGates} from './evidence'
 import {checkProofs} from './proofs'
 import {proveVictory} from './victoryProof'
+import {exploreGame} from './exploration'
 import {creatorGoal,type CreatorScope} from './acceptance'
 import {isVerificationStep} from './planAudit'
 import {boostEvidence,pursuitBoostRequest} from './boostEvidence'
@@ -36,6 +37,7 @@ export type StageInput={
   editing?:boolean
   /** Set only by the queue after checking the latest approved revision. */
   verificationOnly?:boolean
+  allowFinalReplay?:boolean
   components?:boolean
   preview?:boolean
   resume?:WorldSpec['creative']
@@ -69,6 +71,9 @@ function prepareStage(input:StageInput){
   const step=design.steps[index]
   if(input.verificationOnly&&(!input.editing||!base?.creative?.format||base.creative.studio||repair||recovery||
     !isVerificationStep(step,index)))throw new PreviewError(400,'Select a saved regression check to verify.')
+  if(input.allowFinalReplay&&(!input.components||!input.inferredPlan||input.editing!==false||input.verificationOnly||
+      !base?.creative?.format||base.creative.studio||repair||index!==design.steps.length-1||!design.mechanics?.length))
+    throw new PreviewError(400,'Select the final step of an autonomous original with a verified draft.')
   const {title,format,concept,controls,goal,art,audio,constraints}=design
   if(design.architecture?.conflicts.length)
     throw new PreviewError(400,'Resolve the conflicting requirements before building.')
@@ -158,6 +163,7 @@ function prepareStage(input:StageInput){
       'Final review compares live play against waiting at the same ticks. A control must visibly move or change the playfield for several ticks before the ending. Scores, labels, flashes, palette changes and automatic animation alone cannot prove this. Include an executable example of that control.',
       ...(step.check==='win'?['Trace an actual solution before writing the code. Ensure every target, resource and prerequisite can be reached in order. The simulator must reproduce victory from spawn twice. Idle or a stray press at spawn must not bypass the objective. Never win by testing an input sequence or grant a consolation victory.']:[]),
     ]:[]),
+    'projectMemory.visual captures rendered assets, camera, and colors from the saved version. Preserve its appearance and character identity unless the current request changes them. Current files take precedence.',
     'Every player movement must change the displayed actor position in the same tick. Use one authoritative coordinate or derive it from the active location for both rules and drawing. Keep pickups anchored to the world until collected. Compose the opening view to show all requested locations, with readable subjects. A rotating camera must preserve the intended left/right and never hide either destination.',
     'Maintain existing working controls and acceptance tests. Prefer targeted edits to named systems and modules. Keep the level readable, controls responsive and the goal reachable. Do not add artificial timers or scores. Every test starts at spawn.',
     'For currentStep.proofs and preservedProofs, provide working composition tests from spawn. For each non-manual proof the simulator compares the route against the same sequence with only the selected control removed (any = idle). Ensure the named control actually causes a state change, higher score, different stage, won or lost outcome as requested. Space=a, E=b, Q=c. A positive minimum on score means total points, on stage means distinct reachable stage() IDs, starting with 1. For open-ended sandbox play with no score or ending, emitEvent("sandbox",s.progress) in update with an actual player-controlled scalar property instead of inventing points or a win. Never add unrelated behavior or test-only counters. Preserve existing routes and include required controls before any ending.',
@@ -273,6 +279,17 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
         }
       }
       if(solution)extra.unshift(solution)
+      // Discovery provides input recipes only. All acceptance, victory and
+      // response proofs still replay them independently on this candidate.
+      const explored=input.components&&(final||input.editing)?
+        exploreGame(game,report,input.editing&&!input.repair?input.base?.creative:undefined,input.prompt):undefined
+      if(explored?.failure){
+        gateFailure=explored.failure
+        return [gateFailure]
+      }
+      if(explored?.winning)extra.push(explored.winning)
+      if(explored?.losing)routes.push(explored.losing)
+      if(explored?.discovered)routes.push(explored.discovered)
       if(final&&(gate==='win'||!!solution)){
         const simple=request.creatorChecks.some(t=>t.field==='won'&&t.value===1&&!t.actions.includes(';')&&!/\d/.test(t.actions))||
           /\b(?:one|single)[ -](?:tap|click|press) (?:to win|wins)|(?:un singur (?:click|tap)|o singur[aă] ap[aă]sare) (?:pentru |ca )?(?:a |s[aă] )?c[aâ][sș]tig/i.test(input.prompt)
@@ -301,7 +318,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
           throw new PreviewError(422,'Keep the tested game logic intact. Only the drawing needs repair.','playtest')
         // A different model title is dropped on save. Do not credit a change
         // made only to that title or the private notes as a playable step.
-        if(prior&&!(input.verificationOnly&&game===request.project)&&prior.objective===game.objective&&prior.audio===game.audio&&
+        if(prior&&!((input.verificationOnly||input.allowFinalReplay)&&game===request.project)&&prior.objective===game.objective&&prior.audio===game.audio&&
           JSON.stringify(prior.environments)===JSON.stringify(game.environments)&&
           JSON.stringify(prior.scripts)===JSON.stringify(game.scripts))
           throw new PreviewError(422,'No playable change was found. Implement the current step in the game files, not just the title or notes.','playtest')
@@ -323,7 +340,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
       needsChallengeRepair=outcome.needsChallengeRepair
       witnesses=outcome.witnesses
       return []
-    },request.compileBuild,{preview:input.preview,resume:input.resume,
+    },request.compileBuild,{preview:input.preview,resume:input.resume,allowFinalReplay:input.allowFinalReplay,
       measure:request.checkBoost||request.checkAnimation?game=>{
         speed=request.checkBoost?boostEvidence(game,input.prompt):undefined
         pose=request.checkAnimation?animationEvidence(game,input.prompt):undefined
@@ -367,6 +384,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
   const title=input.base?.creative?.title??input.design.title.trim()
   const game={...candidate,title}
   const memory=result.provisional?recapProject(game):checkpointMemory(game,input.design,input.index,input.memory,result.playtest,measured,input.inferredPlan)
-  const unchanged=input.verificationOnly&&candidate===request.project
-  return {...result,witnesses,...(responseProbe?{responseProbe}:{}),...(needsChallengeRepair?{needsChallengeRepair:true}:{}),config:unchanged?input.base!:{...result.config,title,creative:game},repaired:result.repaired||!!input.repair||!!input.recovery,memory}
+  const unchanged=(input.verificationOnly||input.allowFinalReplay)&&candidate===request.project
+  return {...result,witnesses,...(unchanged&&input.allowFinalReplay?{replayedBase:true as const}:{}),
+    ...(responseProbe?{responseProbe}:{}),...(needsChallengeRepair?{needsChallengeRepair:true}:{}),config:unchanged?input.base!:{...result.config,title,creative:game},repaired:result.repaired||!!input.repair||!!input.recovery,memory}
 }

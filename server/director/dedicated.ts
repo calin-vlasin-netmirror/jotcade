@@ -6,6 +6,7 @@ import {PreviewError} from '../openai'
 import {buildArenaStep} from './arenaBuild'
 import {buildFpsStep} from './fpsBuild'
 import {buildRunnerStep} from './runnerBuild'
+import {dedicatedVisualMemory} from './visualMemory'
 import type {DedicatedInput} from './dedicatedTypes'
 
 const steps={arena:buildArenaStep,fps:buildFpsStep,runner:buildRunnerStep}
@@ -34,6 +35,7 @@ export async function buildDedicated(engine:DedicatedEngine,input:DedicatedInput
   const verified=playtest.checks.filter(c=>c.status==='matched').map(c=>clean(c.evidence,240)).filter(Boolean)
   return {config,art,balance,playtest,repaired:!!input.repair||playtest.repaired,
     memory:{format:design.format,title:design.title,objective:design.goal,architecture:inferred?memory?.architecture:design.architecture,
+      visual:dedicatedVisualMemory(config,art),
       decisions:[...(inferred?task.design.constraints:[clean(step.title+' · '+step.prompt,360)]),...memory?.decisions??[]].slice(0,16),
       mechanics:mechanics.map(m=>clean(m,120)).filter(Boolean).slice(0,24),
       // Only observations from this exact build can appear under Verified.

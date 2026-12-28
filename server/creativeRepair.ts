@@ -81,7 +81,7 @@ export function diagnose(reason:string,format:unknown){
 // A correction is against the rejected candidate only inside this metered
 // operation. Save, replay and review always use the fully reassembled patch
 // against the original checkpoint. Ignore unrelated regenerated files.
-type Focus={
+export type Focus={
   scope:string
   target:{part:'file'|'rules'|'view'|'metadata';fields:string[];system?:string}
   merge:(fix:Patch)=>Patch|undefined

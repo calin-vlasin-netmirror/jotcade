@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 // These smoke builds start with an empty account. A step saves one playable
-// draft. Approval either verifies that revision or appends a changed repair.
+// draft or verifies an earlier checkpoint in place. A changed repair may append.
 export function verifiedSteps(job,game,history){
   assert.equal(job.status,'complete')
   assert.equal(game.id,job.projectId)
@@ -17,13 +17,14 @@ export function verifiedSteps(job,game,history){
   assert.equal(all.length,game.version)
   all.forEach((v,i)=>assert.equal(v.version,i+1))
   let previous=0
-  const approved=job.milestones.map(({version,repaired,intermediateVersion})=>{
+  const approved=job.milestones.map(({version,repaired,intermediateVersion,verificationOnly})=>{
     if(intermediateVersion!==undefined){
       assert(repaired&&Number.isInteger(intermediateVersion))
-      assert(intermediateVersion>previous&&intermediateVersion<=previous+2&&intermediateVersion<version)
+      assert(intermediateVersion>previous&&intermediateVersion<=previous+2&&intermediateVersion<=version)
       previous=intermediateVersion
     }
-    assert(version===previous+1||version===previous+2&&repaired===true,'Unexpected revision between verified steps')
+    if(verificationOnly)assert(version===previous&&previous>0,'A verification must reference the last tested revision')
+    else assert(version===previous+1||version===previous+2&&repaired===true,'Unexpected revision between verified steps')
     const current=all[version-1]
     assert(current)
     if(version===previous+2){

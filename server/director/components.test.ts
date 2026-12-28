@@ -71,6 +71,82 @@ function generate(s:ReturnType<typeof service>){
 }
 
 const fresh={prompt:brief,design:plan,index:0,inferredPlan:true,components:true}
+test('an empty final patch on a verified original replays the actual saved program in the same reservation',async()=>{
+  const {config:base}=await generate(service(garden(true),view,audit))
+  base.description='Keep the saved appearance.'
+  const before=structuredClone(base)
+  const design={...plan,steps:[{...plan.steps[0],check:'controls' as const},plan.steps[0]]}
+  const input={...fresh,base,design,index:1,editing:false,allowFinalReplay:true}
+  const check=service(garden(true),view,audit)
+  const result=await buildStage(input,'test',check.send,check.record)
+  expect(check.send).toHaveBeenCalledTimes(3)
+  expect(check.record).toHaveBeenCalledExactlyOnceWith({inputTokens:270,outputTokens:120,cachedTokens:0})
+  expect(check.wire(2).instructions).toContain('regression review')
+  expect(result.config).toEqual(before)
+  expect(result.replayedBase).toBe(true)
+  expect(result.playtest.checks.map(c=>c.requirement)).toEqual(expect.arrayContaining([
+    'Mechanic 3 · lost','Prompt coverage','Repeatable victory','Visual response',
+  ]))
+  expect(result.responseProbe).toBeDefined()
+  for(const override of [{editing:true},{inferredPlan:false},{index:0},{repair:'Fix the artwork.'}]){
+    await expect(buildStage({...input,...override},'test',check.send,check.record)).rejects.toThrow(/final step/)
+  }
+  expect(check.send).toHaveBeenCalledTimes(3)
+})
+test('a prior win cannot hide a failed loss check during a final replay',async()=>{
+  const stage=service(garden(false),view)
+  const {config:base}=await buildStage({...fresh,preview:true},'test',stage.send,stage.record)
+  const prior=structuredClone(base)
+  const {init,composition,update,modules}=garden(true)
+  const check=service(garden(false),view,audit,{result:'project',format:'2d',init,composition,update,modules},audit)
+  const repaired=await buildStage({...fresh,base,editing:false,allowFinalReplay:true},'test',check.send,check.record)
+  expect(check.payload(3).repair.diagnostic).toContain('Mechanic 3 · lost')
+  expect(repaired.replayedBase).toBeUndefined()
+  expect(repaired.config).not.toEqual(prior)
+  expect(repaired.repaired).toBe(true)
+  expect(base).toEqual(prior)
+})
+test('repairing gameplay after a saved 3D preview retains the environment without another art request',async()=>{
+  const input={...fresh,prompt:brief.replace('trap','trap in the rain'),design:{...plan,format:'3d' as const}}
+  const environment={theme:'overgrown',lighting:'moonlight',material:'wood',vegetation:'moss',density:2,
+    weather:'rain',intensity:2,mist:1,accent:'#3dcfee',decor:['rocks']}
+  const stage=service({...garden(false),format:'3d'},{
+    result:'project',format:'3d',draw:["camera(450,2,14,450,0,0);sphere(s.x,0,0,1,'#ffcc00');"],
+    environments:[{maps:[],...environment}],
+  })
+  const preview=await buildStage({...input,preview:true},'test',stage.send,stage.record)
+  const original=structuredClone(preview.config.creative!)
+  expect(original.environments).toEqual([{id:'world',environment}])
+  const {init,composition,update,modules}=garden(true)
+  const check=service(audit,{result:'project',format:'3d',init,composition,update,modules},audit)
+  const fixed=await buildStage({...input,resume:preview.config.creative},'test',check.send,check.record)
+  expect(check.send).toHaveBeenCalledTimes(3)
+  expect(check.wire(1).text.format.schema.required).not.toContain('environments')
+  expect(fixed.repaired).toBe(true)
+  expect(fixed.config.creative?.environments).toEqual(original.environments)
+  expect(preview.config.creative).toEqual(original)
+})
+test('a truncated review retries the same evidence once without regenerating the game or changing tests',async()=>{
+  const stage=service(garden(true),view)
+  const draft=await buildStage({...fresh,preview:true},'test',stage.send,stage.record)
+  const resume={...fresh,resume:draft.config.creative}
+  const check=service('limit',audit)
+  const tested=await buildStage(resume,'test',check.send,check.record)
+  expect(check.send).toHaveBeenCalledTimes(2)
+  expect(check.wire(1).input).toEqual(check.wire(0).input)
+  expect(check.wire(1).text.format).toEqual(check.wire(0).text.format)
+  expect(check.wire(1).text.format.name).toBe('jotcade_review_v1')
+  expect(check.wire(1).max_output_tokens).toBeGreaterThan(check.wire(0).max_output_tokens)
+  expect(check.record).toHaveBeenCalledExactlyOnceWith({inputTokens:270,outputTokens:3640,cachedTokens:0})
+  expect(tested.config).toEqual(draft.config)
+  expect(tested.repaired).toBe(true)
+  expect(tested.playtest.checks.map(c=>c.requirement)).toContain('Mechanic 3 · lost')
+  for(const replies of [['unknown'],['limit','limit']]){
+    const rejected=service(...replies)
+    await expect(buildStage(resume,'test',rejected.send,rejected.record)).rejects.toMatchObject({issue:'incomplete'})
+    expect(rejected.send).toHaveBeenCalledTimes(replies.length)
+  }
+})
 test('a real playable preview precedes QA, which reopens the exact files without rebuilding',async()=>{
   const stage=service(garden(true),view)
   const draft=await buildStage({...fresh,preview:true},'test',stage.send,stage.record)
@@ -101,6 +177,20 @@ test('an early reviewer estimate is checked against actual idle defeat before as
   })
   expect(tested.playtest.checks.some(c=>c.requirement==='Repeatable victory')).toBe(true)
   expect(tested.playtest.checks.some(c=>c.requirement==='Mechanic 3 · lost')).toBe(true)
+})
+test('an inspected rendering patch may not touch the win system or alter tests',async()=>{
+  const {repairWorkspace}=await import('./workspace')
+  const stage=service(garden(false),view)
+  const draft=await buildStage({...fresh,preview:true},'test',stage.send,stage.record)
+  const base=draft.config.creative!
+  const before=structuredClone(base)
+  const edits=[{id:'finish',before:finish+'else '+trap,after:trap+'else '+finish}]
+  const patch=await repairWorkspace(base,JSON.stringify({input:'{}',text:{format:{}}}),'Hidden player',async wire=>{
+    expect(JSON.parse(JSON.parse(wire).input).writable).toEqual(['draw'])
+    return {result:'patch',edits,probes:[]}
+  },{part:'view',fields:['draw']})
+  expect(patch).toBeUndefined()
+  expect(base).toEqual(before)
 })
 test('a background correction uses the running files, protects the original and replays every goal',async()=>{
   const stage=service(garden(false),view)

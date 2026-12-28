@@ -8,6 +8,8 @@ import {arenaWorld} from '../../src/arena/project'
 import {capturePlayer,playInBrowser,resource,type PlayerRun} from './browser'
 import {reviewVisuals} from './index'
 import {actionAnimation} from './animation'
+import {openingDefect,validArt} from './art'
+import type {ArtEvidence} from '../../src/director/jobs'
 
 const device=vi.hoisted(()=>({launch:vi.fn()}))
 vi.mock('@cloudflare/puppeteer',()=>device)
@@ -36,6 +38,61 @@ it('selects a replay for requested movement, excluding unrelated scenery or remo
   expect(actionAnimation('Animate walking left.',{actions:'wait 1;left 24',tick:8})?.actions).toBe('wait 6;left 14')
   expect(actionAnimation('Remove the animation on Space.')).toBeUndefined()
   expect(actionAnimation('Accelerate on Space to escape.')).toBeUndefined()
+  expect(actionAnimation('Animate clouds. Jump on Space.')).toBeUndefined()
+  expect(actionAnimation('Animate a kick on right + Q.')?.actions).toBe('wait 6;right+c 14')
+  expect(actionAnimation('Când țin apăsat Space, animează înotul.')?.actions).toBe('wait 6;a 14')
+  expect(actionAnimation('Animează pasul pe săgeata dreapta.')?.actions).toBe('wait 6;right 14')
+  expect(actionAnimation('Animate swimming.',{actions:'wait 1;up+c 18',tick:8})?.actions).toBe('wait 6;up+c 14')
+  expect(actionAnimation('Animate the wings on tap.',{actions:'tap 125 392',tick:1})?.actions).toBe('wait 6;tap 125 392;wait 12')
+  expect(actionAnimation('Animate the wings on tap.',{actions:'right 22',tick:8})).toBeUndefined()
+})
+
+const art:ArtEvidence={ticks:[1,12,40,84],contrast:98,subjects:[
+  {role:'obstacle',drawn:4,visible:1,peakPixels:36,seenAt:[40]},
+  {role:'enemy',drawn:4,visible:0,peakPixels:3,seenAt:[]},
+]}
+it('validates only measured, bounded, chronological subject evidence',()=>{
+  expect(validArt(art)).toBe(true)
+  for(const change of [{role:'ghost'},{visible:2},{drawn:0},{seenAt:[14]},{peakPixels:4},{peakPixels:480*222+1},{payload:'bad'}])
+    expect(validArt({...art,subjects:[{...art.subjects[0],...change}]} as ArtEvidence)).toBe(false)
+  expect(validArt({...art,subjects:[art.subjects[0],art.subjects[0]]})).toBe(false)
+  expect(validArt({...art,ticks:[1,12,84,40]})).toBe(false)
+  expect(validArt({...art,contrast:300})).toBe(false)
+  expect(openingDefect(art,'Keep the obstacle visible at spawn. Enemies may join later.')).toBeUndefined()
+  expect(openingDefect(art,'Lupii nu sunt vizibili de la început.')).toBeUndefined()
+})
+
+it.each(['blocked','art','invalid'] as const)('checks browser subject evidence and art feedback (%s)',async mode=>{
+  const {run,page}=setup(creativeWorld(pearlbound))
+  const original=vi.mocked(page.evaluate).getMockImplementation()!
+  vi.mocked(page.evaluate).mockImplementation(async(expr:unknown,...args:unknown[])=>{
+    if(expr==='typeof window.jotcadeArt')return 'function'
+    if(typeof expr==='function'&&String(expr).includes('jotcadeArt'))return mode==='invalid'?{...art,contrast:-1}:art
+    return Reflect.apply(original,page,[expr,...args])
+  })
+  const send=vi.fn(async(_url:RequestInfo|URL,_init?:RequestInit)=>Response.json({
+    status:'completed',usage:{input_tokens:180,output_tokens:40,input_tokens_details:{cached_tokens:0}},
+    output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({status:'repair',summary:'Dim.',
+      issues:[{frame:2,code:'silhouette',observation:'The diver blends into the reef.'}]})}]}],
+  }))
+  const result=await reviewVisuals({player:run,project:pearlbound,key:'test',send,
+    intent:mode==='blocked'?'Vreau lupii vizibili de la început.':'Watch for enemies.'})
+  if(mode==='invalid'){
+    expect(send).not.toHaveBeenCalled()
+    expect(result.status).toBe('unverified')
+    return
+  }
+  expect(result.browser?.art).toEqual(art)
+  expect(result.status).toBe('repair')
+  if(mode==='blocked'){
+    expect(send).not.toHaveBeenCalled()
+    expect(result.issues[0]).toMatch(/enemy visibility: 0\/4 frames/)
+    return
+  }
+  expect(send).toHaveBeenCalledOnce()
+  const body=JSON.parse(String(send.mock.calls[0][1]?.body))
+  expect(JSON.parse(body.input[0].content[0].text).art).toEqual(art)
+  expect(result.issues[0]).toMatch(/Tick 6.*distinct outline/)
 })
 
 it.each(['visible','defect','uncertain','absent','static','wrong tick'] as const)(
