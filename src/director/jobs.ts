@@ -5,6 +5,8 @@ export type BuildStatus = 'running'|'ready'|'stopped'|'complete'|'cancelled'
 export type ResponseProbe={actions:string;tick:number}
 export type BrowserEvidence={response?:{tick:number;pixels:number};renderer:string;input:string;ticks:number[];width:number;height:number}
 export type Milestone = {
+  /** A regression check confirmed the existing revision, without changing files. */
+  verificationOnly?:boolean
   browser?:BrowserEvidence;balance?:import('./balance').BalanceReport
   title:string; version:number; repaired:boolean; frames:number; summary:string
   ticks:number; runs:number; won:boolean; elapsedMs:number; issues:string[];issueCount?:number;rebuilds?:number
@@ -12,6 +14,7 @@ export type Milestone = {
   browserMs?:number; evidence?:{role:string;passed:boolean;note:string}[]
 }
 export type BuildRecord = {
+  verificationOnly?:boolean
   engine?:import('./engines').DedicatedEngine
   id:string; seq:number; mode:BuildMode; status:BuildStatus; phase:BuildPhase
   prompt:string; format:'auto'|'2d'|'3d'; design?:GameDesign; memory?:DesignMemory

@@ -295,11 +295,11 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
   return {project,format,converting,course,mission,intent,fromChat,required,codePoints,history,floorPlan,body,build,scenery,protectedIds,racing,precision,notes,artOnly,display,creatorChecks:plan.tests} as const
 }
 
-export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean;editing?:string;creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
+export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean;editing?:string;verificationOnly?:boolean;focusedRetry?:boolean;creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
   record:(usage:TokenUsage)=>void,
   checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[],review?:MechanicReview)=>string[]|Promise<string[]>,
   compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>,
-  checkpoint?:{preview?:boolean;resume?:CreativeProject}){
+  checkpoint?:{preview?:boolean;resume?:CreativeProject;measure?:(project:CreativeProject)=>import('./director/boostEvidence').BehaviorEvidence}){
   const started=Date.now()
   const usage={inputTokens:0,outputTokens:0,cachedTokens:0}
   let complete=true
@@ -462,7 +462,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       return {...rules,...view}
     }
     async function assemble(){
-      if(editable&&correctionRequest(editPrompt!)){
+      if(editable&&(request.focusedRetry||correctionRequest(editPrompt!))){
         const patch=await edit(editable)
         if(patch)return patch
         if(editCalls)throw new PreviewError(422,'The edit did not finish within the playtest allowance.','rules')
@@ -480,13 +480,18 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     let resume=checkpoint?.resume
     if(resume&&(!checkCandidate||request.project||resume.studio||resume.format!==request.format||checkProject(resume).length))
       throw new PreviewError(400,'Reopen a valid private preview for verification.')
+    if(request.verificationOnly){
+      if(!checkCandidate||!request.editing||!request.project?.format||request.project.studio||checkProject(request.project).length)
+        throw new PreviewError(400,'Reopen the tested game for this check.')
+      resume=request.project
+    }
     const snapshot=resume&&authoringSnapshot(resume,programSnapshot(resume))
     let candidate:Record<string,unknown>=snapshot?{
       result:'project',modules:[],...snapshot,...(resume?.environments?{environments:resume.environments}:{})
     }:await assemble()
     if(snapshot)delete candidate.audio
     const inherited=programmable?readComposition(request.project)?.tests??[]:[]
-    const canRepairRoute=programmable&&!request.creatorChecks.length&&!request.required.length&&
+    const canRepairRoute=programmable&&!request.verificationOnly&&!request.creatorChecks.length&&!request.required.length&&
       !fixedVictoryRoute(request.victoryBrief??request.intent)
     let correctedWindow=canRepairRoute?trimTerminalWait(candidate):undefined
     if(correctedWindow)candidate=correctedWindow.candidate
@@ -701,8 +706,9 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             ?playScenarios(project,[{name:'Unattended run',actions:'wait 600',expect:'observe',score:0}])[0]:undefined
           if(idle)evidence.unshift('Measured from spawn with no player input: '+idle.outcome+
             '. Use the actual terminal tick when testing un-timed defeat. Idle victory contradicts the survival objective. Preserve explicit timing.')
+          const behavior=checkpoint?.measure?.(project)
           const review=reviewRequest(request,project,probe,evidence,remaining,objective,combination,replayed.length?replayed:undefined,keyboard?.evidence,
-            stage?.absent?stage.index:undefined)
+            stage?.absent?stage.index:undefined,behavior)
           let response
           try{response=await pass(review.body)}
           catch(error){
@@ -737,11 +743,11 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             if(idle.ticks)probe.runs++
           }
           const misses=all.filter(t=>t.result==='error'||t.result==='miss')
-          const gaps=[...(keyboard?.gaps??[]),...concerns(verdict,request.creatorScope)]
+          const gaps=[...(keyboard?.gaps??[]),...concerns(verdict,request.creatorScope,behavior)]
           let playerProof:{index:number;test:Interaction}|undefined
           // Real gameplay failures remain blocking. A nonexistent stage
           // prediction has a separate guard and requires a player win.
-          if(!editing&&!request.precision&&!review.partial&&!gaps.length&&!fixedWin&&pinned){
+          if(!editing&&!request.verificationOnly&&!request.precision&&!review.partial&&!gaps.length&&!fixedWin&&pinned){
             const rerun=new Map<number,Interaction>()
             // A separately designed win experiment can also correct a bad
             // builder prediction. It must pass the same physical replay,
@@ -842,6 +848,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           }else{
             repairReason=gaps.length?'prompt':'simulation'
             findings=[...gaps,...misses.map(trialFailure),...drives.map(t=>t.test.name+': '+t.outcome)]
+            if(behavior?.boost?.status==='measured'&&behavior.winningRoute&&gaps.length)
+              findings.unshift('Measured. '+behavior.boost.evidence+' Victory also passed. Preserve the working simulation. For missing visible actions animate actual equipment with the active timer, using existing draw coordinates and API. A glow alone is insufficient.')
             problem=new PreviewError(422,gaps.length?'Playtest prompt mismatch. '+reviewTopic(gaps):missedScenario(misses[0]),'rules')
           }
           for(const t of misses){
@@ -864,7 +872,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       previous=findings.slice(0,6).map(e=>e.slice(0,360))
       reason=repairReason
       const repair={diagnostic:previous.join('\n').slice(0,1400),reason}
-      if(editing&&editable){
+      if((editing||request.verificationOnly)&&editable){
         const patch=await edit(project??editable,false,repair.diagnostic)
         if(!patch)throw problem
         candidate=patch

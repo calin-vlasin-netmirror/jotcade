@@ -52,6 +52,10 @@ export function spatialOnly(prompt:string,history?:ChatHistory) {
   const text=changesOnly(request)
   if(!wantsSpatial(text))return false
   const action=text.replace(/\b(?:points? of light|puncte de lumina)\b/g,'')
+  // A contact surface ("tips touch the ice") can describe a scripted
+  // animation. A static environment cannot respond to a key press.
+  if(/\b(?:draw\.js|(?:in|inside|edit|modify|modifica|schimba)\s+draw|boost\w*|dash|power[- ]?up)\b/.test(action))return false
+  if(/\b(?:press(?:ing)?|apas\w*|on|pe|la|tasta|with|cu)\s+(?:the\s+|tasta\s+)?(?:space(?:bar)?(?!\s+(?:station|ship|base))|spatiu|enter|shift)\b/.test(action))return false
   // A colour like "neon" may refer to the vehicle in a scripted game.
   // A scenery-only edit cannot change the model, rules or scoring.
   if(/\b(?:gameplay|rules?|reguli\w*|gates?|checkpoints?|poarta|porti(?:i|le|lor)?|punctaj\w*|puncte(?:le|lor)?|points?|victor(?:y|ie|ia)|castig\w*|win(?:s|ning)?|obiectiv\w*|objective\w*|scoring|sunet\w*|bonus\w*|hud|timer|time limit|duration|durata|controls?|comenzi\w*|controale\w*)\b/.test(action))return false

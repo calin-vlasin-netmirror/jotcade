@@ -5,6 +5,7 @@ import type { DedicatedEngine } from '../../src/director/engines'
 import type { PlaytestReport } from '../../src/creative/playtest'
 import type { VisualReview } from '../vision'
 export type CloudTask = {
+  verificationOnly?:boolean
   preview?:boolean; deferMechanics?:boolean; editing?:boolean
   responseProbe?:ResponseProbe
   appearance?:Pick<import('../../src/projects').Draft,'artwork'|'kit'>

@@ -158,6 +158,67 @@ test('a stopped automatic build does not imply further work or hide the cost of 
   expect(html.match(/The jump missed an obstacle/g)).toHaveLength(1)
 })
 
+test('a cost pause leaves the earlier problem visible outside billing details',()=>{
+  const html=render({},'runner',{...fixing,status:'stopped',
+    error:'Automatic repairs cost more than twice the initial build for this step.'})
+  const summary=html.split('<details class="cb-usage">')[0]
+  expect(summary).toContain('Still unverified · Click to move')
+  expect(summary).toContain('Previous attempt')
+  expect(summary).toContain('The jump missed an obstacle.')
+  expect(summary).toContain('Why Studio paused')
+  expect(summary).toContain('Automatic repairs cost more')
+  expect(html.match(/The jump missed an obstacle/g)).toHaveLength(1)
+  expect(html).not.toContain('This version passed its checks')
+})
+
+test('an existing version can be checked without implying it was changed or passed',()=>{
+  const checking:Partial<BuildRecord>={index:0,milestones:[],phase:'build',status:'running',
+    projectId:'first-game',version:2,verificationOnly:true}
+  const active=render({},undefined,checking)
+  expect(active).toContain('Checking saved draft')
+  expect(active).toContain('Verification only · Studio checks v2 first.')
+  expect(active).not.toContain('No game changes were needed.')
+  expect(active).not.toContain('Tested v2')
+  const paused=render({},undefined,{...checking,status:'stopped'})
+  expect(paused).toContain('Retry checks')
+  expect(paused).not.toContain('Retry step')
+  const legacy=render({},undefined,{...checking,status:'stopped',
+    recovery:{attempt:1,limit:1,reason:'No playable change.'}})
+  expect(legacy).toContain('Retry checks')
+  expect(legacy).toContain('No playable change.')
+  expect(render({},undefined,{...checking,status:'ready'})).toContain('Check step 1')
+  expect(render({},undefined,{...checking,phase:'repair'})).not.toContain('Verification only')
+})
+
+test('measured boost and visual response belong only to the tested version',()=>{
+  const step:Partial<Milestone>={verificationOnly:true,won:true,issues:['Confirm the soundtrack'],
+    browser:{...frame,response:{tick:45,pixels:1275}},
+    evidence:[{role:'Speed boost',passed:true,note:'With boost 18 m, without boost 12 m.'}]}
+  const html=render(step)
+  const summary=html.split('<details class="cb-usage">')[0]
+  expect(summary).toContain('Checked on v1')
+  expect(summary).toContain('No game changes were needed.')
+  expect(summary).toContain('Victory observed')
+  expect(summary).toContain('Input changed the screen')
+  expect(summary).toContain('Speed boost · Measured')
+  expect(summary).toContain('With boost 18 m, without boost 12 m.')
+  expect(summary).toContain('1 item needs manual review')
+  expect(html).toContain('1,275 pixels at tick 45')
+  expect(html).toContain('Checked without changes')
+  const stale=render(step,undefined,{currentVersion:2})
+  expect(stale).not.toContain('Check results for v1')
+  expect(stale).not.toContain('Checked on v2')
+})
+
+test('a missing or unverified boost comparison cannot claim speed gain',()=>{
+  const html=render({evidence:[{role:'Speed boost',passed:false,note:'No comparison.'}]})
+  expect(html).toContain('Speed boost · Unverified')
+  expect(html).not.toContain('Speed boost · Measured')
+  expect(html).not.toContain('Victory observed')
+  expect(html).not.toContain('Input changed the screen')
+  expect(render({})).not.toContain('Speed boost')
+})
+
 test('only a fresh Auto build offers automatic routing with an explicit Creative alternative',()=>{
   const noop=()=>{}
   const picker=(allowAuto:boolean,engine?:BuildRecord['engine'])=>renderToStaticMarkup(createElement(CloudStudio,{

@@ -75,6 +75,18 @@ it('keeps mixed race edits in Creative even when the car colour mentions neon',(
   expect(spatialOnly('Turn on neon lights. Keep the car, but add a gate.')).toBe(false)
 })
 
+it('routes input-driven drawings on named surfaces to scripts without redirecting explicit scenery edits',()=>{
+  const prompt='Corectează doar grafica în draw.js. Adaugă mișcarea cu bețele la impulsul pe Space. Bețele trebuie să atingă gheața.'
+  expect(spatialOnly(prompt)).toBe(false)
+  expect(spatialOnly('Aplică modificările.',[{role:'user',text:prompt}])).toBe(false)
+  expect(spatialOnly('Animație pe Space cu urme pe gheață.')).toBe(false)
+  expect(spatialOnly('Add sparks on Space on the ice.')).toBe(false)
+  expect(spatialOnly('Edit draw.js to show the skis touching the ice.')).toBe(false)
+  expect(spatialOnly('Make a neon space station.')).toBe(true)
+  expect(spatialOnly('Adaugă ceață. Păstrează impulsul pe Space.')).toBe(true)
+  expect(spatialOnly('Environment [3D world]: Neon lights on Space')).toBe(true)
+})
+
 it('distinguishes a list of preserved items from a second request in the same sentence',()=>{
   for(const text of [
     'Păstrează camera și adaugă o poartă cu lumini neon.',

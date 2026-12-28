@@ -13,6 +13,7 @@ import {displayEvidence} from './director/displayEdit'
 import {PreviewError,structuredBody,type ChatHistory} from './openai'
 import {stageChecks,type StageCheck} from '../src/director/types'
 import {reviewChecklist,type CreatorScope,type MechanicExperiment} from './director/acceptance'
+import type {BehaviorEvidence} from './director/boostEvidence'
 import {MAX_MECHANICS} from '../src/director/mechanics'
 
 const text={type:'string'}
@@ -81,11 +82,11 @@ const bytes=(s:string)=>new TextEncoder().encode(s).length
 type Verdict={requirement:string;status:'matched'|'missing'|'unverified';evidence:string;covers?:number[]}
 type Review={checks:Verdict[];goal?:StageCheck;problems:string[];tests:Scenario[];retests?:{index:number;test:Interaction}[];experiments?:MechanicExperiment[]}
 type Context={notes?:{sequence?:string[]};precision?:unknown;display?:boolean;intent:string;fromChat?:boolean;history:ChatHistory;project?:CreativeProject
-  creatorScope?:CreatorScope}
+  creatorScope?:CreatorScope;verificationOnly?:boolean}
 const description=(p:CreativeProject)=>({...(p.format?programSnapshot(p):compactProject(p)),environments:p.environments})
 export function reviewRequest(request:Context,project:CreativeProject,probe:CreativeProbe,previous:string[],limit:number,measured:Trial[]=[],combination?:PlaytestCombination,
   replayed?:{actions:string;status:string;score:number;ticks:number}[],keyboard?:ReturnType<typeof checkPress>['evidence'],
-  provisionalStage?:number){
+  provisionalStage?:number,behavior?:BehaviorEvidence){
   const cap=Math.min(limit,creativeLimits.reviewKiB*1024)
   const scope=request.creatorScope
   const checklist=scope?.goal&&!scope.deferred?.length?reviewChecklist(scope.prompt).map((quote,i)=>({id:i+1,quote})):undefined
@@ -124,7 +125,8 @@ export function reviewRequest(request:Context,project:CreativeProject,probe:Crea
     })
     results.forEach((r,i)=>{if(r.passed&&frames[i]?.ticks===r.ticks)baseline.push(frames[i])})
   }
-  const before=precision?{
+  const confirming=request.verificationOnly&&request.project===project
+  const before=confirming?undefined:precision?{
     baseline,
     identicalExcept:request.project!.scripts.filter((f,i)=>f.source!==project.scripts[i].source),
   }:request.project?description(request.project):undefined
@@ -167,10 +169,15 @@ export function reviewRequest(request:Context,project:CreativeProject,probe:Crea
     ]:[]),project.format?controls.program:controls.fps,...(probe.drives?[
       'observed.drives are actual race runs from spawn. Read each outcome for the tick reached. The input duration is a simulation cap, not a creator deadline. An obstacle can correctly stop an unsteered car. For steering, collisions, boost and timer checks use observe unless the precise result is required or certain. Check the actual crossing and loss rules. Do not guess a finish time or assume straight driving must win. Preserve explicit creator targets.',
     ]:[]),...(mechanics?mechanicCoverage:[]),...(mechanics?.length?experimentGuide:[]),
+    ...(request.verificationOnly?[
+      'This is a regression review of an edit already applied in an earlier step. Verify the requested behavior and every preservation constraint in the running game. Identical files are expected when correct. Report concrete missing behavior or visuals, including requested equipment and animation. Do not require another change just to show a diff.'
+    ]:[]),
+    ...(behavior?['behavior contains independent simulator measurements on this candidate, in units per second at 30 Hz. A winningRoute is an observed route from spawn. Do not predict new timings for those outcomes. Verify any requested visible actions separately from speed, timers, text or particles.',
+      'boost.frames contains additional or rotated primitive shapes during Space vs idle at the same ticks. 3D line segments are compiled to elongated boxes. Check the actual drawing against their sizes, rotations and time variation. For an edit classify the requested change separately from the existing finish. An ability activated by the player is controls unless the requested change adds a victory condition.']:[]),
     'Use fewer than '+(maxOutput-200)+' total output tokens. No hidden reasoning. No source excerpts.'].join('\n'),
     input:JSON.stringify({request:scope?.prompt??request.intent,fromChat:request.fromChat,history,format:project.format??'fps',before:original,candidate:game,
       directorBrief:scope?.directorBrief,checklist,mechanics,schedule:scope?.deferred?{active:scope.active,deferred:scope.deferred}:undefined,
-      observed:probe,measured,combination,replayed,previous,partial,variations,keyboard,display}),
+      observed:probe,measured,behavior,combination,replayed,previous,partial,variations,keyboard,display}),
   })
   // Preserve the actual candidate in preference to old conversation or a
   // duplicate copy of unaffected files. Never call truncated evidence complete.
@@ -251,11 +258,14 @@ export function readReview(data:Record<string,unknown>):Review{
   }
   return verdict
 }
-export function concerns(review:Review,scope?:CreatorScope){
+export function concerns(review:Review,scope?:CreatorScope,behavior?:BehaviorEvidence){
   const gaps=[...review.problems,...review.checks.filter(c=>c.status==='missing'||scope&&c.status==='unverified')
     .map(c=>(c.status==='unverified'?'Unverified requirement. ':'')+c.requirement+' — '+c.evidence)]
   if(scope?.goal&&!scope.deferred?.length){
-    if(review.goal!==scope.goal)gaps.push('The independent review did not confirm the requested goal. Keep the original objective and provide direct evidence for it.')
+    // A reviewer can classify the entire finite game instead of its input
+    // edit. Accept the stronger gate only when we actually test BOTH below.
+    const stronger=review.goal==='win'&&scope.goal==='controls'&&behavior?.winningRoute&&behavior.boost?.status==='measured'
+    if(review.goal!==scope.goal&&!stronger)gaps.push('The independent review did not confirm the requested goal. Keep the original objective and provide direct evidence for it.')
     const source=reviewChecklist(scope.prompt)
     const covered=new Set(review.checks.flatMap(c=>c.covers??[]))
     if(covered.size!==source.length||source.some((_,i)=>!covered.has(i+1)))
@@ -267,6 +277,9 @@ export function concerns(review:Review,scope?:CreatorScope){
 export function reviewTopic(findings:string[]){
   const message=findings.join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
   const topics=[
+    ['goal classification',/independent review did not confirm the requested goal/],
+    ['prompt coverage',/independent review did not cover every part/],
+    ['equipment motion',/\b(poles?|sticks?|equipment|bete\w*|animation|animati\w*)\b/],
     ['sound',/sound|audio|music|\bcues?\b|sunet|muzica/],
     ['feedback',/hint|message|indici|mesaj|feedback/],
     ['geometry',/room|geometr|layout|reachable|walkable|path|divider|corridor|partition|barrier|perete|camera de|camere|traseu/],

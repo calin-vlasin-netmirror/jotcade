@@ -62,6 +62,16 @@ test('preserves explicit checks, approved steps and their constraints',async()=>
 const verdict=(covers:number[],status='matched',goal='win')=>readReview({
   goal,checks:[{requirement:'Complete the target',evidence:'The counter reached five.',status,covers}],tests:[],problems:[],
 })
+test('a finite chase can verify a controls edit only with both the actual boost and a winning replay',()=>{
+  const scope={prompt:'Boost on Space.',goal:'controls' as const}
+  const behavior={boost:{status:'measured' as const,evidence:'Increased gap'},winningRoute:'a;wait 30'}
+  expect(concerns(verdict([1]),scope,behavior)).toEqual([])
+  expect(concerns(verdict([1]),scope,{boost:behavior.boost})).toHaveLength(1)
+  expect(concerns(verdict([1]),scope,{winningRoute:behavior.winningRoute})).toHaveLength(1)
+  expect(concerns(verdict([1],'missing'),scope,behavior)).toHaveLength(1)
+  expect(concerns(verdict([1],'unverified'),scope,behavior)).toHaveLength(1)
+  expect(concerns(verdict([1],'matched','controls'),{...scope,goal:'win'},behavior)).toHaveLength(1)
+})
 test('requires independent coverage of a deadline even if the planner omitted it',()=>{
   const prompt='Găsește cinci obiecte. Termină înainte de închiderea pieței.'
   const scope={prompt,goal:'win' as const}

@@ -13,6 +13,7 @@ export type RecoveryState={
   fragment?:DesignStep
 }
 type State=BuildRecord & RecoveryState & {
+  editing?:boolean
   pendingMechanics?:string; draft?:unknown; retryFeedback?:string; runtimeRepair?:boolean; resampled?:boolean; fault?:string; inferredPlan?:boolean
 }
 type Progress=NonNullable<BuildRecord['progress']>
@@ -66,6 +67,11 @@ function failureKey(message:string){
   return message.toLowerCase().replace(/\s+/g,' ').trim()
     .replace(/\b(tick|line|column) \d+/g,'$1 #').slice(0,220)
 }
+// A different failing patch or a different quoted line does not make a
+// repeated no-op progress. This reason is produced by our validation gate.
+export function noPlayableChange(reason:string){
+  return /^(?:Step \d+\. )?No playable change was found\./i.test(reason)
+}
 
 // Rebuilding after a failed repair clears its prompt. Remember the original
 // browser finding until a checkpoint passes, even across that rebuild.
@@ -81,13 +87,17 @@ export function scheduleRecovery(job:State,reason:string,diagnostic?:string,outp
   const step=job.design?.steps[job.index]
   if(!step||job.mode!=='autonomous'||job.pauseRequested||job.unknown)return false
   const attempt=(job.recovery?.attempt??0)+1
-  const fragment=firstPart(job)
+  const noChange=!!job.editing&&noPlayableChange(reason)
+  const fragment=noChange?undefined:firstPart(job)
   // Old workers may only have a generic error. One retry is sufficient when
   // neither a more precise diagnosis nor an independent test is available.
   const limit=job.recovery?.limit??(fragment?(outputLimit?2:3):diagnostic?2:1)
   if(attempt>limit||attempt>3)return false
   const failures=job.failures??[]
-  const key=outputLimit?'output-limit':failureKey(diagnostic||reason)
+  const key=noChange?'no-playable-change':outputLimit?'output-limit':failureKey(diagnostic||reason)
+  // On an existing project, allow a single focused correction for a no-op.
+  // Never split it into invented work, or reroll the same failed edit.
+  if(noChange&&attempt>1)return false
   // A second full-size request cannot fix truncation. Narrow the scope up
   // front when possible, and never pay to run the same split twice.
   // Nothing is playable yet. Spend the first recovery on an executable
@@ -138,7 +148,9 @@ export function rebuildNote(job:State & {guidance?:string}){
   if(!job.recovery&&!job.guidance)return
   const step=job.fragment??job.design?.steps[job.index]
   const strategy=job.progress?.strategy
-  const direction=strategy==='split'?(job.fragment?
+  const direction=job.failures?.at(-1)==='no-playable-change'?
+    'Trace the requested input through the saved code. Patch only its missing effect. Preserve all unrelated files and rules. Never introduce a cosmetic difference to pass the change check.':
+    strategy==='split'?(job.fragment?
     'Build only the current smaller playable part. The original step remains scheduled. Keep prior checks.':
     'Integrate the remaining requirements with the verified smaller change. Preserve its controls and test the full original step.'):
     strategy==='alternative'?

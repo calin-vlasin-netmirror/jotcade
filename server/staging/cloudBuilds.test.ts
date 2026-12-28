@@ -665,6 +665,43 @@ test('an uncertain frame triggers one different sample and retains honest histor
 })
 
 const twoSteps={...design,steps:[...design.steps,{...design.steps[0],title:'Blue delivery'}]}
+async function savedEdit(){
+  const f=fixture()
+  const first=await f.job('start',start)
+  await f.advance({design})
+  await f.advance({candidate:original})
+  await f.advance(passed)
+  const {projectId,version}=await f.job('status',{id:first.id})
+  const {id}=await f.job('start',{...start,projectId,version,prompt:'Change the courier color and keep the delivery.'})
+  return {...f,id}
+}
+test.each([false,true])('a follow-up regression review does not append duplicate revisions or expose an untested repair (%s)',async changed=>{
+  const {id,job,advance,stats}=await savedEdit()
+  const step={...design.steps[0],title:'Preserve delivery',prompt:'Check the original finish.'}
+  await advance({design:{...design,steps:[design.steps[0],step]}})
+  await advance({candidate:repaired})
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({index:1,verificationOnly:true,verifiedVersion:2})
+  const result=await advance({candidate:changed?candidate('#eeeeee'):repaired})
+  expect(result.task).toMatchObject({kind:'build',verificationOnly:true,base:repaired.config})
+  expect((await stats()).revisions).toHaveLength(2)
+  expect((await advance(passed)).task?.kind).toBe('review')
+  const end=await job('status',{id})
+  expect(end).toMatchObject({status:'complete',index:2,verifiedVersion:changed?3:2})
+  expect(!!end.milestones[1].verificationOnly).toBe(!changed)
+  expect((await stats()).revisions).toHaveLength(changed?3:2)
+})
+test('a repeated no-op on an edit gets one focused retry and cannot trigger a split or more paid work',async()=>{
+  const {id,job,advance,stats}=await savedEdit()
+  await advance({design:{...design,steps:[complex.steps[1]]}})
+  const failure={error:'Step 1. No playable change was found. Implement the requested behavior.',rebuild:true}
+  await advance({...failure,diagnostic:'Rejected A'})
+  const next=await advance({...failure,diagnostic:'Rejected B'})
+  expect(next.task?.recovery).toContain('Trace the requested input')
+  expect((await advance()).calls).toBe(0)
+  expect(await job('status',{id})).toMatchObject({status:'stopped',version:1,repairs:1})
+  expect((await stats()).revisions).toHaveLength(1)
+})
 test('only a diagnosed targeted repair retries the compact assembly',async()=>{
   const {job,advance}=fixture()
   await job('start',start)

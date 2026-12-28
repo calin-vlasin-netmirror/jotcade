@@ -41,6 +41,26 @@ function mock(...replies:unknown[]){
   return {record,send,requests,input:(i:number)=>JSON.parse(requests[i].input)}
 }
 
+test('a saved follow-up review sends the exact approved project straight to QA without generating files',async()=>{
+  const base=creativeWorld(applyProgram(game,'2d'))
+  base.description='Keep custom metadata'
+  const service=mock(review)
+  const plan:GameDesign={...design,steps:[design.steps[0],{...design.steps[0],check:'controls',
+    title:'Confirm delivery',prompt:'Check the delivery still works.',proofs:[{control:'a',effect:'won',label:'Deliver'}]}]}
+  const input={prompt:'Deliver with Space.',base,design:plan,index:1,editing:true,verificationOnly:true}
+  const result=await buildStage(input,'test',service.send,service.record)
+  expect(service.send).toHaveBeenCalledTimes(1)
+  expect(service.requests[0].instructions).toContain('regression review')
+  expect(result.config).toEqual(base)
+  expect(result.repaired).toBe(false)
+  expect(result.playtest.won).toBe(true)
+  expect(result.witnesses).toContainEqual(expect.objectContaining({step:1,proof:0}))
+  for(const invalid of [{index:0},{editing:false},{design},{recovery:'Try a different patch.'}]){
+    await expect(buildStage({...input,...invalid},'test',service.send,service.record)).rejects.toThrow(/regression check/)
+  }
+  expect(service.send).toHaveBeenCalledTimes(1)
+})
+
 test('a survival proof requires a real loss with the control removed, independently of an active win',()=>{
   const make=(hazard:string)=>applyProgram({...game,init:['s.safe=0;'],
     composition:{...game.composition,systems:[{id:'finish',label:'Evade',dependsOn:[],update:[

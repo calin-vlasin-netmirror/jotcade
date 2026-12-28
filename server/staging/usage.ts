@@ -178,7 +178,7 @@ export function reserve(db: SqlStorage, username: string, id: string, allowance:
     if (attempts>=10) return {ok:false,status:429,error:'You have used all 10 discussion requests for today.'}
   } else if (!unlimited && operation==='creativeRecovery') {
     // Only the leased cloud queue can select this after saving a playable
-    // version for the same step. Do not consume a second creator credit.
+    // version for this step or its follow-up regression check. Do not consume a second creator credit.
     // Provider reservations, suspension and financial ceilings still apply.
     if(!validAmount(allowance)||!allowance||allowance>20)return {ok:false,status:429,error:'AI generation is disabled for this account.'}
   } else if (!unlimited && (!validAmount(allowance) || allowance > 20 || usedToday(db, username, now) >= allowance)) {

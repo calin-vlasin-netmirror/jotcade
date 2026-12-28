@@ -121,6 +121,7 @@ export function buildLabel(job:BuildRecord){
   }
   if(job.status==='ready'&&job.index>0)return 'Paused'
   if(job.status!=='running')return status[job.status]
+  if(job.verificationOnly&&job.phase==='build')return 'Checking saved draft'
   if(job.phase==='build'&&job.progress){
     const {strategy,part,parts}=job.progress
     if(strategy==='split')return 'Building part '+part+' of '+parts

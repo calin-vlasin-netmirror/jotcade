@@ -12,7 +12,10 @@ import {prepareLocally,validateContext} from './design'
 import {checkpointMemory,recapProject,verifyGates} from './evidence'
 import {checkProofs} from './proofs'
 import {proveVictory} from './victoryProof'
-import type {CreatorScope} from './acceptance'
+import {creatorGoal,type CreatorScope} from './acceptance'
+import {isVerificationStep} from './planAudit'
+import {boostEvidence,pursuitBoostRequest} from './boostEvidence'
+import {pursuitRoute} from './pursuitRoute'
 import {adjudicateMechanics} from './adjudicate'
 import {verifyVisualProof} from './visualProof'
 import {pursuitRequest,compilePursuit,pursuitContract} from './pursuit'
@@ -29,6 +32,8 @@ export type StageInput={
   design:GameDesign
   inferredPlan?:boolean
   editing?:boolean
+  /** Set only by the queue after checking the latest approved revision. */
+  verificationOnly?:boolean
   components?:boolean
   preview?:boolean
   resume?:WorldSpec['creative']
@@ -60,6 +65,8 @@ function prepareStage(input:StageInput){
   if(recovery!==undefined&&(repair!==undefined||typeof recovery!=='string'||!recovery.trim()||recovery.length>1400))
     throw new PreviewError(400,'Use one failure report of up to 1,400 characters when rebuilding a step.')
   const step=design.steps[index]
+  if(input.verificationOnly&&(!input.editing||!base?.creative?.format||base.creative.studio||repair||recovery||
+    !isVerificationStep(step,index)))throw new PreviewError(400,'Select a saved regression check to verify.')
   const {title,format,concept,controls,goal,art,audio,constraints}=design
   if(design.architecture?.conflicts.length)
     throw new PreviewError(400,'Resolve the conflicting requirements before building.')
@@ -91,6 +98,11 @@ function prepareStage(input:StageInput){
     ...(handoff.later.length?{active:step.title,deferred:handoff.later}:{mechanics:design.mechanics,
       compareIdle:design.steps.some(item=>requiredProofs(item).some(p=>p.effect==='survive'&&p.control==='any'))||undefined}),
   }:undefined
+  const checkBoost=input.components&&input.editing&&pursuitBoostRequest(prompt)&&
+    (index===design.steps.length-1||/\b(?:space|boost|burst|turbo)\b/i.test(step.title+' '+step.prompt))
+  // The reviewer classifies the requested edit. An existing finish remains
+  // an independent regression gate even when the edit only adds an input.
+  if(scope&&checkBoost)scope.goal=creatorGoal(prompt,'controls')
   // The browser has already checked a simulated, accepted candidate.
   // Replay its tests, but keep the original stage requirements in the
   // handoff instead of asking the generator to implement them twice.
@@ -182,13 +194,14 @@ function prepareStage(input:StageInput){
   const build=(diagnostic?:object)=>course?
     pursuitRequest(prompt,design,diagnostic??(recovery?{diagnostic:recovery}:undefined)):enrich(prepared.build(diagnostic))
   return {...prepared,creatorChecks:checks.tests,creatorScope:scope,components:input.components,
+    verificationOnly:input.verificationOnly,checkBoost,focusedRetry:input.editing&&!!input.recovery,
     editing:input.editing&&!repair?prompt:undefined,victoryBrief,body:course?build():enrich(prepared.body),build,
     compileBuild:course?(data:Record<string,unknown>)=>compilePursuit(data,design.title):undefined}
 }
 
 function reviewSubject(message:string){
   const topic=message.slice('Playtest prompt mismatch. '.length)
-  return ['sound','feedback','geometry','trigger','points','appearance','input','ending','partition'].includes(topic)?' ('+topic+')':''
+  return ['sound','feedback','geometry','trigger','points','appearance','input','ending','partition','goal classification','prompt coverage','equipment motion'].includes(topic)?' ('+topic+')':''
 }
 
 export async function buildStage(input:StageInput,key:string,send:typeof fetch,record:(u:TokenUsage)=>void){
@@ -203,6 +216,8 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
   let gateFailure:string|undefined
   let needsChallengeRepair=false
   let responseProbe:{actions:string;tick:number}|undefined
+  let speed:ReturnType<typeof boostEvidence>
+  let solution:string|undefined
   try{
     result=await generateCreative(request,key,send,record,async(game,report,routes,experiments,review)=>{
       // Keep all deterministic checks inside the metered correction loop.
@@ -214,6 +229,14 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
       const gate=design.steps[index].check
       const extra:string[]=[]
       const proofs:string[]=[]
+      if(speed){
+        if(speed.status==='failed'){
+          gateFailure='Space did not produce the requested speed advantage. '+speed.evidence
+          return [gateFailure]
+        }
+        report.checks.push({origin:'proof',requirement:'Speed boost',status:speed.status==='measured'?'matched':'unverified',evidence:speed.evidence})
+        if(speed.status==='measured')proofs.push(speed.evidence)
+      }
       const mechanics=request.creatorScope?.mechanics
       if(final&&mechanics?.length){
         const decision=await adjudicateMechanics(game,report,request.creatorScope!,experiments,review)
@@ -231,7 +254,8 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
           else if(m.control!=='idle')routes.push(row.actions)
         }
       }
-      if(final&&gate==='win'){
+      if(solution)extra.unshift(solution)
+      if(final&&(gate==='win'||!!solution)){
         const simple=request.creatorChecks.some(t=>t.field==='won'&&t.value===1&&!t.actions.includes(';')&&!/\d/.test(t.actions))||
           /\b(?:one|single)[ -](?:tap|click|press) (?:to win|wins)|(?:un singur (?:click|tap)|o singur[aă] ap[aă]sare) (?:pentru |ca )?(?:a |s[aă] )?c[aâ][sș]tig/i.test(input.prompt)
         const win=proveVictory(game,report,[...extra,...routes,...(input.witnesses??[]).map(w=>w.actions)],simple)
@@ -241,6 +265,10 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
         }
         extra.push(win.actions)
         proofs.push(win.evidence)
+        // Short probes run before the full replay. Retire only the stale
+        // completion warning after an independent win and its counterexample.
+        report.checks=report.checks.filter(c=>!(c.requirement==='Simulation'&&c.status==='unverified'&&c.evidence.startsWith('No victory observed')))
+        if(report.checks.every(c=>c.status==='matched'))report.status='passed'
         report.checks.push({origin:'proof',requirement:'Repeatable victory',status:'matched',evidence:win.evidence})
       }
       const outcome=checkProofs(game,input.design,input.index,report,input.witnesses,[...extra,...routes],
@@ -255,11 +283,11 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
           throw new PreviewError(422,'Keep the tested game logic intact. Only the drawing needs repair.','playtest')
         // A different model title is dropped on save. Do not credit a change
         // made only to that title or the private notes as a playable step.
-        if(prior&&prior.objective===game.objective&&prior.audio===game.audio&&
+        if(prior&&!(input.verificationOnly&&game===request.project)&&prior.objective===game.objective&&prior.audio===game.audio&&
           JSON.stringify(prior.environments)===JSON.stringify(game.environments)&&
           JSON.stringify(prior.scripts)===JSON.stringify(game.scripts))
           throw new PreviewError(422,'No playable change was found. Implement the current step in the game files, not just the title or notes.','playtest')
-        const verifiedRoutes=[...extra,...outcome.witnesses.map(w=>w.actions)]
+        const verifiedRoutes=[...(speed?.status==='measured'?['wait 6;a;wait 12']:[]),...extra,...outcome.witnesses.map(w=>w.actions)]
         if(final&&gate!=='play'){
           const probe=verifyVisualProof(game,report,verifiedRoutes,routes)
           responseProbe={actions:probe.actions,tick:probe.tick}
@@ -277,7 +305,12 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
       needsChallengeRepair=outcome.needsChallengeRepair
       witnesses=outcome.witnesses
       return []
-    },request.compileBuild,{preview:input.preview,resume:input.resume})
+    },request.compileBuild,{preview:input.preview,resume:input.resume,
+      measure:request.checkBoost?game=>{
+        speed=boostEvidence(game,input.prompt)
+        solution=speed?.status==='measured'&&input.index===input.design.steps.length-1?pursuitRoute(game):undefined
+        return {boost:speed,winningRoute:solution}
+      }:undefined})
   }catch(error){
     if(!(error instanceof PreviewError))throw error
     const prefix='Step '+(input.index+1)+'. '
@@ -315,5 +348,6 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
   const title=input.base?.creative?.title??input.design.title.trim()
   const game={...candidate,title}
   const memory=result.provisional?recapProject(game):checkpointMemory(game,input.design,input.index,input.memory,result.playtest,measured,input.inferredPlan)
-  return {...result,witnesses,...(responseProbe?{responseProbe}:{}),...(needsChallengeRepair?{needsChallengeRepair:true}:{}),config:{...result.config,title,creative:game},repaired:result.repaired||!!input.repair||!!input.recovery,memory}
+  const unchanged=input.verificationOnly&&candidate===request.project
+  return {...result,witnesses,...(responseProbe?{responseProbe}:{}),...(needsChallengeRepair?{needsChallengeRepair:true}:{}),config:unchanged?input.base!:{...result.config,title,creative:game},repaired:result.repaired||!!input.repair||!!input.recovery,memory}
 }

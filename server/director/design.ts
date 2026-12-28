@@ -16,6 +16,7 @@ import {nativeOptions} from './routing'
 import {withProjectContext} from './projectContext'
 import {editGuidance} from '../../src/director/editScope'
 import {displayAddition} from './displayEdit'
+import {auditEditPlan,editPlanGuide} from './planAudit'
 import {creatorConstraints,creatorGoal,legacyPassage,planningSources,sourceStarts} from './acceptance'
 
 export type DesignInput = {
@@ -310,7 +311,7 @@ function prepareDesign(input:DesignInput|NativeDesignInput){
     // 40 KiB input and 4,000 output tokens still fit the plan reservation.
     maxOutput:mechanics?4000:count&&count<=4?2600:3600,
     instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+nativeGuide(natives)+
-      (base?'\n'+(editGuidance(prompt)??'Plan only the requested changes to the current game. Keep the existing game title, goals, controls and all unrelated features.'):'')+
+      (base?'\n'+editPlanGuide+'\n'+(editGuidance(prompt)??'Plan only the requested changes to the current game. Keep the existing game title, goals, controls and all unrelated features.'):'')+
       (base&&displayAddition(prompt)?'\nThis is a presentation-only HUD addition. Use outcome presentation and check play. Verify the label visually. No new objectives or simulated actions.':'')+
       (automatic?'\n'+automaticDirection:'')+(mechanics?'\n'+mechanicDirection(automatic):''),
     input:JSON.stringify({request:prompt,sourceStarts:sources&&sourceStarts(sources),format,exactBuildCount:count,suggestedAssembly:integrated?'lanePursuit':suggested,directorBrief:input.directorBrief,current:projectInventory(base),memory,prior,revision,creatorChecks:checks.tests}),
@@ -582,7 +583,7 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
       onPendingMechanics(issue)
     }
   }
-  return design
+  return input.base&&!('engine' in input)&&!count?auditEditPlan(design):design
 }
 
 // A separate, metered job can recover a missing contract after first play.

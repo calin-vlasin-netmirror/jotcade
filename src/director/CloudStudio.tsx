@@ -36,6 +36,7 @@ function BrowserCheck({step,engine}:{step:Milestone;engine?:DedicatedEngine}){
       <div><dt>Player view</dt><dd>{browser.width} × {browser.height} · {browser.renderer}</dd></div>
       <div><dt>Input tested</dt><dd>{browser.input}</dd></div>
       <div><dt>Sampled ticks</dt><dd>{browser.ticks.join(' · ')}</dd></div>
+      {browser.response&&<div><dt>Screen change vs idle</dt><dd>{browser.response.pixels.toLocaleString('en-US')} pixels at tick {browser.response.tick}</dd></div>}
       {browserMs!==undefined&&<div><dt>Capture time</dt><dd>{browserMs.toLocaleString('en-US')} ms</dd></div>}
     </dl>
   </section>
@@ -83,6 +84,25 @@ function MatchBalance({report}:{report:BalanceReport}){
   </section>
 }
 
+// A milestone describes one version. Do not carry a successful replay over
+// to a newer, untested draft, or infer a result from the planned tests.
+function CheckResult({step}:{step:Milestone}){
+  const boost=step.evidence?.find(check=>check.role==='Speed boost')
+  const findings=step.issueCount??step.issues.length
+  const measured=[
+    step.won&&!step.balance&&'Victory observed',
+    !!step.browser?.response?.pixels&&'Input changed the screen',
+  ].filter(Boolean)
+  if(!boost&&!findings&&!measured.length&&!step.verificationOnly)return null
+  return <div className="cb-result" role="group" aria-label={'Check results for v'+step.version}>
+    <strong>Checked on v{step.version}</strong>
+    {step.verificationOnly&&<small>No game changes were needed.</small>}
+    {!!measured.length&&<small>{measured.join(' · ')}</small>}
+    {boost&&<p data-attention={!boost.passed}><b>Speed boost · {boost.passed?'Measured':'Unverified'}</b> {boost.note}</p>}
+    {findings>0&&<small data-attention="true">{findings===1?'1 item needs':findings+' items need'} manual review. See the step below.</small>}
+  </div>
+}
+
 function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
   return <ol aria-label="Build steps">{design.steps.map((step,i)=>{
     const m=record.milestones[i],proofs=requiredProofs(step),current=i===record.index
@@ -91,12 +111,12 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
       <span aria-hidden="true">{m?<Check/>:i+1}</span>
       <details className="cb-step" open={current&&record.status==='ready'}>
         <summary>{step.title}
-          {m&&<small>Tested v{m.version}{m.repaired?' · Repaired':''}
+          {m&&<small>Tested v{m.version}{m.verificationOnly?' · Checked without changes':m.repaired?' · Repaired':''}
             {m.balance&&' · '+balanceLabels[m.balance.status]}
             {manual>0&&<em> · {manual} to check manually</em>}</small>}
         </summary>
         <p>{step.prompt}</p>
-        <p><b>Check</b> {step.acceptance}</p>
+        <p><b>Expected result</b> {step.acceptance}</p>
         {!m&&!!proofs.length&&<details><summary>Planned tests</summary>
           {proofs.map((proof,p)=><p key={p}>{proof.label} · {proof.effect==='manual'?'Creator review':proof.control+' → '+proof.effect+
             (proof.minimum&&(proof.effect==='score'||proof.effect==='stage')?' ≥ '+proof.minimum:'')}</p>)}
@@ -121,6 +141,15 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
 
 const usd=(micros:number)=>'$'+(micros/1_000_000).toFixed(4)
 
+function BuildProblem({record}:{record:BuildRecord}){
+  const reason=record.recovery?.reason
+  const previous=record.status==='stopped'&&reason&&!record.error?.includes(reason)?reason:undefined
+  return <>
+    {previous&&<p className="cb-finding"><strong>Previous attempt</strong> {previous}</p>}
+    {record.error&&<p className="cb-warning">{previous&&<strong>Why Studio paused </strong>}{record.error}</p>}
+  </>
+}
+
 function BuildUsage({record}:{record:BuildRecord}){
   const {calls,repairs,costMicros,automaticCostMicros,unknown,recovery,review}=record
   return <details className="cb-usage">
@@ -130,7 +159,7 @@ function BuildUsage({record}:{record:BuildRecord}){
     <small>Estimates include unsuccessful requests. Fixes made within a request are part of its cost.</small>
     {recovery&&<div className="cb-recovery">
       <strong>Automatic rebuild {recovery.attempt} of {recovery.limit}</strong>
-      {recovery.reason!==record.error&&<p>{recovery.reason}</p>}
+      {record.status!=='stopped'&&recovery.reason!==record.error&&<p>{recovery.reason}</p>}
     </div>}
     {record.phase==='repair'&&review&&review!==record.error&&<p>{review}</p>}
   </details>
@@ -290,11 +319,13 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
   const quickTooLong=prompt.length>quickLimit
   const current=record&&design?.steps[record.index]
   const stale=record?.currentVersion!==undefined&&record.version!==record.currentVersion
+  const checked=record?.milestones.at(-1)
   const playable=record&&playDuringBuild(record)
   const ready=record?.status==='ready'&&!stale
   const stopped=record?.status==='stopped'&&!stale
   const canPause=running&&record.mode==='autonomous'&&(!design||record.index+1<design.steps.length)
   const canGuide=stopped&&record.phase==='build'
+  const verifying=record?.verificationOnly&&!stale&&record.phase!=='repair'&&record.status!=='cancelled'&&!(canGuide&&guidance.trim())
   return <Modal title="AI Game Developer" close={close} busy={busy}>
     <div className="cloud-build" ref={container}>
       {(error||connection)&&<div className="cb-warning" role="alert">{error||connection} {record&&<button className="cb-link" disabled={busy}
@@ -360,18 +391,23 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
             {buildLabel(record)}{design&&' · '+record.index+' of '+design.steps.length+(record.progress?.strategy==='split'?' steps verified':' verified')}</div>
           <h3>{design?.title||record.prompt.slice(0,120)}</h3>
           {design&&<progress value={record.index} max={design.steps.length} aria-label="Verified steps"/>}
-          {current&&!stale&&record.status!=='cancelled'&&<p><strong>Step {record.index+1} · {current.title}</strong></p>}
-          {running&&!stale&&record.phase==='build'&&record.progress&&<p className="cb-progress">{record.progress.label}</p>}
+          {current&&!stale&&record.status!=='cancelled'&&<>
+            <p><strong>Step {record.index+1} · {current.title}</strong></p>
+            {verifying&&<p className="cb-progress">Verification only · Studio checks v{record.version} first. A failed check may require a repair.</p>}
+            {stopped&&<small>Still unverified · {current.acceptance}</small>}
+          </>}
+          {running&&!stale&&!verifying&&record.phase==='build'&&record.progress&&<p className="cb-progress">{record.progress.label}</p>}
           {playable&&<div className="cb-playable">
             <div>{playable.tested?<><strong><ShieldCheck aria-hidden="true"/> Tested v{playable.version}</strong>
-              <small>{running?'Play while Studio works on the next change.':'This version passed its checks and is ready to play.'}</small></>:
+              <small>{running?'Play while Studio continues in the background.':'You can play this draft while the build is paused.'}</small></>:
               <><strong>Private draft v{playable.version} saved</strong>
               <small>{running?'Play while checks continue in the background.':
                 record.phase==='review'?'Browser review is incomplete. You can still play.':'Checks are incomplete. You can still play.'}</small></>}
             </div>
             <a className="play-build" onClick={openBuild} href={playable.href}><Play aria-hidden="true"/>Play draft</a>
           </div>}
-          {record.error&&<p className="cb-warning">{record.error}</p>}
+          {!stale&&checked&&<CheckResult step={checked}/>}
+          <BuildProblem record={record}/>
           {stale&&<p>This build used v{record.version}. Start from the latest draft to keep recent changes.</p>}
           {record.projectId&&!playable?.tested&&(!playable&&!stale||record.verifiedVersion)&&
             <TestedDraft project={record.projectId} verified={record.verifiedVersion} version={record.currentVersion??record.version}/>}
@@ -397,10 +433,10 @@ export default function CloudStudio({chatThread,chatCursor,idea,context,game,for
           {canPause&&!record.pauseRequested&&<button className="outline" onClick={()=>void act('pause')}><Pause aria-hidden="true"/>Pause after step</button>}
           {ready&&!design?.architecture?.conflicts.length&&<>
             {design&&record.index+1<design.steps.length&&<button className="outline" onClick={()=>void act('run',{all:true})}>Run remaining</button>}
-            <button className="primary" onClick={()=>void act('run')}><Sparkles aria-hidden="true"/>Build step {record.index+1}</button></>}
+            <button className="primary" onClick={()=>void act('run')}><Sparkles aria-hidden="true"/>{verifying?'Check step ':'Build step '}{record.index+1}</button></>}
           {stopped&&<button className="primary" onClick={()=>void act('retry',canGuide&&guidance.trim()?{guidance:guidance.trim()}:{})}>
             <RefreshCw aria-hidden="true"/>{record.phase==='design'?'Retry planning':record.phase==='review'?'Retry review':
-              record.phase==='verify'||record.phase==='contract'?'Retry checks':'Retry step'}
+              verifying||record.phase==='verify'||record.phase==='contract'?'Retry checks':'Retry step'}
           </button>}
           {running&&<button className={playable?'outline':'primary'} onClick={close}>Continue in background</button>}
         </BuildActions>}
