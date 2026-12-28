@@ -1,6 +1,7 @@
 import {Gamepad2} from 'lucide-react'
 import {copy,label,type Locale} from './rewards'
 import {actions,movement,pointer,type ControlGuide} from './controlGuide'
+import {keyboardBindings} from './keyboard'
 import './control-help.css'
 
 export const howTo={en:'How to play',ro:'Cum se joacă',es:'Cómo jugar',fr:'Comment jouer',de:'Spielanleitung'} as const
@@ -25,14 +26,17 @@ export function ControlRows({guide,locale,pressed=0,compact=false}:{
   guide:ControlGuide;locale:Locale;pressed?:number;compact?:boolean
 }){
   const info=copy[locale]
-  const arrows=[['←',1,'A'],['↑',4,'W'],['↓',8,'S'],['→',2,'D']] as const
+  const arrows=[['←',1,'A','Left'],['↑',4,'W','Up'],['↓',8,'S','Down'],['→',2,'D','Right']] as const
   const used=arrows.filter(([,bit])=>guide.mask&bit)
   const directions=used.map(([name])=>name).join(' ')
+  const keys=keyboardBindings(guide.keyboard)
+  const enabledArrows=used.filter(a=>keys.has('Arrow'+a[3]))
+  const letters=used.filter(a=>keys.has('Key'+a[2]))
   const movementName=guide.names.get(guide.mask&movement)
   return <div className="control-rows" data-compact={compact} lang={locale}>
     {!!(guide.mask&movement)&&<div data-pressed={!!(pressed&movement)}>
-      <kbd>{directions}</kbd>
-      <kbd>{used.length===4?'WASD':used.map(([, ,key])=>key).join(' ')}</kbd>
+      {!!enabledArrows.length&&<kbd>{enabledArrows.map(a=>a[0]).join(' ')}</kbd>}
+      {!!letters.length&&<kbd>{letters.length===4?'WASD':letters.map(a=>a[2]).join(' ')}</kbd>}
       {!compact&&<span>{movementName?label(movementName,locale):move[locale]}</span>}
     </div>}
     {keyNames.map(({id,key,bit})=>{

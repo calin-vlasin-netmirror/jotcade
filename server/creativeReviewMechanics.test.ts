@@ -22,6 +22,19 @@ const probe=probeCreative(game,prompt)
 const wire=(creatorScope?:CreatorScope)=>JSON.parse(reviewRequest({intent:prompt,history:[],creatorScope},game,probe,[],100000).body)
 const verdict={goal:'win',checks:[{covers:[1,2],requirement:'Stacking',status:'matched',evidence:'Checks tipping before winning.'}],tests:[],problems:[]}
 const win='a;wait;a;wait;a',lose='a;wait;a;wait;right+a'
+
+test('a read-only display review sees both versions and the actual elapsed time on screen',()=>{
+  const edited={...game,scripts:game.scripts.map(f=>f.id==='draw'?{...f,source:f.source+"\ntext('Time: '+floor(time),910,30,20,'#ffffff','right');"}:f)}
+  const intent='Add only an elapsed timer.'
+  const request={display:true,intent,history:[],project:game,creatorScope:{prompt:intent,goal:'play' as const}}
+  const body=JSON.parse(reviewRequest(request,edited,probe,[],100000).body)
+  expect(body.instructions).toContain('a presentation edit')
+  const input=JSON.parse(body.input)
+  expect(input.before.draw).toHaveLength(1)
+  expect(input.candidate.draw).toHaveLength(2)
+  expect(input.display.map((r:{text:string[]})=>r.text[0])).toEqual(['Time: 0','Time: 1','Time: 2'])
+  expect(input.checklist).toHaveLength(1)
+})
 const experiments=[
   {id:1,actions:'a',comparison:'wait'},
   {id:2,actions:win,comparison:lose},

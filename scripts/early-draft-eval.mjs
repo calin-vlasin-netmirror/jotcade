@@ -88,7 +88,7 @@ async function showEarly(page,snapshot){
   const read=api('/api/games/'+id).then(({game})=>{initial.api=draft(game)}).catch(error=>{initial.apiError=failure(error)})
   try{
     const preview=page.locator('.build-preview-status')
-    const link=preview.getByRole('link',{name:'Open editor',exact:true})
+    const link=page.getByRole('link',{name:'Open editor',exact:true})
     await link.waitFor({timeout:12000})
     initial.linkMs=elapsed()
     const href=new URL(await link.getAttribute('href'),origin)

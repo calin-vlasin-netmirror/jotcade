@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {ArrowUpRight,Cloud,ShieldCheck} from 'lucide-react'
 import {api,type Project} from '../projects'
-import {playableDraft} from './BuildNotice'
+import {openBuild,playableDraft} from './BuildNotice'
 import type {BuildRecord} from './jobs'
 
 // The project endpoint reads the latest version. Never present a subsequent
@@ -21,7 +21,10 @@ export function useBuildPreview(job:BuildRecord|undefined,game:Project|undefined
   const jobId=job?.id
   const current=game??(!jobId||snapshot?.jobId===jobId?snapshot?.game:undefined)
   const target=previewTarget(job)
-  const id=target?.id,version=target?.version
+  // A professional build also becomes the active project on first save.
+  // Binding its editor doesn't imply that it passed autonomous checks.
+  const id=target?.id??(!game?job?.projectId:undefined)
+  const version=target?.version??(!game?job?.currentVersion??job?.version:undefined)
   const refresh=!!game&&game.version===version&&!!game.reviewPending&&!!target?.verified
   const load=!hold&&(!game||!!update&&game.id===id)&&(!current||current.version<(version??0)||refresh)
   useEffect(()=>{
@@ -60,6 +63,6 @@ export function BuildPreviewStatus({job,game,editor,open}:{
     <button onClick={open} aria-haspopup="dialog" title="View build details">
       <Icon aria-hidden="true"/><span role="status">Private v{game.version}{job&&' · '+message}</span>
     </button>
-    {editor&&<a href={'/studio/'+game.id+'#preview'}>Open editor<ArrowUpRight aria-hidden="true"/></a>}
+    {editor&&<a onClick={openBuild} href={'/studio/'+game.id+'#preview'}>Open editor<ArrowUpRight aria-hidden="true"/></a>}
   </div>
 }

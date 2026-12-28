@@ -14,6 +14,9 @@ export type SceneFile = {
 export type ScriptFile = {id:string;source:string}
 // Only explicit channel exclusions are saved. Older games have no restrictions.
 export type ProgramAudio = 'silent'|'no-effects'|'no-music'
+// Unspecified axes keep the original arrow + WASD aliases. Replays, gamepad
+// and touch controls use logical directions regardless of the physical keys.
+export type ProgramKeyboard = { horizontal?:'arrows'|'letters'; vertical?:'arrows'|'letters' }
 export const allowsEffects=(audio?:ProgramAudio)=>audio!=='silent'&&audio!=='no-effects'
 export const allowsMusic=(audio?:ProgramAudio)=>audio!=='silent'&&audio!=='no-music'
 export type CreativeProject = {
@@ -22,6 +25,7 @@ export type CreativeProject = {
   // Original bunker projects have no format. Free projects use init/update/draw programs.
   format?:'2d'|'3d'
   audio?:ProgramAudio
+  keyboard?:ProgramKeyboard
   version:1; title:string; objective:string; memory:string; scenes:SceneFile[]; scripts:ScriptFile[]
 }
 export type GameEvent = 'start'|'second'|'use'|'touch'|'kill'|'shoot'|'hurt'|'see'|'enter'|'jump'|'reload'

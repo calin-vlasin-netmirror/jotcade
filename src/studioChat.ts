@@ -15,6 +15,8 @@ export type Message = { role:'assistant'|'user'; text:string; action:Action; ver
 export type Balance = { enabled:boolean; remaining:number; personalRemaining:number; unlimited?:boolean }
 export type History = {
   messages:Message[]
+  projectId?:string
+  buildId?:string
   cursor?:number
   recovery?:{position:number;version?:number;expires:number;config:unknown;art?:unknown;playtest?:unknown}
   resumeThread?:string

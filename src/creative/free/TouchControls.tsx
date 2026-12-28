@@ -2,6 +2,7 @@ import {useEffect,useRef,type PointerEvent} from 'react'
 import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp} from 'lucide-react'
 import {actions,movement,type ControlGuide} from './controlGuide'
 import {directions,steer} from './directionPad'
+import {keyboardBindings} from './keyboard'
 import {copy,label,type Locale} from './rewards'
 
 const arrows={Left:ArrowLeft,Up:ArrowUp,Down:ArrowDown,Right:ArrowRight}
@@ -18,6 +19,7 @@ export function TouchControls({guide,locale,pressed,running,press}:Props){
   useEffect(()=>{if(!running)touches.current.clear()},[running])
   const moves=directions.filter(([,bit])=>guide.mask&bit)
   const used=buttons.filter(([,bit])=>guide.mask&bit)
+  const keys=keyboardBindings(guide.keyboard)
   const source=(e:PadEvent)=>'touch-'+e.pointerId
   function down(e:PadEvent,directional:boolean){
     if(!running||e.button!==0)return
@@ -54,7 +56,8 @@ export function TouchControls({guide,locale,pressed,running,press}:Props){
     const description=name&&label(name,locale)
     const caption=!Icon&&used.length===1&&description&&description.length<=10?description:undefined
     return <button type="button" key={key} data-pad-key={key} data-bit={bit}
-      disabled={!running} data-pressed={!!(pressed&bit)} aria-keyshortcuts={shortcuts[key]}
+      disabled={!running} data-pressed={!!(pressed&bit)}
+      aria-keyshortcuts={shortcuts[key].split(' ').filter(code=>keys.has(code.length===1?'Key'+code:code)).join(' ')}
       aria-label={action?copy[locale].action+' '+key:copy[locale][key]}
       aria-description={description} title={description}
       onClick={e=>{if(!e.detail){press('activate',bit);press('activate',0)}}}>

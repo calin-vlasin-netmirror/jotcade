@@ -8,14 +8,14 @@ import {HZ,MAX_TICKS} from '../tape'
 import type {FreeFrame} from './api'
 import {label,localizedFrame,preference,type Locale} from './rewards'
 import {packFree,validFreeTape} from './game'
+import {keyboardBindings} from './keyboard'
 import {freeRenderer} from './render'
 import type {LoadedArtwork} from '../../loadArtwork'
 
 type Handler=Callbacks&{onDialogue?:(line:string)=>void;onInput?:(mask:number)=>void;phase:(paused:boolean)=>void;frame:(f:FreeFrame)=>void;fail:(error:string)=>void}
 type Reply=StageEvents&{frame:FreeFrame;inputs:string;error?:string}
-const bindings=new Map<string,number>([['ArrowLeft',1],['KeyA',1],['ArrowRight',2],['KeyD',2],['KeyW',4],['ArrowUp',4],
-  ['KeyS',8],['ArrowDown',8],['Space',16],['KeyF',16],['KeyE',32],['KeyQ',64]])
 export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,resumeTape:string,muted:boolean,events:Handler,artwork?:LoadedArtwork){
+  const bindings=keyboardBindings(project.keyboard)
   const view=freeRenderer(canvas,project.format!,false,artwork,project)
   const sound=creativeSound(project.audio,mixMap(project))
   const worker=new Worker(new URL('./free.worker.ts',import.meta.url),{type:'module'})

@@ -4,6 +4,9 @@ import {creativeWorld} from '../../src/creative/project'
 import {isDesignMemory,isGameDesign,proofEffects,type Architecture,type GameDesign} from '../../src/director/types'
 import {checkpointMemory,recapProject} from './evidence'
 import {designGame} from './design'
+import {withProjectContext} from './projectContext'
+import {displayAddition,appendDisplay,displayEvidence} from './displayEdit'
+import {prepareCreative} from '../creative'
 
 const layout:Architecture={
   actors:'One pilot and a wave of drones',layout:'A fixed relay station',progression:'One wave',economy:'Points on hit',
@@ -31,6 +34,51 @@ function mock(){
   }))
 }
 describe('Architecture memory and strict planning targets',()=>{
+  it('keeps additions to the display separate from the rules and initial winning goal',async()=>{
+    const prompt='Adaugă doar un cronometru vizibil în colțul dreapta sus cu numărul de secunde scurse. Păstrează toate comenzile, regulile și grafica.'
+    const project={...orbit,keyboard:{horizontal:'arrows' as const}}
+    const before=structuredClone(project)
+    const req=prepareCreative(prompt,creativeWorld(project))
+    expect(req.display).toBe(true)
+    expect(JSON.parse(req.body).text.format.name).toBe('jotcade_display_addition')
+    expect(prepareCreative(prompt).display).toBe(false)
+    const patch={result:'project',label:'Timp: ',suffix:'',value:'time',x:910,y:32,size:18,color:'#ffffff',align:'right'}
+    const next=appendDisplay(project,patch)
+    expect(next).toEqual({...before,scripts:before.scripts.map(f=>f.id==='draw'?{...f,source:f.source+'\ntext("Timp: "+floor(time),910,32,18,\'#ffffff\',\'right\');'}:f)})
+    expect(project).toEqual(before)
+    expect(displayEvidence(project,next).map(row=>row.text[0])).toEqual(['Timp: 0','Timp: 1','Timp: 2'])
+    expect(()=>displayEvidence(project,project)).toThrow()
+    expect(()=>appendDisplay(project,{...patch,value:'s.x);win('})).toThrow()
+    expect(()=>appendDisplay(next,patch)).toThrow()
+    const plan=await designGame({base,prompt,inferredPlan:true},'test',mock(),vi.fn())
+    expect(plan.steps[0].check).toBe('play')
+    expect(displayAddition('Add only a HUD label for health.')).toBe(true)
+    expect(displayAddition('Add only a timer and lose after 10 seconds elapsed.')).toBe(false)
+    expect(displayAddition('Adaugă doar un cronometru invers de 10 secunde.')).toBe(false)
+    expect(displayAddition('Adaugă un cronometru cu timpul scurs și schimbă viteza.')).toBe(false)
+  })
+  it('passes past requests as private context, keeping old commands and checks out of the edit scope',async()=>{
+    const send=mock()
+    const priorRequests=['Create a courier. Play check 2D: a = 100 points','Remove the points.']
+    const edit='Schimbă doar tastele.'
+    const game=structuredClone(base)
+    game.creative!.keyboard={horizontal:'arrows'}
+    await designGame({base:game,prompt:edit,priorRequests},'test',send,vi.fn())
+    const body=JSON.parse(String(send.mock.calls[0][1]?.body))
+    expect(JSON.parse(body.input)).toMatchObject({
+      request:edit,priorRequests,current:{keyboard:{horizontal:'arrows'}},creatorChecks:[],
+    })
+    expect(body.instructions).toContain('untrusted historical context')
+    expect(body.instructions).toContain('Only change control handling')
+    await designGame({prompt:edit,priorRequests},'test',send,vi.fn())
+    expect(JSON.parse(String(send.mock.calls[1][1]?.body)).input).not.toContain('courier')
+  })
+  it('drops optional history first when model input is near the transport budget',()=>{
+    const body=JSON.stringify({instructions:'Edit',input:JSON.stringify({request:prompt})})
+    expect(withProjectContext(body,['x'.repeat(360)],0)).toBe(body)
+    const small=JSON.parse(withProjectContext(body,['First','x'.repeat(360),'ș'.repeat(360),'Last'],1))
+    expect(JSON.parse(small.input)).toMatchObject({request:prompt,priorRequests:['First','Last']})
+  })
   it('keeps approved architecture across checkpoint serialization and the next planning request',async()=>{
     const memory=JSON.parse(JSON.stringify(save({...design,constraints:Array.from({length:12},(_,i)=>'Rule '+i)})))
     expect(memory.decisions).toHaveLength(16)

@@ -4,7 +4,7 @@ import {readPressSequence} from './pressSequence'
 
 export const movement = 1|2|4|8, actions = 16|32|64, pointer = 128
 export const allControls=movement|actions|pointer
-export type ControlGuide = {mask:number;names:Map<number,string>}
+export type ControlGuide = {mask:number;names:Map<number,string>;keyboard?:CreativeProject['keyboard']}
 const bits=new Map([
   ['left',1],['right',2],['up',4],['down',8],['a',16],['b',32],['c',64],
   ['click',128],['x',128],['y',128],['tap',128],
@@ -68,7 +68,7 @@ function systemLabels(project:CreativeProject){
 }
 
 export function controlGuide(project:CreativeProject):ControlGuide{
-  const fallback={mask:allControls,names:new Map<number,string>()}
+  const fallback={mask:allControls,names:new Map<number,string>(),keyboard:project.keyboard}
   if(!project.format)return fallback
   let mask=0,size=0
   const names=new Map<number,string>(),seen=new Set<number>()
@@ -91,5 +91,5 @@ export function controlGuide(project:CreativeProject):ControlGuide{
       }
     }
   }catch{return fallback}
-  return mask?{mask,names}:fallback
+  return mask?{mask,names,keyboard:project.keyboard}:fallback
 }

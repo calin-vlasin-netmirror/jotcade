@@ -575,9 +575,11 @@ test('Studio discussions, builds and saved edits use an owner-only thread and au
   expect((await request(other,'games',save)).status).toBe(404)
   expect((await request(owner,'games',{...save,draft:{}})).status).toBe(400)
   const {game}=await (await request(owner,'games',save)).json() as {game:Project}
-  expect((await request(owner,'games',save)).status).toBe(404)
+  expect((await request(owner,'games',save)).status).toBe(409)
   expect((await request(owner,'games',{...save,chatThread:game.id})).status).toBe(404)
-  expect(await (await request(owner,path)).json()).toEqual({messages:[]})
+  expect(await (await request(owner,path)).json()).toEqual({projectId:game.id,messages:created.messages})
+  expect((await request(owner,'preview',first)).status).toBe(409)
+  expect(calls).toHaveLength(3)
   expect((await request(other,'studio-chat/'+game.id)).status).toBe(404)
   const edit={projectId:game.id,version:1,prompt:'What if I add shields?',chat:{...chat,thread:game.id,after:4}}
   expect((await request(owner,'preview',{...edit,version:2})).status).toBe(409)
@@ -676,7 +678,7 @@ test('research links stay private across reload and first save, numbered options
   const savedPath='studio-chat/'+data.game.id
   const saved=await (await send(savedPath,undefined,owner)).json() as {messages:unknown[]}
   expect(saved.messages.slice(0,2)).toEqual(messages)
-  expect(await (await send(path,undefined,owner)).json()).toMatchObject({messages:[]})
+  expect(await (await send(path,undefined,owner)).json()).toEqual(saved)
   expect((await send(savedPath,undefined,other)).status).toBe(404)
 })
 

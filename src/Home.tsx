@@ -205,7 +205,7 @@ export function Home({ explore }: { explore: boolean }) {
     submitting.current=true
     setStarting(true)
     try{
-      const result=await api<{build:BuildRecord}>('/api/builds',build)
+      const result=await api<{build:BuildRecord}>('/api/builds',{...build,chatThread:thread,chatCursor:0})
       handles.save(result.build.id,true)
       const href='/studio#thread='+thread+'&preview=1'
       if(!document.hidden){location.assign(href);return}

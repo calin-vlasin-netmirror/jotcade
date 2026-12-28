@@ -101,7 +101,7 @@ function cursor(db:SqlStorage, thread:string) {
   return db.exec<{n:number}>('SELECT coalesce(max(position),-2)+2 AS n FROM studio_turns WHERE thread=?',thread).one().n
 }
 
-export function readChat(db:SqlStorage, owner:string, thread:string, unlimited=false) {
+export function readChat(db:SqlStorage, owner:string, thread:string, unlimited=false, buildId?:string) {
   if (!uuid.test(thread)) return missing()
   const {project,chat}=ownership(db,thread)
   if(project?.trashed_at!=null)return missing()
@@ -109,7 +109,16 @@ export function readChat(db:SqlStorage, owner:string, thread:string, unlimited=f
   const messages=turns(db,thread,100)
   const position=unlimited ? cursor(db,thread) : messages.length
   return Response.json({messages,cursor:unlimited ? position : undefined,
+    projectId:project?thread:undefined,buildId,
     ...readRecovery(db,owner,thread,position,project?.version,Date.now())})
+}
+
+// A saved change is a single turn even if its cloud job has many checkpoints.
+// Only server-generated acknowledgements are written on the assistant side.
+export function recordDraftTurn(db:SqlStorage,thread:string,prompt:string,version:number){
+  const position=cursor(db,thread)
+  db.exec("INSERT INTO studio_turns(thread,position,action,version,prompt,reply) VALUES(?,?,'build',?,?,?)",
+    thread,position,version-1||null,prompt,'Saved private draft v'+version+'.')
 }
 
 export function dismissRecovery(db:SqlStorage,owner:string,thread:string,body:Record<string,unknown>){
@@ -137,8 +146,13 @@ export function prepareChat(db:SqlStorage, owner:string, chat:Chat, projectId:un
   // Keep complete recent pairs. Measure UTF-8 after JSON escaping and never
   // send request IDs, project IDs, account data or revision metadata.
   const recent=turns(db,thread,5)
-  const history=recent.map((m,index)=>({role:m.role,text:contextText(m,creative?2000:1000,
-    index===recent.length-1 && typeof prompt==='string'?prompt:undefined)}))
+  const history=recent.map((m,index)=>{
+    const text=contextText(m,creative?2000:1000,index===recent.length-1&&typeof prompt==='string'?prompt:undefined)
+    // Developer briefs can reach 6,000 characters. The quick model's user
+    // history allows 2,400. Leave the saved turn and its cursor intact.
+    return {role:m.role,text:creative&&m.role==='user'&&text.length>2400?
+      text.slice(0,2399).replace(/[\uD800-\uDBFF]$/,'')+'…':text}
+  })
   const encoder=new TextEncoder()
   while (encoder.encode(JSON.stringify(history)).length>(creative?12288:5000) ||
     (!creative && history.some(message=>message.text.length>1000))) history.splice(0,2)
@@ -222,7 +236,7 @@ export function finishChat(db:SqlStorage, owner:string|null, id:string, body:Rec
 // The project revision doesn't advance while other tabs generate proposals.
 // Check the turn that produced this preview in the same transaction as the
 // save, including the interval between a new claim and the next cursor.
-export function checkChatSave(db:SqlStorage, owner:string, thread:string, expected:unknown, version?:number) {
+export function checkChatSave(db:SqlStorage, owner:string, thread:string, expected?:unknown, version?:number) {
   if (expected!==undefined) {
     if(typeof expected!=='number'||!Number.isSafeInteger(expected)||expected<2||expected%2)
       return fail(400,'Choose a valid build to save.')

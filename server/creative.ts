@@ -1,4 +1,6 @@
 import {repairWorkspace} from './director/workspace'
+import {editGuidance,editViolation} from '../src/director/editScope'
+import {appendDisplay,displayAddition,displaySpec} from './director/displayEdit'
 import type {MechanicReview} from './director/adjudicate'
 import type {PlaytestReport} from '../src/creative/playtest'
 import {verifyVisualProof} from './director/visualProof'
@@ -212,13 +214,15 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
   const converting=!!base&&!base.creative
   const intent=effectiveRequest(prompt,history)
   const playerLanguage=creativeLanguageHint(intent,history,!!project)
+  const scopeHint=project?.format&&editGuidance(intent)
   const mission=format==='fps'&&!project&&missionIntent(intent)
   // The built-in panorama is already a backdrop. Weather, lighting and
   // explicit environment edits continue to use the independent spatial recipe.
   const sceneryRequest=requestedChange(intent)
   const lighting=project&&lightingEdit(project,intent)
-  const artOnly=!!project?.format&&(!!lighting||visualEditOnly(intent))
-  const scenery=!lighting&&!mission&&(format==='fps'||format==='3d') && projectScenery(
+  const display=!!project?.format&&displayAddition(intent)
+  const artOnly=!!project?.format&&(display||!!lighting||visualEditOnly(intent))
+  const scenery=!display&&!lighting&&!mission&&(format==='fps'||format==='3d') && projectScenery(
     !project&&format==='3d'?sceneryRequest.replace(/\bbackdrops?\b/gi,''):sceneryRequest)
   const floorPlan=!mission&&format==='fps'&&!project&&needsPartition(intent)?roomPlan:undefined
   const divider=floorPlan
@@ -254,7 +258,10 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
       !!project&&project.scripts.reduce((n,f)=>n+f.source.length,0)>14000,
       !plan.tests.length&&notes?.press?.score!==undefined&&notes.press.discrete
         ?{commands:notes.press.commands,score:notes.press.score,orderedCode:codePoints!==undefined}:undefined)
-  const build=(repair?:object)=>precision?structuredBody({
+  const build=(repair?:object)=>display?fit(turns=>structuredBody({
+    ...displaySpec,maxOutput:650,instructions:policy+'\n'+displaySpec.instructions+playerLanguage,
+    input:JSON.stringify({current,request:intent,history:turns,repair}),
+  }),history,limits.buildKiB):precision?structuredBody({
     ...precisionRequest(precision,policy),maxOutput:450,
     input:JSON.stringify({request:intent,objective:project!.objective,slots:precision.slots,repair}),
   }):fit(turns=>structuredBody({
@@ -262,6 +269,7 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
     schema:scenery?{...spec.schema,properties:{...spec.schema.properties,environments:spatialSchema},
       required:[...spec.schema.required,'environments']}:spec.schema,
     instructions:spec.instructions+'\n'+briefRules+routeHint+courseHint+raceHint+retryHint+
+      (scopeHint?'\n'+scopeHint:'')+
       (format==='fps'||course?'':graphicsBrief(intent,project))+
       (artOnly?'\nVisual-only edit. Return the complete draw file and [] for other files. Simulation, checks, modules and controls are locked. Use the current state names. Keep the existing camera unless requested.':'')+
       (plan.tests.length?'\nCreator play checks are mandatory and run from independent fresh starts at 30 Hz. They use a=Space b=E c=Q, a plus joins simultaneous keys, semicolons separate steps. End statuses are exact after the last input or at game over. Include composition and implement all requested mechanics without special-casing the tests. The engine will retain these checks independently.':'')+
@@ -282,7 +290,7 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
     protectedIds=focused.omittedFiles
     body=build()
   }
-  return {project,format,converting,course,mission,intent,fromChat,required,codePoints,history,floorPlan,body,build,scenery,protectedIds,racing,precision,notes,artOnly,creatorChecks:plan.tests} as const
+  return {project,format,converting,course,mission,intent,fromChat,required,codePoints,history,floorPlan,body,build,scenery,protectedIds,racing,precision,notes,artOnly,display,creatorChecks:plan.tests} as const
 }
 
 export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean;creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
@@ -335,6 +343,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   }
   let rebound=false
   function applyFiles(response:Record<string,unknown>):CreativeProject{
+    if(request.display&&request.project)return appendDisplay(request.project,response)
     if(request.precision&&request.project)return applyPrecision(request.project,request.precision,response)
     if(request.mission)return compileMission(response,request.intent)
     if(request.format!=='fps'){
@@ -367,10 +376,18 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     return applyCreative(request.floorPlan?withRoomPlan(response):response,request.project,request.converting,request.intent)
   }
   function apply(response:Record<string,unknown>):CreativeProject{
-    if(!request.scenery)return applyFiles(response)
-    const {environments,...files}=response
-    const game=creativeWorld(applyFiles(files))
-    return applySpatial(game,spatialSelection(game,request.intent),environments).creative!
+    let result:CreativeProject
+    if(request.scenery){
+      const {environments,...files}=response
+      const game=creativeWorld(applyFiles(files))
+      result=applySpatial(game,spatialSelection(game,request.intent),environments).creative!
+    }else result=applyFiles(response)
+    // Quick edits lack the cloud Director's own scoped candidate check.
+    if(!checkCandidate&&request.project?.format){
+      const violation=editViolation(request.intent,request.project,result)
+      if(violation)throw new PreviewError(422,violation,'rules')
+    }
+    return result
   }
   try {
     // A level designer edits data, not the expanded VM scripts. Only a fresh
@@ -829,7 +846,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         candidate=fix
         if(!pinned)correctedWindow=undefined
       }
-      if(pinned&&!compiledRoutes&&!request.precision&&candidate.result==='project'){
+      if(pinned&&!compiledRoutes&&!request.precision&&!request.display&&candidate.result==='project'){
         if(!candidate.composition||typeof candidate.composition!=='object')throw problem
         candidate.composition={...candidate.composition,tests:pinned}
       }

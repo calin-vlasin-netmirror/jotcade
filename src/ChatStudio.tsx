@@ -1,8 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { WorldSpec } from './game2d/rules'
 import { PromptBuilder, PromptEditor, StudioGuide } from './StudioGuide'
 import {dedicatedEngine,nativeSuggestion,nativeDimension} from './director/engines'
 import {planningHints} from './director/architecture'
+import {remapControls} from './director/editScope'
+import {keyboardHint} from './creative/free/keyboard'
 import {MAX_BUILD_STEPS,MAX_CLOUD_BRIEF} from './director/types'
 import {conversationBrief,needsChoiceReview,studioIntent,needsPlan,asksForReview,seeds,freeAlternative,repairHint} from './studioFlow'
 import type {BuildRecord} from './director/jobs'
@@ -322,21 +324,42 @@ function BlankPreview({building,failed,dimension,idea,format,phone,planned,goToC
 }
 
 export function NewStudio({owner}:{owner:string}) {
+  const [game,setGame]=useState<Project>()
+  const [saving,setSaving]=useState(false)
+  // Promote the inline result in place. Replacing the ChatStudio component
+  // would interrupt the player and drop anything the creator is typing.
+  const follow=useCallback((next:Project)=>{
+    setGame(previous=>previous&&(previous.id!==next.id||previous.version>next.version)?previous:next)
+  },[])
+  useEffect(()=>{
+    if(game)window.history.replaceState(null,'','/studio/'+game.id)
+  },[game?.id])
+  const save:Props['save']=async({title,description,config,prompt,art,artwork,kit},chatCursor,localChange)=>{
+    if(!game||saving)return false
+    setSaving(true)
+    try{
+      const draft=carryKit({title,description,config,prompt,art,artwork,kit})
+      const result=await api<{game:Project}>('/api/games/'+game.id,{version:game.version,draft,chatCursor,localChange})
+      follow(result.game)
+      return result.game
+    }finally{setSaving(false)}
+  }
   const template=new URLSearchParams(location.search).get('template')
   if(template)return <TemplateStudio slug={template}/>
   return <div className="page studio chat-workspace fresh">
     <header className="studio-nav">
-      <Brand/><a href="/my-games"><FolderOpen aria-hidden="true"/>My Games</a><h1>New game</h1>
+      <Brand/><a href="/my-games"><FolderOpen aria-hidden="true"/>My Games</a><h1>{game?game.title+' · v'+game.version:'New game'}</h1>
+      {game&&<a href={'/studio/'+game.id+'#preview'} onClick={openBuild}>Open editor</a>}
       <a className="outline" href="/studio"><Plus aria-hidden="true"/>New chat</a>
     </header>
-    <ChatStudio owner={owner}/>
+    <ChatStudio owner={owner} game={game} busy={saving} followBuild={follow} save={save}/>
   </div>
 }
 
 type Props = {
   owner?:string; game?:Project; hidden?:boolean; suspended?:boolean; busy?:boolean
   followBuild?:(next:Project)=>void
-  settings?:()=>void; lock?:(blocked:boolean)=>void; save?:(draft:Draft,chatCursor?:number)=>Promise<Project|false>
+  settings?:()=>void; lock?:(blocked:boolean)=>void; save?:(draft:Draft,chatCursor?:number,localChange?:{prompt:string;after:number})=>Promise<Project|false>
 }
 
 type Tab = 'chat'|'preview'
@@ -346,7 +369,9 @@ const errorText = (error:unknown)=>error instanceof Error ? error.message : 'Cou
 
 import {optimizationKey,readOptimization} from './optimization'
 export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock, save, followBuild}:Props) {
-  const [thread] = useState(()=>game?.id ?? newThread())
+  const [origin] = useState(()=>game?.id ?? newThread())
+  const thread=game?.id??origin
+  const [serverJob,setServerJob]=useState<string>()
   const [mode,setMode] = useState<Dimension>(()=>{
     try {
       const saved=new URLSearchParams(location.search).get('mode')??sessionStorage.getItem('jotcade.mode.'+thread)
@@ -410,7 +435,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const [startingCloud,setStartingCloud]=useState(false)
   const [previewOccupied,setPreviewOccupied]=useState(false)
   const [filesOpen,setFilesOpen]=useState(false)
-  const {cloudJob:tracked,cloudActive,setCloudActive,setCloudJob,track,leaveCloud}=useBuildNotices(owner,thread,game?.id,cloudEligible)
+  const {cloudJob:tracked,cloudActive,setCloudActive,setCloudJob,track,leaveCloud}=useBuildNotices(owner,thread,game?.id,cloudEligible,serverJob)
   const cloudJob=useMemo(()=>tracked&&game&&tracked.projectId===game.id&&game.version>(tracked.currentVersion??tracked.version)
     ?{...tracked,currentVersion:game.version}:tracked,[tracked,game])
   function trackCloud(next:BuildRecord|undefined,submitted=false){
@@ -481,19 +506,22 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const preferDeveloper=offerDeveloper&&(overQuick||!quickBuild)
   const localLight=useMemo(()=>current?.creative?.format&&text&&!search&&!retry&&!overQuick&&!needsPlan(text)?
     lightingEdit(current.creative,text):undefined,[current,text,search,retry,overQuick])
-  const locked = unavailableAI || blocked || overQuick
+  const attaching=!game&&!!cloudJob&&(!!cloudJob.projectId||cloudJob.status==='running')
+  const locked = unavailableAI || blocked || overQuick || attaching
   const canSend = !locked && !!text
   const canPlan = creative && !search && !locked && (!!text || (planned && last.action==='discuss'))
-  const instant=useMemo(()=>localLight??(current?.creative?.format&&text&&!search&&!retry&&!overQuick&&!needsPlan(text)?
-    audioEdit(current.creative,text):undefined),[localLight,current,text,search,retry,overQuick])
+  const localKeys=useMemo(()=>current?.creative?.format&&text&&!search&&!retry&&!overQuick&&!needsPlan(text)?
+    remapControls(text,current.creative):undefined,[current,text,search,retry,overQuick])
+  const instant=useMemo(()=>localKeys??localLight??(current?.creative?.format&&text&&!search&&!retry&&!overQuick&&!needsPlan(text)?
+    audioEdit(current.creative,text):undefined),[localKeys,localLight,current,text,search,retry,overQuick])
   const shortcut=current?.creative?.format&&!search&&!retry&&!overQuick?workspaceCommand(text,!!game?.live):undefined
   const guided=preferDeveloper&&!instant&&!shortcut
   const directBuild=guided&&intent!=='chat'&&!game&&!error&&!!balance?.unlimited&&!recovered&&!combinedBrief.omitted&&
     !unresolvedChoice&&!briefChecks?.format&&!briefChecks?.error&&!asksForReview(combinedBrief.text)&&
     !planningHints(combinedBrief.text).length&&cloudJob?.status!=='running'&&!!owner
-  const canReview=guided&&!unresolvedChoice&&!blocked&&!loading&&!busy&&!unavailable&&!unavailableAI
+  const canReview=guided&&!attaching&&!unresolvedChoice&&!blocked&&!loading&&!busy&&!unavailable&&!unavailableAI
   const askFirst=!guided&&!retry&&intent==='chat'&&!!text&&!instant&&!shortcut
-  const canBuild = instant||shortcut ? !blocked&&!busy&&!loading&&!suspended : !unresolvedChoice&&!locked && (!!text || (planned && !search)) &&
+  const canBuild = instant||shortcut ? !blocked&&!busy&&!loading&&!suspended&&!attaching : !unresolvedChoice&&!locked && (!!text || (planned && !search)) &&
     (balance?.unlimited || (!!balance?.personalRemaining && (!search || (balance.remaining>=2 && cursor<=196))))
   const holdPreview=!!(previewOccupied||filesOpen||blocked||busy||suspended||hidden||help||game&&prompt)
   const {saved,target}=useBuildPreview(cloudJob,game,holdPreview,followBuild)
@@ -556,8 +584,16 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     setLoading(true)
     setUnavailable('')
     Promise.all([api<History>('/api/studio-chat/'+thread),api<Balance>('/api/preview')])
-      .then(([history,quota])=>{
+      .then(async([history,quota])=>{
         if (!active) return
+        if(history.projectId&&history.projectId!==game?.id){
+          if(game||!followBuild)throw new Error('Open the saved game to resume this conversation.')
+          const saved=await api<{game:Project}>('/api/games/'+history.projectId)
+          if(!active)return
+          if(saved.game.id!==history.projectId)throw new Error('The saved game could not be matched to this conversation.')
+          followBuild(saved.game)
+        }
+        if(history.buildId)setServerJob(history.buildId)
         setMessages(history.messages)
         const offer=resumeOffer(history,thread,game)
         setResume(offer)
@@ -703,9 +739,11 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       setPrompt('');setDesk(shortcut);setError('');setNotice('');return
     }
     if(instant&&game&&current&&action==='build'&&!environmentRequest&&!teamBrief){
-      setCandidate({...game,config:{...current,creative:instant}})
+      if(localKeys===current.creative){setNotice('These controls are already active. No credits used.');return}
+      const updateHelp=localKeys&&current.creative&&current.instructions===creativeWorld(current.creative).instructions
+      setCandidate({...game,config:{...current,creative:instant,...(updateHelp?{instructions:creativeWorld(instant).instructions}:{})}})
       setCandidateIntent(text);setLocalPreview(true);setPreviewReport(undefined);setError('')
-      setPrompt('');setTab('preview');setNotice(localLight?'Lighting preview ready. Your game rules are unchanged. No credits used.':'Audio preview ready. Your game rules are unchanged. No credits used.')
+      setPrompt('');setTab('preview');setNotice(localKeys?'Controls preview ready. Only the key bindings changed. No credits used.':localLight?'Lighting preview ready. Your game rules are unchanged. No credits used.':'Audio preview ready. Your game rules are unchanged. No credits used.')
       return
     }
     if(action==='build')leaveCloud()
@@ -805,8 +843,10 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     try {
       if (apply && !game) return await saveNew(candidate,false,previewReport,buildOrigin?.position)
       if (apply && save) {
-        const saved=await save(candidate,buildOrigin?.position)
+        const localChange=localPreview&&candidateIntent&&!buildOrigin?{prompt:candidateIntent,after:cursor}:undefined
+        const saved=await save(candidate,buildOrigin?.position,localChange)
         if(!saved)return
+        leaveCloud()
         setSavedReport(previewReport ? {id:saved.id,version:saved.version,report:previewReport} : undefined)
       }
       if(!apply && buildOrigin?.recoverable){
@@ -821,7 +861,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         }finally{setRestoring(false)}
       }
       if(!apply&&localPreview&&candidateIntent&&candidateIntent===candidateIntent.trim()&&
-        current?.creative&&(lightingEdit(current.creative,candidateIntent)||audioEdit(current.creative,candidateIntent)))setPrompt(candidateIntent)
+        current?.creative&&(remapControls(candidateIntent,current.creative)||lightingEdit(current.creative,candidateIntent)||audioEdit(current.creative,candidateIntent)))setPrompt(candidateIntent)
       setBuildOrigin(undefined)
       setRestored(false)
       setCandidate(undefined)
@@ -830,7 +870,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       setCandidateIntent('')
       setLocalPreview(false)
       setNotice(apply ? 'Changes saved to your private draft.' : 'Preview discarded. Your draft is unchanged.')
-    } finally { pending.current=false }
+    } catch(reason){setError(errorText(reason))}
+    finally { pending.current=false }
   }
 
   function switchTab(next:Tab) {
@@ -987,7 +1028,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     setStartingCloud(true);setError('');setNotice('')
     try{
       const {build}=await api<{build:BuildRecord}>('/api/builds',{
-        action:'start',mode:'autonomous',prompt:combinedBrief.text,
+        action:'start',mode:'autonomous',prompt:combinedBrief.text,chatThread:thread,chatCursor:cursor,
         // Genre hints are useful in the picker, but must not lock a fresh
         // automatic build to a native template before reading the full brief.
         ...(!game&&dimension==='auto'&&(native||cloudType==='auto')
@@ -1191,7 +1232,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           </small>}
           {search && <p id="search-hint">{discussLabel} gets ideas with sources. {searchAction} builds the first idea using one chat and one generation.</p>}
           {showBuildHint &&
-            <p className="action-hint" id="build-hint">{shortcut?'Opens locally · No credits used':localLight?'Only lighting will change · Free preview':instant?'Only audio will change · Free preview':askFirst?'Ask for ideas without changing the game.':studioIntent(text)==='build'?
+            <p className="action-hint" id="build-hint">{shortcut?'Opens locally · No credits used':localKeys?'Only controls will change · Free preview':localLight?'Only lighting will change · Free preview':instant?'Only audio will change · Free preview':askFirst?'Ask for ideas without changing the game.':studioIntent(text)==='build'?
                 (phone?'': 'Enter to build · ')+(game?'Review changes before saving':'Private draft · 1 generation'):
                 'Send to discuss or choose '+buildLabel+' to try it.'}</p>}
           {planned && !guided && !error && !working && !search && <p className="action-hint">{buildLabel} will use your conversation.
@@ -1204,7 +1245,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
             <button className={askFirst?'outline':'primary'} onClick={()=>guided?primary():void send('build')} disabled={guided?!canReview:!canBuild}
               title={shortcut?'Open Studio tool':instant?'Preview instantly without credits':directBuild?'Start in the background. Planning $0.05 + $0.36 per step, up to '+MAX_BUILD_STEPS+' steps. Repairs and reviews can cost extra.':guided?'Review your brief and estimated usage':game?'Try a playable change before saving':'Create a private, playable game'}
               aria-describedby={guided?'build-mode':search?'search-hint':showBuildHint?'build-hint':undefined}>
-              <Sparkles aria-hidden="true"/>{shortcut?workspaceTools[shortcut]:localLight?'Preview lighting':instant?'Preview audio':startingCloud?'Starting…':guided?directBuild?'Build game':'Review build':retry?'Fix & retry':search ? searchAction : buildLabel}
+              <Sparkles aria-hidden="true"/>{shortcut?workspaceTools[shortcut]:localKeys?'Preview controls':localLight?'Preview lighting':instant?'Preview audio':startingCloud?'Starting…':guided?directBuild?'Build game':'Review build':retry?'Fix & retry':search ? searchAction : buildLabel}
             </button>
           </div>
         </div>}
@@ -1248,7 +1289,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           onClick={()=>switchTab('chat')}>Review in Chat<ChevronRight aria-hidden="true"/></button>}
         <div className="preview-metadata">
           <span>{candidate?'Proposed changes':'Draft v'+saved?.version}</span>
-          <h3>{showing.title}</h3><p>{showing.description}</p>
+          <h3>{showing.title}</h3><p>{project?.keyboard?keyboardHint(showing.description,project.keyboard):showing.description}</p>
           {arena && <p><b>{arena.heroes.length} heroes · {arena.lanes} {arena.lanes===1?'lane':'lanes'} · {arena.minutes} min</b> · Try 3D solo in the preview. Publish to host a 3D online match and invite friends.</p>}
           {project && <ProjectPanel collapsed onOccupied={setFilesOpen} project={project} before={candidate ? current?.creative : undefined} apply={game&&!blocked&&!busy?previewProject:undefined}/>}
           {worldGame(showing.config) && showing.config.stages && <EncounterSummary stages={showing.config.stages}/>}
@@ -1267,7 +1308,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       {(!phone || mobilePreview) && gallery}
     </section>
     {cloudOpen&&<Suspense fallback={<p role="status">Loading build modes…</p>}>
-      <CloudStudio game={game} allowAuto={dimension==='auto'} idea={combinedBrief.text} context={combinedBrief} quickLimit={quickLimit}
+      <CloudStudio game={game} chatThread={thread} chatCursor={cursor} allowAuto={dimension==='auto'} idea={combinedBrief.text} context={combinedBrief} quickLimit={quickLimit}
         guided={cloudOpen==='guided'} initial={cloudOpen==='status'?cloudJob:undefined} track={trackCloud}
         close={()=>setCloudOpen(undefined)} onChange={setCloudActive}
         format={cloudType==='fps'||cloudType==='arena'?nativeDimension(cloudType):cloudType} engine={native}

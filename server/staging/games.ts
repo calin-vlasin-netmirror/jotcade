@@ -10,7 +10,7 @@ import { isWorldSpec, checkWorld } from '../../src/game2d/rules'
 import { checkCourse } from '../../src/game/validator'
 import { initReleases, liveCondition, recordRelease, releaseHistory } from './releases'
 import { initReviews, summaryFor } from './reviews'
-import { checkChatSave, initChat, moveChat } from './chat'
+import { checkChatSave, initChat, moveChat, prepareChat, recordDraftTurn, validChat } from './chat'
 import {initDirector,directorStore} from './directorStore'
 import {initDevelopment,developmentStore,checkpointPlan} from './developmentStore'
 import {draftWindow,initVerifiedBuilds,requireReview,trimDraftHistory,verifiedVersion} from './verifiedBuild'
@@ -20,6 +20,9 @@ import {supportURL,type SupportPage} from '../../src/supportPage'
 import {initArtwork,ownsArtwork,validArtwork} from './artwork'
 import {validKit} from '../../src/artKits'
 import {collectionOwner} from '../../src/creatorBrowse'
+import {productionBuild} from '../deploymentTarget'
+import {initProjectDirection,rememberAcceptedTurn} from './projectDirection'
+import {checkQuickChat,linkQuickChat} from './buildThreads'
 
 // The caller authenticates the owner and runs one request in storage.transactionSync.
 // A release points to an immutable revision. Draft edits never move this pointer.
@@ -45,6 +48,7 @@ export function initGames(sql: SqlStorage) {
   )`)
   sql.exec('CREATE INDEX IF NOT EXISTS trash_expiry ON project_lifecycle(trashed_at) WHERE trashed_at IS NOT NULL')
   initChat(sql)
+  if(!productionBuild)initProjectDirection(sql)
   initDirector(sql)
   initDevelopment(sql)
   initExchange(sql)
@@ -455,12 +459,18 @@ export function games(sql: SqlStorage, method: string, path: string, body: unkno
     const error=checkpointPlan(sql,id,1,body.development)
     if(error)return error
     if (body.chatThread!==undefined) {
+      if(!productionBuild&&typeof body.chatThread==='string'){
+        const conflict=checkQuickChat(sql,username,body.chatThread)
+        if(conflict)return conflict
+      }
       const error=moveChat(sql,username,body.chatThread,id,body.chatCursor)
       if (error) return error
+      if(!productionBuild)linkQuickChat(sql,body.chatThread as string,id)
     }
     const updated = Date.now()
     sql.exec('INSERT INTO projects(id,owner,version,updated) VALUES(?,?,1,?)', id, username, updated)
     saveRevision(sql, id, { ...draft, version: 1, updated })
+    if(!productionBuild&&body.chatThread!==undefined)rememberAcceptedTurn(sql,id,1)
     if(body.development)developmentStore(sql,id,1,body.development)
     return result(id)
   }
@@ -490,6 +500,21 @@ export function games(sql: SqlStorage, method: string, path: string, body: unkno
     return failure(409, 'The live release changed. Reload before trying again.')
   }
   if (!action) {
+    const change=body.localChange
+    if(!productionBuild&&(change!==undefined||body.chatCursor!==undefined)){
+      const conflict=checkQuickChat(sql,username,id)
+      if(conflict)return conflict
+    }
+    if(change!==undefined){
+      if(!object(change)||typeof change.prompt!=='string'||!change.prompt.trim()||change.prompt.length>2400||
+        body.chatCursor!==undefined)return invalid()
+      const chat={thread:id,action:'build',after:change.after}
+      if(!validChat(chat))return invalid()
+      const result=prepareChat(sql,username,chat,id,true,true)
+      if(result instanceof Response)return result
+      const conflict=checkChatSave(sql,username,id)
+      if(conflict)return conflict
+    }
     if(body.chatCursor!==undefined){
       const conflict=checkChatSave(sql,username,id,body.chatCursor,project.version)
       if(conflict)return conflict
@@ -502,8 +527,13 @@ export function games(sql: SqlStorage, method: string, path: string, body: unkno
     const updated = Date.now()
     sql.exec('UPDATE projects SET version=?, updated=? WHERE id=?', version, updated, id)
     saveRevision(sql, id, { ...draft, version, updated })
-    // Editing the title or description alone is not a new playable game.
-    if(project.reviewPending && JSON.stringify(project.config)===JSON.stringify(draft.config))
+    if(change!==undefined){
+      sql.exec("INSERT OR IGNORE INTO studio_chats(id,owner,request) VALUES(?,?,'')",id,username)
+      recordDraftTurn(sql,id,(change as {prompt:string}).prompt.trim(),version)
+    }
+    if(!productionBuild&&(change!==undefined||body.chatCursor!==undefined))rememberAcceptedTurn(sql,id,version)
+    // A local keyboard or presentation edit cannot clear an unfinished review.
+    if(project.reviewPending && (change!==undefined||JSON.stringify(project.config)===JSON.stringify(draft.config)))
       requireReview(sql,id,version)
     if(body.development)developmentStore(sql,id,version,body.development)
   } else if (action === 'unpublish') {

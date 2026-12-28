@@ -11,7 +11,7 @@ export type CloudTask = {
   files?:Record<string,string>
   autoRoute?:boolean; inferredPlan?:boolean; kind:BuildPhase; prompt:string; format:'2d'|'3d'|'auto'
   design?:GameDesign; memory?:DesignMemory; revision?:string
-  directorBrief?:string; witnesses?:Witness[]
+  directorBrief?:string; priorRequests?:string[]; witnesses?:Witness[]
   retryAssembly?:boolean; runtimeRepair?:boolean; sampleAgain?:boolean; index:number; base?:GameConfig; engine?:DedicatedEngine; art?:number|null; repair?:string; recovery?:string
 }
 export type Candidate={provisional?:boolean;responseProbe?:ResponseProbe;needsChallengeRepair?:boolean;balance?:import('../../src/director/balance').BalanceReport;witnesses?:Witness[];config:GameConfig;art?:number|null;playtest:PlaytestReport;memory:DesignMemory;repaired:boolean}

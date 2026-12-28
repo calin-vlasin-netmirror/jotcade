@@ -23,7 +23,7 @@ function render(saved:Partial<Milestone>,engine:BuildRecord['engine']='arena',jo
     version:1,index:1,created:1,updated:2,costMicros:1234,calls:3,unknown:0,repairs:0,...job,
   }
   const noop=()=>{}
-  return renderToStaticMarkup(createElement(CloudStudio,{initial,idea:'',format:'auto',guided:false,
+  return renderToStaticMarkup(createElement(CloudStudio,{chatThread:'test',chatCursor:0,initial,idea:'',format:'auto',guided:false,
     quickLimit:100,context:{previous:0,omitted:0},track:noop,close:noop,onQuick:noop,onChange:noop}))
 }
 
@@ -161,6 +161,7 @@ test('a stopped automatic build does not imply further work or hide the cost of 
 test('only a fresh Auto build offers automatic routing with an explicit Creative alternative',()=>{
   const noop=()=>{}
   const picker=(allowAuto:boolean,engine?:BuildRecord['engine'])=>renderToStaticMarkup(createElement(CloudStudio,{
+    chatThread:'test',chatCursor:0,
     allowAuto,idea:'A pursuit through the dunes',format:'auto',engine,guided:true,quickLimit:100,
     context:{previous:0,omitted:0},track:noop,close:noop,onQuick:noop,onChange:noop,
   }))

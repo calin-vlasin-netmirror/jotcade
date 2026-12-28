@@ -7,6 +7,7 @@ import {arenaRequest,buildArena} from '../arenaDirector'
 import {PreviewError,requestStructured} from '../openai'
 import type {DedicatedInput,DedicatedResult} from './dedicatedTypes'
 import {autoBalance,balanceRequested} from './autoBalance'
+import {withProjectContext} from './projectContext'
 
 // Uploaded models, sculpting and mesh overrides are not writable by the
 // arena patch language. Keep them in the local base, out of provider input.
@@ -46,7 +47,7 @@ function prepare(input:DedicatedInput){
   const body=JSON.stringify(wire)
   if(new TextEncoder().encode(body).length>70*1024)
     throw new PreviewError(413,'Shorten your MOBA request to leave room for the saved roster.','context')
-  return {body,base}
+  return {body:withProjectContext(body,input.priorRequests,70),base}
 }
 
 // A new title or an explicit restatement of default settings cannot be

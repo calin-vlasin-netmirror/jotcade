@@ -1,6 +1,7 @@
 import {useMemo,useRef,useState} from 'react'
 import {Share2,Users} from 'lucide-react'
 import {DuoPlayer} from './duo/DuoPlayer'
+import {keyboardHint} from './free/keyboard'
 import {GameIntro,GameLinks,PlayHelp,PlayerHeader,type PlayerProps,SaveInfo,ShareDialog,summary} from '../Player'
 import type {WorldSpec} from '../game2d/rules'
 import {builtins,type Game} from '../catalog'
@@ -94,7 +95,7 @@ export default function CreativeGame({game,onExit,save,embedded,onRecording}:Pla
         <div className="stage"><WorldArt spec={game.config} artwork={game.artwork}/></div>)}</div>
       {!round?<div className="details">
         <GameIntro game={game} deferLinks mode={'Creative ' + (project.format?.toUpperCase()??'3D')} reviews={reviews}/>
-        <p>{game.description}</p>
+        <p>{project.keyboard?keyboardHint(game.description,project.keyboard):game.description}</p>
         {problem&&<p role="alert">{problem}</p>}
         {saved?.status==='paused'&&!state.conflict&&<>
           <p className="run-summary">{summary(saved)}</p>

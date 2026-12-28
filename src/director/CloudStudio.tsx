@@ -20,7 +20,7 @@ const modes=[
   {id:'professional',name:'Professional Build',icon:Layers,hint:'Review the plan and approve each step.'},
   {id:'quick',name:'Quick Build',icon:Play,hint:'Return to chat for a single preview.'},
 ] as const
-type Props={idea:string;context:{previous:number;omitted:number};guided:boolean;allowAuto?:boolean;engine?:DedicatedEngine;quickLimit:number;initial?:BuildRecord;track:(job:BuildRecord|undefined,submitted?:boolean)=>void;game?:Project;format:'auto'|'2d'|'3d';close:()=>void;onQuick:(prompt:string)=>void;onChange:(running:boolean)=>void}
+type Props={chatThread:string;chatCursor:number;idea:string;context:{previous:number;omitted:number};guided:boolean;allowAuto?:boolean;engine?:DedicatedEngine;quickLimit:number;initial?:BuildRecord;track:(job:BuildRecord|undefined,submitted?:boolean)=>void;game?:Project;format:'auto'|'2d'|'3d';close:()=>void;onQuick:(prompt:string)=>void;onChange:(running:boolean)=>void}
 type Reply={build:BuildRecord}
 
 function BrowserCheck({step,engine}:{step:Milestone;engine?:DedicatedEngine}){
@@ -223,7 +223,7 @@ function DesignEditor({original,onSave,close}:{original:GameDesign;onSave:(d:Gam
   </form>
 }
 
-export default function CloudStudio({idea,context,game,format,close,onQuick,onChange,initial,track,guided,allowAuto,engine,quickLimit}:Props){
+export default function CloudStudio({chatThread,chatCursor,idea,context,game,format,close,onQuick,onChange,initial,track,guided,allowAuto,engine,quickLimit}:Props){
   const [advanced,expand]=useState(!guided)
   const [include,includeChat]=useState(!context.omitted)
   const [mode,choose]=useState<BuildMode|'quick'>('autonomous')
@@ -303,7 +303,7 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
         {!record?<>{!advanced?<div className="cb-ready">
           <Cloud aria-hidden="true"/>
           <div><strong>Autonomous Build</strong>
-            <p>Play your first private draft while Studio tests gameplay, checks visuals and makes repairs in the background.</p>
+            <p>{game?'Editing '+game.title+' · v'+game.version+'. Studio will keep your other rules and save changes as a new version.':'Play your first private draft while Studio tests gameplay, checks visuals and makes repairs in the background.'}</p>
             <button className="cb-link" onClick={()=>expand(true)}>Choose how to build</button></div>
         </div>:<div className="cb-modes" role="group" aria-label="Build mode">
           {modes.map(({id,name,icon:Icon,hint})=><button key={id} aria-pressed={mode===id} onClick={()=>choose(id)}>
@@ -329,7 +329,7 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
             selected==='fps'?'Navigate one maze, unlock doors with keycards and reach the exit.':
             'Bots swap sides to test balance. Studio keeps adjustments only when they improve results in fresh matches.'}</small>}
         </div>}
-        <label htmlFor="cloud-prompt">Your brief</label>
+        <label htmlFor="cloud-prompt">{game?'Changes to '+game.title+' · v'+game.version:'Your brief'}</label>
         <textarea value={prompt} id="cloud-prompt" onChange={e=>write(e.target.value)} rows={guided?5:4} maxLength={MAX_CLOUD_BRIEF}
           placeholder="Describe your game, how to play and what you want to achieve…"/>
         {mode!=='quick'&&planningHints(prompt).map(hint=><p className="cb-warning" key={hint}>{hint}</p>)}
@@ -341,7 +341,7 @@ export default function CloudStudio({idea,context,game,format,close,onQuick,onCh
         <div className="cb-actions">
           {!advanced&&!quickTooLong&&<button className="outline" disabled={!include} onClick={()=>onQuick(prompt)}>Quick Build in chat</button>}
           <button className="primary" disabled={!include||prompt.length>MAX_CLOUD_BRIEF||(mode==='quick'?quickTooLong:!prompt.trim()||!!active)}
-            onClick={()=>mode==='quick'?onQuick(prompt):void act('start',{mode,prompt,format:dimension,engine:selected,projectId,version,
+            onClick={()=>mode==='quick'?onQuick(prompt):void act('start',{mode,prompt,format:dimension,engine:selected,projectId,version,chatThread,chatCursor,
               ...(picker==='auto'?{autoRoute:true}:{})})}>
             {mode==='quick'?'Return to chat':mode==='professional'?'Create design':'Start cloud build'}<ArrowRight aria-hidden="true"/>
           </button>

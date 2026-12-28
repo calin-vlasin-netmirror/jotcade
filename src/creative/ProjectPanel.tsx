@@ -3,6 +3,7 @@ import { CheckCircle2, ChevronDown, CodeXml, Download, Files, Map as MapIcon, No
 import { checkProject, projectFiles } from './project'
 import { modelRecipes } from './recipes'
 import { downloadProject, projectFormat } from './source'
+import {keyboardLabel} from './free/keyboard'
 import { EditFile } from './ProjectTools'
 import type { CreativeProject } from './types'
 import {readBrief,writeBrief,briefLimit} from './brief'
@@ -41,8 +42,11 @@ export function projectSummary(project:CreativeProject) {
 export function changedFiles(before:CreativeProject,after:CreativeProject) {
   const old=new Map(projectFiles(before).map(({path,content})=>[path,content]))
   const next=new Map(projectFiles(after).map(({path,content})=>[path,content]))
-  return [...new Set([...old.keys(),...next.keys()])].flatMap(path=>old.get(path)===next.get(path) ? [] :
+  const previous=keyboardLabel(before.keyboard),current=keyboardLabel(after.keyboard)
+  const rows=[...new Set([...old.keys(),...next.keys()])].flatMap(path=>old.get(path)===next.get(path) ? [] :
     [[path,!old.has(path)?'—':'Saved',!next.has(path)?'Removed':old.has(path)?'Updated':'Added']])
+  if(previous!==current)rows.unshift(['Keyboard controls',previous,current])
+  return rows
 }
 
 // Sources are text nodes, including script contents and generated filenames.

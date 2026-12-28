@@ -1,4 +1,5 @@
 import {paletteOf,recolor} from './palette'
+import {keyboardHint} from './keyboard'
 import {compile,type Fields,type Scope,type Value,type Phase,type SharedHelpers} from './language'
 import {assetKind,backdropKinds,surfaceKinds,drawApi,maxDrawCommands,modelKinds,spriteKinds,type FreeFrame,type DrawCommand,type DrawArg} from './api'
 import {allowsEffects,allowsMusic,type CreativeProject} from '../types'
@@ -170,6 +171,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
     if(name==='backdrop'&&commands.some(c=>c.op===name))throw Error('Draw one backdrop per frame')
     if(name==='streamWorld'&&commands.some(c=>c.op===name))throw Error('Draw one streamed world per frame')
     const cmd=drawCommand(name,args,p.format==='3d')
+    if(p.keyboard&&name==='text'&&typeof cmd.args[0]==='string')cmd.args[0]=keyboardHint(cmd.args[0],p.keyboard)
     if(palette)recolor(cmd,palette)
     commands.push(cmd)
   }

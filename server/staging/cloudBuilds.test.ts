@@ -20,6 +20,8 @@ beforeAll(async()=>{
       import {StudioStore} from './server/staging/accounts'
       import {buildAction,advanceBuild,advanceQueue,nextBuild} from './server/staging/cloudBuilds'
       import {games} from './server/staging/games'
+      import {checkQuickChat,readBuildChat} from './server/staging/buildThreads'
+      import {prepareChat} from './server/staging/chat'
       export class Store extends StudioStore{
         constructor(ctx,env){
           super(ctx,env)
@@ -30,6 +32,25 @@ beforeAll(async()=>{
           const {owner,action,body,output,interrupt}=await req.json()
           const storage=this.storage,db=storage.sql
           const run=(data)=>storage.transactionSync(()=>buildAction(db,owner,data,Date.now()))
+          if(action==='quickContext'){
+            const busy=checkQuickChat(db,owner,body.thread)
+            if(busy)return busy
+            const context=prepareChat(db,owner,{thread:body.thread,after:body.after,action:'discuss'},body.projectId,true,true)
+            return context instanceof Response?context:Response.json(context)
+          }
+          if(action==='quickTurn'){
+            db.exec("INSERT OR IGNORE INTO studio_chats(id,owner,request) VALUES(?,?,'')",body.thread,owner)
+            db.exec("INSERT INTO studio_turns(thread,position,action,version,prompt,reply) VALUES(?,?,'build',?,?,'Proposed game')",
+              body.thread,body.position,body.version??null,body.prompt)
+            return readBuildChat(db,owner,body.thread,true)
+          }
+          if(action==='saveNew')return storage.transactionSync(()=>games(db,'POST','/api/games',body,owner))
+          if(action==='chat')return readBuildChat(db,owner,body.thread,true)
+          if(action==='discuss'){
+            db.exec("INSERT INTO studio_chats(id,owner,request) VALUES(?,?,'')",body.thread,owner)
+            db.exec("INSERT INTO studio_turns(thread,position,action,prompt,reply) VALUES(?,0,'discuss','Idea','Try skating')",body.thread)
+            return readBuildChat(db,owner,body.thread,true)
+          }
           if(action==='stats')return Response.json({
             ledger:db.exec('SELECT username,finished,success,cost,held,prompt_version FROM ai_usage ORDER BY rowid').toArray(),
             projects:db.exec('SELECT id,version,visibility FROM projects').toArray(),
@@ -130,6 +151,104 @@ function fixture(allowance?:number){
 
 const preview:Candidate={...original,provisional:true,playtest:{...original.playtest,status:'partial',
   won:false,runs:5,checks:original.playtest.checks.filter(c=>c.requirement==='Visual response')}}
+test('a stale quick tab cannot reuse an empty cursor during or after a cloud save',async()=>{
+  const {call,job,advance,stats}=fixture()
+  const thread=crypto.randomUUID()
+  const prompt='x'.repeat(2398)+'🐻'+'y'.repeat(3600)
+  const {id}=await job('start',{...start,prompt,chatThread:thread,chatCursor:0})
+  await call('quickContext',{thread,after:0},409)
+  await call('quickContext',{thread:crypto.randomUUID(),after:0})
+  await advance({design})
+  await advance({candidate:preview})
+  const {projectId}=await job('status',{id})
+  const current={thread:projectId,projectId,after:2}
+  await call('quickContext',current,409)
+  await advance({candidate:original})
+  await advance(passed)
+  await call('quickContext',{thread,after:0},409)
+  const result=await call<{history:{text:string}[]}>('quickContext',current)
+  expect(result.history[0].text).toBe('x'.repeat(2398)+'…')
+  expect(await call('chat',{thread})).toMatchObject({projectId,messages:[{text:prompt},{action:'build'}]})
+  expect((await stats()).projects).toHaveLength(1)
+})
+
+test('quick save links the first URL, blocks parallel commits and relinquishes the alias to that same project',async()=>{
+  const {call,job,advance,stats}=fixture()
+  const thread=crypto.randomUUID()
+  const draft={title:'Quick',description:'A courier',config:original.config,prompt:'Test'}
+  await call('quickTurn',{thread,position:0,prompt:start.prompt})
+  const pending=await job('start',{...start,chatThread:thread,chatCursor:2})
+  await call('saveNew',{draft,chatThread:thread,chatCursor:2},409)
+  await job('cancel',{id:pending.id})
+  const {game}=await call<{game:{id:string}}>('saveNew',{draft,chatThread:thread,chatCursor:2})
+  expect(await call('chat',{thread})).toMatchObject({projectId:game.id,cursor:2})
+  await call('quickContext',{thread,after:0},409)
+  await call('start',{...start,chatThread:thread,chatCursor:0},409)
+  const edit=await job('start',{...start,projectId:game.id,version:1,chatThread:game.id,chatCursor:2})
+  await call('game',{id:game.id,method:'POST',data:{version:1,draft,localChange:{after:2,prompt:'Change controls'}}},409)
+  await advance({design})
+  await advance({candidate:repaired})
+  await advance(passed)
+  expect(await call('chat',{thread})).toMatchObject({projectId:game.id,cursor:4,buildId:edit.id})
+  expect((await stats()).projects).toHaveLength(1)
+})
+test('one chat binds on first playable save, survives review and appends edits on the same project',async()=>{
+  const {call,job,advance,stats}=fixture()
+  const thread=crypto.randomUUID()
+  await call('discuss',{thread})
+  await call('start',{...start,chatThread:thread,chatCursor:0},409)
+  await call('start',{...start,chatThread:thread,chatCursor:2},404,'owl')
+  const {id}=await job('start',{...start,chatThread:thread,chatCursor:2})
+  expect(await call('chat',{thread})).toMatchObject({buildId:id,cursor:2})
+  await advance({design})
+  await advance({candidate:preview})
+  const {projectId}=await job('status',{id})
+  expect(projectId).toBeTruthy()
+  expect(projectId).not.toBe(thread)
+  const first=await call('chat',{thread})
+  expect(first).toMatchObject({projectId,cursor:4,buildId:id,messages:[
+    {text:'Idea'},{text:'Try skating'},{text:start.prompt,action:'build'},{text:'Saved private draft v1.'}]})
+  expect(await call('chat',{thread:projectId})).toEqual(first)
+  expect(await call('chat',{thread},200,'owl')).toEqual({messages:[],cursor:0})
+  await call('chat',{thread:projectId},404,'owl')
+  await advance({candidate:original})
+  await advance(passed)
+  expect(await call('chat',{thread})).toEqual(first)
+  await call('start',{...start,chatThread:thread,chatCursor:0},409)
+  await call('start',{...start,chatThread:projectId,chatCursor:4},400)
+  await call('start',{...start,projectId,version:1,chatThread:crypto.randomUUID(),chatCursor:0},400)
+  const edit={...start,projectId,version:1,chatThread:projectId,chatCursor:4,prompt:'Schimbă culoarea.'}
+  const next=await job('start',edit)
+  expect(next).toMatchObject({projectId,version:1})
+  await advance({design})
+  expect((await advance({candidate:repaired})).task).toMatchObject({base:original.config})
+  await advance(passed)
+  const history=await call<{messages:{text:string}[]}>('chat',{thread})
+  expect(history).toMatchObject({projectId,buildId:next.id,cursor:6})
+  expect(history.messages.at(-2)).toMatchObject({text:edit.prompt,version:1})
+  expect((await stats()).projects).toEqual([{id:projectId,version:2,visibility:null}])
+  expect(await call('chat',{thread:crypto.randomUUID()})).toEqual({messages:[],cursor:0})
+  await call('start',{...edit,version:2},409)
+  const localChange={prompt:'Schimbă tastele',after:6}
+  const {game}=await call<{game:object}>('game',{id:projectId})
+  const save={id:projectId,method:'POST',data:{version:2,draft:game,localChange}}
+  await call('game',{...save,data:{...save.data,localChange:{...localChange,after:4}}},409)
+  await call('game',save)
+  expect(await call('chat',{thread})).toMatchObject({cursor:8,projectId})
+  expect((await stats()).projects).toEqual([{id:projectId,version:3,visibility:null}])
+})
+test('keeps an incomplete review pending after a local input edit',async()=>{
+  const {job,advance,call}=fixture()
+  const {id}=await job('start',{...start,chatThread:crypto.randomUUID(),chatCursor:0})
+  await advance({design})
+  await advance({candidate:preview})
+  await advance({error:'Review interrupted.'})
+  const {projectId}=await job('status',{id})
+  const draft={title:'Input edit',description:'A courier',config:repaired.config,prompt:start.prompt}
+  await call('game',{id:projectId,method:'POST',data:{version:1,draft,localChange:{after:2,prompt:'Use arrows'}}})
+  expect(await call('game',{id:projectId})).toMatchObject({game:{version:2,reviewPending:true}})
+})
+
 test.each([false,true])('commits a private preview before independent QA and browser review (changed: %s)',async changed=>{
   const {job,advance,stats,call}=fixture()
   const {id}=await job('start',start)
@@ -1148,4 +1267,98 @@ test('the queue requires replay evidence before review and never exposes witness
   const history=await call<BuildHistory>('history')
   expect(JSON.stringify(history)).not.toContain(prompt)
   expect(history.quality?.checkpoints).toBe(2)
+})
+
+test('an edit can remember a saved preview before QA, without promoting it to verified evidence',async()=>{
+  const {job,advance,stats,call}=fixture()
+  const prompt='Un urs pe patine urmărit de coioți pe un drum de gheață.'
+  const {id}=await job('start',{...start,prompt})
+  await advance({design})
+  await advance({candidate:preview})
+  const {projectId,version}=await job('cancel',{id})
+  expect((await stats()).memory).toEqual([])
+  const change='Fă drumul albastru.'
+  const request={...start,projectId,version,prompt:change}
+  await call('start',request,404,'owl')
+  await call('start',{...request,version:8},409)
+  const edit=await job('start',request)
+  expect(edit).not.toHaveProperty('priorRequests')
+  const plan=(await advance({design})).task!
+  expect(plan).toMatchObject({base:original.config,prompt:change,priorRequests:[prompt]})
+  expect(plan.memory).toBeUndefined()
+  expect((await advance({candidate:repaired})).task).toMatchObject({kind:'build',base:original.config,priorRequests:[prompt]})
+  expect((await advance(passed)).task).not.toHaveProperty('priorRequests')
+  expect(await job('status',{id:edit.id})).toMatchObject({projectId,status:'complete',version:2})
+  expect((await stats()).projects).toHaveLength(1)
+  expect(JSON.parse((await stats()).revisions[1].contents).prompt).toBe(prompt)
+  const again=await job('start',{...request,version:2,prompt:'Acum fă-l verde.'})
+  expect((await advance({design})).task).toMatchObject({base:repaired.config,priorRequests:[prompt,change],memory:repaired.memory})
+  await job('cancel',{id:again.id})
+  await call('forget',{projectId,version:2})
+  await job('start',{...request,version:2})
+  expect((await advance({design})).task).not.toHaveProperty('priorRequests')
+})
+
+test('quick and local edits contribute only accepted turns and keep authored metadata across a cloud edit',async()=>{
+  const {job,call,advance}=fixture()
+  const thread=crypto.randomUUID()
+  const draft={title:'My own title',description:'My own description',config:original.config,prompt:'Private revision metadata'}
+  await call('quickTurn',{thread,position:0,prompt:start.prompt})
+  const {game:{id}}=await call<{game:{id:string}}>('saveNew',{draft,chatThread:thread,chatCursor:2})
+  await call('quickTurn',{thread:id,position:2,prompt:'Discard this change.',version:1})
+  await call('quickTurn',{thread:id,position:4,prompt:'Change the lantern.',version:1})
+  await call('game',{id,method:'POST',data:{draft:{...draft,config:repaired.config},chatCursor:6,version:1}})
+  await call('game',{id,method:'POST',data:{draft,version:2,localChange:{after:6,prompt:'Switch to arrows.'}}})
+  await job('start',{...start,prompt:'Add a moon.',projectId:id,version:3})
+  const plan=(await advance({design})).task!
+  expect(plan.priorRequests).toEqual([start.prompt,'Change the lantern.','Switch to arrows.'])
+  expect(JSON.stringify(plan)).not.toContain(draft.prompt)
+  await advance({candidate:repaired})
+  await advance(passed)
+  expect(await call('game',{id})).toMatchObject({game:{...draft,config:repaired.config,version:4}})
+})
+
+test('project-specific creator context keeps the first brief and latest three edits, excluding failed and unrelated jobs',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:original})
+  await advance(passed)
+  const {projectId}=await job('status',{id})
+  for(let version=1;version<=5;version++){
+    await job('start',{...start,projectId,version,prompt:'Color '+version})
+    await advance({design})
+    await advance({candidate:version%2?repaired:original})
+    await advance(passed)
+  }
+  const interrupted=await job('start',{...start,projectId,version:6,prompt:'A rejected proposal'})
+  expect((await advance({design})).task?.priorRequests).toEqual([start.prompt,'Color 3','Color 4','Color 5'])
+  await job('cancel',{id:interrupted.id})
+  const separate=await job('start',start)
+  expect((await advance({design})).task).not.toHaveProperty('priorRequests')
+  await job('cancel',{id:separate.id})
+  await job('start',{...start,projectId,version:6})
+  expect((await advance({design})).task?.priorRequests).toEqual([start.prompt,'Color 3','Color 4','Color 5'])
+})
+
+test.each(['keys','art','mapping'])('rechecks scoped edits at the commit boundary and protects saved files (%s)',async scope=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  const keyed=structuredClone(original)
+  if(!('creative' in keyed.config)||!keyed.config.creative)throw Error('Expected a programmable project')
+  keyed.config.creative.keyboard={horizontal:'arrows'}
+  await advance({candidate:keyed})
+  await advance(passed)
+  const {projectId,version}=await job('status',{id})
+  const prompt=scope==='keys'?'Schimbă doar tastele de mișcare.':scope==='art'?'Schimbă doar grafica.':'Reduce the reward.'
+  const edit=await job('start',{...start,projectId,version,prompt})
+  await advance({design})
+  const bad=structuredClone(keyed)
+  if(!('creative' in bad.config)||!bad.config.creative)throw Error('Expected a programmable project')
+  if(scope==='mapping')delete bad.config.creative.keyboard
+  else bad.config.creative.scripts[0].source='s.reward=50;'
+  await advance({candidate:bad})
+  expect(await job('status',{id:edit.id})).toMatchObject({projectId,version:1,status:'stopped'})
+  expect((await stats()).revisions).toHaveLength(1)
 })

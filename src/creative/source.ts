@@ -28,7 +28,8 @@ export function changeFile(project:CreativeProject,path:string,content:string):C
     const meta=parse(content)
     if(!meta || typeof meta!=='object' || Array.isArray(meta)) throw new Error('Expected a project manifest.')
     const {title,objective,...rest}=meta as Record<string,unknown>
-    if(Object.keys(rest).length!==(project.format ? 4 : 3)+Number(!!project.environments)+Number(!!project.audio)+Number(!!project.studio) ||
+    if(Object.keys(rest).length!==(project.format ? 4 : 3)+Number(!!project.environments)+Number(!!project.audio)+Number(!!project.studio)+Number(!!project.keyboard) ||
+        JSON.stringify(rest.keyboard)!==JSON.stringify(project.keyboard) ||
         JSON.stringify(rest.studio)!==JSON.stringify(project.studio) ||
         rest.audio!==project.audio ||
         JSON.stringify(rest.environments)!==JSON.stringify(project.environments) ||

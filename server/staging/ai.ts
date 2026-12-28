@@ -224,7 +224,7 @@ export default {
           if(!engine&&base&&!('kind' in base))return failure(400,'Select Runner for this game.')
           const world=base&&'kind' in base?base:undefined
           if(kind==='design'){
-            const brief={prompt,format,memory,directorBrief,prior:revision?design:undefined,revision,inferredPlan:task.inferredPlan}
+            const brief={prompt,format,memory,directorBrief,priorRequests:task.priorRequests,prior:revision?design:undefined,revision,inferredPlan:task.inferredPlan}
             let pendingMechanics:TaskOutput['pendingMechanics']
             const plan=await designGame(engine?{...brief,engine,base,art}:{...brief,base:world,autoRoute:task.autoRoute===true&&!base&&!revision},
               key,fetch,record,task.deferMechanics&&!engine&&!base&&!revision&&task.inferredPlan?
@@ -256,7 +256,7 @@ export default {
           if(kind!=='build'&&kind!=='repair'&&kind!=='verify')return failure(400,'Unknown build stage.')
           if(kind==='verify'&&(engine||!world?.creative||!task.inferredPlan||index!==0||repair))
             return failure(400,'The saved preview is missing.')
-          const input={prompt,design,index,memory,repair,directorBrief,recovery:task.recovery,runtimeRepair:task.runtimeRepair,inferredPlan:task.inferredPlan}
+          const input={prompt,design,index,memory,repair,directorBrief,priorRequests:task.priorRequests,recovery:task.recovery,runtimeRepair:task.runtimeRepair,inferredPlan:task.inferredPlan}
           return result({candidate:engine?
             await buildDedicated(engine,{...input,base,art},key,fetch,record):
             await buildStage({...input,base:kind==='verify'?undefined:world,resume:kind==='verify'?world?.creative:undefined,

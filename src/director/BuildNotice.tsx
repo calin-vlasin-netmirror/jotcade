@@ -20,23 +20,23 @@ export function noticeHandles(owner:string,thread:string,projectId?:string){
     try{sessionStorage.setItem(key,id)}catch{/* Optional tab recovery. */}
     if(submitted)try{localStorage.setItem(lastKey,id)}catch{/* Optional cross-tab indicator. */}
   }
-  async function restore(read:(id:string)=>Promise<BuildRecord>):Promise<NoticeState|undefined>{
+  async function restore(read:(id:string)=>Promise<BuildRecord>,serverJobId?:string):Promise<NoticeState|undefined>{
     let scoped:string|null=null,last:string|null=null
     try{scoped=sessionStorage.getItem(key)}catch{/* Storage can be disabled. */}
     if(!scoped)try{last=localStorage.getItem(lastKey)}catch{/* Optional. */}
-    const id=scoped||last
+    const id=(scoped!==''&&serverJobId)||scoped||last
     if(!id)return
     const build=await read(id)
     if(build.id!==id||build.status==='cancelled'||projectId&&build.projectId!==projectId)return
     // An empty session value explicitly dismissed this notice. It must
     // survive a reload without erasing a running job in another tab.
-    const attach=!!scoped||scoped===null&&!!projectId
+    const attach=!!scoped||scoped===null&&(!!projectId||!!serverJobId)
     return {job:attach?build:undefined,active:activeBuild(build)}
   }
   return {key,save,restore}
 }
 
-export function useBuildNotices(owner:string|undefined,thread:string,projectId:string|undefined,eligible:boolean){
+export function useBuildNotices(owner:string|undefined,thread:string,projectId:string|undefined,eligible:boolean,serverJobId?:string){
   const handles=useMemo(()=>owner&&eligible?noticeHandles(owner,thread,projectId):undefined,
     [owner,thread,projectId,eligible])
   const scope=handles?.key??''
@@ -44,15 +44,16 @@ export function useBuildNotices(owner:string|undefined,thread:string,projectId:s
   const generation=useRef(0)
   useEffect(()=>{
     const token=++generation.current
-    setState({scope,active:false})
+    setState(prev=>prev.scope===scope&&prev.job?.id===serverJobId?prev:{scope,active:false})
     if(!handles)return
     let timer:number,attempt=0
     const restore=async()=>{
       if(token!==generation.current)return
       try{
         const result=await handles.restore(async id=>
-          (await api<{build:BuildRecord}>('/api/builds',{action:'status',id})).build)
-        if(result&&token===generation.current)setState({...result,scope})
+          (await api<{build:BuildRecord}>('/api/builds',{action:'status',id})).build,serverJobId)
+        if(result&&token===generation.current)setState(prev=>
+          prev.scope===scope&&prev.job&&prev.job.id===result.job?.id&&prev.job.seq>result.job.seq?prev:{...result,scope})
       }catch(error){
         if(token!==generation.current||attempt>=2||error instanceof Error&&'status' in error&&
           [401,403,404].includes(Number(error.status)))return
@@ -61,7 +62,7 @@ export function useBuildNotices(owner:string|undefined,thread:string,projectId:s
     }
     void restore()
     return ()=>{generation.current++;window.clearTimeout(timer)}
-  },[scope,handles])
+  },[scope,handles,serverJobId])
   const cloudJob=scope&&state.scope===scope?state.job:undefined
   useEffect(()=>{
     // An inline preview can open its editor even after another conversation
@@ -193,6 +194,6 @@ export function BuildNotice({job,change,open,dismiss,showing}:Props){
       <a onClick={openBuild} href={'/studio/'+job.projectId+'#versions'}>Tested v{job.verifiedVersion}</a>:
       !playable&&(!showing||stale)&&job.projectId&&(stale||job.index>0||job.verifiedVersion)&&
         <a onClick={openBuild} href={'/studio/'+job.projectId+'#preview'}>{stale?'Open latest draft':'Open draft'}</a>}
-    <button aria-label="Hide build status" title="Hide status. Any running build continues." onClick={dismiss}><X aria-hidden="true"/></button>
+    {(!job.projectId&&job.status==='running')?null:<button aria-label="Hide build status" title="Hide status. Any running build continues." onClick={dismiss}><X aria-hidden="true"/></button>}
   </div>
 }

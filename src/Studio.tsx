@@ -344,7 +344,7 @@ export function Studio({ initial, username }: { initial: Project; username: stri
   }
 
   // Save one snapshot at a time. Edits made in flight remain dirty for the next pass.
-  const save = useCallback(async (restore?: Revision, chatCursor?:number) => {
+  const save = useCallback(async (restore?: Revision, chatCursor?:number,localChange?:{prompt:string;after:number}) => {
     if (lock.current || !valid) return false
     if (!restore && !changed) return game
     lock.current = true
@@ -352,7 +352,7 @@ export function Studio({ initial, username }: { initial: Project; username: stri
     setError('')
     try {
       const { game: next } = await api<{ game: Project }>(path, {
-        version: game.version, draft: restore ? pickDraft(restore) : draft, chatCursor,
+        version: game.version, draft: restore ? pickDraft(restore) : draft, chatCursor,localChange,
       })
       setGame(next)
       setDraft(current => current === draft ? pickDraft(next) : current)
@@ -467,7 +467,7 @@ export function Studio({ initial, username }: { initial: Project; username: stri
     {!panel && error && <div className="studio-error" role="alert">{error} <button onClick={() => location.reload()}>Reload</button></div>}
     <ChatStudio owner={username} game={game} hidden={manual} suspended={!!panel} busy={opening || busy || changed} followBuild={followBuild}
       settings={()=>switchView(true)} lock={setChatLocked}
-      save={(candidate,chatCursor)=>save({...game,...candidate},chatCursor)}/>
+      save={(candidate,chatCursor,localChange)=>save({...game,...candidate},chatCursor,localChange)}/>
     {manual && <><button className="return-chat" disabled={busy || opening || !valid || !!ai.proposal} onClick={async()=>{
       if(await save())switchView(false)
     }}>← Back to chat</button>

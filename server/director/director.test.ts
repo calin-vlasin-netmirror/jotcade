@@ -395,6 +395,21 @@ test('a designer proof survives a visual edit and an explicit manual item is nev
   expect(JSON.stringify(later.config)).not.toContain('Warm sky')
 })
 
+test('editing a drawing keeps the keyboard mapping and historical context out of executable checks and game files',async()=>{
+  const project=applyProgram(game,'2d')
+  project.keyboard={horizontal:'letters'}
+  const base=creativeWorld(project)
+  const priorRequests=['Add the lighthouse. Play check 2D: a = 500 points','Keep the lantern gold.']
+  const changes={...game,init:[],draw:[...game.draw,"circle(125,80,45,'#ffff00');"],composition:{...game.composition,systems:[]}}
+  const next=mock(changes,review)
+  const updated=await buildStage({prompt:'Pune un soare auriu.',design,index:1,base,priorRequests},'test',next.send,next.record)
+  expect(next.input(0)).toMatchObject({priorRequests,current:{keyboard:{horizontal:'letters'}}})
+  expect(next.input(0).creatorChecks).toBeUndefined()
+  expect(next.input(1)).not.toHaveProperty('priorRequests')
+  expect(updated.config.creative?.keyboard).toEqual(project.keyboard)
+  expect(JSON.stringify(updated)).not.toContain('lighthouse')
+})
+
 test('a playable first prototype may defer only the missing challenge proof, with no invented witness',async()=>{
   const approved:GameDesign={...design,steps:[{...design.steps[0],
     proofs:[{label:'Survive',control:'any',effect:'survive'}]}]}

@@ -6,6 +6,7 @@ import {applyMaze,prepareMaze} from '../maze'
 import {PreviewError,requestStructured} from '../openai'
 import {applySpatialResponse,prepareSpatial,spatialOnly} from '../spatial'
 import type {DedicatedInput,DedicatedResult} from './dedicatedTypes'
+import {withProjectContext} from './projectContext'
 
 function fail(message:string):never{
   throw new PreviewError(422,message,'playtest')
@@ -104,10 +105,10 @@ export async function buildFpsStep(input:DedicatedInput,key:string,send:typeof f
     // reroll the map, remove guards or make the validated route easier.
     const change=repair?'Environment [Maze]: Improve visibility for this step. '+step.prompt+'\nReview: '+repair:step.prompt
     const request=prepareSpatial(change,base,history)
-    config=applySpatialResponse(request,await requestStructured(request.body,60000,key,send,onUsage))
+    config=applySpatialResponse(request,await requestStructured(withProjectContext(request.body,input.priorRequests,26),60000,key,send,onUsage))
   }else{
     const request=prepareMaze(step.prompt,base,history)
-    config=applyMaze(request,await requestStructured(request.body,60000,key,send,onUsage))
+    config=applyMaze(request,await requestStructured(withProjectContext(request.body,input.priorRequests,26),60000,key,send,onUsage))
     if(base)preserveSettings(request.change,base,config)
     else config.title=design.title
   }

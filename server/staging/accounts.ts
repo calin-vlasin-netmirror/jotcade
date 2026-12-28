@@ -5,7 +5,8 @@ import {artLibrary,cleanupArtwork,fetchArtwork,finishArtwork} from './artwork'
 import { editSnapshot, games, initGames, nextGameExpiry, purgeExpiredGames, removeUserGames, resolveRelease } from './games'
 import { claimChat, dismissRecovery, finishChat, prepareChat, readChat, localTurn, validChat } from './chat'
 import { initRecovery, nextRecoveryExpiry, pruneChangedRecoveries, purgeExpiredRecoveries, recoveryKiB } from './buildRecovery'
-import {durableNotes} from '../../src/studioFlow'
+import {checkQuickChat,readBuildChat} from './buildThreads'
+import {projectNotes,projectRequests} from './projectDirection'
 import {advanceQueue,buildAction,initBuilds,nextBuild,trashBuilds,remember,type CloudEnv} from './cloudBuilds'
 import { productionBuild } from '../deploymentTarget'
 import {directorDoc} from './directorStore'
@@ -364,6 +365,10 @@ export class StudioStore {
         if(creative && (!chat || (base && !(worldGame(base.config)&&(base.config.scene3d?.maze || base.config.creative || base.config.arena)))))
           return fail('Choose a Creative project or a first-person maze.')
         if(!creative && (chat?.action==='plan'||(base && worldGame(base.config)&&(base.config.creative||base.config.arena))))return fail('Switch to Creative mode.')
+        if(!productionBuild&&chat){
+          const conflict=checkQuickChat(db,username,chat.thread)
+          if(conflict)return conflict
+        }
         const context=chat && prepareChat(db,username,chat,body.projectId,unlimited,creative,body.prompt)
         if (context instanceof Response) return context
         if (context && chat && chat.action==='build' && base && worldGame(base.config) && (!creative || base.config.creative) &&
@@ -380,8 +385,9 @@ export class StudioStore {
         if (!check.ok) return fail(check.error,check.status)
         if (chat) claimChat(db,username,chat.thread,body.id)
         // prepareChat + editSnapshot bound this thread to this owner's exact draft.
-        const designBrief=base&&chat?durableNotes(directorDoc(db,chat.thread)?.brief,
-          creative&&worldGame(base.config)&&base.config.creative?.format?remember(db,chat.thread):undefined):undefined
+        const designBrief=base&&chat?projectNotes(directorDoc(db,chat.thread)?.brief,
+          !productionBuild&&creative&&worldGame(base.config)&&base.config.creative?.format?remember(db,chat.thread):undefined,
+          productionBuild?undefined:projectRequests(db,chat.thread)):undefined
         return Response.json({ok:true,base,chat:context,designBrief:designBrief||undefined})
       }
       if (path === '/api/session' && req.method === 'GET') {
@@ -513,7 +519,7 @@ export class StudioStore {
         const thread=path.slice('/api/studio-chat/'.length)
         if (!productionBuild && req.method==='POST')return dismissRecovery(db,username,thread,body)
         if (req.method!=='GET') return fail('Method not allowed.',405)
-        return readChat(db,username,thread,unlimited)
+        return productionBuild?readChat(db,username,thread,unlimited):readBuildChat(db,username,thread,unlimited)
       }
       if (/^\/api\/games\/[a-f0-9-]{36}\/(director|development)$/.test(path)) {
         if (userLimit(db,username).suspended) return fail('This account is suspended.',403)

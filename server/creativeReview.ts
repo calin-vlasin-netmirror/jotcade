@@ -9,6 +9,7 @@ import type {CreativeProbe} from './creativeProbe'
 import {outcomes,maxScenarioTicks,type Scenario,type Trial} from './creativeScenarios'
 import {compactProject} from './creativeFiles'
 import {programSnapshot} from './creativeProgram'
+import {displayEvidence} from './director/displayEdit'
 import {PreviewError,structuredBody,type ChatHistory} from './openai'
 import {stageChecks,type StageCheck} from '../src/director/types'
 import {reviewChecklist,type CreatorScope,type MechanicExperiment} from './director/acceptance'
@@ -79,7 +80,7 @@ const controls={
 const bytes=(s:string)=>new TextEncoder().encode(s).length
 type Verdict={requirement:string;status:'matched'|'missing'|'unverified';evidence:string;covers?:number[]}
 type Review={checks:Verdict[];goal?:StageCheck;problems:string[];tests:Scenario[];retests?:{index:number;test:Interaction}[];experiments?:MechanicExperiment[]}
-type Context={notes?:{sequence?:string[]};precision?:unknown;intent:string;fromChat?:boolean;history:ChatHistory;project?:CreativeProject
+type Context={notes?:{sequence?:string[]};precision?:unknown;display?:boolean;intent:string;fromChat?:boolean;history:ChatHistory;project?:CreativeProject
   creatorScope?:CreatorScope}
 const description=(p:CreativeProject)=>({...(p.format?programSnapshot(p):compactProject(p)),environments:p.environments})
 export function reviewRequest(request:Context,project:CreativeProject,probe:CreativeProbe,previous:string[],limit:number,measured:Trial[]=[],combination?:PlaytestCombination,
@@ -111,6 +112,7 @@ export function reviewRequest(request:Context,project:CreativeProject,probe:Crea
     ...(mechanics?.length?{experiments:experimentSchema(mechanics.length)}:{}),
   }):baseSchema
   const candidate=description(project)
+  const display=request.display&&request.project?displayEvidence(request.project,project):undefined
   // For an exact literal change all other bytes were
   // retained server-side. Send one full candidate plus the original deltas.
   const baseline:{actions:string;ticks:number;status:string;score:number}[]=[]
@@ -130,9 +132,16 @@ export function reviewRequest(request:Context,project:CreativeProject,probe:Crea
   // reached the goal. Evidence is optional and cannot crowd out project code.
   const success=!precision&&!disputed&&project.format&&replayed?.find(t=>t.status==='won'&&t.ticks<=120&&t.actions.includes(';')&&t.actions.length<100)
   const recent=request.history.slice(-4)
+  const displayReview=[
+    ...instructions.slice(0,2),
+    'Independently evaluate a requested HUD addition. The request is a delta to a saved game. Read the actual before and candidate files and the display measurements. Check each requested word, placement, data source, update behavior and preservation constraint. A single read-only label is a presentation edit (goal play), even in a finite game. If the request ALSO changes gameplay then flag the missing change. The prior game objective is not the goal of this edit.',
+    'display contains the exact added text command on idle frames at 30 Hz, in [text,x,y,size,color,alignment] order. The viewport is 960 by 540, origin top left, right alignment extends leftward from x. time is elapsed seconds. Every previous draw command and the score and status matched the baseline on each listed frame. Check directly for clipping or overlap. The keyboard mapping is applied at runtime to both controls and corresponding A/D and W/S hint pairs. Check for actual differences in the simulation, controls, camera or other drawings between the files. Do not request unrelated repairs to unchanged features.',
+    'Report short evidence for each requirement. Flag missing or contradicted behavior and mark uncertain requirements unverified. Group checks to cover every checklist id in covers. Keep problems specific. Use tests [] when the measurements already establish the requested effects. Never invent a new victory deadline for an unchanged game.',
+    controls.program,
+  ]
   const make=(history:ChatHistory,original:unknown,game:unknown,partial:boolean,variations?:object)=>structuredBody({
     name:'jotcade_review_v1',schema:reviewSchema,maxOutput,
-    instructions:[scope?automaticScope:approvedScope,...instructions,...(checklist?finalScope:[]),...(keyboard?[
+    instructions:display&&!mechanics?.length&&!disputed?displayReview.join('\n'):[scope?automaticScope:approvedScope,...instructions,...(checklist?finalScope:[]),...(keyboard?[
       'keyboard compares keys in mention order with the winning input path, if available. The first is exploratory, not necessarily the right order or count. Verify each actual binding, gating and required number of presses against the request. Flag extra rounds, starter items or preselected targets that skip a step. Do not invent new prerequisites. Check score changes and completion at the first required finish. For single presses, pressA is Space, pressB is E, pressC is Q, and pressUp etc. are direction edges. Holding is not repeating a press.',
     ]:[]),...(request.notes?.sequence?[
       'For resettable input codes, pressSequence advances once on the next correct new press, ignores idle ticks and returns zero on an incorrect code key. The enclosing rule handles other keys. Inspect the compiled keycode rule and measured keyboard attempts including early activation and recovery. A fresh complete entry following an error is valid. Verify the visual progress and final action. Only request physical pathfinding if the creator actually asked for traversal.',
@@ -161,7 +170,7 @@ export function reviewRequest(request:Context,project:CreativeProject,probe:Crea
     'Use fewer than '+(maxOutput-200)+' total output tokens. No hidden reasoning. No source excerpts.'].join('\n'),
     input:JSON.stringify({request:scope?.prompt??request.intent,fromChat:request.fromChat,history,format:project.format??'fps',before:original,candidate:game,
       directorBrief:scope?.directorBrief,checklist,mechanics,schedule:scope?.deferred?{active:scope.active,deferred:scope.deferred}:undefined,
-      observed:probe,measured,combination,replayed,previous,partial,variations,keyboard}),
+      observed:probe,measured,combination,replayed,previous,partial,variations,keyboard,display}),
   })
   // Preserve the actual candidate in preference to old conversation or a
   // duplicate copy of unaffected files. Never call truncated evidence complete.

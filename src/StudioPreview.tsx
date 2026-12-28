@@ -133,8 +133,12 @@ function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest,
   const hints=useMemo(()=>{
     if(!creative?.format)return
     const {mask}=controlGuide(creative)
-    const directions=['←','→','↑','↓'].filter((_,i)=>mask&(1<<i))
-    return [directions.length===4?'Arrows or WASD':directions.join(' '),mask&16?'Space':'',mask&32?'E':'',mask&64?'Q':'',
+    const directions=[
+      ...(creative.keyboard?.horizontal==='letters'?['A','D']:['←','→']),
+      ...(creative.keyboard?.vertical==='letters'?['W','S']:['↑','↓']),
+    ].filter((_,i)=>mask&(1<<i))
+    const movement=directions.length===4&&!creative.keyboard?'Arrows or WASD':directions.join(' ')
+    return [movement,mask&16?'Space':'',mask&32?'E':'',mask&64?'Q':'',
       mask&128?'Tap or click':'','P to pause'].filter(Boolean).join(' · ')
   },[creative])
   const maps=creative && !creative.format && (creative.environments?.length||previewScenery) ? creative.scenes : undefined

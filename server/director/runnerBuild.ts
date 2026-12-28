@@ -5,6 +5,7 @@ import { baseConfig, createRun, step, STRIDE, TICK_RATE, type RunnerConfig } fro
 import { playThrough } from '../../src/game/validator'
 import { generateEdit, isEditBase, prepareRunnerEdit, PreviewError, runnerContext, type EditBase } from '../openai'
 import type { DedicatedInput, DedicatedResult } from './dedicatedTypes'
+import {withProjectContext} from './projectContext'
 
 function fail(reason:string):never {
   throw new PreviewError(422, 'Runner playtest failed. '+reason, 'playtest')
@@ -115,7 +116,7 @@ export async function buildRunnerStep(input:DedicatedInput,key:string,send:typeo
     'Scenery options are sunset, coast, blossom, moonlight and lanterns. '+
     (repair?'Repair only the scenery problem in rejectedPreview. Do not reapply the step or change gameplay.':
       'Use discardedAttempt only as a diagnostic for this step. Preserve all other settings.')
-  request.body=JSON.stringify(wire)
+  request.body=withProjectContext(JSON.stringify(wire),input.priorRequests,11)
   let result
   try{
     result=await generateEdit(request,key,send,onUsage)

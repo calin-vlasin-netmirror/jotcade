@@ -208,7 +208,7 @@ test('a Developer step awaiting browser checks cannot become a regular preview, 
   expect((await inspect()).rows).toEqual([ordinary,legacy])
   const {game}=await get('games',{draft:{...draft,config:creative}}) as {game:{id:string}}
   expect(await get('preview',{...build(game.id,0,1,step),dimension:'creative',format:'2d'})).not.toHaveProperty('recoverable')
-  expect(await get(chat(game.id))).toEqual({messages:expect.any(Array),cursor:2})
+  expect(await get(chat(game.id))).toEqual({messages:expect.any(Array),cursor:2,projectId:game.id})
   expect((await inspect()).usage).toEqual(Array(4).fill({success:1,cost:1065,held:0}))
 })
 
@@ -219,7 +219,7 @@ test('first save, version change, local edit, trash and restore cannot resurrect
   const {game}=await get('games',{draft,chatThread:thread}) as {game:{id:string}}
   const path=chat(game.id)
   expect((await inspect()).rows).toEqual([])
-  expect(await get(chat(thread))).toEqual({cursor:0,messages:[]})
+  expect(await get(chat(thread))).toEqual({cursor:2,projectId:game.id,messages:expect.any(Array)})
   await get('preview',build(game.id,2,1))
   expect(await get(path)).toMatchObject({recovery:{position:4,version:1,config:spaceSample}})
   expect(await get(chat(id()))).not.toHaveProperty('resumeThread')

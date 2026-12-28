@@ -8,6 +8,7 @@ import {modelRecipes} from './recipes'
 import {testProgram} from './free/game'
 import {testCustomDuo} from './duo/custom'
 import {coreScripts,maxModules,moduleId,sourceBudget,sourceSize,projectBytes} from './free/modules'
+import {validKeyboard} from './free/keyboard'
 import {validSpatialMaps} from '../game3d/spatialEnvironment'
 import {readBrief,briefLimit,notesLimit} from './brief'
 
@@ -59,8 +60,10 @@ export function checkProject(value:unknown):string[]{
     const p=value as CreativeProject
     const program=p?.format==='2d'||p?.format==='3d'
     const audio=program&&p.audio!==undefined
+    const keyboard=program&&p.keyboard!==undefined
     requireOk(exact(p,'version title objective memory scenes scripts'+(program?' format':'')+(audio?' audio':'')+
-      (p?.environments!==undefined?' environments':'')+(p?.studio!==undefined?' studio':''))&&p.version===1,'Unsupported project version')
+      (keyboard?' keyboard':'')+(p?.environments!==undefined?' environments':'')+(p?.studio!==undefined?' studio':''))&&p.version===1,'Unsupported project version')
+    requireOk(!keyboard||validKeyboard(p.keyboard),'Check keyboard controls')
     requireOk(!audio||p.audio==='silent'||p.audio==='no-effects'||p.audio==='no-music','Check the project audio setting')
     requireOk(plain(p.title,60)&&p.title.trim()&&plain(p.objective,180)&&p.objective.trim()&&typeof p.memory==='string'&&
       plain(p.memory.replace(/[\n\r\t]/g,' '),briefLimit+notesLimit+64),'Check title, objective or design notes')

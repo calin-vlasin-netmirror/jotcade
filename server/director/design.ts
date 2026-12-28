@@ -13,6 +13,9 @@ import {programCapabilities} from '../creativeProgram'
 import {buildContext,PreviewError,requestStructured,structuredBody} from '../openai'
 import {pursuitCatalog} from './pursuit'
 import {nativeOptions} from './routing'
+import {withProjectContext} from './projectContext'
+import {editGuidance} from '../../src/director/editScope'
+import {displayAddition} from './displayEdit'
 import {creatorConstraints,creatorGoal,legacyPassage,planningSources,sourceStarts} from './acceptance'
 
 export type DesignInput = {
@@ -24,6 +27,7 @@ export type DesignInput = {
   format?:GameDesign['format']|'auto'
   base?:WorldSpec
   memory?:DesignMemory
+  priorRequests?:string[]
   prior?:GameDesign
   revision?:string
   directorBrief?:string
@@ -140,7 +144,7 @@ function projectInventory(base?:WorldSpec){
   const graph=readComposition(game)
   const {brief,notes}=readBrief(game.memory)
   return {
-    title:game.title,format:game.format,objective:game.objective,audioPolicy:game.audio,
+    title:game.title,format:game.format,objective:game.objective,audioPolicy:game.audio,keyboard:game.keyboard,
     creatorBrief:brief,designNotes:notes.slice(0,900),
     files:game.scripts.map(f=>f.id),mechanics:graph&&mechanicLabels(graph),
     inferredSystems:usedMechanics(game.scripts.map(f=>f.source).join('\n')),
@@ -231,7 +235,7 @@ function prepareNative(input:NativeDesignInput){
   const count=stepCount(revision??'')??stepCount(prompt)??(automatic?1:undefined)
   if(count!==undefined&&count>MAX_BUILD_STEPS)throw new PreviewError(400,'Plan up to eight build steps at a time.')
   const instructions=[...commonDirection,capabilities[engine],
-    ...(automatic?[sourceDirection,'Omitted settings can use the engine defaults.']:[]),
+    ...(automatic?[sourceDirection,base?'Keep every omitted setting as saved.':'Omitted settings can use the engine defaults.']:[]),
     'Plan only actions supported by this engine. If a requested mechanic is unavailable, record a conflict with a supported alternative for creator approval. Keep the game in this engine.',
     'Include gameplay and qa on every step. Use the creator language. Honor exactBuildCount. Default to one step for a small request. Never split by level or lane. Start with a fully playable version. Each further step must make an observable change to a supported setting.',
     'Each step.prompt goes to a separate engineer. Specify every requested setting for THIS step and its exact value, with no reference to future values. Preserve everything else. Put observations the tester should see in acceptance. No placeholder, test-only or renaming steps. Do not claim testing has already passed.',
@@ -306,6 +310,8 @@ function prepareDesign(input:DesignInput|NativeDesignInput){
     // 40 KiB input and 4,000 output tokens still fit the plan reservation.
     maxOutput:mechanics?4000:count&&count<=4?2600:3600,
     instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+nativeGuide(natives)+
+      (base?'\n'+(editGuidance(prompt)??'Plan only the requested changes to the current game. Keep the existing game title, goals, controls and all unrelated features.'):'')+
+      (base&&displayAddition(prompt)?'\nThis is a presentation-only HUD addition. Use outcome presentation and check play. Verify the label visually. No new objectives or simulated actions.':'')+
       (automatic?'\n'+automaticDirection:'')+(mechanics?'\n'+mechanicDirection(automatic):''),
     input:JSON.stringify({request:prompt,sourceStarts:sources&&sourceStarts(sources),format,exactBuildCount:count,suggestedAssembly:integrated?'lanePursuit':suggested,directorBrief:input.directorBrief,current:projectInventory(base),memory,prior,revision,creatorChecks:checks.tests}),
   })
@@ -474,7 +480,8 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
   onPendingMechanics?:(reason:PendingMechanics)=>void):Promise<GameDesign>{
   const prepared=prepareLocally(()=>prepareDesign(input),recordUsage)
   const {body,format,count}=prepared
-  const {result,hazardGoal,assembly,nativeGaps,outcome,mechanics,...design}=await requestStructured(body,65_000,key,send,recordUsage)
+  const request=input.base?withProjectContext(body,input.priorRequests,40):body
+  const {result,hazardGoal,assembly,nativeGaps,outcome,mechanics,...design}=await requestStructured(request,65_000,key,send,recordUsage)
   requireDesign(result)
   // Expand only references from this call. Preserve legacy exact highlights,
   // never promote model prose or prior suggestions to creator constraints.
@@ -555,7 +562,8 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
     // The final check is persisted and replayed in every repair. Preserve
     // the earlier steps and never turn an inferred length into a deadline.
     const last=design.steps[design.steps.length-1]
-    const inferred=outcome==='finite'?'win':outcome==='openEnded'?'controls':
+    const inferred=input.base?.creative?.format&&displayAddition(input.prompt)?'play':
+      outcome==='finite'?'win':outcome==='openEnded'?'controls':
       outcome==='passive'||outcome==='presentation'&&input.base?'play':input.base?last.check:'win'
     last.check=creatorGoal(input.prompt,inferred)
     last.proofs??=[]

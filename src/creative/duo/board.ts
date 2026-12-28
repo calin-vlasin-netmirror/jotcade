@@ -8,10 +8,11 @@ import type {CreativeProject} from '../types'
 import type {CreativeState} from '../physics'
 import type {LoadedArtwork} from '../../loadArtwork'
 import {packFree} from '../free/game'
+import {keyboardBindings} from '../free/keyboard'
 import {pack,HZ} from '../tape'
 import type {DuoFrame} from './protocol'
 
-const keys:Record<string,number>={KeyA:1,ArrowLeft:1,KeyD:2,ArrowRight:2,KeyW:4,ArrowUp:4,KeyS:8,ArrowDown:8,Space:16,KeyF:16,KeyE:32,KeyQ:64}
+const keys=keyboardBindings()
 export function duoBoard(canvas:HTMLCanvasElement,project:CreativeProject,art:LoadedArtwork,send:(data:string)=>void){
   const free=project.format?freeRenderer(canvas,project.format,false,art,project):null
   const fps=!free?creativeRenderer(canvas,project,false,art):null
@@ -23,15 +24,16 @@ export function duoBoard(canvas:HTMLCanvasElement,project:CreativeProject,art:Lo
   const pause=()=>{if(running)send('pause')}
   const controls=fps?attachControls(canvas,()=>running,pause,()=>send('resume'),unlock):null
   function button(key:string,down:boolean){
-    if(down&&running){held.add(key);pending|=keys[key]??0;unlock()}
+    if(down&&running){held.add(key);pending|=keys.get(key)??0;unlock()}
     else held.delete(key)
     controls?.set(key,down)
   }
   if(free){
+    const physical=keyboardBindings(project.keyboard)
     const keyboard=(e:KeyboardEvent)=>{
       if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||!running||e.target instanceof HTMLInputElement)return
       if(e.code==='KeyP'&&e.type==='keydown')pause()
-      if(keys[e.code]){
+      if(physical.has(e.code)){
         e.preventDefault()
         button(e.code,e.type==='keydown')
       }
@@ -59,7 +61,7 @@ export function duoBoard(canvas:HTMLCanvasElement,project:CreativeProject,art:Lo
   }
   const timer=setInterval(()=>{
     if(!running)return
-    for(const key of held)pending|=keys[key]??0
+    for(const key of held)pending|=keys.get(key)??0
     const bits=controls?pack(controls.sample()):packFree(pending|(touch!==undefined?128:0),x,y)
     pending=0
     if(bits!==prior||controls&&(bits&0x0fffc0))send(String(bits))

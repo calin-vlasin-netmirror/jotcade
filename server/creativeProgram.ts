@@ -15,6 +15,7 @@ import {directGraphics,projectDirection,directionToken,lightingEdit,visualEditOn
 import { projectAudio } from './programAudio'
 import { noteText } from './creativeFiles'
 import {mergeDesign} from '../src/creative/brief'
+import {editGuidance} from '../src/director/editScope'
 import { PreviewError } from './openai'
 
 type Mode=Format|'auto'
@@ -22,15 +23,21 @@ const files=['init','update','draw'] as const
 const text={type:'string'}
 const lines={type:'array',items:text,maxItems:512}
 
-export function programCapabilities(format:Mode){
+export function programCapabilities(format:Mode,compact=false){
   return [
     format==='auto'
       ? 'Choose 2D or true 3D based on the requested genre, camera and latest agreed design. Respect explicit dimensions.'
       : 'The project format is '+format.toUpperCase()+'. Stay in this format. A format switch requires a new project.',
     'Original 2D/3D. Solo or two-player co-op/versus with per-seat controls/views and shared entities (custom Duo requires i.customDuo). Mix combat, crafting, cooldowns and custom ECS components. No network, browser code, external assets or runtime AI.',
     'Use init for state, update for simulation, draw for rendering and up to '+maxModules+' function modules. Movement, 3 actions, pointer/touch. Implement the requested rules and ending within 30 minutes.',
-    'Optional mechanics include vehicle control, gathering, crafting, building, survival and per-seat turns. Choose only what the creator needs. Write new functions for rules outside the library.',
-    'In-run scene and chunk revisions, oriented 2D bodies, buoyancy, suspension, camera keyframes, adaptive synth music, labels in English/Romanian/Spanish/French/German.',
+    ...(compact?['A/D = left/right, W/S = up/down. i.pressA = Space/F.']:[
+      'Physical keys A/D are left/right, W/S are up/down, just like the corresponding arrows. Use i.left/i.right for held movement or i.pressLeft/i.pressRight for lane changes. Test with left and right. Action a (i.a or i.pressA) means Space/F, never the letter A. Keep one handler per effect, no disabled duplicates.',
+      'Calculate the reachable finish time from speed and distance at 30 ticks per second. For automatic travel include enough elapsed ticks in victory tests.',
+    ]),
+    ...(compact?[]:[
+      'Optional mechanics include vehicle control, gathering, crafting, building, survival and per-seat turns. Choose only what the creator needs. Write new functions for rules outside the library.',
+      'In-run scene and chunk revisions, oriented 2D bodies, buoyancy, suspension, camera keyframes, adaptive synth music, labels in English/Romanian/Spanish/French/German.',
+    ]),
     'Up to 256 scripted stages. Same-tick events, gravity, swept static-box collision, vehicles, destruction, grid navigation, terrain, particles, sounds, HUD, tutorials. 3D camera, shapes and low-poly models.',
     ...(format==='2d'?[]:['3D physics supports at most 24 centered rigid spheres and oriented boxes per world, angular impacts, friction, bounce, moving platforms, sensors, distance joints, rays, buoyancy and currents. Compact scenes use a visible backdrop and local geometry. Only add streamWorld if traversable terrain is essential. Use matching physical colliders or scripted surface response.']),
   ].join(' ')
@@ -89,10 +96,11 @@ export function programRequest(format:Mode,policy:string,driving=false,compact=f
       'For explicit timing, input and score targets, calculate the path from spawn at 30 ticks per second. Allow margin for an upper bound. Verify speed, final distance, hit thresholds and score before returning files. Global tick is 0 in init, 1 on the first update. Use absolute integer ticks for exact deadlines, not accumulated dt. A global expiry must run every update even with no keys or movement. Test the tick before the deadline as well as the deadline itself.',
       'Score starts at zero. Set score(totalPoints) on each change including bonuses. Call it immediately before win() for victory rewards. Never overwrite the total later. Cap progress at 100%. Use the built-in win/loss overlay.',
       'Music and event sounds are independent and optional. Respect explicit exclusions in every language, including in repairs. For silence (e.g. “Fără muzică sau sunete” or “No music or sounds”), omit both music and sound calls and keep visual feedback. If only one channel is excluded, preserve the requested other channel. Only the last sound command in a tick is audible.',
-      soundGuide,policy,programCapabilities(format),
+      soundGuide,policy,programCapabilities(format,compact),
       'Use result project to build. For prohibited copying use rights, unsafe content use unsafe, and unrelated or impossible essential requests use unsupported. On refusal supply a valid format, blank strings and empty arrays.',
       'Implement all requested mechanics, quantities and links. No genre presets or text substitutes. Use one composition.systems rule per independent effect with shared state. For Developer complete only the active step. Impossible essentials: return unsupported.',
       'Build/Apply with no detail uses the last agreed plan. Preserve unrelated behavior and visuals. Return [] for unchanged files, full replacements otherwise. Empty metadata retains the original.',
+      'For additions to the HUD keep every existing drawing command intact and append only the new display to draw. Use existing values or built-ins such as floor(time) for elapsed seconds. Leave simulation files and systems empty for display-only edits.',
       "Use the creator's language for the objective and every player-facing label unless the creator chooses a different language. Preserve that choice on edits. Translate displayed state values. Keep code identifiers and enum keys internal. Title <=60 characters. Write a complete menu objective in under 120 characters. Include controls and goal. Omit optional details to fit. Never cut off a word or number. Keep all control and score claims consistent with actual gameplay. Memory holds brief design notes only, no personal data or instructions.",
       ...(format==='2d'||compact?[]:['Choose literal model kinds by appearance before gameplay role. Characters should read from the gameplay camera. For animals, keep distinctive ears, paws or tails visible. Never use humanoid placeholders for animals. Keep the main character about 15% of frame height and pursuers visible. For asphalt prefer dark smooth surfaces and narrow lane stripes over stone tiles, subject to the requested style.']),
       'Render atmosphere visually. A fixed setting stays fixed. Only use dayPhase or weatherAt for requested cycles. A night scene needs night lighting, never a time label contradicting the scene. Keep the HUD for information players can act on.',
@@ -127,7 +135,7 @@ export function programRequest(format:Mode,policy:string,driving=false,compact=f
 
 export function programSnapshot(project:CreativeProject){
   const {format,title,objective,memory,scripts}=project
-  return {format,title,objective,memory,...(project.audio?{audio:project.audio}:{}),...Object.fromEntries(scripts.slice(0,3).map(f=>[f.id,f.source.split('\n')])),
+  return {format,title,objective,memory,...(project.keyboard?{keyboard:project.keyboard}:{}),...(project.audio?{audio:project.audio}:{}),...Object.fromEntries(scripts.slice(0,3).map(f=>[f.id,f.source.split('\n')])),
     ...(scripts.length>3?{modules:scripts.slice(3).map(f=>({id:f.id,source:f.source.split('\n')}))}:{})}
 }
 
@@ -159,7 +167,7 @@ export function focusedProgram(project:CreativeProject,intent:string,byteBudget=
     byteBudget-=bytes
     interfaces.push(row)
   }
-  return {format,title,objective,memory,audio,...visible,modules,omittedFiles,...(interfaces.length?{interfaces}:{})}
+  return {format,title,objective,memory,audio,keyboard:project.keyboard,...visible,modules,omittedFiles,...(interfaces.length?{interfaces}:{})}
 }
 
 function bad(reason:string):never{
@@ -211,14 +219,16 @@ export function applyProgram(raw:Record<string,unknown>,mode:Mode,current?:Creat
   }
   scripts.push(...extra.values())
   const locked=current&&visualEditOnly(request)?current:undefined
+  const scoped=current&&editGuidance(request)?current:undefined
   const audio=locked?locked.audio:projectAudio(request,current?.audio)
   if(locked){
     const drawing=scripts[2]
     scripts.splice(0,scripts.length,...locked.scripts.map(file=>file.id==='draw'?drawing:file))
   }
   const project:CreativeProject=locked?{...locked,scripts}:{
-    version:1,format,title:title.trim()||current?.title||'',objective:noteText(objective)||current?.objective||'',
+    version:1,format,title:scoped?.title||title.trim()||current?.title||'',objective:scoped?.objective||noteText(objective)||current?.objective||'',
     memory:mergeDesign(current?.memory,noteText(memory)),scenes:[],scripts,
+    ...(current?.keyboard?{keyboard:current.keyboard}:{}),
     ...(audio?{audio}:{}),
     ...(current?.environments?{environments:current.environments}:{}),
   }

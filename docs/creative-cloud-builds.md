@@ -6,6 +6,18 @@ In Studio, leave **Auto** selected and describe a game. In staging test mode a f
 
 Check **Build engine** before starting. For a new project, Studio can suggest MOBA, FPS maze or Runner from your brief. Change the selector for a different engine. A saved project keeps its engine, including when you return from a different device. To change engines start a new project. Search web, direct questions, local bot simulations and explicit Creative maze conversion remain separate actions.
 
+### Continue the same game
+
+After the first save, the Studio address changes to `/studio/<project id>` without restarting the player. Keep typing in that chat to edit the displayed draft. A cloud edit includes the project ID, its version and the conversation cursor. Refresh after a conflicting save in another tab. **New chat** starts a separate project. For older builds without a reliable link, reopen the original game through **My Games**.
+
+For Creative games that already handle directional input, try “Schimbă doar tastele de mișcare laterală din A și D în săgețile stânga și dreapta.” Choose **Preview controls**, test the keys and select **Apply changes**. This edit changes the keyboard mapping locally without an OpenAI call. Discarding the preview leaves the saved version and memory intact. Mixed requests and new movement mechanics still use the regular build flow.
+
+The private chat stores a request once when the cloud build first saves, even if later checks save additional revisions. The AI receives the current game and a bounded history of accepted requests (the initial brief and up to three recent changes, up to 360 characters each). Prior requests provide context. Current files and the newest request take precedence. Test evidence applies only to the version checked. **Forget design history** clears cloud jobs and design memory while keeping the private conversation and saved game.
+
+For an explicit addition of a single HUD label or elapsed timer, the model can supply only its content, position and style. Studio appends the label to the existing display file and keeps the simulation, controls and other files. A countdown that changes the game rules needs a regular edit.
+
+Use `node scripts/project-memory-live.mjs --self-test` for an offline check. A metered staging run with `node scripts/project-memory-live.mjs <unique-tag> --metered-staging` creates a disposable account, tests two cloud builds and one local key change, then removes the test account. Append `--course` to specify a six-second game with an obstacle on the middle lane. The test checks both successful routes and defeat on idle. Inspect the resulting private report in `local-report/quality/`.
+
 ### From prompt to private play
 
 On open staging, signed-in creators can start an eligible autonomous build from the homepage or Studio. Only the explicit build action submits work. Studio follows the existing job on reload and loads the first private revision into Preview. You can close Studio while the queue runs. Opening a saved game in another tab and editing it takes priority over a pending build.

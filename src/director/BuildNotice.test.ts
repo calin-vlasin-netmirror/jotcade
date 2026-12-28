@@ -75,6 +75,15 @@ test('cancelled and mismatched server responses cannot attach to a chat',async()
   expect(await chat.restore(async()=>({...complete,status:'cancelled'}))).toBeUndefined()
 })
 
+test('an owner-checked server binding recovers without tab storage and respects dismissal',async()=>{
+  const chat=noticeHandles('alice','thread')
+  const read=vi.fn(async()=>complete)
+  expect(await chat.restore(read,complete.id)).toEqual({job:complete,active:false})
+  expect(read).toHaveBeenCalledWith(complete.id)
+  chat.save('')
+  expect((await chat.restore(read,complete.id))?.job).toBeUndefined()
+})
+
 const first:BuildRecord={...complete,status:'running',phase:'review',index:0,verifiedVersion:undefined,playableVersion:1}
 function notice(job:BuildRecord){
   const noop=()=>{}

@@ -8,17 +8,23 @@ import {buildQuality,type BuildRecord,type RecentBuild} from '../../src/director
 import type {StudioUsage} from '../../src/admin-types'
 import type {Draft} from '../../src/projects'
 import {requiredProofs} from '../../src/director/requirements'
+import {editViolation} from '../../src/director/editScope'
+import {projectRequests,recordDirection} from './projectDirection'
 import type {CloudTask,Candidate,TaskOutput} from './cloudTasks'
 import {editSnapshot,games} from './games'
 import {policy,reserve,settle} from './usage'
 import {userLimit} from './admin'
 import {pruneChangedRecoveries} from './buildRecovery'
+import {checkBuildChat,commitBuildChat,initBuildThreads,linkBuildChat,ownsBuildThread} from './buildThreads'
+import {checkChatSave} from './chat'
 import {markVerified,requireReview,verifiedVersion} from './verifiedBuild'
 
 import {clearRecovery,expensiveRecovery,finishFragment,rebuildNote,repeatedReview,scheduleRecovery,workingDesign,type RecoveryState} from './stepRecovery'
 
 export type CloudEnv={ART_BUCKET?:R2Bucket;GENERATOR?:{fetch(request:Request):Promise<Response>};STAGING_TEST_MODE?:string}
 type Job=BuildRecord & RecoveryState & {
+  chatThread?:string
+  editing?:boolean; priorRequests?:string[]
   pendingMechanics?:TaskOutput['pendingMechanics']
   autoRoute?:boolean; manualRun?:boolean; inferredPlan?:boolean
   witnesses?:Witness[]; directorBrief?:string; guidance?:string
@@ -37,6 +43,7 @@ export function initBuilds(db:SqlStorage){
     project TEXT REFERENCES projects(id) ON DELETE CASCADE,
     updated INTEGER NOT NULL, status TEXT NOT NULL, due INTEGER NOT NULL, request TEXT, data TEXT NOT NULL)`)
   db.exec('CREATE INDEX IF NOT EXISTS build_due ON cloud_builds(due)')
+  initBuildThreads(db)
   db.exec('CREATE INDEX IF NOT EXISTS build_history ON cloud_builds(owner,updated DESC)')
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS build_slot ON cloud_builds(owner) WHERE status=\'running\'')
   db.exec(`CREATE TABLE IF NOT EXISTS design_memory(
@@ -60,8 +67,9 @@ export function remember(db:SqlStorage,id?:string):DesignMemory|undefined{
   return memory
 }
 function present(job:Job){
-  const {pendingMechanics,draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,witnesses,directorBrief,guidance,manualRun,autoRoute,
+  const {editing,priorRequests,pendingMechanics,draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,witnesses,directorBrief,guidance,manualRun,autoRoute,
     inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,...build}=job
+  delete build.chatThread
   return Response.json({build})
 }
 function save(db:SqlStorage,owner:string,job:Job,now:number,request:string|null=null){
@@ -101,6 +109,7 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     if(action==='forget'){
       if(!project||active(db,owner))return fail('Stop your current build first.',409)
       db.exec('DELETE FROM design_memory WHERE project=?',project)
+      db.exec('DELETE FROM project_direction WHERE project=?',project)
       db.exec('DELETE FROM cloud_builds WHERE owner=? AND project=?',owner,project)
       return Response.json({recent:[]})
     }
@@ -127,15 +136,19 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     const dimension=engine?nativeDimension(engine):undefined
     if(dimension&&format!=='auto'&&dimension!==format)return fail('Check the dimension for the selected engine.')
     if(active(db,owner))return fail('You already have a cloud build running. Open it in Recent builds.',409)
-    const job:Job={id:crypto.randomUUID(),seq:0,mode,status:'running',phase:'design',
+    const chatThread=checkBuildChat(db,owner,body)
+    if(chatThread instanceof Response)return chatThread
+    const job:Job={id:crypto.randomUUID(),seq:0,mode,status:'running',phase:'design',chatThread,
       prompt:prompt.trim(),engine,index:0,inferredPlan:mode==='autonomous',
       autoRoute:!base&&!engine&&format==='auto'&&mode==='autonomous'&&(requested===undefined||body.autoRoute===true),
       format:dimension??(base&&'creative' in base.config?base.config.creative?.format:undefined)??format as Job['format'],
       projectId:project,version:project?Number(version):0,memory,milestones:[],
+      editing:!!base,priorRequests:project?projectRequests(db,project):undefined,
       verifiedVersion:project?verifiedVersion(db,project):undefined,
       directorBrief:project?directorDoc(db,project)?.brief.trim()||undefined:undefined,
       created:now,updated:now,costMicros:0,calls:0,unknown:0,repairs:0}
     save(db,owner,job,now)
+    if(chatThread)linkBuildChat(db,owner,chatThread,job.id)
     return present(job)
   }
   if(!text(id,36))return fail('Choose a build.')
@@ -174,6 +187,12 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
   if(active(db,owner))return fail('Another build is running.',409)
   const base=getBase(db,owner,job.projectId,job.version)
   if(base instanceof Response)return base
+  const thread=job.chatThread??job.projectId
+  if(thread){
+    if(job.chatThread&&!ownsBuildThread(db,owner,thread,job.id))return fail('This conversation has moved. Reopen the latest draft.',409)
+    const conflict=checkChatSave(db,owner,thread)
+    if(conflict)return conflict
+  }
   if(action==='revise'&&job.design&&!job.index&&text(body.revision,900)){
     delete job.pendingMechanics
     job.phase='design';job.revision=body.revision.trim();job.mode='professional'
@@ -235,7 +254,8 @@ function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
     return stop(db,owner,job,now,'The service did not confirm this request. Check usage before retrying.')
   }
   const base=getBase(db,owner,job.projectId,job.version)
-  if(base instanceof Response)return stop(db,owner,job,now,'The saved version changed. Start from the latest draft.')
+  if(base instanceof Response||job.chatThread&&!ownsBuildThread(db,owner,job.chatThread,job.id))
+    return stop(db,owner,job,now,'The saved version changed. Start from the latest draft.')
   const user=userLimit(db,owner)
   if(!env.GENERATOR||user.suspended)return stop(db,owner,job,now,'Cloud builds are unavailable.')
   const kind=job.phase
@@ -260,6 +280,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv):Ticket|undefined{
     kind==='review'||kind==='design'||kind==='contract'?'creativeDiscuss':covered?'creativeRecovery':'creative',env.STAGING_TEST_MODE==='open')
   if(!result.ok)return stop(db,owner,job,now,result.error)
   const task:CloudTask={kind,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
+    priorRequests:kind==='design'||kind==='build'||kind==='repair'?job.priorRequests:undefined,
     inferredPlan:job.inferredPlan,
     preview:kind==='build'&&job.mode==='autonomous'&&!!job.inferredPlan&&!job.engine&&
       !job.projectId&&!job.index&&!job.pauseRequested,
@@ -322,14 +343,20 @@ function checkpoint(db:SqlStorage,owner:string,job:Job,draft:Candidate) {
       JSON.stringify(previous.config)===JSON.stringify(config))return job.projectId
   const design=job.design!
   const snapshot:Draft={title:(previous?.title||design.title).slice(0,60),
-    description:('description' in config?config.description:design.concept.replace(/[<>]/g,'')).slice(0,180),
-    art,config,prompt:job.prompt,artwork:previous?.artwork,kit:previous?.kit}
+    description:previous?.description??('description' in config?config.description:design.concept.replace(/[<>]/g,'')).slice(0,180),
+    art,config,prompt:previous?.prompt??job.prompt,artwork:previous?.artwork,kit:previous?.kit}
   const project=job.projectId??crypto.randomUUID()
+  if(job.chatThread&&!ownsBuildThread(db,owner,job.chatThread,job.id))return
   const result=games(db,'POST',job.projectId?'/api/games/'+project:'/api/games',
     {version:job.version,draft:snapshot},owner,false,project)
   if(!result.ok)return
   job.version++
+  recordDirection(db,project,job.version,job.prompt)
   job.projectId=project
+  if(job.chatThread){
+    commitBuildChat(db,owner,job.chatThread,project,job.prompt,job.version)
+    delete job.chatThread
+  }
   pruneChangedRecoveries(db,owner)
   return project
 }
@@ -352,7 +379,8 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
   const reject=(reason:string)=>stop(db,owner,job,now,reason)
   if(!billed&&!output.error)return reject('The provider did not confirm usage. Check usage before retrying.')
   if(!available(db,owner)||policy(db).paused)return reject('Cloud builds are paused.')
-  if(getBase(db,owner,job.projectId,job.version) instanceof Response)
+  const current=getBase(db,owner,job.projectId,job.version)
+  if(current instanceof Response)
     return reject('Your draft changed while building. Open the latest version. No changes were overwritten.')
   if(output.error){
     const reason=output.error.slice(0,400)
@@ -403,6 +431,16 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         return reject('The game engine or measured gameplay checks did not match the plan.')
     }else if(!('creative' in candidate.config)||candidate.config.creative?.format!==job.design.format||candidate.config.creative.studio)
       return reject('Simulation did not confirm a playable step.')
+    else if(job.editing&&current&&'creative' in current.config&&current.config.creative){
+      // Include recovery and old generator workers during a rolling deploy.
+      // An AI patch is never allowed to erase a saved input mapping.
+      const prior=current.config.creative
+      const keyboard=candidate.config.creative.keyboard
+      if(prior.keyboard?.horizontal!==keyboard?.horizontal||prior.keyboard?.vertical!==keyboard?.vertical)
+        return reject('The proposed change would remove the saved keyboard settings. Your draft is unchanged.')
+      const violation=editViolation(job.prompt,prior,candidate.config.creative)
+      if(violation)return reject(violation)
+    }
     if(candidate.provisional||job.pendingMechanics){
       if(job.pendingMechanics&&(!task.inferredPlan||job.projectId||job.engine||task.kind!=='build'))
         return reject('The required gameplay checks could not be confirmed.')
