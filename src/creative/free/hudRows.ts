@@ -1,6 +1,8 @@
 import {height,width} from './api'
 
-export type HUDLabel={x:number;y:number;size:number;limit:number;backed:boolean}
+export type HUDLabel={x:number;y:number;size:number;limit:number;backed:boolean
+  /** A line that had to leave its own place brings a dark strip with it. */
+  plate?:{left:number;top:number;width:number;height:number}}
 export type HUDBox={left:number;right:number;center:number;half:number}
 export type Readout={
   left:number;right:number;originalY:number;font:number;text:string

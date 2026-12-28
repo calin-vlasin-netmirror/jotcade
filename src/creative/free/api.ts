@@ -4,7 +4,7 @@ export type DrawCommand={op:string;args:DrawArg[];material?:SurfaceKind}
 export type ScoreTrack={style:'calm'|'drive'|'battle';intensity:number}
 export type FreeFrame={tick:number;score:number;status:'running'|'won'|'lost';commands:DrawCommand[];track?:ScoreTrack}
 // Virtual display 960 x 540, FOV degrees, angles radians, +Y up, space centered meshes.
-export const backdropKinds=['aurora','grove','reef','dunes','orbit','skyline'] as const
+export const backdropKinds=['aurora','grove','reef','dunes','orbit','skyline','meadow','tundra','castle','stadium'] as const
 export const surfaceKinds=['water','ice','lava','metal','neon','glass','wood','stone','moss','sand'] as const
 export type SurfaceKind=typeof surfaceKinds[number]
 export const drawApi={

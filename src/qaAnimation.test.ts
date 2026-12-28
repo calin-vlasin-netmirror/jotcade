@@ -19,7 +19,7 @@ function renderer(){
   const dispose=vi.fn(),clearRect=vi.fn()
   const canvas={getContext:()=>({clearRect}),toDataURL:vi.fn(()=>jpeg+frames.length)}
   vi.stubGlobal('document',{createElement:()=>canvas})
-  vi.mocked(freeRenderer).mockReturnValue({resize(){},draw:frame=>{frames.push(frame)},dispose})
+  vi.mocked(freeRenderer).mockReturnValue({resize(){},draw:frame=>{frames.push(frame);return ''},dispose})
   return {frames,dispose,clearRect,canvas}
 }
 afterEach(()=>{

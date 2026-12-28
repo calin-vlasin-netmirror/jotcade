@@ -94,10 +94,10 @@ function fixture(){
   const wallet=async(cookie:string)=>(await status(cookie)).coins!
   const reply=(body:object,used:object|'unknown',status=200)=>send('/test/reply',{body,meter:used,status})
   const seen=()=>json<{calls?:number;tier?:string|null;body?:CloudTask}>(send('/test/seen'))
-  async function build(cookie:string,prompt:string,used:object|'unknown',status=200){
+  async function build(cookie:string,prompt:string,used:object|'unknown',status=200,extra:object={}){
     await reply(status===200?{config:world('#aa3311'),remaining:30}:{error:'It did not work.'},used,status)
     return send('/api/preview',{prompt,mode:'world',dimension:'creative',format:'2d',
-      chat:{action:'build',thread:crypto.randomUUID(),after:0}},cookie)
+      chat:{action:'build',thread:crypto.randomUUID(),after:0},...extra},cookie)
   }
   const cloud=async(cookie:string,body:object)=>{
     const r=await send('/api/builds',body,cookie)
@@ -264,6 +264,42 @@ test('the plan can move an approved build to a larger model, never one that is a
   expect(await run(a,'professional')).toMatchObject({status:'ready',tier:'complex',coinCap:gameCeiling('complex')})
   expect(await run(c,'professional')).toMatchObject({status:'ready',tier:'medium',wantedTier:'complex',coinCap:gameCeiling('medium')})
   expect(await run(b,'autonomous')).toMatchObject({status:'running',tier:'simple',coinCap:gameCeiling('simple')})
+})
+
+test('a creator can ask for a complex game, at its own price and never as something smaller',async()=>{
+  const {join,cloud,step,budget,give,build,seen,wallet}=fixture()
+  await budget()
+  const cookie=await join('ambitious')
+  await give('ambitious','test',gameStart('complex')-1)
+  const start={action:'start',mode:'autonomous',format:'2d',prompt:simple}
+  const short=await cloud(cookie,{...start,size:'complex',coins:gameCeiling('complex')})
+  expect(short).toMatchObject({status:402,error:'A complex build needs 340 coins to start and you have 339 coins. Get coins or choose Auto.'})
+  await give('ambitious','more',1)
+  expect((await cloud(cookie,{...start,size:'huge'})).status).toBe(400)
+  expect((await cloud(cookie,{...start,size:'complex',coins:gameCeiling('simple')})).status).toBe(409)
+  const {build:job}=await cloud(cookie,{...start,size:'complex',coins:gameCeiling('complex')})
+  expect(job).toMatchObject({tier:'complex',rich:true,coinCap:gameCeiling('complex')})
+  expect((await step({design},meter(20,'claude-opus-5-6'))).body).toMatchObject({kind:'design',tier:'complex',rich:true})
+  expect((await step({candidate:candidate()},meter(90,'claude-opus-5-6'))).body).toMatchObject({kind:'build',tier:'complex',rich:true})
+  // The same words without the choice keep the automatic size.
+  const other=await join('modest')
+  await give('modest','test',1000)
+  const {build:auto}=await cloud(other,start)
+  expect(auto.tier).toBe('simple')
+  expect(auto).not.toHaveProperty('rich')
+
+  // A quick build follows the same rule. The service only ever sees the model size.
+  const quick=await join('quick')
+  await give('quick','test',buildCeiling('complex'))
+  await build(quick,simple,meter(100,'claude-opus-5-6'),200,{size:'complex'})
+  const call=await seen()
+  expect(call).toMatchObject({calls:1,tier:'complex'})
+  expect(call.body).not.toHaveProperty('size')
+  const refused=await build(quick,simple,meter(100),200,{size:'complex'})
+  expect(refused.status).toBe(402)
+  expect((await seen()).calls).toBeUndefined()
+  expect((await wallet(quick)).balance).toBe(150)
+  expect((await build(quick,simple,meter(1),200,{size:'medium'})).status).toBe(400)
 })
 
 test('a build that runs out of coins keeps its draft, and a creator retry has its own price',async()=>{

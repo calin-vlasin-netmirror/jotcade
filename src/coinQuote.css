@@ -4,3 +4,15 @@
 .coin-quote[data-short] svg { color: #ffc18a }
 .coin-quote button { display: inline; width: auto; min-height: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--lime); text-decoration: underline }
 @media (pointer: coarse) { .coin-quote button { padding: .5rem 0 } }
+.size-choice { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; min-width: 0; margin: .6rem 0; padding: 0; border: 0; text-align: start }
+.size-choice legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.size-choice label { position: relative; display: flex; min-width: 0; margin: 0; cursor: pointer }
+.size-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+.size-choice span { flex: 1; min-width: 0; padding: .5rem .7rem; border: 1px solid #3a4152; border-radius: 10px; background: #151a26; color: #c9cdd8; font-size: .8rem; line-height: 1.35 }
+.size-choice span b, .size-choice span small, .size-choice span em { display: block; margin-inline: 0; text-align: start }
+.size-choice b { color: #eceef4; font-size: .88rem; font-weight: 640 }
+.size-choice small { font-size: .76rem; color: #aab1c0 }
+.size-choice span em { margin-top: .15rem; font-style: normal; font-variant-numeric: tabular-nums; color: #dfe3ec }
+.size-choice input:checked + span { border-color: var(--lime); box-shadow: inset 0 0 0 1px var(--lime) }
+.size-choice input:focus-visible + span { outline: 2px solid var(--lime); outline-offset: 2px }
+.size-choice:disabled label { opacity: .55 }

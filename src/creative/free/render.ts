@@ -10,7 +10,8 @@ import {customSky,mountStudio} from '../../studio3d/render'
 import {skyLight} from './sky'
 import {panorama,panoramaCommand,panoramaLight} from './panorama'
 import {makeScene} from './scene'
-import {sceneOverlay} from './worldLabels'
+import {projectBursts,sceneOverlay} from './worldLabels'
+import {stageFeel,type Feel} from './feel'
 import {modelTargets,type ModelTargets} from '../modelTargets'
 import type {CreativeProject} from '../types'
 import type {LoadedArtwork} from '../../loadArtwork'
@@ -117,7 +118,7 @@ function makeThree(canvas:HTMLCanvasElement,compact:boolean,poster:boolean){
     }
   }
   let previous:DrawCommand[]=[]
-  let labelWidth=0
+  let labelWidth=0,stirred=false
   function resize(w:number,h:number){
     const cssWidth=poster?0:canvas.clientWidth
     if(cssWidth!==labelWidth){
@@ -126,7 +127,7 @@ function makeThree(canvas:HTMLCanvasElement,compact:boolean,poster:boolean){
     }
     if(canvas.width!==w||canvas.height!==h)device.setSize(w,h,false)
   }
-  function draw(frame:FreeFrame,artwork?:LoadedArtwork,targets?:ModelTargets,env?:SpatialEnvironment,stage?:CreativeProject['studio'],look?:ArtDirection,feedback=0){
+  function draw(frame:FreeFrame,artwork?:LoadedArtwork,targets?:ModelTargets,env?:SpatialEnvironment,stage?:CreativeProject['studio'],look?:ArtDirection,feedback=0,feel?:Feel){
     if(current!==stage){
       studio?.dispose()
       current=stage
@@ -181,6 +182,11 @@ function makeThree(canvas:HTMLCanvasElement,compact:boolean,poster:boolean){
     light.update(!image&&!scenery&&!override&&!top.equals(bottom)&&graphicsLevel(compact)!=='Low',top,bottom,frame.tick/30)
     update(frame.commands,solid,bottom,env?undefined:artwork?.texture,artwork,targets,frame.tick/30,scenery,
       look,!terrainArgs&&!stage&&!image)
+    if(feel?.shake){
+      const reach=.012*camera.position.length()*feel.shake
+      camera.position.x+=Math.sin(frame.tick*2.9)*Math.min(.25,reach)
+      camera.position.y+=Math.cos(frame.tick*3.7)*Math.min(.18,reach)
+    }
     scenery?.alignHorizon(camera,!!kind)
     const layer=sceneOverlay(camera,frame.commands)
     if(terrainArgs)landscape(worldSpec(terrainArgs[0],terrainArgs[1],terrainArgs[2]),frame.tick/30,!image&&!scenery&&!override)
@@ -192,10 +198,13 @@ function makeThree(canvas:HTMLCanvasElement,compact:boolean,poster:boolean){
         vista.show(kind,layer,!scenery,frame.tick,look)
       }
     }
-    hud.visible=!!layer.length
+    const bursts=feel?projectBursts(camera,feel.bursts):[]
+    const live=bursts.length||feel?.hurt?{poses:new Map(),bursts,shake:0,hurt:feel!.hurt}:undefined
+    hud.visible=!!layer.length||!!live
     // Keep static HUDs resident. Avoid a 2 MiB texture upload per frame.
-    if(hud.visible&&!sameLayer(layer,previous)){
-      drawFlat(context,layer,color,true,undefined,0,labelWidth)
+    if(hud.visible&&(live||stirred||!sameLayer(layer,previous))){
+      stirred=!!live
+      drawFlat(context,layer,color,true,undefined,frame.tick,labelWidth,undefined,0,live)
       texture.needsUpdate=true
       previous=layer.map(c=>({op:c.op,args:c.args.slice()}))
     }
@@ -249,7 +258,9 @@ function paintPoster(canvas:HTMLCanvasElement,frame:FreeFrame,artwork?:LoadedArt
 }
 
 export function freeRenderer(canvas:HTMLCanvasElement,format:Format,poster=false,artwork?:LoadedArtwork,project?:CreativeProject,look=projectDirection(project)){
-  const light=scoreLight(!!look&&!poster&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const calm=poster||matchMedia('(prefers-reduced-motion: reduce)').matches
+  const light=scoreLight(!!look&&!calm)
+  const feel=stageFeel(!calm)
   canvas.dataset.renderer=format==='2d'?'canvas':'three'
   if(format==='2d'){
     const context=canvas.getContext('2d')!,color=colorReader()
@@ -262,13 +273,16 @@ export function freeRenderer(canvas:HTMLCanvasElement,format:Format,poster=false
       if(canvas.height!==h)canvas.height=h
     }
     resize()
-    return {resize,draw(frame:FreeFrame){
-      metrics(canvas,frame.tick,drawFlat(context,frame.commands,color,false,artwork,frame.tick,labelWidth,look,light(frame.tick,frame.score)))
+    // Returns the sound for an event that the program left silent.
+    return {resize,draw(frame:FreeFrame,cue=''){
+      const life=poster?undefined:feel.next(frame,cue)
+      metrics(canvas,frame.tick,drawFlat(context,frame.commands,color,false,artwork,frame.tick,labelWidth,look,light(frame.tick,frame.score),life))
+      return life?.sound??''
     },dispose(){}}
   }
   const targets=project&&modelTargets(project)
   const env=spatialFor(project)
-  if(poster)return {resize(){},draw(frame:FreeFrame){paintPoster(canvas,frame,artwork,targets,env,project?.studio,look)},dispose(){}}
+  if(poster)return {resize(){},draw(frame:FreeFrame,_cue?:string){paintPoster(canvas,frame,artwork,targets,env,project?.studio,look);return ''},dispose(){}}
 
   const compact=matchMedia('(pointer:coarse)').matches||innerWidth<760
   const view=makeThree(canvas,compact,false)
@@ -284,9 +298,11 @@ export function freeRenderer(canvas:HTMLCanvasElement,format:Format,poster=false
   }
   resize()
   const unsubscribe=observeGraphics(resize)
-  return {resize,draw(frame:FreeFrame){
+  return {resize,draw(frame:FreeFrame,cue=''){
+    const life=feel.next(frame,cue)
     if(quality.sample(performance.now()))applyQuality()
-    const {calls,triangles}=view.draw(frame,artwork,targets,env,project?.studio,look,light(frame.tick,frame.score))
+    const {calls,triangles}=view.draw(frame,artwork,targets,env,project?.studio,look,light(frame.tick,frame.score),life)
     metrics(canvas,frame.tick,calls,triangles)
+    return life.sound
   },dispose(){unsubscribe();view.dispose()}}
 }

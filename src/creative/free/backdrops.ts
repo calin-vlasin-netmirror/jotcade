@@ -5,10 +5,19 @@ import {reef} from './backdrops/reef'
 import {dunes} from './backdrops/dunes'
 import {orbit} from './backdrops/orbit'
 import {skyline} from './backdrops/skyline'
+import {paintPanorama} from './panoramaArt'
 import {finish,painter,randomSource,type Paint,type Ctx} from './backdrops/paint'
 
 type Theme=typeof backdropKinds[number]
-const scenes:Record<Theme,(p:Paint)=>void>={aurora,grove,reef,dunes,orbit,skyline}
+// The newer lands are painted once, for the 3D panorama. A flat game shows a
+// cut from the middle, with the near layer in front of the far one.
+const land=(theme:Theme)=>(p:Paint)=>{
+  const atlas=paintPanorama(theme,false),k=atlas.width/1920
+  for(const top of [0,640])p.c.drawImage(atlas,430*k,(top+68)*k,1000*k,562.5*k,0,0,width,height)
+  atlas.width=0
+}
+const scenes:Record<Theme,(p:Paint)=>void>={aurora,grove,reef,dunes,orbit,skyline,
+  meadow:land('meadow'),tundra:land('tundra'),castle:land('castle'),stadium:land('stadium')}
 
 export function backdropTheme(commands:DrawCommand[]){
   for(let i=commands.length-1;i>=0;i--){
@@ -116,6 +125,40 @@ function accents(c:Ctx,theme:Theme,tick:number){
       }
       break
     }
+    case 'meadow':
+      for(const m of motes){
+        const x=(m.x+tick*m.speed*.8)%width,y=150+m.y*.6+Math.sin(m.phase+tick*.05)*12
+        c.moveTo(x+m.r,y);c.arc(x,y,m.r,0,2*Math.PI)
+      }
+      c.fillStyle='#ffffffb0'
+      c.fill()
+      break
+    case 'tundra':
+      for(const m of motes){
+        const x=(m.x+Math.sin(m.phase+tick*.03)*16+tick*.5)%width,y=(m.y+tick*m.speed*1.6)%height
+        c.moveTo(x+m.r*1.7,y);c.arc(x,y,m.r*1.7,0,2*Math.PI)
+      }
+      c.fillStyle='#ffffffd8'
+      c.fill()
+      break
+    case 'castle':
+      for(const m of motes){
+        const x=m.x+Math.sin(m.phase+tick*.05)*8,y=height-(m.y+tick*m.speed*1.1)%height
+        c.moveTo(x+m.r*.8,y);c.arc(x,y,m.r*.8,0,2*Math.PI)
+      }
+      c.fillStyle='#ffb45c90'
+      c.fill()
+      break
+    case 'stadium':
+      for(const m of motes){
+        // Camera flashes in the stands.
+        if((tick+Math.floor(m.phase*90))%180>5)continue
+        const y=150+m.y*.36
+        c.moveTo(m.x+m.r*2.4,y);c.arc(m.x,y,m.r*2.4,0,2*Math.PI)
+      }
+      c.fillStyle='#ffffffe0'
+      c.fill()
+      break
     case 'skyline':
       for(const m of motes){
         const x=width-(m.x+tick*m.speed*1.9)%width,y=(m.y+tick*m.speed*9.5)%height
@@ -126,6 +169,27 @@ function accents(c:Ctx,theme:Theme,tick:number){
       c.stroke()
       break
   }
+}
+
+// How bright each part of a preset is, so text can be kept readable on it.
+const grids=new Map<Theme,number[]>()
+export function backdropLight(commands:DrawCommand[]):((x:number,y:number)=>number|undefined)|undefined{
+  const theme=backdropTheme(commands)
+  if(!theme||typeof document==='undefined'||typeof Path2D==='undefined')return
+  let grid=grids.get(theme)
+  if(!grid){
+    const image=illustration(theme),small=document.createElement('canvas')
+    small.width=16;small.height=9
+    const c=small.getContext('2d',{willReadFrequently:true})
+    if(!image||!c?.getImageData)return
+    c.drawImage(image,0,0,16,9)
+    const data=c.getImageData(0,0,16,9).data
+    const linear=(v:number)=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4}
+    grid=Array.from({length:144},(_,i)=>.2126*linear(data[i*4])+.7152*linear(data[i*4+1])+.0722*linear(data[i*4+2]))
+    grids.set(theme,grid)
+  }
+  const cells=grid
+  return (x,y)=>cells[Math.max(0,Math.min(8,Math.floor(y/60)))*16+Math.max(0,Math.min(15,Math.floor(x/60)))]
 }
 
 export function paintBackdrop(c:Ctx,commands:DrawCommand[],tick:number){

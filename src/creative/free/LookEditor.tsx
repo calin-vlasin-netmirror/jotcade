@@ -15,7 +15,7 @@ import './look.css'
 import {projectDirection,setDirection} from '../../graphicsDirector'
 import {DirectionPicker} from '../../graphics/DirectionPicker'
 
-const titles:Record<Backdrop,string>={aurora:'Aurora',grove:'Grove',reef:'Reef',dunes:'Dunes',orbit:'Orbit',skyline:'Skyline'}
+const titles:Record<Backdrop,string>={aurora:'Aurora',grove:'Grove',reef:'Reef',dunes:'Dunes',orbit:'Orbit',skyline:'Skyline',meadow:'Meadow',tundra:'Snow peaks',castle:'Castle hall',stadium:'Stadium'}
 type Props={project:CreativeProject;artwork?:Artwork;close:()=>void;preview:(next:CreativeProject)=>void}
 const message=(error:unknown)=>error instanceof Error?error.message:'The scene could not be rendered.'
 export default function LookEditor({project,artwork,close,preview}:Props){

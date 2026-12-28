@@ -2,7 +2,9 @@ import {width,height,type DrawArg,type DrawCommand} from './api'
 import {gameFont,keyline,layoutHUD} from './hud'
 import {placeMarkers} from './worldLabels'
 import {sprite,spriteStamps} from './sprites'
-import {paintBackdrop} from './backdrops'
+import {paintBurst,type Feel} from './feel'
+import {backdropLight,paintBackdrop} from './backdrops'
+import {backing,contrast,luminance,readableInk,settleText} from './textFlow'
 import type {LoadedArtwork} from '../../loadArtwork'
 import type {ArtDirection} from '../../graphicsDirector'
 import {tintBackdrop} from '../../graphics/directedLight'
@@ -73,7 +75,7 @@ export function background(commands:DrawCommand[],color:ColorReader){
   return ['#10182d','#10182d']
 }
 
-export function drawFlat(ctx:CanvasRenderingContext2D,commands:DrawCommand[],color:ColorReader,overlay=false,artwork?:LoadedArtwork,tick=0,displayWidth=0,look?:ArtDirection,feedback=0){
+export function drawFlat(ctx:CanvasRenderingContext2D,commands:DrawCommand[],color:ColorReader,overlay=false,artwork?:LoadedArtwork,tick=0,displayWidth=0,look?:ArtDirection,feedback=0,feel?:Feel){
   const w=ctx.canvas.width,h=ctx.canvas.height,scale=Math.min(w/width,h/height)
   ctx.save()
   ctx.resetTransform()
@@ -110,9 +112,22 @@ export function drawFlat(ctx:CanvasRenderingContext2D,commands:DrawCommand[],col
       calls++
     }
   }
+  if(feel?.shake&&!overlay)ctx.translate(Math.sin(tick*2.9)*6*feel.shake,Math.cos(tick*3.7)*4*feel.shake)
   const n=bounded
   let stamps:ReturnType<typeof spriteStamps>
   const labels=layoutHUD(ctx,commands,displayWidth)
+  settleText(ctx,commands,labels,tick)
+  const plates=[...labels.values()].flatMap(l=>l.plate??[])
+  let scene:((x:number,y:number)=>number|undefined)|undefined
+  // An uploaded picture or a live 3D view behind the text has no known shade.
+  const behind=(command:DrawCommand,x:number,y:number)=>{
+    if(!scene){
+      const preset=overlay||artwork?.background?undefined:backdropLight(commands)
+      const [top,bottom]=overlay||artwork?.background||preset?[]:background(commands,color).map(luminance)
+      scene=preset??((_,y)=>top===undefined||bottom===undefined?undefined:top+(bottom-top)*y/height)
+    }
+    return backing(commands,commands.indexOf(command),x,y,color,scene)
+  }
   if(overlay&&commands[0]?.op==='projectedLabel')placeMarkers(ctx,commands,labels,displayWidth)
   for(const command of commands){
     const {op,args:a}=command
@@ -153,14 +168,36 @@ export function drawFlat(ctx:CanvasRenderingContext2D,commands:DrawCommand[],col
         break
       case 'projectedLabel':
       case 'text':{
-        const text=String(a[0]).slice(0,512),ink=color(a[4])
+        const text=String(a[0]).slice(0,512)
         const label=labels.get(command)
         if(op==='projectedLabel'&&!label)continue
         const size=label?.size??Math.max(1,n(a[3],192,18))
-        ctx.fillStyle=ink
+        const own=color(a[4]),x=label?.x??n(a[1]),y=label?.y??n(a[2])
+        const under=op==='text'&&size<=64?behind(command,x+(a[5]==='left'?size:a[5]==='right'?-size:0),y):undefined
+        // Unknown surroundings: a dark letter needs light around it everywhere, a light one only a thin edge.
+        if(label?.plate&&plates.length){
+          ctx.fillStyle='rgba(9,14,30,0.66)'
+          ctx.beginPath()
+          for(const p of plates.splice(0))ctx.roundRect(p.left,p.top,p.width,p.height,6)
+          ctx.fill()
+        }
         ctx.font=gameFont(size)
         ctx.textAlign=a[5]==='left'||a[5]==='right'?a[5]:'center'
-        const edge=label?!label.backed&&keyline(ink):
+        // Dark ink over a live 3D view can meet a night sky or a snow field.
+        // A strip of its own keeps it readable on both.
+        const lost=overlay&&!!under&&!label?.backed&&under.luma===undefined&&(luminance(own)??1)<.2
+        if(lost){
+          const span=Math.min(label?.limit??width,ctx.measureText(text)?.width??0)
+          ctx.fillStyle='rgba(9,14,30,0.66)'
+          ctx.beginPath()
+          ctx.roundRect(x-span*(ctx.textAlign==='left'?0:ctx.textAlign==='right'?1:.5)-7,y-size*.68,span+14,size*1.36,6)
+          ctx.fill()
+        }
+        const strip=lost||!!label?.plate
+        const ink=under?readableInk(own,strip?.012:under.luma):own
+        ctx.fillStyle=ink
+        const faint=!strip&&!!under&&!under.panel&&under.luma!==undefined&&contrast(luminance(ink)??1,under.luma)<4.5
+        const edge=strip?undefined:label?!label.backed&&keyline(ink):faint?keyline(ink):
           !overlay&&ctx.textAlign!=='center'&&sideChecks++<20&&sideKeyline(ctx,commands,command,ink,color)
         if(edge){
           ctx.strokeStyle=edge
@@ -175,11 +212,33 @@ export function drawFlat(ctx:CanvasRenderingContext2D,commands:DrawCommand[],col
       }
       case 'sprite':
         if(commands.length>=12)stamps??=spriteStamps(ctx,scale)
-        sprite(ctx,String(a[0]),n(a[1]),n(a[2]),Math.abs(n(a[3],1920)),color(a[4]),n(a[5]),overlay?undefined:artwork,tick,stamps)
+        {
+          const pose=feel?.poses.get(command),size=Math.abs(n(a[3],1920)),x=n(a[1]),y=n(a[2])
+          if(pose){
+            // Stretch from the feet, so nobody leaves the ground.
+            ctx.save()
+            ctx.translate(x+pose.x,y+pose.y+size*(1-pose.tall)/2)
+            ctx.rotate(pose.turn)
+            ctx.scale(pose.wide,pose.tall)
+          }
+          sprite(ctx,String(a[0]),pose?0:x,pose?0:y,size,color(a[4]),n(a[5]),overlay?undefined:artwork,tick,stamps)
+          if(pose)ctx.restore()
+        }
         break
       default:continue
     }
     calls++
+  }
+  if(feel){
+    for(const burst of feel.bursts){paintBurst(ctx,burst,color,gameFont);calls++}
+    if(feel.hurt>0){
+      const pain=ctx.createRadialGradient(480,270,250,480,270,580)
+      pain.addColorStop(0,'rgba(255,48,64,0)')
+      pain.addColorStop(1,'rgba(255,48,64,'+(.5*feel.hurt).toFixed(3)+')')
+      ctx.fillStyle=pain
+      ctx.fillRect(-10,-10,width+20,height+20)
+      calls++
+    }
   }
   ctx.restore()
   return calls

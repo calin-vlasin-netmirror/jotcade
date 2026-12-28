@@ -1,6 +1,7 @@
 import {describe,expect,it} from 'vitest'
 import type {DrawCommand} from './api'
 import {drawFlat} from './drawing'
+import {contrast,luminance} from './textFlow'
 import {keyline} from './hud'
 
 const rect=(x:number,y:number,w:number,h:number,color='#b6fff8'):DrawCommand=>({op:'rect',args:[x,y,w,h,color]})
@@ -19,7 +20,7 @@ function draw(commands:DrawCommand[],overlay=false,display=864){
     },
   }) as unknown as CanvasRenderingContext2D
   drawFlat(ctx,commands,String,overlay,undefined,0,display)
-  return {text:calls.filter(c=>c[0]==='strokeText'||c[0]==='fillText'),ink:ctx.strokeStyle}
+  return {text:calls.filter(c=>c[0]==='strokeText'||c[0]==='fillText'),ink:ctx.strokeStyle,fill:String(ctx.fillStyle)}
 }
 
 describe('contrast for 2D side readouts',()=>{
@@ -35,10 +36,10 @@ describe('contrast for 2D side readouts',()=>{
     expect(result.ink).toBe(keyline('#ffffff'))
     expect(commands).toEqual(original)
   })
-  it('checks the left end of a right-aligned counter and can use a pale stroke over a dark scene',()=>{
+  it('checks the left end of a right-aligned counter and lightens dark ink over a dark scene',()=>{
     const result=draw([rect(130,130,700,280,'#151525'),text('Time left: 24',936,250,'#171829','right')])
-    expect(result.text).toEqual([['strokeText','Time left: 24',936,250],['fillText','Time left: 24',936,250]])
-    expect(result.ink).toBe(keyline('#171829'))
+    expect(result.text.at(-1)).toEqual(['fillText','Time left: 24',936,250])
+    expect(contrast(luminance(result.fill)!,luminance('#151525')!)).toBeGreaterThan(4.4)
   })
   it('respects draw order, panels, shadow layers, translucent effects and non-HUD text',()=>{
     const label=text('Time left: 24')

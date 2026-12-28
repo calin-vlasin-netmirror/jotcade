@@ -20,6 +20,14 @@ export const artStyles=[
     base:'#0b302a',shadow:'#07433c',light:'#ffe8a1',goal:'#acf97f',danger:'#ff7f75'},
   {id:'void',name:'Solar eclipse',mood:'Dark orbital metals, red dust and lilac highlights',sky:'orbit',
     base:'#161731',shadow:'#342567',light:'#ddaaff',goal:'#66e4ff',danger:'#ff765c'},
+  {id:'day',name:'Sunny day',mood:'Clear sky, warm sunlight, fresh greens and candy-bright props',sky:'meadow',
+    base:'#1f4a3a',shadow:'#2a6f9e',light:'#fff3c4',goal:'#ffd23f',danger:'#ff4f64'},
+  {id:'keep',name:'Torchlit hall',mood:'Old stone, warm torches and cold moonlight through tall windows',sky:'castle',
+    base:'#2a1b2c',shadow:'#33264f',light:'#ffc98a',goal:'#ffd76a',danger:'#ff5148'},
+  {id:'stands',name:'Match night',mood:'Floodlights, full stands and a fresh green field',sky:'stadium',
+    base:'#12294d',shadow:'#1c4a7d',light:'#f3f9ff',goal:'#ffd23f',danger:'#ff4d5e'},
+  {id:'alpine',name:'Snow peaks',mood:'Bright snow, long blue shadows and crisp mountain air',sky:'tundra',
+    base:'#20406b',shadow:'#2f5c9c',light:'#fff1df',goal:'#ffc94d',danger:'#f0475b'},
 ] as const satisfies readonly ArtStyle[]
 export type DirectionId=typeof artStyles[number]['id']
 export type ArtDirection=ArtStyle&{id:DirectionId;sky:typeof artStyles[number]['sky']}
@@ -66,10 +74,14 @@ export function setDirection(project:CreativeProject,look:ArtDirection|undefined
 
 const cues:Record<DirectionId,RegExp>={
   neon:/\b(neon|cyberpunk|synthwave|electric dusk|retrowave)\b/,
+  alpine:/\b(ski|skier|skiing|schi|schiuri|schior\w*|schiaz\w*|snowboard\w*|alpin\w*|(?:snowy|snow) (?:mountains?|peaks?)|munti\w* (?:inzapezit\w*|cu zapada))\b/,
   polar:/\b(polar night|aurora|northern lights|arctic|winter|wintry|iarna|iernatic\w*|snow\w*|inzapezit\w*|zapada|inghetat\w*|moonlit|moonlight|lumina lunii)\b/,
   sunset:/\b(desert|dunes?|dunele|sandstone|sunset|copper sunset|apus\w*|golden hour|canio\w*|canyon)\b/,
   reef:/\b(blue lagoon|lagun\w*|subacvatic\w*|submarin\w*|underwater|coral|ocean\w*|reef|aquatic|acvatic\w*)\b/,
   grove:/\b(lantern woods|forest\w*|padur\w*|enchanted woods|grove|jungl\w*|woodland\w*)\b/,
+  day:/\b(meadow\w*|farm\w*|ferma|fermier\w*|garden\w*|gradin\w*|countryside|picnic|pajist\w*|sunny|insorit\w*|spring|primavar\w*)\b/,
+  keep:/\b(castles?|castel\w*|dungeons?|temnit\w*|knights?|cavaler\w*|medieval\w*)\b/,
+  stands:/\b(stadiums?|stadion\w*|football|fotbal\w*|soccer|tennis|tenis|basketball|baschet|hockey|hochei\w*|handball|handbal|volleyball|volei|rugby|squash)\b/,
   void:/\b(solar eclipse|orbital|galaxy|galaxi\w*|outer space|cosmic\w*|spati[au]\w*|outerspace)\b/,
 }
 const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
@@ -117,7 +129,8 @@ export function suggestDirection(brief:string,project?:CreativeProject){
     return hit&&!/\b(?:not|avoid|fara|evita|nu|no|without|remove|elimina)\s+(?:(?:any|more|the|un|o|stil|style|efect|efecte|lighting)\s+){0,3}$/.test(text.slice(0,hit.index))
   })
   if(found.length>1&&/\b(?:stages?|levels?|worlds?|first|second|then|nivel\w*|lumi|prima|doua|apoi)\b/.test(text))return prior
-  const picked=found[0]??prior
+  // Snowy mountains by day also match the polar night. The place decides.
+  const picked=found.find(style=>style.id==='alpine')??found[0]??prior
   if(!painted)return picked
   return {...(picked??artStyles[1]),...custom}
 }

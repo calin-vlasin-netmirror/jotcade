@@ -7,6 +7,8 @@ import type { VisualReview } from '../vision'
 export type CloudTask = {
   /** Chosen by the ledger from the request and the plan. Never accepted from the client. */
   tier?:import('../../src/modelTiers').Tier
+  /** The creator paid for a complex game. Plan more, and write more code for it. */
+  rich?:boolean
   /** Server-loaded immutable prior revision. Never accepted from the client. */
   directionPrior?:import('../../src/creative/types').CreativeProject
   editBase?:import('../../src/game2d/rules').WorldSpec

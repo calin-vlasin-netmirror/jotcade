@@ -26,6 +26,12 @@ describe('project art direction',()=>{
     expect(changed.scripts[2].source).toContain('#abcdf0')
     expect(projectDirection(changed)?.id).toBe('neon')
   })
+  it('knows the places of the newer backdrops in both languages, and never by a part of a word',()=>{
+    for(const [text,id] of [['A farm game with chickens','day'],['Un joc cu un cavaler într-un castel','keep'],['Un meci de fotbal pe stadion','stands'],
+      ['Schiez pe munți înzăpeziți','alpine'],['A skier in snowy mountains','alpine'],['A winter night with northern lights','polar']])
+      expect(suggestDirection(text)?.id,text).toBe(id)
+    expect(suggestDirection('Schimbă doar viteza jucătorului')).toBeUndefined()
+  })
   it.each([orbit,rally])('handles lighting-only edits without accepting generated logic changes in $title',base=>{
     const text='Schimbă doar iluminarea.'
     const manual=lightingEdit(base,text)!

@@ -202,8 +202,9 @@ export function planSummary(text:string){
 }
 
 export async function postTurn(thread:string, after:number, action:Action, prompt:string, game?:Project,
-  dimension:Dimension='auto', preference:CreativeFormat='auto', search?:boolean, retry?:ControlsError) {
-  const body=turnBody(thread,after,action,prompt,game,dimension,preference,search)
+  dimension:Dimension='auto', preference:CreativeFormat='auto', search?:boolean, retry?:ControlsError, complex=false) {
+  const body={...turnBody(thread,after,action,prompt,game,dimension,preference,search)} as ReturnType<typeof turnBody>&{size?:'complex'}
+  if(complex&&action==='build'&&body.dimension==='creative'&&body.format!=='arena')body.size='complex'
   if(retry){
     // A stale retry must not silently become another paid, unassisted build.
     if(action!=='build'||body.dimension!=='creative'||after!==retry.after||game?.version!==retry.version||

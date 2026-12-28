@@ -44,12 +44,13 @@ it('sends a complex build to Opus with the schema, effort and room to think',asy
   const [{url,init,body:sent}]=calls
   expect(url).toMatch(/^https:\/\/api\.anthropic\.com\/v1\/messages/)
   expect(JSON.stringify([...new Headers(init.headers)])).not.toContain('openai-key')
-  expect(sent).toMatchObject({model:'claude-opus-5-6',max_tokens:11_300,stream:true,system:'Build a game.',fallbacks:'default',
+  // 1,000 tokens of code, counted by Claude, with room for a complex game and for reasoning.
+  expect(sent).toMatchObject({model:'claude-opus-5-6',max_tokens:12_080,stream:true,system:'Build a game.',fallbacks:'default',
     messages:[{role:'user',content:'{"request":"Pong"}'}],output_config:{effort:'medium',format:{type:'json_schema'}}})
   // Unsupported limits become guidance. The game validators still enforce them.
   expect(sent.output_config.format.schema.properties.lives).toEqual({type:'integer',description:'{minimum: 1, maximum: 9}'})
   // The build pool counts the answer in its own units. The bill keeps every token.
-  expect(report).toHaveBeenCalledWith({inputTokens:900,cachedTokens:0,outputTokens:100})
+  expect(report).toHaveBeenCalledWith({inputTokens:900,cachedTokens:0,outputTokens:63})
   expect(claudeRoute(route)!.usage()).toEqual([{model:'claude-opus-5-6',inputTokens:900,cachedTokens:0,cacheWriteTokens:0,outputTokens:530}])
 })
 it.each([['simple',true,'claude-haiku-5-5','medium'],['medium',true,'claude-sonnet-5-6','medium'],['complex',false,'claude-opus-5-6','low']] as const)(
@@ -108,7 +109,16 @@ it('bills every model that worked on a declined request',async()=>{
 })
 it('gives slower models more time and leaves other transports alone',()=>{
   expect(allowTime(fetch,65_000)).toBe(65_000)
-  expect(allowTime(withClaude(fetch,'k','complex',true),65_000)).toBe(156_000)
+  expect(allowTime(withClaude(fetch,'k','complex',true),65_000)).toBe(208_000)
+})
+it('restates written limits in the units of the model that reads them',async()=>{
+  const wire=JSON.stringify({...JSON.parse(body),instructions:'Stay below 1000 output tokens. Target 500 tokens. Never use 900 tokens as a score.'})
+  for(const [tier,text] of [['complex','Stay below 2080 output tokens. Target 1040 tokens. Never use 900 tokens as a score.'],
+    ['simple','Stay below 1300 output tokens. Target 650 tokens. Never use 900 tokens as a score.']] as const){
+    const {send,calls}=network(()=>stream('{}'))
+    await requestStructured(wire,1000,'k',withClaude(send,'fixture-key',tier,true))
+    expect(calls[0].body.system).toBe(text)
+  }
 })
 it('converts every schema used to plan and build a game',async()=>{
   const plan=async(input:Parameters<typeof designGame>[0])=>{

@@ -253,7 +253,7 @@ test('components share one receipt and review the real assembly before returning
   expect(s.wire(0).text.format.schema.required).not.toContain('draw')
   expect(s.wire(1).text.format.schema.required).toEqual(['result','format','draw'])
   expect(s.payload(1).acceptedLogic).toEqual(logic)
-  expect(built.config.creative!.scripts[2].source).toBe(draw[0])
+  expect(built.config.creative!.scripts[2].source).toBe(draw[0]+'\n// @jotcade-light-v1 day')
   expect(readComposition(built.config.creative!)?.systems).toEqual(logic.composition.systems)
   expect(built.repaired).toBe(false)
   expect(built.responseProbe).toMatchObject({actions:expect.stringContaining('right 10')})

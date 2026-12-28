@@ -45,6 +45,8 @@ export type BuildRecord = {
   progress?:{strategy:'targeted'|'split'|'alternative';part:number;parts:number;label:string}
   /** Size of the request, which decides the model. */
   tier?:Tier
+  /** The creator chose a complex game by hand. */
+  rich?:boolean
   /** The size the request needed, when the balance only covered a smaller model. */
   wantedTier?:Tier
   /** Models that did the work so far. */

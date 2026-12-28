@@ -155,7 +155,8 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
     }
     const first=!frame
     waiting=false;frame=next;tape+=inputs
-    try{view.draw(localizedFrame(next,locale))}catch{fail('Could not draw this frame. Check your project files.');return}
+    let missing=''
+    try{missing=view.draw(localizedFrame(next,locale),data.cue)}catch{fail('Could not draw this frame. Check your project files.');return}
     events.frame(next)
     if(first){
       stamp=performance.now()
@@ -166,7 +167,7 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
     }else if(!paused){
       const spoken=data.spoken&&label(data.spoken,locale)
       if(spoken)events.onDialogue?.(spoken)
-      if(!muted)sound.frame(next,{...data,spoken},locale)
+      if(!muted)sound.frame(next,{...data,cue:data.cue||missing,spoken},locale)
     }
     if(paused||tape.length-last>=HZ*5*4||next.status!=='running')save()
     if(next.status!=='running'){stop();indicate(0);events.onFinish?.(next.score,next.status==='won')}

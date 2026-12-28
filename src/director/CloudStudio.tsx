@@ -7,8 +7,9 @@ import type {BuildHistory, BuildMode, BuildRecord, Milestone} from './jobs'
 import type {BalanceReport, BalanceSample} from './balance'
 import {MAX_CLOUD_BRIEF,proofControls,proofEffects,type GameDesign,type DesignMemory} from './types'
 import './builds.css'
-import {buildCeiling,coins,gameCeiling,planCeiling,quoteFor} from '../coins'
+import {buildCeiling,coins,complexQuote,gameCeiling,planCeiling,quoteFor} from '../coins'
 import {CoinQuote} from '../CoinQuote'
+import {SizeChoice} from '../SizeChoice'
 import {complexityOf,modelName,sourceSize} from '../modelTiers'
 import type {Balance} from '../studioChat'
 import {Blueprint,ArchitectureFields} from './Blueprint'
@@ -24,7 +25,7 @@ const modes=[
   {id:'professional',name:'Professional Build',icon:Layers,hint:'Review the plan and approve each step.'},
   {id:'quick',name:'Quick Build',icon:Play,hint:'Return to chat for a single preview.'},
 ] as const
-type Props={funds?:Balance;getCoins?:()=>void;chatThread:string;chatCursor:number;idea:string;context:{previous:number;omitted:number};guided:boolean;allowAuto?:boolean;engine?:DedicatedEngine;quickLimit:number;initial?:BuildRecord;track:(job:BuildRecord|undefined,submitted?:boolean)=>void;game?:Project;format:'auto'|'2d'|'3d';close:()=>void;onQuick:(prompt:string)=>void;onChange:(running:boolean)=>void}
+type Props={funds?:Balance;getCoins?:()=>void;chatThread:string;chatCursor:number;idea:string;context:{previous:number;omitted:number};guided:boolean;complex?:boolean;allowAuto?:boolean;engine?:DedicatedEngine;quickLimit:number;initial?:BuildRecord;track:(job:BuildRecord|undefined,submitted?:boolean)=>void;game?:Project;format:'auto'|'2d'|'3d';close:()=>void;onQuick:(prompt:string)=>void;onChange:(running:boolean)=>void}
 type Reply={build:BuildRecord}
 
 function BrowserCheck({step,engine}:{step:Milestone;engine?:DedicatedEngine}){
@@ -318,7 +319,8 @@ function DesignEditor({original,onSave,close}:{original:GameDesign;onSave:(d:Gam
   </form>
 }
 
-export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,context,game,format,close,onQuick,onChange,initial,track,guided,allowAuto,engine,quickLimit}:Props){
+export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,context,game,format,close,onQuick,onChange,initial,track,guided,complex:startComplex,allowAuto,engine,quickLimit}:Props){
+  const [complex,chooseComplex]=useState(!!startComplex)
   const [advanced,expand]=useState(!guided)
   const [include,includeChat]=useState(!context.omitted)
   const [mode,choose]=useState<BuildMode|'quick'>('autonomous')
@@ -374,11 +376,14 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
       if(generation.current!==generationId)return
       if(action==='forget'){track(undefined);await recent();return}
       show(build,action==='start');revise('');guide('');edit(false)
+      if(action==='start')chooseComplex(false)
       container.current?.closest('dialog')?.scrollTo(0,0)
     }catch(error){if(generation.current===generationId)warn(message(error))}
     finally{wait(false)}
   }
-  const quote=funds?.enabled?quoteFor(complexityOf(prompt,sourceSize(game?.config)),funds,true):undefined
+  const auto=funds?.enabled?quoteFor(complexityOf(prompt,sourceSize(game?.config)),funds,true):undefined
+  const large=funds?.enabled?complexQuote(funds,true):undefined
+  const quote=complex?large:auto
   const priced=quote?.have!==undefined
   // Coins left in the price that was already shown for this build.
   const left=record?.coinCap===undefined?undefined:Math.max(0,record.coinCap-(record.coins??0))
@@ -439,6 +444,7 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
         {mode!=='quick'&&planningHints(prompt).map(hint=><p className="cb-warning" key={hint}>{hint}</p>)}
         {mode!=='quick'?<div className="cb-estimate">
           <p>{mode==='professional'?'Review the plan before building.':'You can close the tab. Find your progress in Recent builds.'}{game?' New versions extend your private draft.':''}</p>
+          {auto&&large&&!!prompt.trim()&&<SizeChoice auto={auto} complex={large} chosen={complex} choose={chooseComplex} editing={!!game}/>}
           {quote&&!!prompt.trim()&&<CoinQuote quote={quote} editing={!!game} getCoins={getCoins}/>}
           <small>{mode==='professional'?'The plan can show that a larger model fits better. You see its price before you approve the build. ':
             'Studio may try up to 3 automatic rebuilds per step, sometimes in smaller parts. '}{priced?'Automatic repairs, rebuilds and checks are included.':'We track the cost of repairs, rebuilds and checks.'}</small>
@@ -448,7 +454,7 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
           {!advanced&&!quickTooLong&&<button className="outline" disabled={!include} onClick={()=>onQuick(prompt)}>Quick Build in chat</button>}
           <button className="primary" disabled={!include||prompt.length>MAX_CLOUD_BRIEF||(mode==='quick'?quickTooLong:!prompt.trim()||!!active||!!quote&&!quote.tier)}
             onClick={()=>mode==='quick'?onQuick(prompt):void act('start',{mode,prompt,format:dimension,engine:selected,projectId,version,chatThread,chatCursor,
-              ...(priced&&quote?.tier?{coins:gameCeiling(quote.tier)}:{}),...(picker==='auto'?{autoRoute:true}:{})})}>
+              ...(complex?{size:'complex'}:{}),...(priced&&quote?.tier?{coins:gameCeiling(quote.tier)}:{}),...(picker==='auto'?{autoRoute:true}:{})})}>
             {mode==='quick'?'Return to chat':mode==='professional'?'Create design':'Start cloud build'}<ArrowRight aria-hidden="true"/>
           </button>
         </div>

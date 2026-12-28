@@ -25,6 +25,7 @@ import {shareCard} from './shareCards'
 import {collectionOwner} from '../../src/creatorBrowse'
 import { isRunnerConfig } from '../../src/game/engine'
 import { PreviewError } from '../openai'
+import {asksComplex} from '../../src/modelTiers'
 import type {PlaytestReport} from '../../src/creative/playtest'
 import {beginGoogle,finishGoogle,type Providers} from './providers'
 import {deployment,type Deployment,type DeploymentEnv} from './deployment'
@@ -639,7 +640,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
       if(e instanceof PreviewError)return preview({error:e.message},e.status)
       throw e
     }
-    const {prompt,projectId,version,mode,dimension,format}=input
+    const {prompt,projectId,version,mode,dimension,format,size}=input
     let chat=input.chat
     if(chat&&typeof chat==='object'&&!Array.isArray(chat)&&'action' in chat&&chat.action==='discuss'){
       const {search,...rest}=chat as Record<string,unknown>
@@ -648,6 +649,8 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
     }
     if(format!==undefined&&(dimension!=='creative'||(format!=='2d'&&format!=='3d'&&format!=='fps'&&format!=='arena')))
       return preview({error:'Choose a supported Creative format.'},400)
+    if(size!==undefined&&(!asksComplex(size)||dimension!=='creative'||format==='arena'||(input.chat as {action?:unknown}|undefined)?.action!=='build'))
+      return preview({error:'Choose a complex build only for a new Creative version.'},400)
     const editing=projectId!==undefined || version!==undefined
     if (dimension==='creative' ? !chat : dimension!==undefined && (editing || (!chat && mode!=='world') || (dimension!=='3d' && dimension!=='2d')))
       return preview({error:'Choose a supported game mode for a new conversation.'},400)
@@ -655,7 +658,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
       mode!==(chat.action==='build'?'world':undefined)))) {
       return preview({error:'Invalid Studio conversation.'},400)
     }
-    if (Object.keys(input).length!==1+(chat?1:0)+(dimension?1:0)+(format?1:0)+(editing?2:mode==='world'?1:0) ||
+    if (Object.keys(input).length!==1+(chat?1:0)+(dimension?1:0)+(format?1:0)+(size?1:0)+(editing?2:mode==='world'?1:0) ||
         (editing && (typeof projectId!=='string' ||
       !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(projectId) ||
       typeof version!=='number' || !Number.isSafeInteger(version) || version<1))) {
@@ -663,7 +666,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
     }
     const id=req.headers.get('Idempotency-Key')
     const reserve=await studio('/internal/reserve',{id,projectId,version,mode,chat,
-      ...(dimension==='creative'?{dimension}:{}),
+      ...(dimension==='creative'?{dimension}:{}),...(size?{size}:{}),
       ...(chat?.action==='build' ? editing ? {prompt} : {brief:prompt} : {})})
     if(!reserve.ok)return failure(reserve)
     const reservation=await reserve.json() as {

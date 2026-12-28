@@ -2,6 +2,7 @@ import type {Vector3,PerspectiveCamera} from 'three'
 import {height,width,type DrawCommand} from './api'
 import {gameFont} from './hud'
 import type {HUDBox,HUDLabel} from './hudRows'
+import type {Burst} from './feel'
 
 const overlays=new Set(['rect','circle','text','line','triangle','sprite'])
 const maxMarkers=32
@@ -40,6 +41,23 @@ export function sceneOverlay(camera:PerspectiveCamera,commands:DrawCommand[]){
   // Near anchors pick their slots first. Cache identity includes projected
   // pixels and draw order, so a camera move refreshes even static labels.
   return anchors.sort((a,b)=>a.depth-b.depth).slice(0,maxMarkers).map(a=>a.command).concat(layer)
+}
+
+// A burst keeps the size of the thing that vanished, seen from the camera.
+export function projectBursts(camera:PerspectiveCamera,bursts:Burst[]):Burst[]{
+  if(!bursts.length)return bursts
+  const point=camera.position.clone(),shown:Burst[]=[]
+  camera.updateWorldMatrix(true,false)
+  const lens=height/(2*Math.tan(camera.fov*Math.PI/360))
+  for(const burst of bursts){
+    point.set(burst.x,burst.y,burst.z??0).applyMatrix4(camera.matrixWorldInverse)
+    const depth=-point.z
+    if(!(depth>=camera.near&&depth<=camera.far))continue
+    point.applyMatrix4(camera.projectionMatrix)
+    if(Math.abs(point.x)>1||Math.abs(point.y)>1)continue
+    shown.push({...burst,x:(1+point.x)*width/2,y:(1-point.y)*height/2,size:burst.size*lens/depth})
+  }
+  return shown
 }
 
 // Ordinary HUD text is laid out first. Markers can use one of five nearby

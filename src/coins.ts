@@ -48,7 +48,9 @@ export type CoinStatus={
 }
 
 /** What a build will use, known before it starts. The server repeats the same choice. */
-export type Quote={wanted:Tier;tier?:Tier;most:number;start:number;have?:number;model:(tier:Tier)=>string}
+export type Quote={wanted:Tier;tier?:Tier;most:number;start:number;have?:number;model:(tier:Tier)=>string;
+  /** The creator asked for a complex build, whatever the idea needs. */
+  chosen?:boolean}
 type Funds={coins?:number;claude?:boolean;unlimited?:boolean}
 export function quoteFor(wanted:Tier,funds:Funds,whole:boolean):Quote{
   const start=whole?gameStart:buildCeiling
@@ -58,4 +60,10 @@ export function quoteFor(wanted:Tier,funds:Funds,whole:boolean):Quote{
   return {wanted,tier,have,most:whole?gameCeiling(shown):buildCeiling(shown),start:start(tier?wanted:'simple'),
     // OpenAI does all the work until a Claude key is installed.
     model:t=>funds.claude?tierInfo[t].model:'GPT-5.4 mini'}
+}
+/** A complex build that the creator asked for. It never falls back to a smaller model. */
+export function complexQuote(funds:Funds,whole:boolean):Quote{
+  const quote=quoteFor('complex',funds,whole)
+  return {...quote,chosen:true,tier:quote.tier==='complex'?'complex':undefined,
+    most:(whole?gameCeiling:buildCeiling)('complex'),start:(whole?gameStart:buildCeiling)('complex')}
 }

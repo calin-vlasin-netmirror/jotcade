@@ -86,6 +86,16 @@ try{
   await idea.fill('A simple 2D game about a courier who jumps over puddles')
   await quote(p).getByText('Small game · Claude Haiku 5.5 · up to 40 coins').waitFor()
   await snap('home-small')
+  const size=(page,name)=>page.locator('.size-choice').getByRole('radio',{name:new RegExp('^'+name)})
+  await size(p,'Complex game').check()
+  await quote(p).getByText('Complex game · Claude Opus 5.6 · up to 600 coins').waitFor()
+  await snap('home-complex')
+  await phone.page.goto('/')
+  await phone.page.locator('textarea').first().fill('A simple 2D game about a courier who jumps over puddles')
+  await size(phone.page,'Complex game').check()
+  await quote(phone.page).getByText('Complex game · Claude Opus 5.6').waitFor()
+  await phone.page.locator('.size-choice').scrollIntoViewIfNeeded()
+  await snap('home-complex-phone',phone.page)
 
   phase='sizes in the Studio'
   await p.goto('/studio/new')
@@ -100,6 +110,13 @@ try{
   }
   await p.getByText('You have 400, enough for the first playable version.').waitFor()
   await snap('studio-large')
+  await composer().fill('Build this game. '+sizes[0][0])
+  await quote(p).getByText(sizes[0][1]).waitFor()
+  await size(p,'Complex game').check()
+  await quote(p).getByText('Complex game · Claude Opus 5.6 · up to 600 coins').waitFor()
+  await snap('studio-complex')
+  await size(p,'Auto').check()
+  await quote(p).getByText(sizes[0][1]).waitFor()
 
   await sql('UPDATE ai_policy SET daily=5000000,monthly=60000000 WHERE id=1')
 
@@ -125,6 +142,9 @@ try{
   await composer().fill('Build this game. '+sizes[2][0])
   await quote(p).getByText('Claude Opus 5.6 suits this idea better and needs 340 coins to start.').waitFor()
   await snap('studio-smaller')
+  await size(p,'Complex game').check()
+  await quote(p).getByText('Needs 340 coins to start. You have 60.').waitFor()
+  await snap('studio-complex-short')
 
   phase='not enough coins'
   await setBalance(12)

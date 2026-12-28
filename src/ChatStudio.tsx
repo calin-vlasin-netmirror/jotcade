@@ -6,8 +6,9 @@ import {planningHints} from './director/architecture'
 import {remapControls} from './director/editScope'
 import {keyboardHint} from './creative/free/keyboard'
 import {MAX_CLOUD_BRIEF} from './director/types'
-import {ceilings,coins as amount,gameCeiling,quoteFor} from './coins'
+import {ceilings,coins as amount,complexQuote,gameCeiling,quoteFor} from './coins'
 import {CoinQuote} from './CoinQuote'
+import {SizeChoice} from './SizeChoice'
 import {complexityOf,modelName,requestText,sourceSize} from './modelTiers'
 import {conversationBrief,needsChoiceReview,studioIntent,needsPlan,asksForReview,seeds,freeAlternative,repairHint} from './studioFlow'
 import type {BuildRecord} from './director/jobs'
@@ -441,6 +442,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const [cloudOpen,setCloudOpen]=useState<'guided'|'advanced'|'status'>()
   const [quickBuild,setQuickBuild]=useState(false)
   const [startingCloud,setStartingCloud]=useState(false)
+  // Back to automatic after each build, so a higher price is always a fresh choice.
+  const [complex,setComplex]=useState(false)
   const [previewOccupied,setPreviewOccupied]=useState(false)
   const [acceptedPreview,setAcceptedPreview]=useState<{jobId:string;version:number}>()
   const [filesOpen,setFilesOpen]=useState(false)
@@ -533,7 +536,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   // Size, model and price of the build that the main button starts.
   const wanted=useMemo(()=>complexityOf(guided?combinedBrief.text:requestText(text||(game?'Apply the changes we just discussed.':'Build the game we just planned.'),messages),
     sourceSize(game?.config)),[guided,combinedBrief.text,text,game,messages])
-  const quote=balance&&(guided||creative)&&!instant&&!shortcut?quoteFor(wanted,balance,guided):undefined
+  const priced=balance&&(guided||creative)&&!instant&&!shortcut?{auto:quoteFor(wanted,balance,guided),large:complexQuote(balance,guided)}:undefined
+  const quote=complex&&!search?priced?.large:priced?.auto
   const flatPrice=quote||instant||shortcut?0:game?current?ceilings.worldEdit:ceilings.runnerChat:ceilings.world
   const affordsBuild=wallet===undefined?!!balance?.personalRemaining:quote?!!quote.tier:wallet>=flatPrice
   const directBuild=guided&&intent!=='chat'&&!error&&(!!balance?.unlimited||wallet!==undefined&&affordsBuild)&&!recovered&&!combinedBrief.omitted&&
@@ -783,6 +787,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     setRecovered(false)
     const repair=action==='build' && !environmentRequest && !teamBrief ? retry : undefined
     const combined=action==='build' && !repair && search && !environmentRequest && !teamBrief
+    const large=action==='build'&&complex&&!environmentRequest&&!teamBrief&&!search
     pending.current=true
     // A tool request takes over the composer. Keep an unsent message restorable,
     // unless the tool already used it as its own description.
@@ -799,7 +804,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       const autoArena=!game && !recommended && format==='auto' && (dimension==='auto'||dimension==='creative') &&
         (arenaPrompt(request) || (planned && messages.some(m=>m.role==='user' && arenaPrompt(m.text))))
       let result=await postTurn(thread,cursor,combined?'discuss':action,request,game,repair||autoArena?'creative':engine,
-        repair?.format??(autoArena?'arena':pick),environmentRequest||teamBrief?false:search ? true : searchOverride,repair)
+        repair?.format??(autoArena?'arena':pick),environmentRequest||teamBrief?false:search ? true : searchOverride,repair,large)
       setSearchOverride(undefined)
       setResume(undefined)
       if (combined) {
@@ -834,6 +839,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       setCursor(result.cursor)
       receive(result.balance);setUsed(result.used)
       setPrompt('')
+      if(large)setComplex(false)
       setBrief(undefined)
       setSending('')
       if (action!=='build' && !phone) requestAnimationFrame(()=>input.current?.focus({preventScroll:true}))
@@ -1063,6 +1069,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     try{
       const {build}=await api<{build:BuildRecord}>('/api/builds',{
         action:'start',mode:'autonomous',prompt:combinedBrief.text,chatThread:thread,chatCursor:cursor,
+        ...(quote?.chosen?{size:'complex'}:{}),
         // The server refuses a higher price than the one shown.
         ...(wallet!==undefined&&quote?.tier?{coins:gameCeiling(quote.tier)}:{}),
         ...(game?{projectId:game.id,version:game.version}:{}),
@@ -1072,7 +1079,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           ?{autoRoute:true,format:'auto',engine:'creative'}
           :{format:native?nativeDimension(native):cloudType,engine:native??'creative'}),
       })
-      if(!leaving.current)trackCloud(build,true)
+      if(!leaving.current){trackCloud(build,true);setComplex(false)}
     }catch(reason){
       // A lost response may still have started a paid job. Never POST again automatically.
       if(!leaving.current){setError(errorText(reason)+' Check My builds before trying again.');setCloudActive(true);setTab('chat')}
@@ -1279,8 +1286,9 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
                 'Send to discuss or choose '+buildLabel+' to try it.'}</p>}
           {planned && !guided && !error && !working && !search && <p className="action-hint">{buildLabel} will use your conversation.
             {cloudEligible&&!!combinedBrief.text&&<button type="button" className="keep-brief" onClick={()=>openCloud('guided')}>Review brief</button>}</p>}
-          {quote&&(!!text||planned)&&!askFirst&&!unresolvedChoice&&(wallet!==undefined||guided||intent!=='chat')&&
-            <CoinQuote quote={quote} editing={!!game} getCoins={wallet===undefined?undefined:()=>setWalletOpen(true)}/>}
+          {priced&&quote&&(!!text||planned)&&!askFirst&&!unresolvedChoice&&(wallet!==undefined||guided||intent!=='chat')&&<>
+            {!search&&!retry&&<SizeChoice auto={priced.auto} complex={priced.large} chosen={complex} choose={setComplex} disabled={!!busy||startingCloud} editing={!!game}/>}
+            <CoinQuote quote={quote} editing={!!game} getCoins={wallet===undefined?undefined:()=>setWalletOpen(true)}/></>}
           <div className="chat-buttons" data-search={search} data-intent={askFirst?'chat':guided?'review':'build'}>
             <button className={askFirst?'primary':'outline'} aria-describedby={showBuildHint?'build-hint':undefined}
               title="Ask a question or discuss your idea" onClick={()=>void send('discuss')} disabled={!canSend}>
@@ -1361,7 +1369,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       <CoinWallet modal={()=>{setWalletOpen(false);setRefresh(value=>value+1)}}/></Suspense>}
     {cloudOpen&&<Suspense fallback={<p role="status">Loading build modes…</p>}>
       <CloudStudio funds={balance} getCoins={wallet===undefined?undefined:()=>{setCloudOpen(undefined);setWalletOpen(true)}} game={game} chatThread={thread} chatCursor={cursor} allowAuto={dimension==='auto'} idea={combinedBrief.text} context={combinedBrief} quickLimit={quickLimit}
-        guided={cloudOpen==='guided'} initial={cloudOpen==='status'?cloudJob:undefined} track={trackCloud}
+        guided={cloudOpen==='guided'} complex={complex} initial={cloudOpen==='status'?cloudJob:undefined} track={trackCloud}
         close={()=>setCloudOpen(undefined)} onChange={setCloudActive}
         format={cloudType==='fps'||cloudType==='arena'?nativeDimension(cloudType):cloudType} engine={native}
         onQuick={brief=>{setQuickBuild(true);choosePrompt(brief);setCloudOpen(undefined);input.current?.focus()}}/>

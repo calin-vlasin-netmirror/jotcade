@@ -28,7 +28,7 @@ function renderer(){
     return {data}
   })
   vi.stubGlobal('document',{createElement:()=>({getContext:()=>({getImageData})})})
-  vi.mocked(freeRenderer).mockReturnValue({resize(){},draw(value){frame=value},dispose})
+  vi.mocked(freeRenderer).mockReturnValue({resize(){},draw(value){frame=value;return ''},dispose})
   return {dispose,getImageData}
 }
 afterEach(()=>{vi.unstubAllGlobals();vi.clearAllMocks()})

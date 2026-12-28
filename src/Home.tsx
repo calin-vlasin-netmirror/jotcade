@@ -10,8 +10,9 @@ import {GameLibrary} from './GameLibrary'
 import {FormatStrip} from './kits/FormatStrip'
 import {catalogPath} from './creatorBrowse'
 import {homeBuild,openStudio} from './studioHandoff'
-import {coins,gameCeiling,gameStart,quoteFor} from './coins'
+import {coins,complexQuote,gameCeiling,gameStart,quoteFor} from './coins'
 import {CoinQuote} from './CoinQuote'
+import {SizeChoice} from './SizeChoice'
 import {complexityOf} from './modelTiers'
 import {noticeHandles} from './director/BuildNotice'
 import type {BuildRecord} from './director/jobs'
@@ -203,7 +204,10 @@ export function Home({ explore }: { explore: boolean }) {
     return ()=>{active=false}
   },[owner,explore])
   const build=developer&&owner&&!startError&&!started&&homeBuild(idea,engine)
-  const quote=build&&funds?quoteFor(complexityOf(idea),funds,true):undefined
+  const [complex,setComplex]=useState(false)
+  const auto=build&&funds?quoteFor(complexityOf(idea),funds,true):undefined
+  const large=build&&funds?complexQuote(funds,true):undefined
+  const quote=complex?large:auto
   async function start(){
     if(!build||!owner||submitting.current)return
     const thread=crypto.randomUUID()
@@ -214,9 +218,10 @@ export function Home({ explore }: { explore: boolean }) {
     submitting.current=true
     setStarting(true)
     try{
-      const result=await api<{build:BuildRecord}>('/api/builds',{...build,chatThread:thread,chatCursor:0,
+      const result=await api<{build:BuildRecord}>('/api/builds',{...build,chatThread:thread,chatCursor:0,...(complex?{size:'complex'}:{}),
         ...(quote?.have!==undefined&&quote.tier?{coins:gameCeiling(quote.tier)}:{})})
       handles.save(result.build.id,true)
+      setComplex(false)
       const href='/studio#thread='+thread+'&preview=1'
       if(!document.hidden){location.assign(href);return}
       setStarted(href)
@@ -355,6 +360,7 @@ export function Home({ explore }: { explore: boolean }) {
                 title={build?'Enter to build · Ctrl or ⌘ + Enter to review in Studio':hosted?'Enter to review · Ctrl or ⌘ + Enter for Studio':undefined}>
                 <Sparkles/>{starting?'Starting…':started?'View build':build?'Build game':developer&&idea.trim()?'Open in Studio':'Create game'}</button>
             </div>
+            {auto&&large&&<SizeChoice auto={auto} complex={large} chosen={complex} choose={setComplex} disabled={starting}/>}
             {build&&<div id="home-cost">{quote&&<CoinQuote quote={quote}/>}
               <small>{quote?.have===undefined?'AI Developer · Multiple paid requests. Tests and repairs run in the background.':'Tests and repairs are included and run in the background.'}</small></div>}
           </form>

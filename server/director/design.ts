@@ -28,6 +28,8 @@ export type DesignInput = {
   autoRoute?:boolean
   /** Server-owned. A creator has not signed off on this plan. */
   inferredPlan?:boolean
+  /** The creator asked for a complex game and accepted its price. */
+  rich?:boolean
   format?:GameDesign['format']|'auto'
   base?:WorldSpec
   memory?:DesignMemory
@@ -98,9 +100,9 @@ function mechanicSchema(){
 }
 type PlanOptions={
   count?:number;engine?:DedicatedEngine;format?:GameDesign['format'];course?:boolean
-  natives?:DedicatedEngine[];mechanics?:boolean;sources?:string[]
+  natives?:DedicatedEngine[];mechanics?:boolean;sources?:string[];rich?:boolean
 }
-function planSchema({count,engine,format,course,natives=[],mechanics,sources}:PlanOptions){
+function planSchema({count,engine,format,course,natives=[],mechanics,sources,rich}:PlanOptions){
   const sourceId=sources&&{type:'integer',minimum:1,maximum:sources.length}
   const automatic=!!sources&&!engine
   return record({
@@ -120,7 +122,7 @@ function planSchema({count,engine,format,course,natives=[],mechanics,sources}:Pl
     roles:list(record({role:choice(directorRoles),brief:prose(300)}),directorRoles.length),
     steps:list(record({title:prose(90),prompt:prose(900),acceptance:prose(300),
       ...(engine?{}:{proofs:list(proofSchema,2,0)}),
-      check:choice(engine?[nativeGate(engine)]:stageChecks),roles:list(choice(directorRoles),directorRoles.length)}),count??(automatic?2:MAX_BUILD_STEPS),count??1),
+      check:choice(engine?[nativeGate(engine)]:stageChecks),roles:list(choice(directorRoles),directorRoles.length)}),count??(automatic?rich?3:2:MAX_BUILD_STEPS),count??1),
   })
 }
 
@@ -195,6 +197,13 @@ const automaticDirection=[
   'If audio is unspecified say optional in the creator language. Never make unrequested audio, art details, UI, points, timing or key bindings part of acceptance or proofs.',
   'Classify outcome by the creator intent in any language BEFORE estimating difficulty. This overrides all earlier short-test guidance for unattended builds. Default to finite for games, competitions and puzzles, including implicit success such as fitting every piece, beating a rival, reaching a destination, matching a target, surviving a fixed duration or succeeding within limited attempts. The final check MUST be win even if solving is hard, long or uncertain. Give one proof of the actual player action and require full success from an ordinary unsolved start. Preserve real challenge, counts, deadlines and prerequisites. Never simplify a request for a replay.',
   'Use openEnded with controls only for genuine free play, endless survival, high score chasing or an interaction without a completion target. Use passive with play only for an explicitly noninteractive experience. Use presentation with play only for presentation-only edits to an existing project. For other edits prove the requested change without adding a new ending. Use control any for an unspecified binding. Never assume a hazard causes idle defeat unless that follows from the requested gameplay. Preserve all creator checks.',
+].join('\n')
+
+// The creator chose the larger build by hand and saw its price. A short idea
+// is then an invitation to design, not a limit on the amount of work.
+const richDirection=[
+  'The creator chose a COMPLEX build. Plan a deep game even when the request is short: at least three systems that feed each other, two different kinds of challenge, a difficulty curve with a climax, meaningful choices during play and one signature mechanic that is unusual for the genre.',
+  'Every explicit request still has priority. Additions must fit its theme, camera, controls and exclusions. Start with a complete, playable core in step one. Use the later steps for the systems that build on it, never for polish alone.',
 ].join('\n')
 
 const mechanicDirection=(automatic:boolean,recovery=false)=>[
@@ -302,22 +311,23 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
     throw new PreviewError(400,'Plan up to eight build steps at a time. More levels can be included in a single step.')
   const normalized=prompt.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ')
   const fresh=!base&&!prior&&!revision&&!checks.tests.length&&(!requested||requested===1)
-  const chooseAssembly=fresh&&format!=='3d'&&!courseConflict(normalized)
+  // A compact ready-made course is the opposite of the complex game that was ordered.
+  const chooseAssembly=fresh&&!input.rich&&format!=='3d'&&!courseConflict(normalized)
   const integrated=chooseAssembly&&!input.directorBrief&&coupledChase(normalized)
   const automatic=!!(input.inferredPlan||input.autoRoute)&&!prior&&!revision
   const sources=automatic?planningSources(prompt):undefined
   const mechanics=automatic&&!base||!!prior?.mechanics
-  const {engines:natives,suggested}=input.autoRoute===true&&fresh&&!format&&!input.directorBrief&&!integrated?
+  const {engines:natives,suggested}=input.autoRoute===true&&fresh&&!input.rich&&!format&&!input.directorBrief&&!integrated?
     nativeOptions(normalized):{engines:[],suggested:undefined}
   const count=integrated?1:requested
   const body=structuredBody({
-    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,natives,sources,mechanics}),
+    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,natives,sources,mechanics,rich:input.rich}),
     // 40 KiB input and 4,000 output tokens still fit the plan reservation.
     maxOutput:mechanics?4000:count&&count<=4?2600:3600,
     instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+nativeGuide(natives)+
       (base?'\n'+editPlanGuide+'\n'+(editGuidance(prompt)??'Plan only the requested changes to the current game. Keep the existing game title, goals, controls and all unrelated features.'):'')+
       (base&&displayAddition(prompt)?'\nThis is a presentation-only HUD addition. Use outcome presentation and check play. Verify the label visually. No new objectives or simulated actions.':'')+
-      (automatic?'\n'+automaticDirection:'')+(mechanics?'\n'+mechanicDirection(automatic):''),
+      (automatic?'\n'+automaticDirection:'')+(input.rich?'\n'+richDirection:'')+(mechanics?'\n'+mechanicDirection(automatic):''),
     input:JSON.stringify({request:prompt,sourceStarts:sources&&sourceStarts(sources),format,exactBuildCount:count,suggestedAssembly:integrated?'lanePursuit':suggested,directorBrief:input.directorBrief,current:projectInventory(base),memory,prior,revision,creatorChecks:checks.tests}),
   })
   if(new TextEncoder().encode(body).length>40*1024)

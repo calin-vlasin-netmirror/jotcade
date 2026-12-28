@@ -36,7 +36,7 @@ import {creatorRefundAction,recordRefund} from './connectRefunds'
 import {coinMode,credits,settleOrder,studioOrder,setCreditMode} from './studioCredits'
 import {balance as wallet,coinStatus,tryCoins} from './coins'
 import {affordable,buildCeiling,coins} from '../../src/coins'
-import {complexityOf,requestText,sourceSize,type Tier} from '../../src/modelTiers'
+import {asksComplex,complexityOf,requestText,sourceSize,type Tier} from '../../src/modelTiers'
 import {checkoutMode,type PlanEnv} from './planCheckout'
 import {initReviewRounds,handleReviews} from './reviewRounds'
 import {initGameIssues} from './gameIssues'
@@ -420,9 +420,11 @@ export class StudioStore {
         // Only the ledger chooses the model. The site worker forwards the choice.
         let tier:Tier|undefined
         if(!productionBuild&&operation==='creative'){
-          const wanted=complexityOf(requestText(String(body.brief??body.prompt??''),context?.history),sourceSize(base?.config))
+          const chosen=asksComplex(body.size)
+          const wanted=chosen?'complex':complexityOf(requestText(String(body.brief??body.prompt??''),context?.history),sourceSize(base?.config))
           const have=coinMode(db)&&!unlimited?wallet(db,username,now):Infinity
           tier=affordable(wanted,have,buildCeiling)
+          if(chosen&&tier!=='complex')return fail('A complex build needs up to '+coins(buildCeiling('complex'))+' and you have '+coins(have)+'. Get coins or choose Auto.',402)
           if(!tier)return fail('This build needs up to '+coins(buildCeiling('simple'))+' and you have '+coins(have)+'. Get coins to continue.',402)
         }
         const check=reserve(db,username,body.id,allowance,now,operation,unlimited,false,tier&&{tier,background:false})

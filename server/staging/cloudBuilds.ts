@@ -21,7 +21,7 @@ import {jobWindow,policy,refund,reserve,settle,type SizedJob} from './usage'
 import {balance} from './coins'
 import {coinMode} from './studioCredits'
 import {affordable,buildCeiling,coins,gameCeiling,gameStart,planCeiling} from '../../src/coins'
-import {complexityOf,higher,nextTier,planComplexity,sourceSize} from '../../src/modelTiers'
+import {asksComplex,complexityOf,higher,nextTier,planComplexity,sourceSize} from '../../src/modelTiers'
 import {userLimit} from './admin'
 import {pruneChangedRecoveries} from './buildRecovery'
 import {checkBuildChat,commitBuildChat,initBuildThreads,linkBuildChat,ownsBuildThread} from './buildThreads'
@@ -174,18 +174,21 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     if(active(db,owner))return fail('You already have a cloud build running. Open it in Recent builds.',409)
     const chatThread=checkBuildChat(db,owner,body)
     if(chatThread instanceof Response)return chatThread
-    const wantedTier=complexityOf(prompt,sourceSize(base?.config))
+    if(body.size!==undefined&&!asksComplex(body.size))return fail('Choose Auto or a complex build.')
+    const rich=asksComplex(body.size)
+    const wantedTier=rich?'complex':complexityOf(prompt,sourceSize(base?.config))
     let tier=wantedTier
     const wallet=coinMode(db)&&!unlimited
     if(wallet){
       const have=balance(db,owner,now),fits=affordable(wantedTier,have,gameStart)
+      if(rich&&fits!=='complex')return fail('A complex build needs '+coins(gameStart('complex'))+' to start and you have '+coins(have)+'. Get coins or choose Auto.',402)
       if(!fits)return fail('A new build needs '+coins(gameStart('simple'))+' and you have '+coins(have)+'. Get coins to continue.',402)
       tier=fits
       // Never start at a higher price than the one on the button.
       if(body.coins!==undefined&&(typeof body.coins!=='number'||gameCeiling(tier)>body.coins))
         return fail('The price changed. Check it and start again.',409)
     }
-    const job:Job={tier,...(wantedTier===tier?{}:{wantedTier}),...(wallet?{coins:0,coinCap:gameCeiling(tier)}:{}),id:crypto.randomUUID(),seq:0,mode,status:'running',phase:'design',chatThread,
+    const job:Job={tier,...(rich?{rich}:{}),...(wantedTier===tier?{}:{wantedTier}),...(wallet?{coins:0,coinCap:gameCeiling(tier)}:{}),id:crypto.randomUUID(),seq:0,mode,status:'running',phase:'design',chatThread,
       prompt:prompt.trim(),engine,index:0,inferredPlan:mode==='autonomous',
       autoRoute:!base&&!engine&&format==='auto'&&mode==='autonomous'&&(requested===undefined||body.autoRoute===true),
       format:dimension??(base&&'creative' in base.config?base.config.creative?.format:undefined)??format as Job['format'],
@@ -390,7 +393,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     db.exec('UPDATE cloud_builds SET due=? WHERE id=? AND owner=?',now+5000,job.id,owner)
     return
   }
-  const task:CloudTask={kind,tier:kind==='review'?undefined:tier,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
+  const task:CloudTask={kind,tier:kind==='review'?undefined:tier,rich:job.rich,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
     directionPrior:job.directionFix?original?.creative:undefined,
     editBase:kind==='verify'&&job.editSourceVersion?original:undefined,
     previewEdit:kind==='build'&&!!job.editing&&job.mode==='autonomous'&&!!job.inferredPlan&&!job.engine&&

@@ -9,13 +9,15 @@ type Route={model:string;effort:Effort;
   /** Room for reasoning, on top of the answer. It is billed as output. */
   thinking:number
   /** Larger models write more slowly. Multiplies each deadline. */
-  patience:number}
+  patience:number
+  /** Complex games get room for more code than the shared limits allow. */
+  room?:number}
 const routes:Record<Tier,{background:Route;live:Route}>={
   simple:{background:{model:tierInfo.simple.id,effort:'medium',thinking:6000,patience:1},
     live:{model:tierInfo.simple.id,effort:'low',thinking:3000,patience:1}},
   medium:{background:{model:tierInfo.medium.id,effort:'medium',thinking:8000,patience:1.7},
     live:{model:tierInfo.medium.id,effort:'low',thinking:4000,patience:1.5}},
-  complex:{background:{model:tierInfo.complex.id,effort:'medium',thinking:10000,patience:2.4},
+  complex:{background:{model:tierInfo.complex.id,effort:'medium',thinking:10000,patience:3.2,room:1.6},
     live:{model:tierInfo.complex.id,effort:'low',thinking:4000,patience:1.5}},
 }
 /** How long the longest build chain may run, for the ledger and the browser. */
@@ -24,6 +26,9 @@ export const routePatience=(tier:Tier,background:boolean)=>routes[tier][backgrou
 // Claude counts about 30% more tokens than the output limits were tuned for.
 // Convert both ways, so every shared limit keeps meaning the same amount of code.
 const density=1.3
+// The prompts name their own limits in the tokens those limits were tuned for.
+const scaleLimits=(text:string,scale:number)=>text.replace(/\b(Stay (?:below|under)|Target) (\d{3,5})( output)? tokens/g,
+  (_,lead,n,kind='')=>lead+' '+Math.floor(Number(n)*scale)+kind+' tokens')
 const haikuLong=100_000
 
 type Body={instructions:string;input:unknown;max_output_tokens:number;model:string
@@ -45,6 +50,7 @@ export const allowTime=(send:typeof fetch,ms:number)=>Math.round(ms*(connected.g
 /** Wrap a transport. Every structured request made with it goes to the tier's model. */
 export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boolean):typeof fetch{
   const route=routes[tier][background?'background':'live']
+  const scale=density*(route.room??1)
   const spent=new Map<string,ModelUsage>()
   let available=true
   const add=({model,inputTokens,cachedTokens,cacheWriteTokens,outputTokens}:ModelUsage)=>{
@@ -66,10 +72,10 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
     try{
       const stream=client.beta.messages.stream({
         model:route.model,
-        max_tokens:Math.ceil(body.max_output_tokens*density)+route.thinking,
+        max_tokens:Math.ceil(body.max_output_tokens*scale)+route.thinking,
         // No cache markers: instructions and schema change between the passes of
         // a build, so a cache write would cost more than it saves.
-        system:body.instructions,
+        system:scaleLimits(body.instructions,scale),
         messages:[{role:'user',content:body.input}],
         output_config:{effort:route.effort,format:{type:'json_schema',
           schema:transformJSONSchema(body.text.format.schema as Parameters<typeof transformJSONSchema>[0]) as Record<string,unknown>}},
@@ -107,7 +113,7 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
       input+=prompt;cached+=read;output+=entry.output_tokens
     }
     const answer=Math.max(0,output-(usage.output_tokens_details?.thinking_tokens??0))
-    onUsage?.({inputTokens:input,cachedTokens:cached,outputTokens:Math.ceil(answer/density)})
+    onUsage?.({inputTokens:input,cachedTokens:cached,outputTokens:Math.ceil(answer/scale)})
   }
   connected.set(transport,{patience:route.patience,ask,usage:()=>[...spent.values()],
     other:(body,onUsage)=>{

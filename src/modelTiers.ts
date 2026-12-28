@@ -66,6 +66,9 @@ export function complexityOf(prompt:string,sourceBytes=0):Tier{
   return score>=5?'complex':score>=2?'medium':'simple'
 }
 
+/** The only size a creator can ask for by hand. Everything else is measured. */
+export const asksComplex=(size:unknown):size is 'complex'=>size==='complex'
+
 /** Size of the code that an edit has to fit into. Zero for a new game. */
 export function sourceSize(config:unknown){
   const creative=(config as {creative?:{scripts?:unknown}}|null|undefined)?.creative

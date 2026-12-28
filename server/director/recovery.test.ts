@@ -46,7 +46,7 @@ test('only the broken system can change during a located syntax repair',async()=
   expect(s.payload(1).repair.scope).toContain('only the update of system finish')
   expect(built.repaired).toBe(true)
   const p=built.config.creative!
-  expect(p.scripts[2].source).toBe(game.draw[0])
+  expect(p.scripts[2].source).toBe(game.draw[0]+'\n// @jotcade-light-v1 day')
   expect(readComposition(p)?.systems).toEqual(game.composition.systems)
   expect(readComposition(p)?.tests.map(t=>t.actions)).toEqual(['wait','a'])
   expect(s.record).toHaveBeenCalledExactlyOnceWith({inputTokens:270,outputTokens:120,cachedTokens:0})
