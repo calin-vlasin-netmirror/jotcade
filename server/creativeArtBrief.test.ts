@@ -58,7 +58,7 @@ test('a 3D view resolves unchanged init against the saved files and uses actual 
   expect(artist(JSON.stringify(wire),{...logic,format:'3d',init:['s.invalid=;']}).input.drawingFields).toBeUndefined()
 })
 
-test.each(['Playtest prompt mismatch. appearance','draw.js: Unexpected token (1:1)'])(
+test.each(['Playtest prompt mismatch. appearance','Playtest prompt mismatch. equipment motion','draw.js: Unexpected token (1:1)'])(
   'a drawing correction keeps the creator request and frozen gameplay for %s',reason=>{
     const rejectedPatch={...logic,draw:['bad()']}
     const focus=isolateRepair(rejectedPatch,reason,true)!

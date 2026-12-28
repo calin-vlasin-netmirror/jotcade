@@ -9,6 +9,7 @@ import {Player} from './Player'
 import {worldGame,type Game} from './catalog'
 import {loadArtwork} from './loadArtwork'
 import {comparePlayfield} from './qaResponse'
+import {animationFrames,type AnimationProbe} from './qaAnimation'
 import type {ResponseProbe} from './director/jobs'
 import './qaPlayer.css'
 
@@ -18,6 +19,7 @@ declare global {
     mountJotcadeTest:(candidate:Candidate)=>Promise<void>
     jotcadeFrame:typeof frame
     jotcadeResponse?:(probe:ResponseProbe)=>ReturnType<typeof comparePlayfield>
+    jotcadeAnimation?:(probe:AnimationProbe)=>ReturnType<typeof animationFrames>
   }
 }
 
@@ -61,7 +63,10 @@ window.mountJotcadeTest=async({title,description,config,art,artwork,kit})=>{
   const loaded=artwork?await loadArtwork(artwork):undefined
   if(artwork&&loaded&&Object.keys(artwork).some(slot=>!Object.hasOwn(loaded,slot)))throw new Error('A required artwork asset could not be loaded.')
   const project=spec?.creative
-  if(project?.format)window.jotcadeResponse=probe=>comparePlayfield(project,probe,loaded)
+  if(project?.format){
+    window.jotcadeResponse=probe=>comparePlayfield(project,probe,loaded)
+    window.jotcadeAnimation=probe=>animationFrames(project,probe,loaded)
+  }
   if(spec?.arena||spec?.creative&&!spec.creative.format)startFromMenu()
   const game:Game={title,description,config,art,artwork,kit,slug:'studio-preview',preview:true}
   createRoot(document.getElementById('root')!).render(<Preview game={game}/>)

@@ -111,7 +111,7 @@ export function isolateRepair(candidate:Patch,reason:string,components=false):Fo
   const filename=/^(init|draw|update)\.js: (?:Unexpected token|Unterminated|Invalid number|Identifier .* has already been declared)/.exec(reason)?.[1]
   const file=filename??(/^(?:An opaque rectangle|Draw a visible|Draw one backdrop)/.test(reason)?'draw':undefined)
   if(!file&&components){
-    const part=/^Playtest prompt mismatch\. appearance$|^draw\.js: |^Supply the complete draw file/.test(reason)?'view':
+    const part=/^Playtest prompt mismatch\. (?:appearance|equipment motion)$|^draw\.js: |^Supply the complete draw file/.test(reason)?'view':
       /^Check title/.test(reason)?'metadata':
       /^(?:Playtest (?:behavior|requirement) mismatch\.|Playtest prompt mismatch\. (?:trigger|points|input|ending|sound)$|Composition: |(?:init|update)\.js: |Game ends )/.test(reason)?'rules':undefined
     if(!part)return

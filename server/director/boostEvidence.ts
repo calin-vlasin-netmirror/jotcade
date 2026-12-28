@@ -7,7 +7,8 @@ import type {CreativeProject} from '../../src/creative/types'
 // separate from the speed check. An extra shape alone proves no animation.
 type Frame={tick:number;added:{kind:string;size:number[];rotation:number[]}[]}
 type Evidence={status:'measured'|'inconclusive'|'failed';evidence:string;frames?:Frame[]}
-export type BehaviorEvidence={boost?:Evidence;winningRoute?:string}
+export type BehaviorEvidence={boost?:Evidence;winningRoute?:string
+  animation?:ReturnType<typeof import('./animationEvidence').animationEvidence>}
 const uncertain=(evidence:string):Evidence=>({status:'inconclusive',evidence})
 const failed=(evidence:string):Evidence=>({status:'failed',evidence})
 const round=(n:number)=>Number(n.toFixed(3))

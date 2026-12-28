@@ -34,6 +34,7 @@ import {buildStage, designGame, repairDiagnostic} from '../director'
 import type {BrowserWorker} from '@cloudflare/puppeteer'
 import type {PlayerAssets} from '../vision/browser'
 import {reviewVisuals} from '../vision'
+import {actionAnimation} from '../vision/animation'
 import type {CloudTask, TaskOutput} from './cloudTasks'
 type QuotaEnv={JOTCADE_ENV?:string;AI_DAILY_REQUESTS?:string;STAGING_TEST_MODE?:string}
 function dailyLimit(env:QuotaEnv){
@@ -247,7 +248,8 @@ export default {
             const game={title:design.title,description:'description' in base?base.description:design.concept,
               config:base,art:art??undefined,artwork:task.appearance?.artwork,kit:task.appearance?.kit}
             const visual=await reviewVisuals({intent,key,send:fetch,onUsage:record,timeoutMs:85000,
-              player:{game,files:task.files,assets:env.QA_ASSETS,binding:env.BROWSER,alternate:task.sampleAgain,responseProbe:task.responseProbe},
+              player:{game,files:task.files,assets:env.QA_ASSETS,binding:env.BROWSER,alternate:task.sampleAgain,responseProbe:task.responseProbe,
+                animationProbe:!engine&&index===design.steps.length-1?actionAnimation(prompt,task.responseProbe,task.sampleAgain):undefined},
               ...(engine?{native:{engine,config:base,alternate:task.sampleAgain}}:{project:world!.creative!}),
               actions:task.sampleAgain?'wait 3;right 12;a;left 6;b;wait 8;c':undefined})
             if(!visual.providerAttempted&&meter==='unknown')record({inputTokens:0,outputTokens:0,cachedTokens:0})

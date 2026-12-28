@@ -36,6 +36,7 @@ function BrowserCheck({step,engine}:{step:Milestone;engine?:DedicatedEngine}){
       <div><dt>Player view</dt><dd>{browser.width} × {browser.height} · {browser.renderer}</dd></div>
       <div><dt>Input tested</dt><dd>{browser.input}</dd></div>
       <div><dt>Sampled ticks</dt><dd>{browser.ticks.join(' · ')}</dd></div>
+      {browser.animation&&<div><dt>Animation vs idle</dt><dd>{browser.animation.observation} · {browser.animation.ticks.length} pairs of frames</dd></div>}
       {browser.response&&<div><dt>Screen change vs idle</dt><dd>{browser.response.pixels.toLocaleString('en-US')} pixels at tick {browser.response.tick}</dd></div>}
       {browserMs!==undefined&&<div><dt>Capture time</dt><dd>{browserMs.toLocaleString('en-US')} ms</dd></div>}
     </dl>

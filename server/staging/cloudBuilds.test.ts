@@ -644,6 +644,30 @@ test('a gameplay repair does not consume the one isolated drawing correction, an
   expect((await stats()).ledger.filter(l=>l.prompt_version==='jotcade_recovery_v1')).toHaveLength(2)
 })
 
+test.each(['absent','wrong action','wrong clock'])('an animation cannot be approved with %s replay evidence',async defect=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',{...start,prompt:'Animate the swing on Space.'})
+  await advance({design})
+  await advance({candidate:original})
+  const animation={actions:defect==='wrong action'?'wait 6;b;wait 13':'wait 6;a;wait 13',
+    ticks:defect==='wrong clock'?[8,13,19]:[7,11,16],observation:'Arms swing back.'}
+  await advance(defect==='absent'?passed:{visual:{...passed.visual,browser:{...receipt,animation}}})
+  expect(await job('status',{id})).toMatchObject({status:'stopped',index:0,error:expect.stringContaining('comparison against idle')})
+})
+
+test('a missing character action gets a visual repair and must pass a new matched replay',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',{...start,prompt:'Animate the swing on Space.'})
+  await advance({design})
+  await advance({candidate:original})
+  await advance({visual:{...rejected.visual,summary:'Arm pose stays fixed.'}})
+  const art=await advance({candidate:repaired})
+  expect(art.task).toMatchObject({kind:'repair',runtimeRepair:false})
+  const animation={actions:'wait 6;a;wait 13',ticks:[7,11,16],observation:'Arms swing back.'}
+  await advance({visual:{...passed.visual,browser:{...receipt,animation}}})
+  expect(await job('status',{id})).toMatchObject({status:'complete',repairs:1,milestones:[{browser:{animation}}]})
+})
+
 test('an uncertain frame triggers one different sample and retains honest history metrics',async()=>{
   const {job,call,advance}=fixture()
   const {id}=await job('start',start)

@@ -3,6 +3,7 @@ import {Buffer} from 'node:buffer'
 import {isModelSlot} from '../../src/artwork'
 import {dedicatedEngine} from '../../src/director/engines'
 import type {BrowserEvidence,ResponseProbe} from '../../src/director/jobs'
+import type {AnimationPair,AnimationProbe} from '../../src/qaAnimation'
 import {inputs} from '../../src/creative/interactions'
 import type {Draft} from '../../src/projects'
 import {expectedRenderer,isBrowserEvidence} from './validation'
@@ -12,8 +13,9 @@ export type PlayerAssets={fetch:(request:Request)=>Promise<Response>}
 export type PlayerRun={
   game:ViewGame; files?:Record<string,string>; alternate?:boolean
   assets:PlayerAssets; binding:BrowserWorker; responseProbe?:ResponseProbe
+  animationProbe?:AnimationProbe
 }
-export type Capture={images:string[];browser:BrowserEvidence;browserMs:number}
+export type Capture={images:string[];browser:BrowserEvidence;browserMs:number;animation?:AnimationPair[]}
 type State={
   ready:boolean;renderer:string;status:string;error?:string;tick:number
   x:number;y:number;width:number;height:number;keys?:number;ammo?:number;z?:number
@@ -143,7 +145,17 @@ export async function playInBrowser(page:Page,run:PlayerRun){
       throw new PlayerError('The browser could not verify the response replay.')
     browser.response=response
   }
-  return {images,browser,browserMs:Date.now()-started}
+  let animation:AnimationPair[]|undefined
+  if(run.animationProbe){
+    const plan=run.animationProbe
+    animation=await page.evaluate((p:AnimationProbe)=>window.jotcadeAnimation?.(p),plan)
+    const jpeg=(s:string)=>typeof s==='string'&&s.length<192*1024&&s.length>500&&
+      s.startsWith('data:image/jpeg;base64,/9j/')&&/^[A-Za-z0-9+/]+={0,2}$/.test(s.slice(23))
+    if(invalid||!Array.isArray(animation)||animation.length!==3||animation.some((pair,i)=>
+      pair?.tick!==plan.ticks[i]||!jpeg(pair.active)||!jpeg(pair.idle)))
+      throw new PlayerError('The browser did not return paired animation frames.')
+  }
+  return {images,browser,browserMs:Date.now()-started,animation}
 }
 
 // Never let a stalled renderer hold a paid ticket beyond its lease. A late

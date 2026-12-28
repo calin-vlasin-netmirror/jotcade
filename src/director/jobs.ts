@@ -3,7 +3,8 @@ export type BuildPhase = 'design'|'build'|'contract'|'verify'|'review'|'repair'
 export type BuildMode = 'professional'|'autonomous'
 export type BuildStatus = 'running'|'ready'|'stopped'|'complete'|'cancelled'
 export type ResponseProbe={actions:string;tick:number}
-export type BrowserEvidence={response?:{tick:number;pixels:number};renderer:string;input:string;ticks:number[];width:number;height:number}
+export type BrowserEvidence={response?:{tick:number;pixels:number};renderer:string;input:string;ticks:number[];width:number;height:number
+  animation?:{ticks:number[];actions:string;observation:string}}
 export type Milestone = {
   /** A regression check confirmed the existing revision, without changing files. */
   verificationOnly?:boolean

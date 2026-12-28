@@ -10,6 +10,7 @@ import type {Draft} from '../../src/projects'
 import {requiredProofs} from '../../src/director/requirements'
 import {editViolation} from '../../src/director/editScope'
 import {isVerificationStep} from '../director/planAudit'
+import {actionAnimation} from '../vision/animation'
 import {projectRequests,recordDirection} from './projectDirection'
 import type {CloudTask,Candidate,TaskOutput} from './cloudTasks'
 import {editSnapshot,games} from './games'
@@ -548,6 +549,13 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       return reject(visual?.summary||visual?.reason||'No browser evidence was returned. Retry this review.')
     if(visual.status==='passed'&&!isBrowserEvidence(visual.browser,draft.config,visual.frames,draft.responseProbe))
       return reject('The player did not return verified browser frames. Retry this review to keep the same draft.')
+    if(visual.status==='passed'&&!job.engine&&job.index===design.steps.length-1){
+      const expected=actionAnimation(task.prompt,draft.responseProbe,task.sampleAgain)
+      const measured=visual.browser?.animation
+      if(expected&&(!measured||measured.actions!==expected.actions||!text(measured.observation,200)||
+        JSON.stringify(measured.ticks)!==JSON.stringify(expected.ticks)))
+        return reject('The requested animation needs a comparison against idle. The saved draft is safe.')
+    }
     job.review=visual.summary
     if(visual.status==='repair'){
       // A gameplay repair (including a missing hazard proof) has not used
@@ -587,6 +595,8 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         playtest.checks.push({origin:'proof',status:'matched',requirement:'Browser response',
           evidence:pixels+' playfield pixels differed from idle at tick '+tick+' using '+draft.responseProbe.actions+'.'})
       }
+      if(visual.browser?.animation)playtest.checks.push({origin:'proof',status:'matched',
+        requirement:'Animation vs idle',evidence:visual.browser.animation.observation})
       const issues=[...visual.issues,...playtest.checks.filter(c=>c.status==='unverified').map(c=>c.requirement)]
       job.milestones.push({title:design.steps[job.index].title,version:job.version,
         ...(checking===job.version?{verificationOnly:true}:{}),

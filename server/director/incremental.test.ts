@@ -52,6 +52,35 @@ test('exact disjoint replacements are simultaneous, support repeated lines and r
     .toBe('i.right?i.left:0')
   expect(files[0].source).toBe('x+=1;\nx+=1;')
 })
+test.each([false,true])('a working boost with a missing gesture is independently replayed (first pose static: %s)',async defective=>{
+  const prompt='On Space push with ski poles and accelerate to outrun the pursuing wolves.'
+  const game:CreativeProject={title:'Glide',format:'3d',version:1,objective:'Outrun the wolves.',scenes:[],memory:'',scripts:[
+    {id:'init',source:'s.z=0;s.wolfZ=15;s.timer=0;'},
+    {id:'update',source:'if(i.pressA)s.timer=18;s.z-=(s.timer>0?15:9)*dt;if(s.timer>0)s.timer--;s.wolfZ-=11*dt;if(s.wolfZ<=s.z)lose();'},
+    {id:'draw',source:"camera(0,3,s.z+8,0,0,s.z,55);sphere(0,.7,s.z,.7,'#ffa');"},
+  ]}
+  const design:GameDesign={title:'Glide',concept:'Skate',controls:'Space',format:'3d',audio:'Quiet',art:'Ice',
+    goal:'Stay ahead',constraints:[],roles:[{role:'director',brief:'Skate'},{role:'design',brief:'Ice'},
+      {role:'gameplay',brief:'Steer'},{role:'qa',brief:'Play'}],
+    steps:[{title:'Glide',prompt,acceptance:'Poles move',check:'controls',roles:['gameplay','qa']}]}
+  const draw='if(s.timer>0){'+[-1,1].map(side=>"line("+side+"*.9,1.2-s.timer*.02,s.z,"+side+"*1.25,.05,s.z+.4+s.timer*.065,'#321',.06);").join('')+'}'
+  const frozen=draw.replaceAll('s.timer*.','7*.')
+  const correction={result:'patch',more:false,edits:[{id:'draw',line:0,before:frozen,after:draw}]}
+  const motion={result:'patch',x:'0',z:'s.z',countdown:'s.timer',palette:'steel',stroke:'strong',cadence:'single'}
+  if(defective)game.scripts[2].source+='\n'+frozen
+  const t=run(game,prompt,defective?correction:motion,review)
+  const result=await buildStage({index:0,base:creativeWorld(game),prompt,editing:true,components:true,design},'mock',t.send,t.record)
+  expect(t.wires.map(w=>w.text.format.name)).toEqual([defective?'jotcade_incremental_v1':'jotcade_action_layer_v1','jotcade_review_v1'])
+  expect(t.wires[0].input.readOnly.map((f:{id:string})=>f.id)).toEqual(['init','update'])
+  expect(t.wires[0].input.files.map((f:{id:string})=>f.id)).toEqual(['draw'])
+  expect(t.wires.at(-1)!.input.behavior).toMatchObject({animation:{status:'measured'},boost:{status:'measured'}})
+  expect(t.wires.at(-1)!.instructions).toContain('Independent action replays are complete')
+  const scripts=result.config.creative!.scripts
+  expect(scripts.slice(0,2)).toEqual(game.scripts.slice(0,2))
+  if(defective)expect(scripts[2].source).toBe(game.scripts[2].source.replace(frozen,draw))
+  else expect(scripts[2].source).toContain('jcPush')
+})
+
 test('uses the private function editor for a saved cloud game without rendering or generating a new program',async()=>{
   const design:GameDesign={title:'Sleet',concept:'Skate',controls:'Arrows',format:'2d',audio:'Quiet',art:'Ice',
     goal:'Fix movement',constraints:[],roles:[{role:'director',brief:'Skate'},{role:'design',brief:'Ice'},

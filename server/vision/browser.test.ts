@@ -7,6 +7,7 @@ import {mazeAdventure} from '../../src/game3d/adventure'
 import {arenaWorld} from '../../src/arena/project'
 import {capturePlayer,playInBrowser,resource,type PlayerRun} from './browser'
 import {reviewVisuals} from './index'
+import {actionAnimation} from './animation'
 
 const device=vi.hoisted(()=>({launch:vi.fn()}))
 vi.mock('@cloudflare/puppeteer',()=>device)
@@ -28,6 +29,50 @@ function setup(config:PlayerRun['game']['config']=baseConfig){
   device.launch.mockResolvedValue({newPage:async()=>page,close})
   return {run,page,fetch,keyboard,shot,states,close,jpeg}
 }
+
+it('selects a replay for requested movement, excluding unrelated scenery or removed animation',()=>{
+  expect(actionAnimation('Pe Space, să dea din bețe.')).toEqual({actions:'wait 6;a;wait 13',ticks:[7,11,16]})
+  expect(actionAnimation('Animate a sword swing on E.',undefined,true)).toEqual({actions:'wait 6;b;wait 13',ticks:[8,13,19]})
+  expect(actionAnimation('Animate walking left.',{actions:'wait 1;left 24',tick:8})?.actions).toBe('wait 6;left 14')
+  expect(actionAnimation('Remove the animation on Space.')).toBeUndefined()
+  expect(actionAnimation('Accelerate on Space to escape.')).toBeUndefined()
+})
+
+it.each(['visible','defect','uncertain','absent','static','wrong tick'] as const)(
+  'checks paired animation replay before granting a browser pass (%s)',async mode=>{
+  const {run,page,jpeg,close}=setup(creativeWorld(pearlbound))
+  const intent='Animate a swing on Space.'
+  run.animationProbe=actionAnimation(intent)
+  function uri(value:number){
+    const data=jpeg.slice()
+    data[2]=255
+    data[4]=value
+    return 'data:image/jpeg;base64,'+btoa(String.fromCharCode(...data))
+  }
+  const original=vi.mocked(page.evaluate).getMockImplementation()!
+  const frames=run.animationProbe!.ticks.map((tick,i)=>({tick:mode==='wrong tick'?tick+1:tick,idle:uri(1),active:uri(mode==='static'?1:2+i)}))
+  vi.mocked(page.evaluate).mockImplementation(async(expr:unknown,...args:unknown[])=>
+    args[0]===run.animationProbe?frames:Reflect.apply(original,page,[expr,...args]))
+  const send=vi.fn(async(_url:RequestInfo|URL,_init?:RequestInit)=>Response.json({
+    status:'completed',usage:{input_tokens:123,output_tokens:10,input_tokens_details:{cached_tokens:0}},
+    output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({status:'passed',summary:'Good layout.',issues:[],
+      animation:mode==='absent'?undefined:{status:mode,observation:'Grip sweeps back.'}})}]}],
+  }))
+  const result=await reviewVisuals({player:run,project:pearlbound,key:'test',send,intent})
+  expect(close).toHaveBeenCalledOnce()
+  expect(JSON.stringify(result)).not.toContain('base64')
+  if(mode==='wrong tick'||mode==='static'){
+    expect(send).not.toHaveBeenCalled()
+    expect(result.status).toBe(mode==='static'?'repair':'unverified')
+    return
+  }
+  expect(send).toHaveBeenCalledOnce()
+  const body=JSON.parse(String(send.mock.calls[0][1]?.body))
+  expect(body.input[0].content.slice(4).map((p:{image_url:string})=>p.image_url)).toEqual(frames.flatMap(f=>[f.idle,f.active]))
+  expect(result.status).toBe(mode==='visible'?'passed':mode==='defect'?'repair':'unverified')
+  if(mode==='visible')expect(result.browser?.animation).toEqual({...run.animationProbe,observation:'Grip sweeps back.'})
+  else expect(result.browser?.animation).toBeUndefined()
+})
 
 it('never forwards credentials, other artwork or arbitrary URLs to the private player assets',async()=>{
   const {run,fetch}=setup()

@@ -15,6 +15,8 @@ import {proveVictory} from './victoryProof'
 import {creatorGoal,type CreatorScope} from './acceptance'
 import {isVerificationStep} from './planAudit'
 import {boostEvidence,pursuitBoostRequest} from './boostEvidence'
+import {animationEvidence,animationRequest,standaloneStroke} from './animationEvidence'
+import {actionAnimation} from '../vision/animation'
 import {pursuitRoute} from './pursuitRoute'
 import {adjudicateMechanics} from './adjudicate'
 import {verifyVisualProof} from './visualProof'
@@ -98,8 +100,9 @@ function prepareStage(input:StageInput){
     ...(handoff.later.length?{active:step.title,deferred:handoff.later}:{mechanics:design.mechanics,
       compareIdle:design.steps.some(item=>requiredProofs(item).some(p=>p.effect==='survive'&&p.control==='any'))||undefined}),
   }:undefined
+  const singleAbility=input.components&&input.editing&&animationRequest(prompt)&&standaloneStroke(prompt)
   const checkBoost=input.components&&input.editing&&pursuitBoostRequest(prompt)&&
-    (index===design.steps.length-1||/\b(?:space|boost|burst|turbo)\b/i.test(step.title+' '+step.prompt))
+    (singleAbility||index===design.steps.length-1||/\b(?:space|boost|burst|turbo)\b/i.test(step.title+' '+step.prompt))
   // The reviewer classifies the requested edit. An existing finish remains
   // an independent regression gate even when the edit only adds an input.
   if(scope&&checkBoost)scope.goal=creatorGoal(prompt,'controls')
@@ -107,6 +110,16 @@ function prepareStage(input:StageInput){
   // Replay its tests, but keep the original stage requirements in the
   // handoff instead of asking the generator to implement them twice.
   const graphicsRepair=!!repair&&!input.runtimeRepair
+  const checkAnimation=singleAbility||input.components&&animationRequest(prompt)&&
+    (index===design.steps.length-1||animationRequest(step.prompt))
+  // Diagnose the actual saved files first. When a running boost already
+  // beats its pursuer, focus the editor on the missing pose. A mixed request
+  // still needs the normal multi-system implementation and review.
+  const prior=base?.creative
+  const missing=singleAbility&&checkBoost&&prior&&!repair&&!input.verificationOnly&&
+    boostEvidence(prior,prompt)?.status==='measured'?animationEvidence(prior,prompt):undefined
+  const animationRepair=missing?.status==='failed'?{diagnostic:missing.evidence,append:missing.missingPair}:
+    graphicsRepair&&(checkAnimation||actionAnimation(prompt))&&repair?{diagnostic:repair}:undefined
   const intent=inferred?[prompt,pursuitContract].join('\n'):graphicsRepair?[
     'Developer build. Repair the rendered game from the browser findings.',
     'Only edit visuals. Correct the draw file for the concrete symptoms in rejectedPreviewFindings. Preserve the mechanics, controls, scores, language and tests.',
@@ -194,8 +207,8 @@ function prepareStage(input:StageInput){
   const build=(diagnostic?:object)=>course?
     pursuitRequest(prompt,design,diagnostic??(recovery?{diagnostic:recovery}:undefined)):enrich(prepared.build(diagnostic))
   return {...prepared,creatorChecks:checks.tests,creatorScope:scope,components:input.components,
-    verificationOnly:input.verificationOnly,checkBoost,focusedRetry:input.editing&&!!input.recovery,
-    editing:input.editing&&!repair?prompt:undefined,victoryBrief,body:course?build():enrich(prepared.body),build,
+    verificationOnly:input.verificationOnly,checkBoost,checkAnimation,animationRepair,focusedRetry:input.editing&&!!input.recovery,
+    editing:(animationRepair||input.editing&&!repair)?prompt:undefined,victoryBrief,body:course?build():enrich(prepared.body),build,
     compileBuild:course?(data:Record<string,unknown>)=>compilePursuit(data,design.title):undefined}
 }
 
@@ -217,6 +230,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
   let needsChallengeRepair=false
   let responseProbe:{actions:string;tick:number}|undefined
   let speed:ReturnType<typeof boostEvidence>
+  let pose:ReturnType<typeof animationEvidence>
   let solution:string|undefined
   try{
     result=await generateCreative(request,key,send,record,async(game,report,routes,experiments,review)=>{
@@ -229,6 +243,10 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
       const gate=design.steps[index].check
       const extra:string[]=[]
       const proofs:string[]=[]
+      if(pose?.status==='measured'){
+        report.checks.push({origin:'proof',requirement:'Equipment motion',status:'matched',evidence:pose.evidence})
+        proofs.push(pose.evidence)
+      }
       if(speed){
         if(speed.status==='failed'){
           gateFailure='Space did not produce the requested speed advantage. '+speed.evidence
@@ -278,7 +296,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
         const prior=input.base?.creative
         const violation=prior&&!input.repair&&editViolation(input.prompt,prior,game)
         if(violation)throw new PreviewError(422,violation,'playtest')
-        if(input.repair&&!input.runtimeRepair&&prior&&
+        if((request.animationRepair||input.repair&&!input.runtimeRepair)&&prior&&
           JSON.stringify(prior.scripts.filter(f=>f.id!=='draw'))!==JSON.stringify(game.scripts.filter(f=>f.id!=='draw')))
           throw new PreviewError(422,'Keep the tested game logic intact. Only the drawing needs repair.','playtest')
         // A different model title is dropped on save. Do not credit a change
@@ -306,10 +324,11 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
       witnesses=outcome.witnesses
       return []
     },request.compileBuild,{preview:input.preview,resume:input.resume,
-      measure:request.checkBoost?game=>{
-        speed=boostEvidence(game,input.prompt)
+      measure:request.checkBoost||request.checkAnimation?game=>{
+        speed=request.checkBoost?boostEvidence(game,input.prompt):undefined
+        pose=request.checkAnimation?animationEvidence(game,input.prompt):undefined
         solution=speed?.status==='measured'&&input.index===input.design.steps.length-1?pursuitRoute(game):undefined
-        return {boost:speed,winningRoute:solution}
+        return {boost:speed,winningRoute:solution,animation:pose}
       }:undefined})
   }catch(error){
     if(!(error instanceof PreviewError))throw error

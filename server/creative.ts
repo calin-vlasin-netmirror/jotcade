@@ -295,7 +295,7 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
   return {project,format,converting,course,mission,intent,fromChat,required,codePoints,history,floorPlan,body,build,scenery,protectedIds,racing,precision,notes,artOnly,display,creatorChecks:plan.tests} as const
 }
 
-export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean;editing?:string;verificationOnly?:boolean;focusedRetry?:boolean;creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
+export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean;editing?:string;verificationOnly?:boolean;focusedRetry?:boolean;animationRepair?:{diagnostic:string;append?:boolean};creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
   record:(usage:TokenUsage)=>void,
   checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[],review?:MechanicReview)=>string[]|Promise<string[]>,
   compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>,
@@ -314,6 +314,9 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     !request.display&&!request.scenery&&!request.course&&!compileBuild&&!request.creatorChecks.length&&
     !lightingEdit(request.project,request.intent)?request.project:undefined
   let editing:Awaited<ReturnType<typeof incrementalEdit>>
+  // Once a candidate has proved its gameplay, an animation-only retry
+  // must inherit that exact candidate, including new rules in this step.
+  let motionBase:CreativeProject|undefined
   // Reallocate from the existing two-pass pool. No extra provider call or
   // higher allowance for a longer independent experiment list.
   const reserveReview=reviewOutput(request.creatorScope)
@@ -390,15 +393,16 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       const game=creativeWorld(applyFiles(files))
       result=applySpatial(game,spatialSelection(game,request.intent),environments).creative!
     }else result=applyFiles(response)
-    if(editing&&editable){
+    const baseline=motionBase??editable
+    if(editing&&baseline){
       // The compiler may normalize untouched files or infer art direction.
       // Keep their original bytes, all private metadata and the test harness.
-      const scripts=editable.scripts.map(file=>editing!.changed.has(file.id)?
+      const scripts=baseline.scripts.map(file=>editing!.changed.has(file.id)?
         {...file,source:result.scripts.find(f=>f.id===file.id)!.source}:{...file})
-      result={...editable,scripts}
+      result={...baseline,scripts}
       const error=checkProject(result)[0]
       if(error)throw new PreviewError(422,error,'rules')
-      const before=readComposition(editable),after=readComposition(result)
+      const before=readComposition(baseline),after=readComposition(result)
       if(JSON.stringify(before?.tests)!==JSON.stringify(after?.tests))
         throw new PreviewError(422,'An incremental edit must preserve the original checks.','rules')
     }
@@ -424,16 +428,17 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     const parts=components?componentPlan(request.body):undefined
     let compactRetry=false
     let editCalls=0
-    async function edit(base:CreativeProject,small=false,diagnostic?:string){
+    async function edit(base:CreativeProject,small=false,diagnostic?:string,appendMotion=false){
       const update=await incrementalEdit(base,request.body,policy,async body=>{
         const tokens=outputLeft(usage.outputTokens,reserveReview)
         if(!complete||timeLeft()<15000||tokens<500||editCalls>=4||
            remaining<encoder.encode(body).length+24*1024)return
         editCalls++
         return pass(body,reserveReview)
-      },{small,diagnostic,locked:request.protectedIds,drawingOnly:request.artOnly})
+      },{small,diagnostic,locked:request.protectedIds,drawingOnly:request.artOnly||!!request.animationRepair||!!motionBase,
+        appendMotion})
       if(update){
-        if(editing)for(const id of editing.changed)update.changed.add(id)
+        if(editing&&!motionBase)for(const id of editing.changed)update.changed.add(id)
         editing=update
         compactRetry ||= update.recovered||small
       }
@@ -462,6 +467,11 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       return {...rules,...view}
     }
     async function assemble(){
+      if(editable&&request.animationRepair){
+        const patch=await edit(editable,false,request.animationRepair.diagnostic,request.animationRepair.append)
+        if(patch)return patch
+        throw new PreviewError(422,'The visual correction could not finish in the current allowance.','rules')
+      }
       if(editable&&(request.focusedRetry||correctionRequest(editPrompt!))){
         const patch=await edit(editable)
         if(patch)return patch
@@ -495,7 +505,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       !fixedVictoryRoute(request.victoryBrief??request.intent)
     let correctedWindow=canRepairRoute?trimTerminalWait(candidate):undefined
     if(correctedWindow)candidate=correctedWindow.candidate
-    let reason:RepairReason|undefined
+    let reason:RepairReason|undefined=request.animationRepair&&editing?'prompt':undefined
     let previous:string[]=[]
     let failed:Scenario[]=[]
     let pinned:Interaction[]|undefined
@@ -515,6 +525,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       let problem:PreviewError|undefined
       let repairReason:RepairReason='validation'
       let findings:string[]=[]
+      let gesture:NonNullable<import('./director/boostEvidence').BehaviorEvidence['animation']>|undefined
       let recoveredArt=false
       rebound=false
       try{project=resume??apply(candidate);resume=undefined}
@@ -744,6 +755,11 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           }
           const misses=all.filter(t=>t.result==='error'||t.result==='miss')
           const gaps=[...(keyboard?.gaps??[]),...concerns(verdict,request.creatorScope,behavior)]
+          if(behavior?.animation?.status==='failed'){
+            if(components&&behavior.boost?.status==='measured'&&!misses.length&&interactions.every(t=>t.passed)&&
+              gaps.every(g=>reviewTopic([g])==='equipment motion'))gesture=behavior.animation
+            gaps.unshift(behavior.animation.evidence)
+          }
           let playerProof:{index:number;test:Interaction}|undefined
           // Real gameplay failures remain blocking. A nonexistent stage
           // prediction has a separate guard and requires a player win.
@@ -872,6 +888,13 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       previous=findings.slice(0,6).map(e=>e.slice(0,360))
       reason=repairReason
       const repair={diagnostic:previous.join('\n').slice(0,1400),reason}
+      if(gesture&&project&&!motionBase)motionBase=project
+      if(motionBase){
+        const patch=await edit(motionBase,false,repair.diagnostic,gesture?.missingPair)
+        if(!patch)throw problem
+        candidate=patch
+        continue
+      }
       if((editing||request.verificationOnly)&&editable){
         const patch=await edit(project??editable,false,repair.diagnostic)
         if(!patch)throw problem
