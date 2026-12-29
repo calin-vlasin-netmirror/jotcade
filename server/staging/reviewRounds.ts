@@ -37,6 +37,7 @@ export function initReviewRounds(db: SqlStorage) {
 }
 
 import {verifiedFinish} from './discovery'
+import {otherDay} from '../../src/creative/free/typing'
 import {recordFinish} from './insights'
 import {opening,finishSample} from './experiments'
 import {trackRepeat} from './safety'
@@ -134,7 +135,8 @@ export function handleReviews(db: SqlStorage, req: Request, username:string|null
     return fail(400,'Finish a full round on this release to rate the game.')
   }
   db.exec('UPDATE review_rounds SET completed=1,expires=? WHERE ticket=?',now+ttl,ticket)
-  verifiedFinish(db,username,gameId,number,run.score,now)
+  const creative=course&&worldGame(course.config)?course.config.creative:undefined
+  verifiedFinish(db,creative&&otherDay(creative,recorded,now)?null:username,gameId,number,run.score,now)
   recordFinish(db,username,gameId,number,run.status,now)
   if(published)finishSample(db,gameId,number,ticket,run.status==='won',run.tick/rate,world?.result.stage??1,
     runner?{x:runner.x/runner.finishX,y:runner.y/540}:world?.position)

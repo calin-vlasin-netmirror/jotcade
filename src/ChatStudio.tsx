@@ -135,7 +135,9 @@ const starters = {
   '3d':{name:'Rally',spec:creativeWorld(rally),project:rally},
   fps:{name:'Blackout',spec:creativeWorld(blackout),project:blackout},
 }
+const wordPrompt={name:'Bakery word of the day',text:'Make a daily word game set in a small bakery. Guess the hidden five letter word in six tries. Letters turn green in the right place and gold elsewhere. Everyone gets the same word each day. After every third try the baker whispers one letter.'}
 const twoPrompts = [
+  wordPrompt,
   {name:'Prism garden',text:'Build a 2D turn-based puzzle. Move a cursor over a 5×5 garden with the arrows. Action A toggles the flower under the cursor and its neighbours. Start with three cross patterns switched off. Light all flowers in six moves.'},
   {name:'Tidal defence',text:'Build a top-down 2D tower defence game on a coast. Move a cursor to place cannons with Action A, earn pearls from each wave and use B to upgrade. Survive five waves of crabs.'},
   {name:'Neon rally',text:'Make a 2D table tennis game against an AI paddle. Hit the ball with the edge of your paddle to curve a shot. First to 7 wins. Show a neon trail and a rally counter.'},
@@ -150,7 +152,7 @@ const fpsPrompts = [
   {name:'Ice station rescue',text:'Build a first-person rescue mission in an abandoned ice station. Find two stranded researchers. Have each of them give me a clue. When both are safe, unlock a shortcut to the evacuation dock.'},
   {name:'The crystal vault',text:'Build a first-person puzzle in a stone ruin. Make three glowing orbs activate in order, blue, gold, then red. Give a hint on a mistake and reset the sequence. Open the vault when the sequence is right.'},
 ]
-const creativeIdeas = {auto:[twoPrompts[0],threePrompts[0],fpsPrompts[0]],'2d':twoPrompts,'3d':threePrompts,fps:fpsPrompts,arena:arenaIdeas}
+const creativeIdeas = {auto:[wordPrompt,threePrompts[0],fpsPrompts[0]],'2d':twoPrompts,'3d':threePrompts,fps:fpsPrompts,arena:arenaIdeas}
 const powerPrompt='Add a backup generator to this bunker. Find a fuse and use it to repair the generator. Switch the exit light to green when it has power. Block victory until I restore power. Keep the existing map and guards.'
 
 function CreativeProgress({action,search}:{action:Action|'save';search:boolean}) {

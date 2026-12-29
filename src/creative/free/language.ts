@@ -21,6 +21,8 @@ export type SharedHelpers=Map<string,HelperNode>
 export type Phase='init'|'update'|'draw'
 export type Scope={s:Fields;i:Fields;tick:number;time:number;emit:(name:string,args:Value[])=>Value
   simulationTick?:()=>number
+  /** The key typed in this tick, and the UTC day of the round. */
+  typed?:string;today?:number
   ecs?:(name:string,args:Value[],spend:(n:number)=>void)=>Value}
 
 function fail(reason:string):never{throw Error(reason)}
@@ -325,6 +327,14 @@ export function compile(phase:Phase|'module',source:string,env:Scope,shared:Shar
         if(v&&typeof v==='object')owned(v)
         return v
       }
+    }
+    if(name==='typed'||name==='today'){
+      if(args.length)fail('Use '+name+'() without arguments')
+      if(name==='typed'){
+        if(phase==='draw')fail('Read typed() in update')
+        hasInput=true
+      }
+      return ()=>{spend(2);return name==='typed'?env.typed??'':env.today??0}
     }
     if(physical.includes(name)){
       const mutable=mutators.includes(name)

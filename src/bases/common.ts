@@ -1,0 +1,92 @@
+import type {CreativeProject} from '../creative/types'
+
+// Shared by the tested bases: reading untrusted answers, colours that stay
+// readable, and the first line that lets a base recognize its own project.
+export const marker='// @jotcade-base '
+const unsafe=/[<>\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ud800-\udfff]/u
+const fail=(message:string):never=>{throw new Error(message)}
+export type Raw=Record<string,unknown>
+export const record=(value:unknown,name:string):Raw=>value&&typeof value==='object'&&!Array.isArray(value)?value as Raw:fail('Describe '+name)
+export function words(value:unknown,max:number,name:string){
+  if(typeof value!=='string')return fail('Write '+name)
+  const text=value.normalize('NFC').replace(/\s+/g,' ').trim()
+  if(!text||text.length>max||unsafe.test(text)||text.includes('[['))return fail(name+' needs 1 to '+max+' plain characters')
+  return text
+}
+export function choice<T extends string>(value:unknown,list:readonly T[],name:string):T{
+  return list.find(item=>item===value)??fail('Choose '+name+': '+list.join(', '))
+}
+export function whole(value:unknown,min:number,max:number,name:string){
+  return typeof value==='number'&&Number.isInteger(value)&&value>=min&&value<=max?value:fail(name+' must be a whole number from '+min+' to '+max)
+}
+export const hex=(value:unknown,name:string)=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)?value.toLowerCase():fail('Use a six digit hex colour for '+name)
+export const rows=(value:unknown,min:number,max:number,name:string)=>Array.isArray(value)&&value.length>=min&&value.length<=max?value as unknown[]:fail('Give '+min+' to '+max+' '+name)
+
+/** Lines of code for the moments of a mechanic that belongs to one game. */
+export function codeLines<T extends string>(value:unknown,moments:readonly T[],limits:{lines:number;chars:number}):Record<T,string[]>|null{
+  if(value===null||value===undefined)return null
+  const raw=record(value,'the code of the own mechanic')
+  let total=0
+  const code=Object.fromEntries(moments.map(name=>[name,rows(raw[name]??[],0,limits.lines,'code lines for '+name).map(line=>{
+    if(typeof line!=='string'||/[\r\n\u2028\u2029]/.test(line)||line.length>300)return fail('Write one statement per line in '+name)
+    total+=line.length
+    return line
+  })])) as Record<T,string[]>
+  if(total>limits.chars*3)return fail('Shorten the code of the own mechanic')
+  return total?code:null
+}
+
+// Colours stay as the creator chose them, unless something could not be seen.
+const channel=(v:number)=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4
+export const rgb=(color:string)=>[1,3,5].map(at=>parseInt(color.slice(at,at+2),16))
+export const light=(color:string)=>{const [r,g,b]=rgb(color).map(channel);return .2126*r+.7152*g+.0722*b}
+export const contrast=(a:string,b:string)=>{const [x,y]=[light(a),light(b)].sort((p,q)=>q-p);return (x+.05)/(y+.05)}
+export const blend=(a:string,b:string,part:number)=>{const x=rgb(a),y=rgb(b);return '#'+x.map((v,k)=>Math.round(v+(y[k]-v)*part).toString(16).padStart(2,'0')).join('')}
+export function visible(color:string,ground:string,least:number){
+  const goal=light(ground)>.3?'#0b0d16':'#ffffff'
+  for(let part=0;part<=.8;part+=.1){const next=blend(color,goal,part);if(contrast(next,ground)>=least)return next}
+  return blend(color,goal,.8)
+}
+
+export const quote=(value:unknown)=>JSON.stringify(value).replace(/[\u2028\u2029]/g,' ')
+export const compact=(value:unknown)=>quote(value).replace(/"([a-zA-Z_]\w*)":/g,'$1:')
+/** One line of the title card, or two of about the same length. */
+export function folded(line:string){
+  if(line.length<=54)return [line]
+  const spaces=[...line].flatMap((letter,k)=>letter===' '?[k]:[])
+  const cut=spaces.sort((a,b)=>Math.abs(a-line.length/2)-Math.abs(b-line.length/2))[0]
+  return cut?[line.slice(0,cut),line.slice(cut+1)]:[line]
+}
+/** The header of every project that a base made. */
+export function composition(systems:{id:string;label:string;dependsOn:string[]}[],tests:object[]){
+  return '// @jotcade-composition-v1 '+JSON.stringify({systems:systems.map(({id,label,dependsOn})=>({id,label,dependsOn})),tests})
+}
+
+/** Studio keeps the chosen colours, music and light as comments around the drawing. */
+export const dressed=(source:string,made:string)=>
+  /^(?:\/\/ @jotcade-[a-z]+-v1 [^\n]*\n)*/.exec(source)![0]+made+/(?:\n\/\/ @jotcade-[a-z]+-v1 [^\n]*)*$/.exec(source)![0]
+type File={id:string;source:string}
+const same=(file:File,made:File)=>file.id===made.id&&
+  (file.source===made.source||file.id==='twist'||file.id==='draw'&&file.source===dressed(file.source,made.source))
+/**
+ * The description of a project that its base still understands. The file of the
+ * own mechanic may be edited by hand, every other file must be as it was made.
+ */
+export function readSpec<T>(project:CreativeProject|undefined,clean:(value:unknown)=>T,build:(spec:T)=>CreativeProject):T|undefined{
+  const line=project?.scripts[0]?.source.split('\n',1)[0]
+  if(!project||!line?.startsWith(marker)||line.length>32_000)return
+  try{
+    const spec=clean(JSON.parse(line.slice(marker.length))),made=build(spec).scripts
+    if(made.length===project.scripts.length&&made.every((file,k)=>same(project.scripts[k],file)))return spec
+  }catch{/* An edited header only means that the quick settings are not available. */}
+}
+/** Applies new choices. A hand-written own mechanic, the keys, the colours, the light and the music stay. */
+export function changeSpec<T extends {title:string;objective:string;twist:object}>(project:CreativeProject,spec:T,
+  read:(project:CreativeProject)=>T|undefined,build:(spec:T)=>CreativeProject,twist:(spec:T)=>string):CreativeProject{
+  const next=build(spec),before=read(project)
+  if(!before)return next
+  const own=project.scripts.find(file=>file.id==='twist')!
+  const kept=own.source!==twist(before)&&JSON.stringify(before.twist)===JSON.stringify(spec.twist)
+  return {...project,...(before.title===spec.title?{}:{title:next.title}),...(before.objective===spec.objective?{}:{objective:next.objective}),
+    scripts:next.scripts.map(file=>file.id==='twist'&&kept?own:file.id==='draw'?{...file,source:dressed(project.scripts[2].source,file.source)}:file)}
+}

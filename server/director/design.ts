@@ -102,16 +102,16 @@ function mechanicSchema(){
 }
 type PlanOptions={
   count?:number;engine?:DedicatedEngine;format?:GameDesign['format'];course?:boolean
-  natives?:DedicatedEngine[];mechanics?:boolean;sources?:string[];rich?:boolean;action?:boolean
+  natives?:DedicatedEngine[];mechanics?:boolean;sources?:string[];rich?:boolean;action?:boolean;puzzle?:boolean
   /** The engine a complex order starts from, unless the planner names a fact it cannot do. */
   ready?:DedicatedEngine
 }
-function planSchema({count,engine,format,course,natives=[],mechanics,sources,rich,action,ready}:PlanOptions){
+function planSchema({count,engine,format,course,natives=[],mechanics,sources,rich,action,puzzle,ready}:PlanOptions){
   const sourceId=sources&&{type:'integer',minimum:1,maximum:sources.length}
   const automatic=!!sources&&!engine
   return record({
     ...(ready?{route:{anyOf:[record({assembly:choice([ready])}),record({assembly:choice(['custom']),nativeGaps:list(prose(120),4,1)})]}}:{}),
-    ...(!ready&&(course||action||natives.length)?{assembly:choice(['custom',...course?['lanePursuit']:[],...action?['waveAction']:[],...natives])}:{}),
+    ...(!ready&&(course||action||puzzle||natives.length)?{assembly:choice(['custom',...course?['lanePursuit']:[],...action?['waveAction']:[],...puzzle?['puzzleBoard']:[],...natives])}:{}),
     ...(!ready&&natives.length?{nativeGaps:list(prose(120),4,0)}:{}),
     result:choice(['design','rights','unsafe','unsupported']),
     ...(automatic?{outcome:choice(['finite','openEnded','passive','presentation'])}:{}),
@@ -285,6 +285,15 @@ const actionGuide=[
   'waveAction is a tested base for action games about fighting, dodging or shooting many enemies: seen from above, side view with platforms, flying forward, or a 3D field. It supplies movement with arrows, a weapon that aims by itself (blaster, spread, beam, blades, swing, mines, boomerang, chain, seeker, pulse), one skill on Space, 2 to 12 growing rounds or a survival clock, defending a core, collecting relics, up to six enemy types with different behaviours, one boss, upgrade cards between rounds, drawn characters of any subject, any palette and language, and one new mechanic written for this game only.',
   'Choose waveAction when the request is such a game, also for one short sentence, and every explicit fact fits. One step, check controls, hazardGoal none, no proofs, mechanics=[]. Put the world, characters, rhythm and an idea for the mechanic that only this game has in the step prompt. Choose custom when the request needs something else as its core: puzzles, races, stories with choices, building or placing towers, turns, cards, sports, first person, exploring a map with rooms, several different weapons to switch by hand, or two players.',
 ].join('\n')
+const puzzleGuide=[
+  'puzzleBoard is a tested 2D base for puzzle, word and quiz games: guessing a hidden word with coloured letters, word search, crossword with clues, sorting 16 words into groups, building words from letters in a circle, quiz with four answers, finding pairs of cards, turning pipes, mirrors with a beam, switching lights, pushing things to their places, sorting things in tubes, merging equal tiles like 2048, laying block shapes on a board, sudoku, and match three with orders. It supplies solvable boards, growing rounds, limits by time, moves or mistakes, hints, undo, a puzzle of the day, touch, mouse and keyboard, any theme, language and palette, its own words or drawn pieces, and one new mechanic written for this game only.',
+  'Choose puzzleBoard when ONE of these puzzles is the core of the request, also for one short sentence, and every explicit fact fits. A general wish for a logic or word game fits too: pick the puzzle that suits its theme best. One step, format 2d, check controls, hazardGoal none, no proofs, mechanics=[]. Put the puzzle, theme, words or pieces, look and an idea for the mechanic that only this game has in the step prompt. Choose custom when the request needs something else as its core: several different puzzles in one game, falling pieces, a character who walks or jumps between puzzles, physics, stories, enemies, chess, card games such as solitaire, jigsaws from a photo, 3D or two players.',
+].join('\n')
+/** Offer the puzzle base only when the words name such a puzzle, and nothing asks for another kind of game. */
+export function puzzleFits(t:string){
+  return /\b(?:puzzle\w*|brain.?teaser\w*|logic\w*|wordle|word.?(?:game|search|hunt|puzzle|guess|wheel|connect)\w*|words?|cuvant\w*|cuvinte\w*|liter[ae]\w*|letters?|silab\w*|anagram\w*|crosswords?|rebus\w*|integram\w*|sudoku|quiz\w*|trivia|intrebar\w*|questions?|ghicit\w*|ghiceste|riddles?|connections|memory|perechi\w*|(?:matching )?pairs|2048|merge|match.?(?:3|three|tiles)|candy|bejeweled|sokoban|push(?:ing)? (?:boxes|crates)|(?:water|colou?r|ball|tube|bottle).?sort\w*|sort\w*|eprubet\w*|block.?(?:puzzle|blast)\w*|lights?.?out|pipes?|tevi\w*|conduct[ae]\w*|mirrors?|oglin\w*|kreuzwort\w*|ratsel\w*|worter|mots?|crucigrama\w*|palabras?|sopa de letras|adivina\w*|devin\w*|enigm\w*)\b/.test(t)&&
+    !/\b(?:3[ -]?d|first.person|third.person|fps|moba|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|platform\w*|shoot\w*|impusc\w*|enem(?:y|ies)|inamic\w*|dusman\w*|zombi\w*|monst\w*|boss\w*|val(?:uri|urile)|waves?|tower.defen[cs]e|turnuri|racing|race|curse|cursa|tetris|falling|cad(?:e|ere|erea)?|jigsaw|chess|sah|solitaire|minesweeper|poker|deck|hidden.object\w*|obiecte ascunse|escape.room\w*|physics|fizica|inventar\w*|inventory|craft\w*|npc\w*|dialog\w*|visual novel|detectiv\w*|farm\w*|ferma|tycoon|simulator|sandbox|metroidvania|dungeon\w*|rogue\w*|football|fotbal|soccer|endless runner|labirint\w*|maze|open.world|explor\w*|jumps?|sar(?:e|i|itur\w*)?)\b/.test(t)
+}
 /** Offer the action base only when the words suggest a fight, and nothing asks for another kind of game. */
 export function actionFits(t:string){
   return /\b(?:waves?|val(?:uri|ul|urile)?|enem(?:y|ies)|inamic\w*|dusman\w*|monst\w*|zombi\w*|horde?\w*|hoard\w*|swarm\w*|roi(?:ul|uri)?|boss\w*|sef(?:i|ul|ii)?|shoot\w*|shmup|bullet\w*|impusc\w*|trag(?:e|i|em)? (?:in|cu)|gloant\w*|laser\w*|fight\w*|battle\w*|lupt\w*|bat(?:alie|alia|alii|aie)|surviv\w*|supraviet\w*|rogue\w*|arena|defend\w*|apar(?:a|i|am|are)?|invad\w*|alien\w*|extraterest\w*|robot\w*|vampir\w*|slash\w*|attack\w*|atac\w*|dodge|ferest\w*|enemig\w*|oleadas?|ennemi\w*|vagues?|gegner\w*|wellen|schiess\w*)\b/.test(t)&&
@@ -338,6 +347,7 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   // A compact ready-made course is the opposite of the complex game that was ordered.
   const chooseAssembly=fresh&&!input.rich&&format!=='3d'&&!courseConflict(normalized)
   const chooseAction=fresh&&!input.rich&&actionFits(normalized)
+  const choosePuzzle=fresh&&!input.rich&&format!=='3d'&&puzzleFits(normalized)
   const integrated=chooseAssembly&&!input.directorBrief&&coupledChase(normalized)
   const automatic=!!(input.inferredPlan||input.autoRoute)&&!prior&&!revision
   const sources=automatic?planningSources(prompt):undefined
@@ -352,10 +362,10 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   const ready=input.rich&&!checks.tests.length?suggested:undefined
   const count=integrated?1:requested
   const body=structuredBody({
-    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,action:chooseAction&&!integrated,natives,sources,mechanics,rich:input.rich,ready}),
+    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,action:chooseAction&&!integrated,puzzle:choosePuzzle&&!integrated,natives,sources,mechanics,rich:input.rich,ready}),
     // 40 KiB input and 4,000 output tokens still fit the plan reservation.
     maxOutput:mechanics?4000:count&&count<=4?2600:3600,
-    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+(chooseAction&&!integrated?'\n'+actionGuide:'')+nativeGuide(natives,ready)+
+    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+(chooseAction&&!integrated?'\n'+actionGuide:'')+(choosePuzzle&&!integrated?'\n'+puzzleGuide:'')+nativeGuide(natives,ready)+
       (base?'\n'+editPlanGuide+'\n'+(editGuidance(prompt)??'Plan only the requested changes to the current game. Keep the existing game title, goals, controls and all unrelated features.'):'')+
       (base&&displayAddition(prompt)?'\nThis is a presentation-only HUD addition. Use outcome presentation and check play. Verify the label visually. No new objectives or simulated actions.':'')+
       (automatic?'\n'+automaticDirection:'')+(input.rich?'\n'+(ready?readyDirection:richDirection):'')+(mechanics?'\n'+mechanicDirection(automatic):''),
@@ -363,7 +373,7 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   })
   if(new TextEncoder().encode(body).length>40*1024)
     throw new PreviewError(413,'Shorten the design notes or revision to leave room for the project inventory.','context')
-  return {body,format,count,integrated,chooseAssembly,chooseAction:chooseAction&&!integrated,natives,ready,automatic,mechanics,sources}
+  return {body,format,count,integrated,chooseAssembly,chooseAction:chooseAction&&!integrated,choosePuzzle:choosePuzzle&&!integrated,natives,ready,automatic,mechanics,sources}
 }
 
 // A rejected local request has a known zero cost. After dispatch, only
@@ -590,11 +600,12 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
     design.engine=assembly
     return design
   }
-  if(!('engine' in input)&&'chooseAction' in prepared&&prepared.chooseAction&&assembly==='waveAction'&&!design.architecture?.conflicts.length){
+  if(!('engine' in input)&&'chooseAction' in prepared&&(prepared.chooseAction&&assembly==='waveAction'||
+    prepared.choosePuzzle&&assembly==='puzzleBoard'&&design.format==='2d')&&!design.architecture?.conflicts.length){
     // The base brings its own rules, so planned proofs and extra steps would
     // only test guesses. Its test player wins and loses the finished game.
     const [step]=design.steps
-    design.assembly='waveAction'
+    design.assembly=assembly
     design.steps=[{...step,check:'controls',proofs:[{label:'Move',control:'right',effect:'change'}]}]
     return design
   }

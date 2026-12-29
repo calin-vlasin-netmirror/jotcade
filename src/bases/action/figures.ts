@@ -1,4 +1,5 @@
 import {modelKinds,spriteKinds} from '../../creative/free/api'
+import {record,rows} from '../common'
 import type {Figure} from './types'
 
 // Every figure is drawn in a box from -1 to 1, up is negative y. `turn` marks
@@ -56,4 +57,17 @@ export function readPart(line:unknown):Row{
   if((shape==='circle'&&numbers[2]<=0)||(shape==='rect'&&(numbers[2]<=0||numbers[3]<=0||numbers[4]<0))||(shape==='line'&&numbers[4]<=0))
     throw Error('Use sizes above zero: '+line)
   return [Object.keys(shapes).indexOf(shape),motions.indexOf(motion),color<0?ink.toLowerCase():color,...numbers]
+}
+/** Reads the figures that a game brings along. */
+export function ownFigures(value:unknown):Figure[]{
+  const figures=rows(value,0,10,'own figures').map((item,k)=>{
+    const raw=record(item,'figure '+(k+1)),id=String(raw.id??'').toLowerCase()
+    if(!/^[a-z][a-z0-9]{1,15}$/.test(id)||figureNames.includes(id)||spriteKinds.includes(id))
+      throw Error('Name own figures with 2 to 16 letters that no other figure uses')
+    const parts=rows(raw.parts,2,14,'parts for '+id).map(String)
+    parts.forEach(readPart)
+    return {id,turn:raw.turn===true,parts}
+  })
+  if(new Set(figures.map(item=>item.id)).size<figures.length)throw Error('Use each figure name once')
+  return figures
 }

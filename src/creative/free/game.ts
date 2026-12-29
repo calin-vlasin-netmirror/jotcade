@@ -9,6 +9,7 @@ import {parse} from 'acorn'
 import {worldCalls,worldMemory} from './world'
 import {worldSpec} from './worldTiles'
 import {ecsMemory} from './ecs'
+import {readDay,readLetter,usesToday,usesTyping} from './typing'
 
 const buttons=['Left','Right','Up','Down','A','B','C','Click']
 export function packFree(mask:number,x=480,y=270){
@@ -76,7 +77,7 @@ function restore(rows:Row[]){
   return refs[0]
 }
 type EventValue=string|number|boolean|null
-export type FreeSnapshot={tick:number;score:number;seed:number;prior:number;priorPartner?:number;rows:Row[]
+export type FreeSnapshot={tick:number;score:number;seed:number;prior:number;priorPartner?:number;rows:Row[];day?:number
   level?:number;levelStart?:number;events?:[string,EventValue][];hasWorld?:true;ecs?:Row[];track?:FreeFrame['track']}
 const three=new Set(['surface','camera','model','box','cone','cylinder','sphere','streamWorld'])
 const signatures=new Map(Object.entries(drawApi).map(([key,spec])=>[key,{
@@ -184,7 +185,8 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
     return ecs.active?{rows,ecs:packState(ecs.pack(),budget)}:{rows}
   }
   if(snapshot?.track&&allowsMusic(p.audio))state.track=snapshot.track
-  const env:Scope={s:snapshot?.hasWorld?saved.game as Fields:saved,i:input(prior,prior,priorPartner,priorPartner,customDuo),tick:state.tick,time:state.tick/HZ,
+  const typing=usesTyping(p),dated=usesToday(p)
+  const env:Scope={typed:'',today:snapshot?.day??0,s:snapshot?.hasWorld?saved.game as Fields:saved,i:input(prior,prior,priorPartner,priorPartner,customDuo),tick:state.tick,time:state.tick/HZ,
     // The script sees tick 0 during reset's init. Cooldowns, like ECS, need
     // the continuous replay clock so newly started timers keep their duration.
     simulationTick:()=>state.tick,
@@ -234,10 +236,11 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
           state.score=0;cue='';source=undefined;seed=123456789
           level=1;levelStart=state.tick;events.clear();world.clear();ecs.clear();delete state.track
           env.s=Object.create(null)
-          const {i,tick,time}=env
+          const {i,tick,time,typed}=env
+          env.typed=''
           env.i=input(packFree(0),0,env.i.paired?packFree(0):undefined,undefined,customDuo);env.tick=env.time=0
           resetCost=init()||1
-          env.i=i;env.tick=tick;env.time=time
+          env.i=i;env.tick=tick;env.time=time;env.typed=typed
           phase='update'
           break
         }
@@ -287,6 +290,10 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
     resetCost=0
     events.clear()
     ecs.begin()
+    if(dated&&!state.tick)env.today=readDay(bits)
+    env.typed=typing?readLetter(bits):''
+    // A typed key replaces the buttons of its tick and leaves the pointer alone.
+    if(env.typed)bits=prior&~255
     env.i=input(bits,prior,partner,priorPartner,customDuo)
     priorPartner=partner
     prior=bits
@@ -305,7 +312,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
     try{lastDrawCost=draw()}finally{env.i.viewer=0}
     return {...state,commands}
   }
-  function save():FreeSnapshot{return {tick:state.tick,score:state.score,seed,prior,
+  function save():FreeSnapshot{return {tick:state.tick,score:state.score,seed,prior,...(env.today?{day:env.today}:{}),
     ...(level===1&&!levelStart?{}:{level,levelStart}),...(events.size?{events:[...events]}:{}),
     ...(world.active?{hasWorld:true}:{}),...(state.track?{track:state.track}:{}),
     ...(priorPartner===undefined?{}:{priorPartner}),...savedState()}}

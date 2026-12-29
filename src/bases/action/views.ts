@@ -31,16 +31,15 @@ const floors:Record<ActionSpec['look']['floor'],string>={
 }
 const materials:Record<ActionSpec['look']['floor'],string>={grid:'metal',tiles:'stone',tufts:'moss',planks:'wood',waves:'water',cracks:'stone',rings:'stone',stars:'glass',streets:'metal',dots:'sand'}
 
-/** Draws a body from its parts, the same data in both dimensions. */
-function castModule(spec:ActionSpec){
-  const colors="q[2]===0?a:q[2]===1?b:q[2]===2?s.look.deep:q[2]===3?s.look.pale:q[2]"
-  const motion=`let m=q[1],mx=0,my=0,g=1;
+const colors="q[2]===0?a:q[2]===1?b:q[2]===2?s.look.deep:q[2]===3?s.look.pale:q[2]"
+const motion=`let m=q[1],mx=0,my=0,g=1;
     if(m===1)my=sin(t*0.5)*0.07;
     else if(m===2)my=sin(t*1.7)*0.13;
     else if(m===3){mx=cos(t*2)*0.09;my=sin(t*2)*0.09;}
     else if(m===4)g=1+sin(t*0.7)*0.08;
     else if(m===5)my=sin(t+q[3]*6)*0.13;`
-  if(flatCamera(spec.camera))return `// Bodies in s.forms: rows of [shape, motion, colour, numbers].
+/** Draws a flat body from its parts. The puzzle base uses it too. */
+export const flatFigure=`// Bodies in s.forms: rows of [shape, motion, colour, numbers].
 function figure(rows,x,y,r,a,b,face,head,turn,flash,edge,room){
   let t=time*9+x*0.02,c=turn?cos(head+PI/2):1,n=turn?sin(head+PI/2):0;
   for(let j=0;j<rows.length&&j<room;j++){
@@ -66,7 +65,10 @@ function figure(rows,x,y,r,a,b,face,head,turn,flash,edge,room){
     }
   }
 }
-// room is how many parts may be drawn, so a full field stays fast.
+`
+/** Draws a body from its parts, the same data in both dimensions. */
+function castModule(spec:ActionSpec){
+  if(flatCamera(spec.camera))return `${flatFigure}// room is how many parts may be drawn, so a full field stays fast.
 function actor(form,x,y,r,a,b,face,head,flash,room){
   room=room||20;
   x=seenX(x);y=seenY(y);

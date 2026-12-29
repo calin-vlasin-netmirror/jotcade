@@ -16,6 +16,8 @@ import {Modal} from '../../ui'
 import {ControlRows,howTo} from './ControlHelp'
 import {controlGuide,pointer,type ControlGuide} from './controlGuide'
 import {TouchControls} from './TouchControls'
+import {ShareResult} from './ShareResult'
+import type {Outcome} from './daily'
 
 type Props=Callbacks&{/** Starts in this language without changing the visitor's saved choice. */language?:Locale;onRecording?:(clip?:import('../recording').Recording)=>void;project:CreativeProject;guide?:ControlGuide;account?:AwardAccount;artwork?:LoadedArtwork;autoPlay?:boolean;resume?:string;onRestart?:()=>void;onExit?:()=>void}
 type Phase='loading'|'running'|'paused'|'won'|'lost'|'error'
@@ -33,6 +35,7 @@ export default function FreePlayer(props:Props){
   const [dialogue,caption]=useState('')
   const [phase,setPhase]=useState<Phase>('loading')
   const [error,setError]=useState('')
+  const [outcome,setOutcome]=useState<Outcome>()
   const [muted,setMuted]=useState(()=>{try{return localStorage.getItem('jotcade.muted')==='true'}catch{return false}})
   const [run,setRun]=useState(0)
   const [locale,choose]=useState<Locale>(()=>props.language??preference())
@@ -68,12 +71,13 @@ export default function FreePlayer(props:Props){
     caption('')
     setPhase('loading')
     setPressed(0)
+    setOutcome(undefined)
     showHelp(false)
     let previous:FreeFrame|undefined
     announce(0)
     try{
       const control=freeSession(project,canvas.current!,run?'':resume??'',muted,{
-        onInput:setPressed,onDialogue:caption,
+        onInput:setPressed,onDialogue:caption,onOutcome:setOutcome,
         onStarted(){setPhase('running');listeners.current.onStarted?.()},
         phase(paused){setPhase(paused?'paused':'running')},
         frame(frame){
@@ -122,6 +126,7 @@ export default function FreePlayer(props:Props){
       {!running&&<div className="creative-overlay" role="status">
         <strong>{phase==='error'?error:paused?localized.paused:phase==='won'?localized.won:phase==='lost'?localized.lost:localized.loading}</strong>
         {(phase==='won'||phase==='lost')&&<>{localized.score} {score}</>}
+        {(phase==='won'||phase==='lost')&&outcome&&<ShareResult title={project.title} name={rewardKey(project)} outcome={outcome} locale={locale}/>}
         {phase!=='loading'&&<div>
           {paused&&<button className="primary" onClick={()=>controller.current?.resume()}><Play/>{localized.resume}</button>}
           <button className={paused?'outline':'primary'} onClick={props.onRestart??(()=>setRun(v=>v+1))}><RotateCcw/>{paused?localized.restart:localized.again}</button>

@@ -9,13 +9,19 @@ import type {FreeFrame} from './api'
 import {label,localizedFrame,preference,type Locale} from './rewards'
 import {packFree,validFreeTape} from './game'
 import {keyboardBindings} from './keyboard'
+import {dayNumber,keyLetter,packDay,packLetter,usesToday,usesTyping} from './typing'
 import {freeRenderer} from './render'
+import type {Outcome} from './daily'
 import type {LoadedArtwork} from '../../loadArtwork'
 
-type Handler=Callbacks&{onDialogue?:(line:string)=>void;onInput?:(mask:number)=>void;phase:(paused:boolean)=>void;frame:(f:FreeFrame)=>void;fail:(error:string)=>void}
-type Reply=StageEvents&{frame:FreeFrame;inputs:string;error?:string}
+type Handler=Callbacks&{onDialogue?:(line:string)=>void;onInput?:(mask:number)=>void;onOutcome?:(outcome:Outcome)=>void;phase:(paused:boolean)=>void;frame:(f:FreeFrame)=>void;fail:(error:string)=>void}
+type Reply=StageEvents&{frame:FreeFrame;inputs:string;error?:string;outcome?:Outcome}
 export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,resumeTape:string,muted:boolean,events:Handler,artwork?:LoadedArtwork){
   const bindings=keyboardBindings(project.keyboard)
+  // In a game that reads typed keys a letter is a letter, never a button.
+  const typing=usesTyping(project),letters:string[]=[]
+  if(typing)for(const code of [...bindings.keys()])if(code.startsWith('Key'))bindings.delete(code)
+  let dated=!!resumeTape||!usesToday(project)
   const view=freeRenderer(canvas,project.format!,false,artwork,project)
   const sound=creativeSound(project.audio,mixMap(project))
   const worker=new Worker(new URL('./free.worker.ts',import.meta.url),{type:'module'})
@@ -41,7 +47,7 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
   }
   function pause(){
     if(paused||!frame||stopped)return
-    paused=true;pending=0;held.clear();pointer=undefined;indicate(0)
+    paused=true;pending=0;held.clear();letters.length=0;pointer=undefined;indicate(0)
     sound.suspend()
     save()
     events.phase(true)
@@ -59,6 +65,8 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
     else held.delete(key)
   }
   function sample(gamepad:number){
+    if(!dated){dated=true;return packDay(dayNumber())}
+    if(letters.length){indicate(0);return packLetter(letters.shift()!)}
     for(const v of held.values())pending|=v
     const input=packFree(pending|gamepad,x,y)
     indicate(input&255)
@@ -70,8 +78,14 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
   function onKey(e:KeyboardEvent){
     if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.target instanceof Element&&
        e.target.closest('dialog,textarea,input,select,[contenteditable=true],[role=textbox]'))return
-    if(e.code==='KeyP'||e.code==='Escape'){
+    if(e.code==='KeyP'&&(!typing||paused)||e.code==='Escape'){
       if(!e.repeat){if(paused&&e.code==='KeyP')resume();else pause()}
+      return
+    }
+    const letter=typing&&frame&&!paused?keyLetter(e.key):''
+    if(letter&&!(letter==='\r'&&e.target instanceof Element&&e.target.closest('button,summary,a,[role=button]'))){
+      e.preventDefault()
+      if(letters.length<12&&(!e.repeat||letter==='\b')){letters.push(letter);unlock()}
       return
     }
     if(paused||!bindings.has(e.code)||e.repeat&&e.target!==canvas)return
@@ -170,7 +184,7 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
       if(!muted)sound.frame(next,{...data,cue:data.cue||missing,spoken},locale)
     }
     if(paused||tape.length-last>=HZ*5*4||next.status!=='running')save()
-    if(next.status!=='running'){stop();indicate(0);events.onFinish?.(next.score,next.status==='won')}
+    if(next.status!=='running'){stop();indicate(0);if(data.outcome)events.onOutcome?.(data.outcome);events.onFinish?.(next.score,next.status==='won')}
   }
   worker.onerror=()=>fail('Game worker could not load. Please reload and try again.')
   worker.onmessageerror=()=>fail('Could not read the game frame.')

@@ -1,64 +1,27 @@
-import {backdropKinds,spriteKinds} from '../../creative/free/api'
+import {backdropKinds} from '../../creative/free/api'
 import type {CreativeProject} from '../../creative/types'
+import {blend,choice,codeLines,compact,composition,changeSpec,folded,hex,light,marker,quote,readSpec,record,rgb,rows,visible,whole,words} from '../common'
 import {armStats,armsModule,heroModule,stageModule,type Plan} from './engine'
-import {figureCatalog,figureNames,readPart,spriteFigures,type Row} from './figures'
+import {figureCatalog,figureNames,ownFigures,readPart,spriteFigures,type Row} from './figures'
 import {actStats,chiefModule,flies,foesModule,isWeapon,roundsModule} from './foes'
 import {twistModule} from './twist'
 import {acts,bossMoves,cameras,cardIds,defaultTune,effects,fields,finishes,flatCamera,floors,goals,huds,levels,locales,moods,
-  rhythms,skills,triggers,tuneKeys,weapons,wordKeys,wordsFor,type Act,type ActionSpec,type CardId,type Figure,type Hooks,type Weapon} from './types'
+  rhythms,skills,triggers,tuneKeys,weapons,wordKeys,wordsFor,type Act,type ActionSpec,type CardId,type Hooks,type Weapon} from './types'
 import {viewModules} from './views'
 
 export * from './types'
 export {figureCatalog,figureNames,sceneryFigures,spriteFigures} from './figures'
 export {twistApi} from './twist'
 
-const unsafe=/[<>\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ud800-\udfff]/u
-const fail=(message:string):never=>{throw new Error(message)}
-type Raw=Record<string,unknown>
-const record=(value:unknown,name:string):Raw=>value&&typeof value==='object'&&!Array.isArray(value)?value as Raw:fail('Describe '+name)
-function words(value:unknown,max:number,name:string){
-  if(typeof value!=='string')return fail('Write '+name)
-  const text=value.normalize('NFC').replace(/\s+/g,' ').trim()
-  if(!text||text.length>max||unsafe.test(text)||text.includes('[['))return fail(name+' needs 1 to '+max+' plain characters')
-  return text
-}
-function choice<T extends string>(value:unknown,list:readonly T[],name:string):T{
-  return list.find(item=>item===value)??fail('Choose '+name+': '+list.join(', '))
-}
-function whole(value:unknown,min:number,max:number,name:string){
-  return typeof value==='number'&&Number.isInteger(value)&&value>=min&&value<=max?value:fail(name+' must be a whole number from '+min+' to '+max)
-}
-const hex=(value:unknown,name:string)=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)?value.toLowerCase():fail('Use a six digit hex colour for '+name)
-const rows=(value:unknown,min:number,max:number,name:string)=>Array.isArray(value)&&value.length>=min&&value.length<=max?value as unknown[]:fail('Give '+min+' to '+max+' '+name)
 export const hookLimits={lines:60,chars:2400}
-function hooks(value:unknown):Hooks|null{
-  if(value===null||value===undefined)return null
-  const raw=record(value,'the code of the own mechanic')
-  let total=0
-  const read=(name:keyof Hooks)=>rows(raw[name]??[],0,hookLimits.lines,'code lines for '+name).map(line=>{
-    if(typeof line!=='string'||/[\r\n\u2028\u2029]/.test(line)||line.length>300)return fail('Write one statement per line in '+name)
-    total+=line.length
-    return line
-  })
-  const code={init:read('init'),step:read('step'),kill:read('kill'),hurt:read('hurt'),wave:read('wave'),draw:read('draw')}
-  if(total>hookLimits.chars*3)return fail('Shorten the code of the own mechanic')
-  return total?code:null
-}
+const hooks=(value:unknown):Hooks|null=>codeLines(value,['init','step','kill','hurt','wave','draw'],hookLimits)
 
 /** Accepts untrusted JSON. Returns a complete game description or says what to change. */
 export function cleanAction(value:unknown):ActionSpec{
   const o=record(value,'the game')
-  const figures:Figure[]=rows(o.figures,0,10,'own figures').map((item,k)=>{
-    const raw=record(item,'figure '+(k+1)),id=String(raw.id??'').toLowerCase()
-    if(!/^[a-z][a-z0-9]{1,15}$/.test(id)||figureNames.includes(id)||spriteKinds.includes(id))
-      return fail('Name own figures with 2 to 16 letters that no other figure uses')
-    const parts=rows(raw.parts,2,14,'parts for '+id).map(String)
-    parts.forEach(readPart)
-    return {id,turn:raw.turn===true,parts}
-  })
-  if(new Set(figures.map(item=>item.id)).size<figures.length)fail('Use each figure name once')
+  const figures=ownFigures(o.figures)
   const known=[...figures.map(item=>item.id),...figureNames,...spriteFigures]
-  const figure=(v:unknown,name:string)=>known.find(id=>id===v)??fail('Choose a figure for '+name)
+  const figure=(v:unknown,name:string)=>choice(v,known,'a figure for '+name)
   const look=record(o.look,'the look'),hero=record(o.hero,'the player'),twist=record(o.twist,'the own mechanic'),relic=record(o.relic,'the relic')
   const goal=choice(o.goal,goals,'a goal'),camera=choice(o.camera,cameras,'a camera')
   const foes=rows(o.foes,2,6,'enemy types').map((item,k)=>{
@@ -102,17 +65,6 @@ export function cleanAction(value:unknown):ActionSpec{
     tune,words:locale==='custom'?rows(o.words,wordKeys.length,wordKeys.length,'interface words').map(v=>words(v,44,'the interface words')):[]}
 }
 
-// Colours stay as the creator chose them, unless a body could not be seen.
-const channel=(v:number)=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4
-const rgb=(color:string)=>[1,3,5].map(at=>parseInt(color.slice(at,at+2),16))
-const light=(color:string)=>{const [r,g,b]=rgb(color).map(channel);return .2126*r+.7152*g+.0722*b}
-const contrast=(a:string,b:string)=>{const [x,y]=[light(a),light(b)].sort((p,q)=>q-p);return (x+.05)/(y+.05)}
-const blend=(a:string,b:string,part:number)=>{const x=rgb(a),y=rgb(b);return '#'+x.map((v,k)=>Math.round(v+(y[k]-v)*part).toString(16).padStart(2,'0')).join('')}
-function visible(color:string,ground:string,least:number){
-  const goal=light(ground)>.3?'#0b0d16':'#ffffff'
-  for(let part=0;part<=.8;part+=.1){const next=blend(color,goal,part);if(contrast(next,ground)>=least)return next}
-  return blend(color,goal,.8)
-}
 const gains:Record<CardId,string>={dmg:'+24%',rate:'+20%',speed:'+12%',hp:'+1 ♥',heal:'♥ 100%',more:'+1',pierce:'+1',size:'+25%',crit:'+12% ×2.5',pull:'+70',ward:'+2',regen:'♥ …',skill:'-25%',twist:'+1'}
 const spare:[CardId,string][]=[['dmg','Power'],['rate','Speed fire'],['hp','Vitality'],['speed','Swift'],['ward','Ward'],['size','Impact']]
 const bulletArms:Weapon[]=['blaster','spread','boomerang','seeker']
@@ -133,15 +85,6 @@ function deepen(list:Row[],turn:boolean):Row[]{
     return [...row,Math.round(z*100)/100]
   })
 }
-const quote=(value:unknown)=>JSON.stringify(value).replace(/[\u2028\u2029]/g,' ')
-/** One line of the title card, or two of about the same length. */
-function folded(line:string){
-  if(line.length<=54)return [line]
-  const spaces=[...line].flatMap((letter,k)=>letter===' '?[k]:[])
-  const cut=spaces.sort((a,b)=>Math.abs(a-line.length/2)-Math.abs(b-line.length/2))[0]
-  return cut?[line.slice(0,cut),line.slice(cut+1)]:[line]
-}
-const compact=(value:unknown)=>quote(value).replace(/"([a-zA-Z_]\w*)":/g,'$1:')
 
 function initFile(plan:Plan){
   const {spec}=plan,{look,hero,camera,goal}=spec,flat=flatCamera(camera),walk=camera==='side2d',rain=camera.startsWith('scroll')
@@ -253,7 +196,6 @@ s.lure=null;s.mark=null;s.open=0;s.walked=0;s.stillFor=0;s.ouch=0;s.gathered=0;s
 s.note='';s.noteAt=-99;s.noteColor=s.look.accent;
 twistStart();`
 }
-export const marker='// @jotcade-base '
 const start=(id:string)=>'function step_'+id+'(){\n'
 export function buildAction(input:ActionSpec):CreativeProject{
   const spec=cleanAction(input)
@@ -293,7 +235,7 @@ else if(s.phase===2)choosing();
 else ending();`},
   ]
   const tests=[{actions:'right;wait 2;right 20',field:'s.p.x',op:'gt',value:spec.camera.startsWith('scroll')?500:spec.camera==='side2d'?880:spec.rhythm==='duel'?520:700}]
-  const header='// @jotcade-composition-v1 '+JSON.stringify({systems:systems.map(({id,label,dependsOn})=>({id,label,dependsOn})),tests})
+  const header=composition(systems,tests)
   return {version:1,format:flatCamera(spec.camera)?'2d':'3d',title:spec.title,objective:spec.objective,
     memory:`Made from the action base: ${spec.camera}, ${spec.goal}, ${spec.rhythm}. Own mechanic: ${spec.twist.name}. ${spec.twist.hint}`,
     scenes:[],scripts:[
@@ -307,29 +249,5 @@ else ending();`},
       ...viewModules(spec),
     ]}
 }
-/** Studio keeps the chosen colours, music and light as comments around the drawing. */
-const dressed=(source:string,made:string)=>
-  /^(?:\/\/ @jotcade-[a-z]+-v1 [^\n]*\n)*/.exec(source)![0]+made+/(?:\n\/\/ @jotcade-[a-z]+-v1 [^\n]*)*$/.exec(source)![0]
-const same=(file:{id:string;source:string},made:{id:string;source:string})=>file.id===made.id&&
-  (file.source===made.source||file.id==='twist'||file.id==='draw'&&file.source===dressed(file.source,made.source))
-/**
- * The description of a project that the base still understands. The file of the
- * own mechanic may be edited by hand, every other file must be as it was made.
- */
-export function readAction(project?:CreativeProject):ActionSpec|undefined{
-  const line=project?.scripts[0]?.source.split('\n',1)[0]
-  if(!project||!line?.startsWith(marker)||line.length>16_000)return
-  try{
-    const spec=cleanAction(JSON.parse(line.slice(marker.length))),made=buildAction(spec).scripts
-    if(made.length===project.scripts.length&&made.every((file,k)=>same(project.scripts[k],file)))return spec
-  }catch{/* An edited header only means that the quick settings are not available. */}
-}
-/** Applies new choices. A hand-written own mechanic, the keys, the colours, the light and the music stay. */
-export function changeAction(project:CreativeProject,spec:ActionSpec):CreativeProject{
-  const next=buildAction(spec),before=readAction(project)
-  if(!before)return next
-  const own=project.scripts.find(file=>file.id==='twist')!
-  const kept=own.source!==twistModule(before)&&JSON.stringify(before.twist)===JSON.stringify(spec.twist)
-  return {...project,...(before.title===spec.title?{}:{title:next.title}),...(before.objective===spec.objective?{}:{objective:next.objective}),
-    scripts:next.scripts.map(file=>file.id==='twist'&&kept?own:file.id==='draw'?{...file,source:dressed(project.scripts[2].source,file.source)}:file)}
-}
+export const readAction=(project?:CreativeProject)=>readSpec(project,cleanAction,buildAction)
+export const changeAction=(project:CreativeProject,spec:ActionSpec)=>changeSpec(project,spec,readAction,buildAction,twistModule)

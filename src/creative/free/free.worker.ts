@@ -2,6 +2,7 @@ import {createFree} from './game'
 import {audioEvents} from './audioEvents'
 import {encode} from '../tape'
 import type {CreativeProject} from '../types'
+import {outcomeOf} from './daily'
 
 let game:ReturnType<typeof createFree>|undefined,events:ReturnType<typeof audioEvents>|undefined
 self.onmessage=({data}:MessageEvent<{project:CreativeProject;resume:string}|number[]>)=>{
@@ -20,7 +21,8 @@ self.onmessage=({data}:MessageEvent<{project:CreativeProject;resume:string}|numb
         inputs+=encode(sample)
       }
     }
-    self.postMessage({inputs,frame:game.frame(),...events.render()})
+    const {eventValue}=game,outcome=game.state.status==='running'?undefined:outcomeOf(eventValue)
+    self.postMessage({inputs,frame:game.frame(),...events.render(),...(outcome?{outcome}:{})})
   }catch(e){
     self.postMessage({error:((e as Error).message||'Invalid game program').slice(0,150)})
   }
