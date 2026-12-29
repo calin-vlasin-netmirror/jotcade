@@ -219,7 +219,9 @@ describe('Heroes, weapons and items a creator can shape',()=>{
     for(const bad of [{also:{kind:'pull',amount:500}},{also:{kind:'freeze',amount:2}},{also:{kind:'stun'}},{seconds:90},{strength:40},
       {kind:'mend',target:'self',range:0,also:{kind:'stun',amount:1}},{kind:'bolt',seconds:2},{kind:'frost',target:'point',strength:95}])
       expect(has(bad),JSON.stringify(bad)).toBe(false)
-    for(const bad of [{growth:{hp:900}},{growth:{luck:3}},{regen:{hp:-1}},{attack:{crit:90}},{attack:{chance:40}},{attack:{effect:'burn'}},
+    expect(valid({mana:100,abilities:base.abilities.map(a=>({...a,mana:100}))})).toBe(true)
+    expect(valid({mana:100,abilities:base.abilities.map(a=>({...a,mana:101}))})).toBe(false)
+    for(const bad of [{growth:{hp:900}},{growth:{luck:3}},{regen:{hp:-1}},{attack:{crit:190}},{attack:{chance:40}},{attack:{effect:'burn'}},
       {portrait:{framing:'legs'}},{portrait:{angle:90}},{portrait:{backdrop:'red'}},{portrait:{url:'https://example.org'}}])
       expect(valid(bad),JSON.stringify(bad)).toBe(false)
     expect(valid({growth:{hp:0,armor:0},regen:{hp:0},attack:{effect:'slow',chance:30},portrait:{framing:'bust',angle:-20,light:'moon',backdrop:'#203040',frame:'gold'}})).toBe(true)
@@ -231,7 +233,7 @@ describe('Heroes, weapons and items a creator can shape',()=>{
     expect(buyItem(s,me,'sigil')).toBe(true)
     expect([me.damage,me.armor,me.maxHp]).toEqual([base.damage+20,base.armor+30,base.hp+200])
     useItem(s,me,0);expect(me.shield).toBe(700);expect(me.itemCd).toBe(5*HZ)
-    for(const bad of [{extra:[{stat:'luck',amount:4}]},{extra:Array(4).fill({stat:'hp',amount:4})},{power:5000},{active:undefined,power:40}])
+    for(const bad of [{extra:[{stat:'luck',amount:4}]},{extra:Array(4).fill({stat:'hp',amount:4})},{power:9000},{active:undefined,power:40}])
       expect(validItem({...sigil,...bad}),JSON.stringify(bad)).toBe(false)
     expect(itemFacts(sigil)).toBe('+20 attack · +30 armor · +200 health · Shield 700')
   })

@@ -3,6 +3,7 @@ import type {WorldSpec} from '../../src/game2d/rules'
 import {createArena,defaultArena,defaultRules,getHero,stepArena,validArena,type ArenaSpec,type Item,type RuleName} from '../../src/arena'
 import {getItem} from '../../src/arena/catalog'
 import {direction} from '../../src/arena/direction'
+import {itemLimits} from '../../src/arena/spec'
 import {sq,towersPerLane} from '../../src/arena/world'
 import {abilityFacts,weaponFacts} from '../../src/arena/facts'
 import {arenaRequest,buildArena} from '../arenaDirector'
@@ -93,12 +94,12 @@ function focusedPatch(change:string,patch:Record<string,unknown>){
 // cost a second build of the whole roster.
 function settle(patch:Record<string,unknown>,saved:ArenaSpec=defaultArena()){
   const {items,heroes,roster}=patch as {items?:Item[];heroes?:{id:string}[];roster?:string[]|null}
-  const limit=(stat:Item['stat'],amount:number)=>stat==='hp'||stat==='mana'?amount:Math.min(150,amount)
+  const limit=(stat:Item['stat'],amount:number)=>Math.min(itemLimits(stat)[1],amount)
   if(!Array.isArray(items)||!Array.isArray(heroes))return patch
   const shop={...saved,customItems:[...items,...saved.customItems??[]]}
   const known=Array.isArray(roster)?[...new Set(roster)].filter(id=>heroes.some(h=>h.id===id)||getHero(saved,id)):[]
   return {...patch,...(known.length?{roster:known}:{}),items:items.map(item=>({...item,
-    // Only hp and mana go past 150.
+    // Every stat has its own limit.
     amount:limit(item.stat,item.amount),
     ...(Array.isArray(item.extra)?{extra:item.extra.map(e=>({...e,amount:limit(e.stat,e.amount)}))}:{}),
     // Without its parts an item can still be bought at full price.

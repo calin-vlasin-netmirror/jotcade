@@ -1,6 +1,7 @@
 import {artStyles,attackEffects,extraEffects,landscapes,settlements,armorStyles,roadNames,ruleLimits,weapons,type ArtDirection,type HeroDesign,type Portrait,type Road,type RuleName} from '../src/arena/types'
 import {direction,outfit,pruneSlots} from '../src/arena/direction'
-import {extraLimits,fitAbility,frames,framings,growthLimits,itemPowerLimits,lights,validHero,validItem,weaponLimits} from '../src/arena/spec'
+import {extraLimits,fitAbility,frames,framings,growthLimits,heroLimits,itemPowerLimits,lights,matchLimits,regenLimits,spellLimits,strongest,validHero,validItem,weaponLimits} from '../src/arena/spec'
+import {ordinarySpell} from '../src/arena/kit'
 import {fitMap,withRoads} from '../src/arena/mapEdit'
 import {towersPerLane} from '../src/arena/world'
 import {itemFacts} from '../src/arena/facts'
@@ -17,18 +18,19 @@ const identifier={...string,pattern:'^[a-z][a-zA-Z0-9_-]{0,23}$'}
 const displayName={...string,pattern:'^[^<>\\r\\n]{1,38}$'}
 const choose=(options:string)=>({...string,enum:options.split(' ')})
 const integer=(minimum:number,maximum:number)=>({type:'integer',minimum,maximum})
+const number=(minimum:number,maximum:number)=>({type:'number',minimum,maximum})
 const optional=(value:object)=>({anyOf:[value,{type:'null'}]})
 const list=(items:object,maxItems:number,minItems=0)=>({type:'array',items,minItems,maxItems})
 const skill=choose('bolt dash nova mend frost stun haste poison meteor drain shield blink')
 // Compact spell IDs keep a ten-hero draft within one response. A designer can
 // also tune just one spell without having to rewrite its three siblings.
-const tunedSpell=object({kind:skill,name:optional(displayName),power:optional(integer(0,500)),cooldown:optional({type:'number',minimum:1,maximum:90}),
-  range:optional(integer(20,220)),radius:optional(integer(0,160)),mana:optional(integer(0,120)),
-  seconds:optional({type:'number',minimum:.2,maximum:15}),strength:optional(integer(5,150)),
-  also:optional(object({kind:{...string,enum:[...extraEffects,'none']},amount:{type:'number',minimum:.2,maximum:600}}))})
+const tunedSpell=object({kind:skill,name:optional(displayName),power:optional(integer(...spellLimits.power)),cooldown:optional(number(...spellLimits.cooldown)),
+  range:optional(integer(...spellLimits.range)),radius:optional(integer(...spellLimits.radius)),mana:optional(integer(...spellLimits.mana)),
+  seconds:optional(number(.2,15)),strength:optional(integer(5,500)),
+  also:optional(object({kind:{...string,enum:[...extraEffects,'none']},amount:number(.2,2000)}))})
 // Settings that few heroes need are named pairs, so an ordinary hero stays short.
 const tuning={growthHp:growthLimits.hp,growthMana:growthLimits.mana,growthDamage:growthLimits.damage,growthArmor:growthLimits.armor,
-  growthAttackSpeed:growthLimits.attackSpeed,regenHp:[0,40],regenMana:[0,40],crit:weaponLimits.crit,lifesteal:weaponLimits.lifesteal,
+  growthAttackSpeed:growthLimits.attackSpeed,regenHp:regenLimits.hp,regenMana:regenLimits.mana,crit:weaponLimits.crit,lifesteal:weaponLimits.lifesteal,
   pierce:weaponLimits.pierce,splash:weaponLimits.splash,shotSpeed:weaponLimits.shotSpeed,effectChance:weaponLimits.chance,effectSeconds:weaponLimits.seconds,
 } as const satisfies Record<string,readonly [number,number]>
 type Tuning=keyof typeof tuning
@@ -41,22 +43,22 @@ const art=optional(object({style:optional({...string,enum:artStyles}),palette:op
 const design=optional(object({armor:optional({...string,enum:armorStyles}),weapon:optional({...string,enum:weapons}),
   accent:optional(hex),cape:flag,scale:optional({type:'number',minimum:.85,maximum:1.2})}))
 const hero=object({design,id:identifier,name:optional(displayName),role:optional(choose('warden ranger mage assassin support')),color:optional(hex),
-  appearance:optional({...string,enum:appearances}),hp:optional(integer(300,1800)),damage:optional(integer(15,120)),mana:optional(integer(120,800)),
-  range:optional(integer(20,155)),speed:optional(integer(35,85)),armor:optional(integer(0,90)),attackSpeed:optional({type:'number',minimum:0.5,maximum:2.5}),
+  appearance:optional({...string,enum:appearances}),hp:optional(integer(...heroLimits.hp)),damage:optional(integer(...heroLimits.damage)),mana:optional(integer(...heroLimits.mana)),
+  range:optional(integer(...heroLimits.range)),speed:optional(integer(...heroLimits.speed)),armor:optional(integer(...heroLimits.armor)),attackSpeed:optional(number(...heroLimits.attackSpeed)),
   abilities:optional(list({anyOf:[skill,tunedSpell]},4,4)),tuning:list(pair(Object.keys(tuning)),Object.keys(tuning).length),
   attackEffect:optional({...string,enum:[...attackEffects,'none']}),
   portrait:optional(object({framing:{...string,enum:framings},light:{...string,enum:lights},frame:{...string,enum:frames},backdrop:hex,angle:integer(-60,60)}))})
 const stat=choose('hp mana damage armor speed attackSpeed regen spell lifesteal crit')
 const gear=object({id:identifier,name:displayName,color:hex,cost:integer(10,7500),recipe:list(identifier,3),
-  stat,amount:integer(1,1200),extra:list(object({stat,amount:integer(1,1200)}),3),
-  active:optional(choose('heal haste shield')),power:optional(integer(1,1500))})
+  stat,amount:integer(1,5000),extra:list(object({stat,amount:integer(1,5000)}),3),
+  active:optional(choose('heal haste shield')),power:optional(integer(1,5000))})
 const schema=object({
   art,supported:{type:'boolean'},title:optional(string),lanes:optional(integer(1,3)),
-  teamSize:optional(integer(1,5)),minutes:optional(integer(5,45)),
+  teamSize:optional(integer(1,5)),minutes:optional(integer(...matchLimits.minutes)),
   theme:optional(choose('forest desert ice volcanic neon')),fog:optional({type:'boolean'}),
   weather:optional({...string,enum:weathers}),timeOfDay:optional({...string,enum:timesOfDay}),
-  difficulty:optional(choose('easy normal hard')),towerPower:optional(integer(50,200)),
-  waveSeconds:optional(integer(12,45)),startingGold:optional(integer(0,3000)),
+  difficulty:optional(choose('easy normal hard')),towerPower:optional(integer(...matchLimits.towerPower)),
+  waveSeconds:optional(integer(...matchLimits.waveSeconds)),startingGold:optional(integer(...matchLimits.startingGold)),
   rules:list(pair(Object.keys(ruleLimits)),Object.keys(ruleLimits).length),
   roads:optional(list({...string,enum:roadNames},3,1)),bends:list(object({lane:integer(1,3),points:list(place,4,1)}),3),
   names:list(object({which:choose('blue red boss'),name:{...string,pattern:'^[^<>\\r\\n]{1,18}$'}}),3),
@@ -73,9 +75,9 @@ const guide=[
   'rules is a list of {name,value} for changed match rules only. Name, ordinary value and limits: '+Object.entries(ruleLimits).map(([name,[usual,min,max]])=>name+' '+usual+' ('+min+'–'+max+')').join(', ')+'. Percentages of the ordinary strength: xpRate, goldRate, neutralPower, towerSpeed, creepHp, creepDamage, siegePower, creepGrowth, bossHp, bossDamage. backdoor is the percentage of hero damage that reaches towers and the core without friendly soldiers nearby. rangedCreeps counts the shooters in every four soldiers. siegePower is the late siege soldier, creepGrowth how fast waves grow. critPower is damage of a critical hit in percent, spellPierce the percentage of armor that abilities ignore, sellBack the percentage of the price. ultimateLevel unlocks the fourth ability. Times are seconds.',
   'names renames the blue side, the red side and the boss.',
   'Each hero can have tuning, a list of {name,value}: '+Object.entries(tuning).map(([name,[min,max]])=>name+' '+min+'–'+max).join(', ')+'. growth is gained with every level (ordinarily hp 75, mana 19, damage 6, armor 2, attack speed 3%). regen is per second (3 health, 7 mana). crit, lifesteal and pierce (ignored armor) are percentages, splash a radius that deals half damage around the target, shotSpeed the speed of a ranged shot (360). attackEffect makes basic attacks stun, slow or poison with effectChance percent for effectSeconds. portrait is the picture on the hero selection, drawn from the 3D costume: framing '+framings.join('/')+', light '+lights.join('/')+', frame '+frames.join('/')+', backdrop #rrggbb and angle -60 to 60. When better or separate portraits are requested, give every hero in the roster a portrait that fits its character. Painted or uploaded pictures are added by the creator in AI Art Studio, Hero portrait.',
-  'Each ability can change seconds (stun, frost, poison, haste, shield), strength (frost: percent of speed lost up to 90, haste: percent gained, poison: damage per second) and also: a second effect with its amount. stun, slow, poison and haste in seconds ('+extraLimits.stun.join('–')+' for stun, up to 10–12 for the others), push and pull in distance ('+extraLimits.push.join('–')+'), heal and shield in points ('+extraLimits.heal.join('–')+'). mend, haste and shield only accept heal, shield or haste. On attacks, heal, shield and haste help the caster. Use kind none to remove it. Items can have up to three extra stats and a power for their active: heal percent '+itemPowerLimits.heal.join('–')+' (22), shield points '+itemPowerLimits.shield.join('–')+' (230), haste seconds '+itemPowerLimits.haste.join('–')+' (6).',
-  'Supported: 1v1 through 5v5, 5-45 minutes, fog of war, easy/normal/hard bots, forest/desert/ice/volcanic/neon themes, tower power 50-200%, 12-45 seconds per wave, 0-3000 starting gold. Weather ('+weathers.join(', ')+') and timeOfDay ('+timesOfDay.join(', ')+') are independent. Dynamic time means day/night cycle. Fog controls tactical vision.',
-  'Built-in heroes plus up to 10 custom definitions, four abilities each from '+skill.enum.join(' ')+'. Appearances: '+appearances.join(', ')+'. Combos: frost then bolt/meteor/stun for Shatter, stun then dash/drain for Rupture, poison then meteor/nova for Wildfire. Up to 20 item additions/overrides. Terrain supports trees, rocks, camps and shops away from lanes.',
+  'Each ability can change seconds (stun, frost, poison, haste, shield), strength (frost: percent of speed lost up to 90, haste: percent gained, poison: damage per second up to '+strongest('poison')+') and also: a second effect with its amount. stun, slow, poison and haste in seconds ('+extraLimits.stun.join('–')+' for stun, up to 10–12 for the others), push and pull in distance ('+extraLimits.push.join('–')+'), heal and shield in points ('+extraLimits.heal.join('–')+'). mend, haste and shield only accept heal, shield or haste. On attacks, heal, shield and haste help the caster. Use kind none to remove it. Items can have up to three extra stats and a power for their active: heal percent '+itemPowerLimits.heal.join('–')+' (22), shield points '+itemPowerLimits.shield.join('–')+' (230), haste seconds '+itemPowerLimits.haste.join('–')+' (6).',
+  'Supported: 1v1 through 5v5, 5-45 minutes, fog of war, easy/normal/hard bots, forest/desert/ice/volcanic/neon themes, tower power 10–500% (100), 8–90 seconds per wave (22), 0–10000 starting gold (450). Weather ('+weathers.join(', ')+') and timeOfDay ('+timesOfDay.join(', ')+') are independent. Dynamic time means day/night cycle. Fog controls tactical vision.',
+  'Built-in heroes plus up to 10 custom definitions, four abilities each from '+skill.enum.join(' ')+'. Ordinary heroes have 640–1080 health, 225–455 mana, 40–55 attack damage, 8–32 armor, speed 51–63, melee range 32–35 or ranged 92–118, attack speed 0.93–1.34, abilities of 50–170 power and 150–340 for the fourth one. Armor 100 halves damage. Stay near these numbers unless the creator asks for more: limits are health '+heroLimits.hp.join('–')+', attack damage '+heroLimits.damage.join('–')+', armor '+heroLimits.armor.join('–')+' and ability power '+spellLimits.power.join('–')+'. Appearances: '+appearances.join(', ')+'. Combos: frost then bolt/meteor/stun for Shatter, stun then dash/drain for Rupture, poison then meteor/nova for Wildfire. Up to 20 item additions/overrides. Terrain supports trees, rocks, camps and shops away from lanes.',
 ].join(' ')
 function context(prompt:string,base:WorldSpec|undefined,history:ChatHistory){
   const spec=base?.arena??defaultArena()
@@ -105,7 +107,7 @@ export function arenaRequest(prompt:string,base:WorldSpec|undefined,history:Chat
     'Set supported=false only for essential unsupported gameplay. On new games create a cohesive original roster, one distinct hero per seat (twice teamSize) unless requested otherwise. Vary roles, colors, appearances and spell combinations. Add one or two thematic items unless the creator specifies otherwise.',
     'Leave roster null for automatic selection. Supply an explicit list of valid hero ids only for roster restrictions. Never regenerate unchanged heroes or items on edits. Use existing ids for edits, unique new lowercase ASCII ids matching [a-z][a-z0-9_-]{0,23} for additions. Names 1-35 characters. Colors #rrggbb.',
     'Give every new hero id, name, role, color, appearance and four skill IDs in slot order, ultimate last. Example ["stun","shield","dash","nova"]. Prefer compact skill IDs and null stats for balanced defaults. Use a detailed spell object only to customize its name or numbers. When editing an existing hero null preserves current values, including all abilities. Use null range for self skills.',
-    'For items amount is 1-150 (up to 1200 for hp or mana only). Choose recipe ids cheaper in total than cost. Use [] if none.',
+    'For items amount is 1–150, up to 500 for damage, armor and spell, and up to 5000 for hp and mana. The dearest standard items give 750 hp, 70 damage or 90 armor. Choose recipe ids cheaper in total than cost. Use [] if none.',
     'Terrain is additive, clearTerrain only when explicitly resetting. Keep 70 units between objects. The default map already has forests, camps and shops. Never include creator messages or private data in public content.'
   ].join(' ')
   const body=structuredBody({name:'jotcade_arena_v1',schema,maxOutput:6400,instructions,input:context(prompt,base,history)})
@@ -156,7 +158,6 @@ function merge<T extends {id:string}>(current:T[]=[],patches:T[],reason:'arena_r
 function withChanges<T extends object>(base:T,patch:Patch<T>):T{
   return Object.assign({...base},Object.fromEntries(Object.entries(patch).filter(([,v])=>v!=null)))
 }
-const spells=heroes.flatMap(h=>h.abilities.slice(0,3))
 function compileHero(spec:ArenaSpec,patch:HeroPatch):Hero{
   const old=getHero(spec,patch.id)
   const parent=old??heroes.find(h=>h.role===patch.role)
@@ -166,20 +167,18 @@ function compileHero(spec:ArenaSpec,patch:HeroPatch):Hero{
   if(pairs?.length||attackEffect)tune(hero,pairs??[],attackEffect)
   if(portrait)hero.portrait=portrait
   if(design)hero.design=withChanges<HeroDesign>(outfit(hero),design)
-  if(kit==null)return hero
+  // Never leave an ability that costs more than a full mana bar.
+  const usable=(a:Ability)=>a.mana>hero.mana?{...a,mana:hero.mana}:a
+  if(kit==null)return {...hero,abilities:hero.abilities.map(usable)}
   if(!Array.isArray(kit))return unsupported()
   const abilities=kit.map((value,i)=>{
     const a=typeof value==='string'?{kind:value}:value
     const prev=parent.abilities[i]
     if(old&&prev?.kind===a.kind)return changeSpell(prev,a)
-    const ref=spells.find(s=>s.kind===a.kind)
-    if(!ref)return unsupported()
-    // Use base spells across all roles, then scale R independently of the
-    // first catalog hero who happened to use this ability.
-    const defaults=i===3?{...ref,power:Math.round(ref.power*2),cooldown:22,mana:75}:ref
-    return changeSpell(defaults,a)
+    const defaults=ordinarySpell(a.kind,i)
+    return defaults?changeSpell(defaults,a):unsupported()
   })
-  return {...hero,abilities}
+  return {...hero,abilities:abilities.map(usable)}
 }
 export function buildArena(request:ReturnType<typeof arenaRequest>,r:Record<string,unknown>){
   if(r.supported!==true||!Array.isArray(r.heroes)||!Array.isArray(r.items)||!Array.isArray(r.terrain))return unsupported('arena_request')

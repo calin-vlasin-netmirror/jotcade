@@ -144,7 +144,7 @@ describe('Arena director',()=>{
   it('compiles every match rule by name and holds it inside its limits',()=>{
     const {config}=buildArena(fresh,{...result,rules:[{name:'towerArmor',value:900},{name:'critPower',value:210},{name:'maxLevel',value:20},
       {name:'godMode',value:1},{name:'creepHp',value:Number.NaN}],names:[{which:'blue',name:' Lupii '},{which:'boss',name:'Zmeul'}]})
-    expect(config.arena.rules).toEqual({towerArmor:90,critPower:210,maxLevel:20})
+    expect(config.arena.rules).toEqual({towerArmor:300,critPower:210,maxLevel:20})
     expect(config.arena.names).toEqual({blue:'Lupii',boss:'Zmeul'})
     const {config:next}=buildArena(arenaRequest('x',config,[]),{supported:true,heroes:[],items:[],terrain:[],
       rules:[{name:'towerArmor',value:20}],names:[{which:'red',name:'Corbii'}]})
@@ -159,7 +159,7 @@ describe('Arena director',()=>{
         {kind:'shield',seconds:9,also:{kind:'stun',amount:1}},{kind:'meteor',also:{kind:'slow',amount:99}}]}],
       items:[{...item,power:900,extra:[{stat:'hp',amount:200},{stat:'crit',amount:10}]}]})
     const cove=getHero(config.arena,'cove')!
-    expect(cove).toMatchObject({portrait,attack:{crit:25,effect:'stun',chance:15},growth:{damage:9},regen:{mana:40}})
+    expect(cove).toMatchObject({portrait,attack:{crit:25,effect:'stun',chance:15},growth:{damage:9},regen:{mana:99}})
     expect(cove.abilities[0]).toMatchObject({seconds:2.4,also:{kind:'push',amount:80}})
     expect(cove.abilities[0]).not.toHaveProperty('strength')
     expect(cove.abilities[2]).not.toHaveProperty('also')
@@ -170,7 +170,7 @@ describe('Arena director',()=>{
       heroes:[{id:'cove',attackEffect:'none',tuning:[{name:'pierce',value:30}],abilities:[{kind:'stun',also:{kind:'none',amount:1}},'blink','shield','meteor']}]})
     const edited=getHero(next.arena,'cove')!
     expect(edited.attack).toEqual({crit:25,pierce:30})
-    expect(edited).toMatchObject({portrait,growth:{damage:9},regen:{mana:40}})
+    expect(edited).toMatchObject({portrait,growth:{damage:9},regen:{mana:99}})
     expect(edited.abilities[0]).toMatchObject({seconds:2.4})
     expect(edited.abilities[0]).not.toHaveProperty('also')
     expect(edited.abilities.slice(1)).toEqual(cove.abilities.slice(1))
@@ -180,7 +180,7 @@ describe('Arena director',()=>{
     expect(required).toEqual(Object.keys(properties))
     expect(properties.rules.items.properties.name.enum).toContain('towerRange')
     expect(properties.roads.anyOf[0].items.enum).toEqual(['top','upper','diagonal','winding','lower','bottom'])
-    for(const text of ['roads ["top","diagonal","bottom"]','towerHp 1400 (500–5000)','portrait','splash'])expect(data.instructions).toContain(text)
+    for(const text of ['roads ["top","diagonal","bottom"]','towerHp 1400 (200–20000)','portrait','splash'])expect(data.instructions).toContain(text)
   })
   it('relocates a blocked feature to a walkable map without moving an existing one',()=>{
     const {config,playtest}=buildArena(fresh,{...result,terrain:[{kind:'tree',x:500,y:500}]})

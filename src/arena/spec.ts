@@ -19,7 +19,11 @@ const text=(s:unknown,n=38)=>typeof s==='string'&&s.trim().length>0&&s.length<=n
 const color=(s:unknown)=>typeof s==='string'&&/^#[a-f\d]{6}$/i.test(s)
 const validPoint=(p:unknown,terrain=false):p is Point=>fields(p,terrain?'x y kind':'x y')&&num(p.x,0,1000)&&num(p.y,0,1000)
 /** The limits of a second effect: seconds, health or distance. */
-export const extraLimits={stun:[.2,4],slow:[.5,10],poison:[1,12],haste:[1,12],push:[10,160],pull:[10,160],heal:[10,600],shield:[10,600]} as const
+export const extraLimits={stun:[.2,4],slow:[.5,10],poison:[1,12],haste:[1,12],push:[10,160],pull:[10,160],heal:[10,2000],shield:[10,2000]} as const
+export const matchLimits={minutes:[5,45],startingGold:[0,10000],towerPower:[10,500],waveSeconds:[8,90]} as const
+export const heroLimits={hp:[100,6000],mana:[50,3000],damage:[1,400],armor:[0,300],speed:[25,100],range:[20,155],attackSpeed:[.3,4]} as const
+export const spellLimits={power:[0,2000],range:[20,220],radius:[0,160],mana:[0,500],cooldown:[1,120]} as const
+export const itemLimits=(stat:Item['stat']):readonly [number,number]=>[1,stat==='hp'||stat==='mana'?5000:stat==='damage'||stat==='armor'||stat==='spell'?500:150]
 function validExtra(v:unknown,friendly:boolean){
   if(!fields(v,'kind amount'))return false
   const kind=extraEffects.find(k=>k===v.kind)
@@ -27,12 +31,13 @@ function validExtra(v:unknown,friendly:boolean){
   const [min,max]=extraLimits[kind]
   return min>=10?int(v.amount,min,max):num(v.amount,min,max)
 }
-export const growthLimits={hp:[0,250],mana:[0,100],damage:[0,30],armor:[0,10],attackSpeed:[0,15]} as const
-export const weaponLimits={crit:[0,60],lifesteal:[0,50],pierce:[0,100],splash:[0,80],shotSpeed:[150,900],chance:[1,100],seconds:[.2,4]} as const
+export const growthLimits={hp:[0,600],mana:[0,300],damage:[0,80],armor:[0,30],attackSpeed:[0,25]} as const
+export const regenLimits={hp:[0,200],mana:[0,200]} as const
+export const weaponLimits={crit:[0,100],lifesteal:[0,100],pierce:[0,100],splash:[0,80],shotSpeed:[150,900],chance:[1,100],seconds:[.2,4]} as const
 const within=(v:Record<string,unknown>,limits:Record<string,readonly [number,number]>)=>
   Object.keys(limits).every(k=>!(k in v)||num(v[k],limits[k][0],limits[k][1]))
 const validGrowth=(g:unknown)=>fields(g,Object.keys(growthLimits).join(' '))&&within(g,growthLimits)
-const validRegen=(r:unknown)=>fields(r,'hp mana')&&within(r,{hp:[0,40],mana:[0,40]})
+const validRegen=(r:unknown)=>fields(r,'hp mana')&&within(r,regenLimits)
 function validWeapon(w:unknown){
   return fields(w,Object.keys(weaponLimits).join(' ')+' effect')&&within(w,weaponLimits)
     &&(!('effect' in w)||attackEffects.some(e=>e===w.effect))&&('effect' in w||!('chance' in w||'seconds' in w))
@@ -44,14 +49,16 @@ function validPortrait(p:unknown){
     &&(!('backdrop' in p)||color(p.backdrop))&&(!('frame' in p)||frames.some(v=>v===p.frame))
 }
 const lasting='stun frost poison haste shield',strong='frost haste poison',helping='mend haste shield'
-export const abilityLimits={seconds:[.2,15],strength:[5,150]} as const
-const top=(kind:string)=>kind==='frost'?90:150
+export const lasts=(kind:string)=>one(kind,lasting),hasStrength=(kind:string)=>one(kind,strong),helps=(kind:string)=>one(kind,helping)
+export const abilityLimits={seconds:[.2,15],strength:[5,500]} as const
+/** Frost cannot stop a hero completely, and haste has a top speed. Poison is damage per second. */
+export const strongest=(kind:string)=>kind==='frost'?90:kind==='haste'?150:abilityLimits.strength[1]
 /** Drop or limit the extras that an ability of this kind cannot have. */
 export function fitAbility(a:Ability):Ability{
   const next={...a},fit=(n:number,[min,max]:readonly [number,number])=>Math.max(min,Math.min(max,n))
   if(next.seconds!==undefined)if(one(a.kind,lasting))next.seconds=Math.round(fit(next.seconds,abilityLimits.seconds)*10)/10
   else delete next.seconds
-  if(next.strength!==undefined)if(one(a.kind,strong))next.strength=Math.round(fit(next.strength,[5,top(a.kind)]))
+  if(next.strength!==undefined)if(one(a.kind,strong))next.strength=Math.round(fit(next.strength,[5,strongest(a.kind)]))
   else delete next.strength
   if(next.also){
     const {kind,amount}=next.also,limits=extraLimits[kind]
@@ -63,12 +70,12 @@ export function fitAbility(a:Ability):Ability{
 function ability(a:unknown):a is Ability{
   if(!fields(a,'name description kind target range radius power mana cooldown seconds strength also'))return false
   if('seconds' in a&&!(one(a.kind,lasting)&&num(a.seconds,.2,15)))return false
-  if('strength' in a&&!(one(a.kind,strong)&&int(a.strength,5,top(String(a.kind)))))return false
+  if('strength' in a&&!(one(a.kind,strong)&&int(a.strength,5,strongest(String(a.kind)))))return false
   if('also' in a&&!validExtra(a.also,one(a.kind,helping)))return false
   const target=one(a.kind,'blink dash frost meteor')?'point':one(a.kind,'bolt stun poison drain')?'enemy':'self'
   return text(a.name)&&text(a.description,160)&&one(a.kind,'blink dash frost meteor bolt stun poison drain nova shield haste mend')
     &&a.target===target&&int(a.range,target==='self'?0:20,220)&&int(a.radius,0,160)
-    &&int(a.power,0,500)&&int(a.mana,0,120)&&num(a.cooldown,1,90)
+    &&int(a.power,...spellLimits.power)&&int(a.mana,...spellLimits.mana)&&num(a.cooldown,...spellLimits.cooldown)
 }
 function validArt(a:unknown){
   return fields(a,'style palette landscape settlement wildlife intensity bridges weatherEffects boss')&&artStyles.some(style=>style===a.style)
@@ -88,13 +95,15 @@ export function validHero(h:unknown):h is Hero{
     &&(!('design' in h)||validDesign(h.design))
     &&(!('appearance' in h)||appearances.some(a=>a===h.appearance))
     &&id(h.id)&&text(h.name)&&color(h.color)&&one(h.role,'warden ranger mage assassin support')
-    &&int(h.hp,300,1800)&&int(h.mana,120,800)&&int(h.damage,15,120)&&int(h.range,20,155)
-    &&int(h.speed,35,85)&&int(h.armor,0,90)&&num(h.attackSpeed,0.5,2.5)
-    &&Array.isArray(h.abilities)&&h.abilities.length===4&&h.abilities.every(ability)
+    &&int(h.hp,...heroLimits.hp)&&int(h.mana,...heroLimits.mana)&&int(h.damage,...heroLimits.damage)&&int(h.range,...heroLimits.range)
+    &&int(h.speed,...heroLimits.speed)&&int(h.armor,...heroLimits.armor)&&num(h.attackSpeed,...heroLimits.attackSpeed)
+    &&Array.isArray(h.abilities)&&h.abilities.length===4
+    // An ability that costs more than a full mana bar could never be used.
+    &&h.abilities.every(a=>ability(a)&&a.mana<=Number(h.mana))
 }
 const itemStat=(v:Record<string,unknown>)=>one(v.stat,'hp mana damage armor speed attackSpeed regen spell lifesteal crit')
-  &&int(v.amount,1,one(v.stat,'hp mana')?1200:150)
-export const itemPowerLimits={heal:[5,100],shield:[20,1500],haste:[1,15]} as const
+  &&int(v.amount,...itemLimits(v.stat as Item['stat']))
+export const itemPowerLimits={heal:[5,100],shield:[20,5000],haste:[1,15]} as const
 function validPower(i:Record<string,unknown>){
   const limits=itemPowerLimits[i.active as keyof typeof itemPowerLimits]
   return !!limits&&int(i.power,limits[0],limits[1])
@@ -114,10 +123,10 @@ export function validArena(v:unknown):v is ArenaSpec {
     ||!validVisuals(v)
     ||'studio' in v&&!validStudioScene(v.studio)
     ||'art' in v&&!validArt(v.art)
-    ||!int(v.lanes,1,3)||!int(v.teamSize,1,5)||!int(v.minutes,5,45)
+    ||!int(v.lanes,1,3)||!int(v.teamSize,1,5)||!int(v.minutes,...matchLimits.minutes)
     ||'weather' in v&&!weathers.some(w=>w===v.weather)||'timeOfDay' in v&&!timesOfDay.some(t=>t===v.timeOfDay)
     ||!one(v.theme,'forest desert ice volcanic neon')||typeof v.fog!=='boolean'||!one(v.difficulty,'easy normal hard')
-    ||!int(v.towerPower,50,200)||!int(v.waveSeconds,12,45)||!int(v.startingGold,0,3000)
+    ||!int(v.towerPower,...matchLimits.towerPower)||!int(v.waveSeconds,...matchLimits.waveSeconds)||!int(v.startingGold,...matchLimits.startingGold)
     ||!Array.isArray(v.heroes)||v.heroes.length<1||v.heroes.length>30||new Set(v.heroes).size!==v.heroes.length
     ||!Array.isArray(v.terrain)||v.terrain.length>64||!v.terrain.every(t=>validPoint(t,true)&&'kind' in t&&one(t.kind,'tree rock camp shop')))return false
   if('removed' in v&&(!Array.isArray(v.removed)||v.removed.length>64||!v.removed.every(p=>validPoint(p))))return false

@@ -23,20 +23,20 @@ export type Terrain = Point & {kind:'tree'|'rock'|'camp'|'shop'}
 // numbers and optional in a saved game: leaving one out plays the ordinary value,
 // so games made before a rule existed never change.
 export const ruleLimits={
-  towerHp:[1400,500,5000],coreHp:[2400,1000,10000],creeps:[4,1,12],xpRate:[100,25,300],
-  goldRate:[100,25,300],respawnSeconds:[6,3,60],neutralPower:[100,25,300],
+  towerHp:[1400,200,20000],coreHp:[2400,500,40000],creeps:[4,1,12],xpRate:[100,10,1000],
+  goldRate:[100,10,1000],respawnSeconds:[6,1,90],neutralPower:[100,10,1000],
   // Towers and core. Backdoor is the share of hero damage that lands without a wave nearby.
-  towersPerLane:[1,1,3],towerArmor:[12,0,90],towerRange:[136,90,200],towerSpeed:[100,40,250],backdoor:[22,0,100],
-  coreArmor:[20,0,90],coreDamage:[86,0,300],
+  towersPerLane:[1,1,3],towerArmor:[12,0,300],towerRange:[136,60,200],towerSpeed:[100,20,500],backdoor:[22,0,100],
+  coreArmor:[20,0,300],coreDamage:[86,0,1000],
   // Soldiers. Percentages of the ordinary soldier. Ranged ones out of every four.
-  creepHp:[100,25,400],creepDamage:[100,25,400],creepSpeed:[39,25,70],creepArmor:[0,0,90],rangedCreeps:[1,0,4],
-  siegePower:[100,0,300],creepGrowth:[100,0,300],
+  creepHp:[100,10,1000],creepDamage:[100,10,1000],creepSpeed:[39,20,80],creepArmor:[0,0,300],rangedCreeps:[1,0,4],
+  siegePower:[100,0,500],creepGrowth:[100,0,500],
   // Camps and the river boss
-  neutralRespawn:[45,15,180],bossHp:[100,25,400],bossDamage:[100,25,400],bossSpawn:[30,10,600],bossRespawn:[90,30,600],
-  bossGold:[320,0,2000],bossShield:[145,0,600],
+  neutralRespawn:[45,15,180],bossHp:[100,10,1000],bossDamage:[100,10,1000],bossSpawn:[30,10,600],bossRespawn:[90,30,600],
+  bossGold:[320,0,5000],bossShield:[145,0,3000],
   // Gold for each kind of kill, before the overall gold rate
-  passiveGold:[3,0,20],killGold:[240,0,1000],creepGold:[44,0,200],towerGold:[160,0,1000],campGold:[135,0,600],
-  deathGold:[40,0,500],sellBack:[60,0,100],
+  passiveGold:[3,0,50],killGold:[240,0,3000],creepGold:[44,0,500],towerGold:[160,0,3000],campGold:[135,0,2000],
+  deathGold:[40,0,1000],sellBack:[60,0,100],
   // Levels, critical hits and items
   maxLevel:[20,1,30],ultimateLevel:[3,1,15],respawnPerLevel:[1,0,5],critPower:[200,110,400],spellPierce:[0,0,100],
   itemCooldown:[18,3,90],
