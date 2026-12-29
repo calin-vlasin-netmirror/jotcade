@@ -16,7 +16,7 @@ type Route={model:string;effort:Effort;
 const routes:Record<Tier,{background:Route;live:Route}>={
   simple:{background:{model:tierInfo.simple.id,effort:'medium',thinking:6000,patience:2},
     live:{model:tierInfo.simple.id,effort:'low',thinking:3000,patience:1}},
-  medium:{background:{model:tierInfo.medium.id,effort:'medium',thinking:8000,patience:3.5},
+  medium:{background:{model:tierInfo.medium.id,effort:'medium',thinking:16000,patience:4.5},
     live:{model:tierInfo.medium.id,effort:'low',thinking:4000,patience:1.5}},
   complex:{background:{model:tierInfo.complex.id,effort:'medium',thinking:24000,patience:6,room:1.6},
     live:{model:tierInfo.complex.id,effort:'low',thinking:4000,patience:1.5}},
@@ -47,7 +47,9 @@ type Body={instructions:string;input:unknown;max_output_tokens:number;model:stri
   /** A small job beside the build. The smallest model does it, whatever the size of the game. */
   helper?:true
   /** The build goes on without this answer, so its price must be known even when it is cut off. */
-  spare?:true}
+  spare?:true
+  /** The answer before this one was cut off. Think less, so the shorter answer fits. */
+  compact?:true}
 type Report=(usage:TokenUsage)=>void
 export type ClaudeRoute={
   patience:number
@@ -146,7 +148,7 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
           {type:'text',text:scaleLimits(body.instructions.slice(shared.at),scale)+
             '\nReturn this component with part "'+shared.part+'".'}]:scaleLimits(body.instructions,scale),
         messages:[{role:'user',content:body.input as string}],
-        output_config:{effort:lane.effort,format:{type:'json_schema',
+        output_config:{effort:body.compact?'low':lane.effort,format:{type:'json_schema',
           schema:transformJSONSchema((shared?.schema??body.text.format.schema) as Parameters<typeof transformJSONSchema>[0]) as Record<string,unknown>}},
         // Haiku has no server-side fallback.
         ...(lane.model===tierInfo.simple.id?{}:{betas:['server-side-fallback-2026-07-01'],fallbacks:'default' as const}),

@@ -59,10 +59,10 @@ Studio reads the request, and the current game for an edit, and gives it a size 
 - The size, the model and the highest price appear next to the button before a build starts. The server refuses a build whose price is higher than the one shown.
 - When the balance is too small for the best model, Studio offers the strongest one it covers and says so.
 - In **Step by step**, the finished plan can move the build to a larger model. The creator sees the new price before approving it.
-- After two failed attempts, one larger model tries the step at no extra price.
+- After two failed attempts, one larger model tries the step at no extra price. When an answer is cut off because it is too long and the step cannot be split, the larger model takes over at once.
 - Claude writes plans, code, checks and repairs of Creative games. Chat, runner and world edits, art, character chat and visual reviews use OpenAI.
 - Without a Claude key, or when Claude refuses the key or is busy, OpenAI builds the game. Sonnet and Opus requests also allow Anthropic's own fallback to another Claude model after a refusal.
-- One step may take up to 230 seconds with Haiku, 402 with Sonnet and 690 with Opus (`patience` in [server/claude.ts](../server/claude.ts)). The step runs inside one Durable Object alarm, which Cloudflare ends after 15 minutes.
+- One step may take up to 230 seconds with Haiku, 517 with Sonnet and 690 with Opus (`patience` in [server/claude.ts](../server/claude.ts)). The step runs inside one Durable Object alarm, which Cloudflare ends after 15 minutes.
 - When Claude refuses a request as invalid, the AI service log holds the reason (`Claude request not started`), without the prompt or the key.
 - Haiku refuses the schema of a game plan (`The compiled grammar is too large`), before anything is billed. OpenAI writes the plan of a small or medium game instead, for about $0.01. Haiku still builds small games.
 - Claude reads lengths, number ranges and list sizes as advice, while OpenAI enforces them. [fitAnswer.ts](../server/fitAnswer.ts) brings a plan, a 3D arena or a maze back to its limits, so one long sentence does not lose a paid answer. A plan that is still rejected leaves the sizes of its fields in the log (`Plan rejected`).

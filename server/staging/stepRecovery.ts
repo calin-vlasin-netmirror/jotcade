@@ -1,6 +1,7 @@
 import {MAX_BUILD_STEPS, type DesignStep, type GameDesign} from '../../src/director/types'
 import type {BuildRecord} from '../../src/director/jobs'
 import {coinMicros,gameCeiling} from '../../src/coins'
+import {nextTier} from '../../src/modelTiers'
 import {reviewOpinion} from '../creativeSignals'
 
 // Only the Durable Object sees this state. Never copy diagnostics into a design,
@@ -132,7 +133,9 @@ export function scheduleRecovery(job:State,reason:string,diagnostic?:string,outp
   const changeEngine=job.design?.assembly&&!job.projectId&&job.progress?.strategy==='targeted'&&!!job.diagnostic
   if(job.progress?.strategy==='alternative'||outputLimit&&job.fragment)return false
   if(failures.includes(key)&&!split&&!changeEngine)return false
-  const strategy:Progress['strategy']=split?'split':attempt===1?'targeted':'alternative'
+  // A step that cannot be split goes to the larger model, which has room for a longer answer.
+  const larger=outputLimit&&!!job.tier&&nextTier(job.tier)!==job.tier
+  const strategy:Progress['strategy']=split?'split':attempt===1&&!larger?'targeted':'alternative'
   job.failures=[...failures,key]
   job.diagnostic=diagnostic
   job.recovery={attempt,limit,reason}

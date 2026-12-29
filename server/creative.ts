@@ -525,6 +525,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         compactRetry=true
         const wire=JSON.parse(part.body)
         wire.reasoning={effort:'none'}
+        wire.compact=true
         wire.instructions+='\nThe previous component exceeded the output limit. Rewrite this component compactly. Use small data arrays, loops and short expressions. No repeated object literals or comments. Target 1500 tokens. Preserve all mandatory behaviors.'
         return part.read(await pass(JSON.stringify(wire),reserve))
       }

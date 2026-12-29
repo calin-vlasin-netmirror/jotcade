@@ -11,7 +11,7 @@ import type {GameDesign} from '../../src/director/types'
 import {creativeWorld} from '../../src/creative/project'
 import {applyProgram} from '../creativeProgram'
 import type {Candidate,CloudTask} from './cloudTasks'
-import {expensiveRecovery} from './stepRecovery'
+import {expensiveRecovery,scheduleRecovery} from './stepRecovery'
 
 // Each fixture runs in a new SQLite Durable Object. Only the service binding
 // is simulated. Use real ownership, versioning, quota and checkpoint code.
@@ -1316,6 +1316,17 @@ test('a truncated step goes straight to a smaller proof and never repeats a trun
   expect(await job('status',{id})).toMatchObject({status:'stopped',calls:3,costMicros:3600,automaticCostMicros:1200})
   expect((await advance()).calls).toBe(0)
   expect((await stats()).ledger).toHaveLength(3)
+})
+
+test('a truncated step that cannot be split moves to the larger model at once',()=>{
+  const job=(tier:'medium'|'complex')=>({tier,mode:'autonomous',index:0,milestones:[],design:{...design,steps:[{...design.steps[0],proofs:[]}]}}) as unknown as Parameters<typeof scheduleRecovery>[0]
+  const medium=job('medium')
+  expect(scheduleRecovery(medium,'Too long',undefined,true)).toBe(true)
+  expect(medium.progress?.strategy).toBe('alternative')
+  expect(scheduleRecovery(medium,'Too long',undefined,true)).toBe(false)
+  const complex=job('complex')
+  expect(scheduleRecovery(complex,'Too long',undefined,true)).toBe(true)
+  expect(complex.progress?.strategy).toBe('targeted')
 })
 
 test('a repeated failure with only a different tick stops when there is no smaller behavior to test',async()=>{

@@ -62,6 +62,15 @@ it.each([['simple',true,'claude-haiku-5-5','medium'],['medium',true,'claude-sonn
   expect(calls[0].body).toMatchObject({model,output_config:{effort}})
   expect('fallbacks' in calls[0].body).toBe(tier!=='simple')
 })
+it('thinks less when the answer before was cut off, and keeps the hint from OpenAI',async()=>{
+  const {send,calls}=network(()=>stream('{}'),()=>Response.json({type:'error',error:{type:'overloaded_error',message:'busy'}},{status:529}))
+  const route=withClaude(send,'fixture-key','medium',true),short=JSON.stringify({...JSON.parse(body),compact:true})
+  await requestStructured(short,1000,'k',route)
+  await requestStructured(short,1000,'k',route)
+  expect(calls[0].body.output_config.effort).toBe('low')
+  expect(calls.at(-1)!.url).toContain('openai.com')
+  expect(calls.at(-1)!.body).not.toHaveProperty('compact')
+})
 it('falls back to OpenAI when the key is refused, and does not ask again in the same build',async()=>{
   const warn=vi.spyOn(console,'warn').mockImplementation(()=>{})
   const {send,calls}=network(()=>Response.json({type:'error',error:{type:'authentication_error',message:'invalid fixture-key'}},{status:401}))

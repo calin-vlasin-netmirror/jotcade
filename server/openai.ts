@@ -202,9 +202,9 @@ export async function requestStructured(body: string, timeout: number, key: stri
     timeout=Math.max(1,timeout-(Date.now()-started))
   }
   // These hints are ours. Only the Claude transport reads them.
-  if(body.includes('"cache":{"at":')||body.includes('"spare":true')){
-    const {cache,helper,spare,...wire}=JSON.parse(body)
-    if(cache||helper||spare)body=JSON.stringify(wire)
+  if(body.includes('"cache":{"at":')||body.includes('"spare":true')||body.includes('"compact":true')){
+    const {cache,helper,spare,compact,...wire}=JSON.parse(body)
+    if(cache||helper||spare||compact)body=JSON.stringify(wire)
     if(spare){
       let known=false,refused=false
       try{return parseMessage(await requestResponse(body,timeout,key,send,u=>{known=true;onUsage?.(u)}))}
