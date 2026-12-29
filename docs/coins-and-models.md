@@ -85,7 +85,9 @@ The costs of Claude builds are estimates until real builds are measured. Compare
 
 ## Release and way back
 
-On staging since 28 December 2026 as v0.1.250 (AI service) and v0.1.251 (site). The same site release opened staging without the shared login.
+Since 29 December 2026 staging runs v0.1.252 (AI service) and v0.1.253 (site), with the [action base](action-base.md) and the choice of a complex game. The versions before them are `54c8fb27-55da-4dee-8b03-ee20434d1d5e` (AI service, v0.1.250) and `ea8bc067-54d4-4c00-a3e1-7e96833ea29b` (site, v0.1.251). Use them in the commands below to undo only this release. To undo the coins and open staging too, use the older versions:
+
+Coins went to staging on 28 December 2026 as v0.1.250 (AI service) and v0.1.251 (site). The same site release opened staging without the shared login.
 
 The versions that ran before are `84996b7b-88f6-4d42-8ca3-75b4e367916e` (site, v0.1.249) and `68931698-03a3-4225-9849-5a632d8af281` (AI service, v0.1.248 with the Claude key installed). They ignore the coin tables, so balances and purchases stay. That site asks for the shared login, which has expired. Create a new one with `npm.cmd run staging:password -- --rotate` after going back.
 
