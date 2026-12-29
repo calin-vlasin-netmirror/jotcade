@@ -44,7 +44,7 @@ export const libraryFigures=[...libraryKinds]
 const flatGroup:Record<string,string>={people:'knight',monsters:'mask',buildings:'house',vehicles:'car',nature:'rock',things:'chest',space:'saucer'}
 const flatTwin:Record<string,string>={skeletonmage:'witch',spruce:'tree',cypress:'tree',forest:'tree',grove:'tree',reeds:'sprout',lilypad:'flower',planter:'flower',
   crops:'sprout',torch:'lantern',candle:'lantern',candles:'lantern',streetlight:'lantern',treasure:'chest',trunk:'chest',coins:'coin',keyring:'key',bottle:'potion',
-  trophy:'star',catapult:'tank',beacon:'crystal',redrock:'rock',rubble:'rock',watchtower:'lighthouse',castle:'shrine',roast:'mushroom'}
+  trophy:'star',catapult:'tank',ballista:'tank',mangonel:'tank',trebuchet:'tank',batteringram:'tank',siegetower:'tank',keep:'lighthouse',spire:'lighthouse',bastion:'lighthouse',outpost:'lighthouse',beacon:'crystal',redrock:'rock',rubble:'rock',watchtower:'lighthouse',castle:'shrine',roast:'mushroom'}
 const groupOf=new Map(Object.entries(libraryGroups).flatMap(([group,kinds])=>kinds.map(kind=>[kind,group] as const)))
 export const flatName=(name:string)=>isLibraryKind(name)&&!figureNames.includes(name)?flatTwin[name]??flatGroup[groupOf.get(name)!]:name
 /** Scenery of a flat game is made of sprites. */
@@ -58,10 +58,10 @@ export const libraryAdvice='In a 3D view these detailed, animated models are fig
 export const hasFront=(name:string)=>libraryGroups.buildings.includes(name)
 /** Things of the library that may stand around a place without looking like a part of the game. */
 export const libraryScenery=['spruce','cypress','grove','forest','mountain','cliff','hill','boulder','rocks','reeds','redrock','logs','rubble','column','pillar','torch','streetlight',
-  'planter','house','cottage','church','windmill','watermill','watchtower','ruin','tent','pavilion','flats','townhouse','residence','bakery','highrise','watertower','shop',
+  'planter','house','cottage','church','windmill','watermill','watchtower','spire','outpost','guardhouse','ruin','tent','pavilion','flats','townhouse','residence','bakery','highrise','watertower','shop',
   'habitat','dome','solarpanel','turbine','beacon','cargo'].filter(isLibraryKind)
 /** What stands around a field in 3D: a place shows one windmill, buildings behind the action and only low things in front of it. */
-const landmarks=['castle','church','windmill','watermill','watchtower','watertower','highrise','lighthouse','dome','turbine','beacon','ruin','pavilion','mountain','ship']
+const landmarks=['castle','church','windmill','watermill','watchtower','keep','spire','outpost','watertower','highrise','lighthouse','dome','turbine','beacon','ruin','pavilion','mountain','ship']
 const greens=['tree','bush','grass','sprout','palm','pine']
 export const sceneryRole=(kind:string)=>({once:landmarks.includes(kind),building:hasFront(kind)||landmarks.includes(kind),
   bulky:hasFront(kind)||landmarks.includes(kind)||['forest','grove','cliff','hill','boat','cloud','flats','habitat','cargo'].includes(kind),green:greens.includes(kind),own:libraryGroups.nature.includes(kind)})

@@ -26,8 +26,14 @@ function shade(material,uv,color,size,i){
   return c.map(v=>Math.min(1,Math.max(0,v)))
 }
 
+/** The middle of a round part, because some packs hang their wheels on another point. */
+function hub(mesh,frame){
+  const low=new Vector3(Infinity,Infinity,Infinity),high=low.clone().negate(),at=new Vector3()
+  for(const p of mesh)for(let i=0;i<p.position.length;i+=3){at.fromArray(p.position,i);low.min(at);high.max(at)}
+  return frame.clone().setPosition(low.add(high).multiplyScalar(.5).applyMatrix4(frame))
+}
 /** Every visible part of a file as loose corners in the space of its bones. */
-function collect(model,{keep,drop,attach=[],moving=[]},parts=[]){
+function collect(model,{keep,drop,attach=[],moving=[]},turning=[],parts=[]){
   const world=pose(model),skin=model.skins[0]
   const jointOf=new Map(skin?.joints.map((n,i)=>[n,i]))
   model.nodes.forEach((node,index)=>{
@@ -42,9 +48,9 @@ function collect(model,{keep,drop,attach=[],moving=[]},parts=[]){
       frame=new Matrix4().copy(skin.inverse[joint]).invert().multiply(new Matrix4().copy(world[up]).invert()).multiply(world[index])
     }else if(skin)frame=new Matrix4()
     else if(moving.length){
-      // Wheels, sails and lids turn on their own node. Bone 0 stands still.
-      joint=moving.findIndex(m=>m.part.test(node.name))+1
-      if(joint)(moving[joint-1].pivots??=[]).push(world[index])
+      // Wheels, sails and lids turn on their own node, each around its own axle. Bone 0 stands still.
+      const rule=moving.find(m=>m.part.test(node.name))
+      joint=rule?turning.push({...rule,pivot:rule.round?hub(model.meshes[node.mesh],world[index]):world[index]}):0
     }
     parts.push(...model.meshes[node.mesh].map(p=>({...p,frame,joint,name:node.name})))
   })
@@ -61,6 +67,15 @@ function collect(model,{keep,drop,attach=[],moving=[]},parts=[]){
   return parts
 }
 
+/** Puts more pieces on top of the first one, each on the roof of the piece before. */
+async function pile(parts,files,file){
+  const height=list=>Math.max(...list.flatMap(p=>Array.from({length:p.position.length/3},(_,i)=>new Vector3(...p.position.subarray(i*3,i*3+3)).applyMatrix4(p.frame).y)))
+  for(const path of files){
+    const up=new Matrix4().makeTranslation(0,height(parts)-.012,0)
+    for(const p of collect(await readGltf(file(path)),{}))parts.push({...p,frame:up.clone().multiply(p.frame)})
+  }
+}
+
 /** How far a wheel, sail or lid has turned, in degrees. A list of turns is a path through them. */
 function angle(turn,u){
   if(!Array.isArray(turn))return turn*u
@@ -68,15 +83,14 @@ function angle(turn,u){
   return turn[i]+(turn[i+1]-turn[i])*t*t*(3-2*t)
 }
 const axes={x:new Vector3(1,0,0),y:new Vector3(0,1,0),z:new Vector3(0,0,1)}
-/** Clips for a model without bones, from the turning parts that its entry names. */
+/** Clips for a model without bones, from the parts that turn. */
 function turningClips(moving){
   const names=[...new Set(['idle',...moving.flatMap(m=>Object.keys(m.poses))])]
   return names.map(name=>{
     const own=moving.map(m=>m.poses[name]),first=own.find(Boolean)??{seconds:.2}
     const count=own.some(Boolean)?Math.max(2,Math.round(first.seconds*FPS)+1):2
     return {name,seconds:first.seconds,loop:!first.once,frames:Array.from({length:count},(_,i)=>[new Matrix4(),...moving.map((m,k)=>{
-      const wanted=own[k],pivot=m.pivots?.[0]
-      if(!pivot)throw Error('Nothing turns for '+m.part)
+      const wanted=own[k],{pivot}=m
       if(!wanted)return new Matrix4()
       const turn=new Matrix4().makeRotationAxis(axes[m.axis],angle(wanted.turn,i/(count-1))*Math.PI/180)
       return pivot.clone().multiply(turn).multiply(pivot.clone().invert())
@@ -97,8 +111,9 @@ export async function convert(entry,file){
   const model=await readGltf(file(entry.file))
   const attach=await Promise.all((entry.attach??[]).map(async([path,bone])=>({source:await readGltf(file(path)),bone})))
   const twin=entry.twin&&collect(await readGltf(file(entry.twin)),entry)
-  const parts=collect(model,{...entry,attach}),mark=painter(entry.paint),skin=model.skins[0]
+  const turning=[],parts=collect(model,{...entry,attach},turning),mark=painter(entry.paint),skin=model.skins[0]
   if(!parts.length)throw Error('Nothing left of '+entry.id)
+  if(entry.stack)await pile(parts,entry.stack,file)
   // Clips first: a bone that no corner follows does not need to travel.
   const bones=skin?.joints.length??0
   const corners=[],seen=new Map(),index=[]
@@ -137,7 +152,8 @@ export async function convert(entry,file){
     })
     clips.push({name,seconds:to-from,loop:!!options.loop||['idle','walk','run','jump','block'].includes(name),frames})
   }
-  if(entry.moving)clips.push(...turningClips(entry.moving))
+  for(const m of entry.moving??[])if(!turning.some(t=>t.part===m.part))throw Error('Nothing turns for '+m.part)
+  if(entry.moving)clips.push(...turningClips(turning))
   const living=!!skin
   // Measure the body as it stands, without a weapon that reaches beyond it.
   const rest=clips.find(c=>c.name==='idle')?.frames[0]

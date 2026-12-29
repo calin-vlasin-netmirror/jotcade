@@ -7,7 +7,7 @@ const labels:Record<string,string>={
   hydrant:'Fire hydrant',streetlight:'Street light',trafficlight:'Traffic light',feast:'Feast table',coins:'Pile of coins',keyring:'Key ring',
   roast:'Roast meat',bars:'Barred wall',brokenwall:'Broken wall',flag:'Flag',target:'Practice target',tile:'Floor tile',
   policecar:'Police car',lilypad:'Lily pad',landingpad:'Landing pad',solarpanel:'Solar panel',drillrig:'Drill rig',redrock:'Red rock',flats:'Block of flats',
-  wagon:'Station wagon',corner:'Corner house',
+  wagon:'Station wagon',corner:'Corner house',batteringram:'Battering ram',siegetower:'Siege tower',parapet:'Castle wall',archway:'Castle archway',guardhouse:'Guard house',
 }
 export const modelLabel=(kind:string)=>labels[kind]??kind[0].toUpperCase()+kind.slice(1)
 export const groupLabels:Record<LibraryGroup,string>={people:'People',monsters:'Monsters',buildings:'Buildings',vehicles:'Vehicles',nature:'Nature',things:'Things',space:'Space'}

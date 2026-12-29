@@ -6,7 +6,8 @@ const C='kaykit/KayKit-City-Builder-Bits-1.0/addons/kaykit_city_builder_bits/Ass
 const D='kaykit/KayKit-Dungeon-Remastered-1.0/addons/kaykit_dungeon_remastered/Assets/gltf/'
 const M='kaykit/KayKit-Medieval-Hexagon-Pack-1.0/addons/kaykit_medieval_hexagon_pack/Assets/gltf/'
 const O='kaykit/KayKit-Space-Base-Bits-1.0/addons/kaykit_space_base_bits/Assets/gltf/'
-const kay='KayKit'
+const kay='KayKit',kenney='Kenney'
+const K='packs/k-castle/Models/GLB format/'
 const moves={idle:'Idle',walk:'Walking_A',run:'Running_A',jump:'Jump_Idle',hit:'Hit_A',die:'Death_A',cheer:'Cheer',block:'Blocking'}
 const sword={...moves,attack:'1H_Melee_Attack_Slice_Diagonal',cast:'2H_Melee_Attack_Spin'}
 const heavy={...moves,idle:'2H_Melee_Idle',attack:'2H_Melee_Attack_Chop',cast:'2H_Melee_Attack_Spin'}
@@ -24,10 +25,15 @@ const street=(id,name,more={})=>({id,group:'things',by:kay,file:C+name+'.gltf',.
 const wood=(id,name,more={})=>({id,group:'things',by:kay,file:M+'decoration/props/'+name+'.gltf',...more})
 const wild=(id,name,more={})=>({id,group:'nature',by:kay,file:M+'decoration/nature/'+name+'.gltf',...more})
 const plain=(id,name,more={})=>({id,group:'buildings',by:kay,file:M+'buildings/neutral/'+name+'.gltf',...more})
-const car=(id,name,more={})=>({id,group:'vehicles',by:kay,file:C+'car_'+name+'.gltf',moving:[{part:/wheel/,axis:'x',poses:{run:{turn:360,seconds:.8}}}],...more})
+const car=(id,name,more={})=>({id,group:'vehicles',by:kay,file:C+'car_'+name+'.gltf',moving:[{part:/wheel/,round:true,axis:'x',poses:{run:{turn:360,seconds:.8}}}],...more})
 const cellar=(id,name,more={})=>({id,group:'things',by:kay,file:D+name+'.glb',...more})
 const sails=(part,seconds=3,turn=90)=>[{part,axis:'z',poses:{idle:{turn,seconds}}}]
 const space=(id,name,more={})=>({id,group:'space',by:kay,file:O+name+'.gltf',...more})
+
+// Kenney builds along the X axis and in one blue that a game can dye.
+const siege=(id,name,moving=[],more={})=>({id,group:'vehicles',by:kenney,file:K+'siege-'+name+'.glb',turn:-90,...cloth([210,250,.35]),
+  moving:[{part:/wheel/,round:true,axis:'z',poses:{run:{turn:-360,seconds:1.2}}},...moving],...more})
+const keep=(id,first,...stack)=>({id,group:'buildings',by:kenney,file:K+first+'.glb',stack:stack.map(name=>K+name+'.glb'),...cloth([210,250,.35])})
 
 export const catalog=[
   person('knight','Knight','1H_Sword$|Rectangle_Shield|Helmet|Cape',sword,{paintNodes:/Cape|Shield/}),
@@ -63,7 +69,11 @@ export const catalog=[
   wood('logs','resource_lumber'),wood('bricks','resource_stone'),wood('sack','sack'),wood('target','target'),wood('wheelbarrow','wheelbarrow'),wood('ladder','ladder'),wood('quiver','bucket_arrows'),
   space('lander','lander_A',cloth([340,12,.45])),space('capsule','lander_B',cloth([340,12,.45])),space('habitat','basemodule_D'),space('dome','basemodule_E'),space('hangar','basemodule_garage'),
   space('cargo','cargo_A_stacked',cloth([340,12,.45])),space('canisters','containers_A',cloth([120,175,.3])),space('landingpad','landingpad_large'),space('solarpanel','solarpanel'),
-  space('rover','spacetruck',{group:'vehicles',moving:[{part:/wheel/,axis:'x',poses:{run:{turn:360,seconds:.8}}}]}),space('drillrig','drill_structure',cloth([340,12,.45])),space('redrock','rocks_B'),space('tunnel','tunnel_straight_A'),
+  space('rover','spacetruck',{group:'vehicles',moving:[{part:/wheel/,round:true,axis:'x',poses:{run:{turn:360,seconds:.8}}}]}),space('drillrig','drill_structure',cloth([340,12,.45])),space('redrock','rocks_B'),space('tunnel','tunnel_straight_A'),
   space('turbine','windturbine_tall',{moving:sails(/fan/,2,120)}),space('beacon','lights'),
+  siege('ballista','ballista'),siege('mangonel','catapult',[{part:/^catapult/,axis:'z',poses:{attack:{turn:[0,-85,-20,0],seconds:.9,once:true}}}]),siege('batteringram','ram'),siege('siegetower','tower'),siege('trebuchet','trebuchet'),
+  keep('keep','tower-square-base','tower-square-mid-windows','tower-square-top-roof-high-windows'),keep('spire','tower-hexagon-base','tower-hexagon-mid','tower-hexagon-roof'),
+  keep('bastion','tower-base','tower-top'),keep('outpost','tower-square-base','tower-square-mid-open','tower-square-top-roof'),keep('guardhouse','tower-slant-roof'),
+  keep('drawbridge','bridge-draw'),keep('portcullis','metal-gate'),keep('parapet','wall'),keep('archway','wall-narrow-gate'),
 ]
 export {A,S,C,D,M,O}
