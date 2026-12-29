@@ -1,4 +1,4 @@
-import {HZ,rule,type Point,type ArenaSpec,type ArenaState,type Road,type Team,type Terrain,type Unit} from './types'
+import {HZ,roadNames,rule,type Point,type ArenaSpec,type ArenaState,type Road,type Team,type Terrain,type Unit} from './types'
 import {relocated} from './spatial'
 import {riverSpeed,shoulder} from './bridges'
 
@@ -36,6 +36,23 @@ const upper:Point[]=[{x:207,y:375},{x:224,y:296},{x:296,y:224},{x:375,y:207}]
 const routes:Record<Exclude<Road,Point[]>,Point[]>={
   top,upper,diagonal:[{x:500,y:500}],winding:[{x:443,y:717},{x:457,y:543},{x:543,y:457},{x:717,y:443}],
   lower:mirror(upper),bottom:mirror(top),
+  // These two bend the same way as the one in the middle, so the three never touch.
+  windingTop:[{x:300,y:560},{x:207,y:293},{x:293,y:207},{x:560,y:300}],
+  windingBottom:[{x:600,y:900},{x:637,y:723},{x:723,y:637},{x:900,y:600}],
+}
+// Pairs that share a bridge or run too close for their towers.
+const clashes:[Road,Road][]=[['diagonal','winding'],['diagonal','windingTop'],['upper','windingTop'],['lower','windingBottom'],['bottom','windingBottom']]
+/** Whether these named routes leave room for each other. */
+export const roadsFit=(roads:Road[])=>new Set(roads).size===roads.length&&
+  !clashes.some(pair=>pair.every(road=>roads.includes(road)))
+const windingRoads:Road[]=['windingTop','winding','windingBottom']
+/** Swap a repeated or colliding route for a free one, of the same kind where possible. */
+export function arrangeRoads(roads:Road[]):Road[]{
+  if(roads.length===3&&roads.every(road=>windingRoads.includes(road)))return [...windingRoads]
+  const kept:Road[]=[]
+  for(const road of roads)
+    kept.push([road,...(windingRoads.includes(road)?windingRoads:[]),...roadNames].find(other=>roadsFit([...kept,other]))!)
+  return sortRoads(kept)
 }
 export const roadBends=(road:Road)=>typeof road==='string'?routes[road]:road
 /** Where the route meets the river, from 0 (top left) to 1000 (bottom right). */

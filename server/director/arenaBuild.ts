@@ -6,7 +6,7 @@ import {direction} from '../../src/arena/direction'
 import {itemLimits} from '../../src/arena/spec'
 import {sq,towersPerLane} from '../../src/arena/world'
 import {abilityFacts,weaponFacts} from '../../src/arena/facts'
-import {arenaRequest,buildArena} from '../arenaDirector'
+import {arenaRequest,buildArena,completeAnswer} from '../arenaDirector'
 import {allowTime} from '../claude'
 import {answerSchema,fitAnswer} from '../fitAnswer'
 import {PreviewError,requestStructured} from '../openai'
@@ -196,7 +196,8 @@ function exercise(spec:ArenaSpec,report:DedicatedResult['playtest']){
 
 export async function buildArenaStep(input:DedicatedInput,key:string,send:typeof fetch,onUsage:(usage:TokenUsage)=>void):Promise<DedicatedResult>{
   const request=prepare(input)
-  const patch=settle(fitAnswer(answerSchema(request.body),await requestStructured(request.body,allowTime(send,60000),key,send,onUsage)),request.base?.arena)
+  const answer=await completeAnswer(request.body,body=>requestStructured(body,allowTime(send,60000),key,send,onUsage))
+  const patch=settle(fitAnswer(answerSchema(request.body),answer),request.base?.arena)
   const intent=input.repair??input.design.steps[input.index].prompt
   const title=request.base?.title??input.design.title
   let built:ReturnType<typeof compile>

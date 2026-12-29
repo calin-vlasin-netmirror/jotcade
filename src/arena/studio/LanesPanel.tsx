@@ -1,14 +1,13 @@
 import {Pencil,Plus,Trash2} from 'lucide-react'
 import {roadNames,type ArenaSpec,type Point,type Road} from '../types'
 import {withRoads} from '../mapEdit'
-import {laneNames} from '../world'
+import {laneNames,roadsFit} from '../world'
 
 const routeNames:Record<typeof roadNames[number],string>={
-  top:'Along the top edge',upper:'Inside the top edge',diagonal:'Straight diagonal',winding:'Winding through the middle',
+  top:'Along the top edge',upper:'Inside the top edge',windingTop:'Winding through the top half',
+  diagonal:'Straight diagonal',winding:'Winding through the middle',windingBottom:'Winding through the bottom half',
   lower:'Inside the bottom edge',bottom:'Along the bottom edge',
 }
-// Both use the same crossing in the middle of the river.
-const together=(roads:Road[])=>!(roads.includes('diagonal')&&roads.includes('winding'))
 const usual:Record<ArenaSpec['lanes'],Road[]>={1:['diagonal'],2:['top','bottom'],3:['top','diagonal','bottom']}
 export const roadsOf=(spec:ArenaSpec):Road[]=>spec.roads??usual[spec.lanes]
 
@@ -17,7 +16,7 @@ export function LanesPanel({spec,edit,drawing,draw}:{spec:ArenaSpec;edit:(s:Aren
   const roads=roadsOf(spec),names=laneNames(spec)
   const set=(next:Road[])=>{draw();edit(withRoads(spec,next))}
   const swap=(lane:number,road:Road)=>roads.map((old,i)=>i===lane?road:old)
-  const free=(others:Road[])=>roadNames.filter(road=>!others.includes(road)&&together([...others,road]))
+  const free=(others:Road[])=>roadNames.filter(road=>roadsFit([...others,road]))
   const spare=free(roads)
   return <div className="rd-stack" data-testid="lanes">
     <h3>Lanes</h3>

@@ -8,7 +8,7 @@ import { InvalidPlaytest } from '../creativeReview'
 import {carriedDraft,simulationSignal} from '../creativeSignals'
 import {arenaPrompt} from '../../src/arena/project'
 import {effectiveRequest} from '../artDirection'
-import {arenaChat,arenaRequest,buildArena} from '../arenaDirector'
+import {arenaChat,arenaRequest,buildArena,completeAnswer} from '../arenaDirector'
 import { discuss, parseChat, prepareDiscussion } from '../openaiChat'
 import { askGuide, prepareNpc } from '../openaiNpc'
 import { generateWorld, isWorldBase, prepareWorld } from '../openaiWorld'
@@ -425,7 +425,7 @@ export default {
           return billed(json({ ...reply, remaining }))
         }
         if(task.kind==='arena'){
-          const result=await requestStructured(task.request.body,60000,key,fetch,record)
+          const result=await completeAnswer(task.request.body,body=>requestStructured(body,60000,key,fetch,record))
           return billed(json({...buildArena(task.request,result),remaining}))
         }
         if(task.kind==='spatial'){

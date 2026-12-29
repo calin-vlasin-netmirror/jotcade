@@ -47,7 +47,7 @@ export const defaultRules=Object.fromEntries(Object.entries(ruleLimits).map(([k,
 export const rule=(spec:{rules?:Partial<ArenaRules>},key:RuleName)=>spec.rules?.[key]??defaultRules[key]
 
 // Named lane routes. Each one is mirrored across the river, so both teams walk the same distance.
-export const roadNames=['top','upper','diagonal','winding','lower','bottom'] as const
+export const roadNames=['top','upper','windingTop','diagonal','winding','windingBottom','lower','bottom'] as const
 export type Road=typeof roadNames[number]|Point[]
 /** Shown instead of the ordinary names. */
 export type ArenaNames={blue?:string;red?:string;boss?:string}

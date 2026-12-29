@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {arenaChat,arenaRequest,buildArena} from './arenaDirector'
+import {arenaChat,arenaRequest,buildArena,completeAnswer,wishes} from './arenaDirector'
 import {arenaPrompt,arenaSummary,arenaWorld,simulationCount} from '../src/arena/project'
 import {compatibilitySource} from '../src/catalog'
 import {checkWorld,isWorldSpec} from '../src/game2d/rules'
@@ -8,7 +8,7 @@ import {suggestStudioEngine,turnBody} from '../src/studioChat'
 import {getHero} from '../src/arena/catalog'
 import {arenaMap,towersPerLane} from '../src/arena/world'
 import {validArena} from '../src/arena/spec'
-import {appearances} from '../src/arena/types'
+import {appearances,roadNames} from '../src/arena/types'
 
 const fresh=arenaRequest('Un MOBA original',undefined,[])
 const result={supported:true,heroes:[],items:[],terrain:[],title:'Underfall',teamSize:2,minutes:8,theme:'neon',rules:{creeps:5,goldRate:120}}
@@ -129,8 +129,11 @@ describe('Arena director',()=>{
     const {config:fewer}=buildArena(arenaRequest('x',config,[]),{supported:true,heroes:[],items:[],terrain:[],lanes:2,roads:null,bends:[]})
     expect(fewer.arena.roads).toBeUndefined()
     expect(fewer.arena.lanes).toBe(2)
-    // Two routes through the middle of the map cannot stand together.
-    expect(buildArena(fresh,{...result,rules:[],roads:['diagonal','winding'],bends:[]}).config.arena).toMatchObject({lanes:1,roads:['diagonal']})
+    // Two routes through the middle of the map cannot stand together, so one moves aside.
+    const roads=(list:string[])=>buildArena(fresh,{...result,rules:[],roads:list,bends:[]}).config.arena
+    expect(roads(['diagonal','winding'])).toMatchObject({lanes:2,roads:['diagonal','windingBottom']})
+    for(const list of [['winding','winding','winding'],['windingTop','winding','windingBottom']])
+      expect(roads(list)).toMatchObject({lanes:3,roads:['windingTop','winding','windingBottom']})
   })
   it('moves scenery out of the way of a new route or an extra tower',()=>{
     const {config}=buildArena(fresh,{...result,rules:[],lanes:2,terrain:[{kind:'rock',x:480,y:560},{kind:'shop',x:330,y:640}]})
@@ -179,8 +182,31 @@ describe('Arena director',()=>{
     const data=JSON.parse(fresh.body),{properties,required}=data.text.format.schema
     expect(required).toEqual(Object.keys(properties))
     expect(properties.rules.items.properties.name.enum).toContain('towerRange')
-    expect(properties.roads.anyOf[0].items.enum).toEqual(['top','upper','diagonal','winding','lower','bottom'])
+    expect(properties.roads.anyOf[0].items.enum).toEqual([...roadNames])
     for(const text of ['roads ["top","diagonal","bottom"]','towerHp 1400 (200–20000)','portrait','splash'])expect(data.instructions).toContain(text)
+  })
+  it('asks once more for a wish that was listed but not carried out',async()=>{
+    const wish=(want:string,at:string)=>({want,in:at})
+    const thin={supported:true,heroes:[{id:'cove',armor:40,tuning:[]}],items:[],terrain:[],
+      wishes:[wish('arme cu efect','weaponPowers'),wish('armură +15','heroNumbers'),wish('mai multe trasee','routes'),wish('animale vorbitoare','unavailable')]}
+    expect(wishes(thin).missed.map(w=>w.in)).toEqual(['weaponPowers','routes'])
+    const full={...thin,roads:['winding'],heroes:[{id:'cove',armor:40,attackEffect:'poison',tuning:[]}]}
+    const bodies:string[]=[]
+    const ask=(...answers:Record<string,unknown>[])=>(body:string)=>{bodies.push(body);const next=answers.shift();return next?Promise.resolve(next):Promise.reject(new Error('down'))}
+    expect(await completeAnswer(fresh.body,ask(thin,full))).toBe(full)
+    const second=JSON.parse(JSON.parse(bodies[1]).input)
+    expect(second.previousAnswer).toEqual(thin)
+    expect(second.missing.map((w:{in:string})=>w.in)).toEqual(['weaponPowers','routes'])
+    expect(second.request).toBe(JSON.parse(JSON.parse(fresh.body).input).request)
+    // A complete answer costs one call. A failed second call keeps the first answer.
+    bodies.length=0
+    expect(await completeAnswer(fresh.body,ask(full))).toBe(full)
+    expect(bodies).toHaveLength(1)
+    expect(await completeAnswer(fresh.body,ask(thin))).toBe(thin)
+    expect(await completeAnswer(fresh.body,ask(thin,{...full,supported:false}))).toBe(thin)
+    // The creator reads what was left out.
+    const {playtest}=buildArena(fresh,{...result,rules:[],wishes:thin.wishes})
+    expect(playtest.checks.filter(c=>c.status==='unverified').map(c=>c.requirement)).toEqual(expect.arrayContaining(['animale vorbitoare','mai multe trasee']))
   })
   it('relocates a blocked feature to a walkable map without moving an existing one',()=>{
     const {config,playtest}=buildArena(fresh,{...result,terrain:[{kind:'tree',x:500,y:500}]})

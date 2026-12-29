@@ -1,13 +1,14 @@
 import {describe,expect,it} from 'vitest'
 import {HZ,arenaMap,createArena,defaultArena,heroes,items,stepArena,validArena,validHero,validItem,type Ability,type ArenaSpec,type ArenaState,type Hero,type Unit} from './index'
 import {defaultRules,roadNames,ruleLimits,type RuleName} from './types'
-import {coreOpen,guardedTower,laneNames,roadBends,roadCrossing,sortRoads,sq,teamNames,towersPerLane} from './world'
+import {arrangeRoads,coreOpen,guardedTower,laneNames,roadBends,roadCrossing,roadsFit,sortRoads,sq,teamNames,towersPerLane} from './world'
 import {buyItem,gainXP,recalculate,sellItem,spawnWave,ultimateLevel,useItem} from './units'
 import {attack,cast,poisonTick} from './combat'
 import {bossName} from './boss'
-import {mapObjects,editMap,fitMap,withRoads} from './mapEdit'
+import {mapObjects,editMap,fitMap,mapIssue,withRoads} from './mapEdit'
 import {unitMapId} from './frostveil/models'
 import {abilityFacts,itemFacts,weaponFacts} from './facts'
+import {direction} from './direction'
 
 const base=heroes.find(h=>h.id==='flint')!
 const own=(patch:Partial<Hero>,id='own'):Hero=>({...structuredClone(base),id,name:'Own',...patch})
@@ -110,6 +111,20 @@ describe('Lane routes',()=>{
       path.forEach((p,i)=>{const q=path[path.length-1-i];expect(q.x).toBeCloseTo(p.y);expect(q.y).toBeCloseTo(p.x)})
     }
   })
+  it('lets any fitting routes stand together, and finds a free one for the others',()=>{
+    let layouts=0
+    for(const landscape of ['crossing','highlands'] as const)for(const [i,a] of roadNames.entries())for(const [j,b] of roadNames.entries())for(const c of roadNames.slice(j+1)){
+      if(j<=i||!roadsFit([a,b,c]))continue
+      const s=withRoads({...defaultArena(),terrain:[],rules:{towersPerLane:3},art:{...direction(defaultArena()),landscape}},[a,b,c])
+      expect(mapIssue(s),[a,b,c].join()).toBeUndefined()
+      layouts++
+    }
+    expect(layouts).toBeGreaterThan(40)
+    expect(arrangeRoads(['winding','winding','winding'])).toEqual(['windingTop','winding','windingBottom'])
+    expect(arrangeRoads(['top','top','top'])).toEqual(['top','upper','diagonal'])
+    expect(arrangeRoads(['bottom','diagonal','top'])).toEqual(['top','diagonal','bottom'])
+    for(const a of roadNames)for(const b of roadNames)for(const c of roadNames)expect(roadsFit(arrangeRoads([a,b,c]))).toBe(true)
+  })
   it('takes hand-drawn routes and refuses broken ones',()=>{
     expect(validArena(spec([[{x:300,y:300}]]))).toBe(true)
     expect(sortRoads(['bottom','diagonal','top'])).toEqual(['top','diagonal','bottom'])
@@ -130,7 +145,7 @@ describe('Lane routes',()=>{
     expect(validArena({...start,rules:undefined,mapEdits:next.mapEdits})).toBe(false)
   })
   it('sends every wave down its own route to the enemy core',()=>{
-    for(const roads of [['top','diagonal','bottom'],['upper','lower'],['winding'],['top','upper','lower']] as ArenaSpec['roads'][]){
+    for(const roads of [['top','diagonal','bottom'],['upper','lower'],['winding'],['top','upper','lower'],['windingTop','winding','windingBottom']] as ArenaSpec['roads'][]){
       const s=createArena(spec(roads,{teamSize:1,fog:false,rules:{towersPerLane:2}}),7)
       expect(towersPerLane(s.spec)).toBe(2)
       for(const u of s.units)if(u.kind==='tower'||u.kind==='hero'){u.hp=0;u.respawn=9999}
