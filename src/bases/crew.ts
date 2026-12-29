@@ -13,14 +13,15 @@ export const everyone=(body:string)=>`for(let k9=0;k9<s.team.length;k9++){\n  se
  * player, `ink` its two colours, and `own` maps the name of a value to the code of its first value.
  */
 export const teamState=(crew:number,body:string,ink:[string,string],own:Record<string,string>)=>`s.perHero=${JSON.stringify(Object.keys(own))};s.hues=${JSON.stringify(hues.slice(0,crew))};s.team=[];
-for(let k9=0;k9<${crew};k9++)s.team.push(${body.slice(0,-1)},id:k9,out:0,gone:0,a:k9?s.hues[k9]:${ink[0]},b:${ink[1]},mine:{${Object.entries(own).map(([name,value])=>name+':'+value).join(',')}}});
+for(let k9=0;k9<${crew};k9++)s.team.push(${body.slice(0,-1)},id:k9,out:0,gone:0,a9:k9?s.hues[k9]:${ink[0]},b9:${ink[1]},mine:{${Object.entries(own).map(([name,value])=>name+':'+value).join(',')}}});
 seat(0);`
 /**
  * The tools of a room. `resting` counts the time of a hero who is out: a friend
  * within `reach` brings the hero back sooner, and one whose player left sleeps.
- * `back` is what happens on the return, `away` tells whether hero q is out.
+ * `back` is what happens on the return, `away` tells whether hero q is out, and
+ * `idle` whether the hero with the turn only looks on.
  */
-export const crewSource=({reach,back,away='q.out'}:{reach:number;back:string;away?:string})=>`function seat(k){emitEvent('seat',k);}
+export const crewSource=({reach,back,away='q.out',idle='s.p.out'}:{reach:number;back:string;away?:string;idle?:string})=>`function seat(k){emitEvent('seat',k);}
 // The standing hero nearest to a place has the turn now.
 function nearest(x,y){
   let far=1000000000,best=s.team[0];
@@ -31,7 +32,7 @@ function nearest(x,y){
 function standing(){let n=0;for(let q of s.team)if(!q.out)n++;return n;}
 // A hero who is out looks on over the shoulder of a friend.
 function eyes9(){
-  if(s.p.out)for(let q of s.team)if(!q.out)return q;
+  if(${idle})for(let q of s.team)if(!(${away}))return q;
   return s.p;
 }
 // Something that the whole team did.

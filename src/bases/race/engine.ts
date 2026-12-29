@@ -1,3 +1,4 @@
+import {crewSource,everyone} from '../crew'
 import {toolSource} from '../kit'
 import {flatCamera,fragile,timed,type Act,type RaceSpec} from './types'
 
@@ -5,8 +6,10 @@ import {flatCamera,fragile,timed,type Act,type RaceSpec} from './types'
 // a metre and a half, angles are radians, 0 looks to the right, down is +y.
 const when=(test:unknown,text:string)=>test?text:''
 export const has=(spec:RaceSpec,act:Act)=>spec.powers.some(item=>item.act===act)
+/** Friends race each other, or drive for the same goal. */
+export const versus=({goal}:RaceSpec)=>goal==='race'||goal==='trial'
 
-export function trackModule(spec:RaceSpec){
+export function trackModule(spec:RaceSpec,crew=0){
   return `${toolSource}
 // The track: s.track holds [x, y, angle, bend] every s.gap units. d is the way along it, o is to its right.
 function turnTo(a,b){
@@ -45,10 +48,26 @@ function rescue(){
   spark(1,p.x,p.y,4,s.look.good,18);sound('heal');
 }
 function laps(){return floor(s.p.run/s.long);}
-function rank(){let n=1+s.done;for(let r of s.rivals)if(!r.end&&r.run>s.p.run)n++;return n;}`
+${crew?`// Who is further: those who finished in their order, then the others by the way they have done.
+function ahead9(a,b){return a.end?!b.end||a.end<b.end:!b.end&&a.run>b.run;}
+function rank9(x){
+  let n=1;
+  for(let r of s.rivals)if(r!==x&&ahead9(r,x))n++;
+  for(let q of s.team)if(q!==x&&ahead9(q,x))n++;
+  return n;
+}
+function rank(){return rank9(s.p);}
+// The line-up: two next to each other.
+function lineup(first){
+  for(let k=0;k<s.team.length;k++){
+    let run=first-floor(k/2)*5.5;
+    seat(k);place(s.p,run,(k%2?1:-1)*s.wide*0.22);s.p.run=run;s.p.end=0;s.eye=s.p.a;s.cx=s.p.x;s.cy=s.p.y;
+  }
+}
+${crewSource({reach:9,away:'q.out||q.end',idle:'s.p.out||s.p.end',back:"p.fall=0;p.safe=90;p.v=0.25;s.hp=max(s.hp,max(1,ceil(s.most/2)));spark(1,p.x,p.y,4,s.look.good,18);sound('heal');"})}`:'function rank(){let n=1+s.done;for(let r of s.rivals)if(!r.end&&r.run>s.p.run)n++;return n;}'}`
 }
 
-export function driveModule(spec:RaceSpec){
+export function driveModule(spec:RaceSpec,crew=0){
   const {hero,track,goal,cup}=spec,flat=flatCamera(spec.camera)
   const [turn,grip,pull]={grip:[.056,.24,.017],slide:[.056,.085,.016],heavy:[.047,.3,.013],swift:[.064,.18,.021]}[hero.ride]
   const crash=track.edge==='wall'
@@ -104,7 +123,7 @@ function harm(n){
   let p=s.p;
   s.did.hit++;s.shake=9;p.bump=30;spark(0,p.x,p.y,2.6,s.look.danger,18);sound('boom');${when(fragile(spec),`
   s.hp-=n;p.safe=max(p.safe,75);spark(2,p.x,p.y,'-'+n,s.look.danger,28);
-  if(s.hp<=0){s.hp=0;finish(0);}`)}
+  if(s.hp<=0){s.hp=0;${crew?'knocked()':'finish(0)'};}`)}
 }
 function crash(){
   let p=s.p;
@@ -137,10 +156,12 @@ const actCode:Record<Act,string>={
   mine:"s.mines.push({d:p.d-3.4,o:p.o,x:p.x-cos(p.a)*3.4,y:p.y-sin(p.a)*3.4,t:900,by:0});sound('click');",
   pulse:'pulse(17);',
 }
-export function powerModule(spec:RaceSpec){
+export function powerModule(spec:RaceSpec,crew=0){
   const {powers,fuel,rivals}=spec,box=fuel==='box',drift=powers[0].act==='drift'&&!box
   const shots=has(spec,'shot'),mines=has(spec,'mine')||rivals.some(item=>item.style==='tricky')
   const use=box?powers.map(({act},k)=>`${k?'else ':''}if(s.hold9===${k}){${actCode[act==='drift'?'turbo':act]}}`).join('\n  '):actCode[powers[0].act]
+  const mark=when(crew,',by9:p.id'),others=(range:string,q='q')=>when(crew&&versus(spec),`
+    for(let u of s.team)if(${q}.t>0&&u.id!==${q}.by9&&!u.out&&!u.end&&u.air<=0&&${range}){${q}.t=0;seat(u.id);crash();}`)
   return `// What Space does. s.fuel from 0 to 1 says how full it is.
 function powers(){
   let p=s.p;${drift?`
@@ -157,12 +178,16 @@ function powers(){
   s.fuel=min(1,s.fuel+s.quick/210);`)}
   if(i.pressA&&s.fuel>=1&&p.fall<=0){
     s.fuel=0;
-    ${use}${when(box,'\n    s.hold9=-1;')}
-  }`}${when(shots,`
-  for(let q of s.shots){
+    ${use.replaceAll(',t:50,',`,t:50${mark},`).replaceAll(',by:0}',`,by:0${mark}}`)}${when(box,'\n    s.hold9=-1;')}
+  }`}${when(crew&&(shots||mines),`
+}
+// What was fired or dropped, whoever did it.
+function flying9(){
+  let p=s.p;`)}${when(shots,`
+  for(let q of s.shots){${when(crew,'\n    seat(q.by9);')}
     q.t--;q.d+=q.v;
     let a=spot(q.d,q.o);
-    q.x=a.x;q.y=a.y;
+    q.x=a.x;q.y=a.y;${others('abs(apart(u.d-q.d))<1.8&&abs(u.o-q.o)<2.2')}
     for(let r of s.rivals)if(q.t>0&&abs(apart(r.d-q.d))<1.8&&abs(r.o-q.o)<2.2){q.t=0;spin(r,60);gain(15,r.x,r.y);}
     for(let c of s.cars)if(q.t>0&&abs(apart(c.d-q.d))<1.8&&abs(c.o-q.o)<2){q.t=0;c.off=90;gain(10,c.x,c.y);spark(0,c.x,c.y,2.4,s.look.accent,20);}
     for(let b of s.things)if(q.t>0&&b.k==='block'&&b.on<=0&&abs(apart(b.d-q.d))<1.6&&abs(b.o-q.o)<1.8){q.t=0;b.on=500;gain(5,b.x,b.y);spark(0,b.x,b.y,2.2,s.look.accent,18);}
@@ -170,7 +195,8 @@ function powers(){
   if(s.clock%5===0)s.shots=s.shots.filter(q=>q.t>0);`)}${when(mines,`
   for(let q of s.mines){
     q.t--;
-    if(q.by&&q.t<890&&hypot(q.x-p.x,q.y-p.y)<1.9&&p.air<=0){q.t=0;crash();}
+    ${crew?`if(q.by){p=nearest(q.x,q.y);if(hypot(q.x-p.x,q.y-p.y)<1.9&&p.air<=0){q.t=0;crash();}}
+    else seat(q.by9);${others('hypot(q.x-u.x,q.y-u.y)<1.9')}`:'if(q.by&&q.t<890&&hypot(q.x-p.x,q.y-p.y)<1.9&&p.air<=0){q.t=0;crash();}'}
     if(!q.by)for(let r of s.rivals)if(q.t>0&&abs(apart(r.d-q.d))<1.6&&abs(r.o-q.o)<1.8){q.t=0;spin(r,60);gain(15,r.x,r.y);}
   }
   if(s.clock%5===0)s.mines=s.mines.filter(q=>q.t>0);`)}
@@ -178,7 +204,7 @@ function powers(){
 }
 
 /** Rivals, traffic and the things that lie on the track. */
-export function othersModule(spec:RaceSpec){
+export function othersModule(spec:RaceSpec,crew=0){
   const {rivals,traffic,goal,fuel,cup}=spec,hunt=fragile(spec),tricky=rivals.some(item=>item.style==='tricky')
   return `// ${hunt?'Hunters: they follow the player along the track.':'Rivals: they follow the track, each in its own way.'}
 function spin(r,n){
@@ -188,7 +214,7 @@ function spin(r,n){
 function others(){${when(rivals.length,`
   let p=s.p;
   for(let r of s.rivals){
-    if(r.end)continue;
+    if(r.end)continue;${when(crew,'\n    p=nearest(r.x,r.y);')}
     let q=s.racers[r.n],k=floor((((r.d+r.v*9)%s.long)+s.long)%s.long/s.gap)%s.track.length;
     let bend=max(abs(s.track[k][3]),abs(s.track[(k+1)%s.track.length][3])),ahead=r.run-p.run;
     ${hunt?`let want=s.top*s.pace*q.fast*(ahead<0?1+clamp(-ahead/70,0,0.3):0.82);`:`let want=s.${cup?'field':'top'}*s.pace*q.fast*(1-clamp(ahead/150,-0.13,0.17));`}
@@ -226,14 +252,14 @@ function others(){${when(rivals.length,`
     }
     ${hunt?'':`if(ahead>1)r.lead=1;
     else if(r.lead&&ahead<-1){r.lead=0;s.did.pass++;gain(15,r.x,r.y);sound('spark');}
-    ${cup?'if(r.run>=s.long*s.laps){s.done++;r.end=s.done;r.v=0;if(s.done>=s.rivals.length){over();return;}}':'if(r.run>=s.long*s.laps){r.end=1;s.done++;r.v=0;if(s.done>=s.least){s.at9=rank();finish(0);}}'}`}
+    ${crew?`if(r.run>=s.long*s.laps){s.done++;r.end=s.done;r.v=0;if(s.done>=${cup?'s.rivals.length':'max(s.least,s.rivals.length)'}&&!s.grace)s.grace=600;}`:cup?'if(r.run>=s.long*s.laps){s.done++;r.end=s.done;r.v=0;if(s.done>=s.rivals.length){over();return;}}':'if(r.run>=s.long*s.laps){r.end=1;s.done++;r.v=0;if(s.done>=s.least){s.at9=rank();finish(0);}}'}`}
   }`)}${when(traffic.length,`
   for(let c of s.cars){
     let q=s.drivers[c.n];
     if(c.off>0){c.off--;continue;}
     if(q.move==='cross')c.o=sin(s.clock*0.028*q.fast+c.t)*s.wide*0.46;
     else c.d+=(q.move==='against'?-0.24:0.36)*q.fast;
-    let a=spot(c.d,c.o),far=apart(c.d-s.p.d);
+    let a=spot(c.d,c.o)${crew?';nearest(a.x,a.y);let ':','}far=apart(c.d-s.p.d);
     c.x=a.x;c.y=a.y;
     c.a=q.move==='against'?a.a+PI:q.move==='cross'?a.a+(cos(s.clock*0.028*q.fast+c.t)>0?PI/2:-PI/2):a.a;
     if(abs(far)<2.4&&hypot(c.x-s.p.x,c.y-s.p.y)<2.2&&s.p.air<=0&&s.p.fall<=0&&s.p.safe<=0){
@@ -244,11 +270,14 @@ function others(){${when(rivals.length,`
 }
 // Boosts, oil, ramps, obstacles, prizes and boxes.
 function things(){
-  let p=s.p;
+${crew?`  for(let b of s.things)if(b.on>0)b.on--;else for(let p of s.team){
+    if(b.on>0||p.out||p.end||p.fall>0||abs(apart(b.d-p.d))>4)continue;
+    seat(p.id);
+`:`  let p=s.p;
   for(let b of s.things){
     if(b.on>0){b.on--;continue;}
     if(p.fall>0||abs(apart(b.d-p.d))>4)continue;
-    let near=hypot(b.x-p.x,b.y-p.y);
+`}    let near=hypot(b.x-p.x,b.y-p.y);
     if(b.k==='prize'){if(near<2.5+(p.air>0?0.6:0)){b.on=s.back;took(b);}continue;}
     if(p.air>0)continue;
     if(b.k==='boost'){if(near<2.1&&p.boost<20){turbo(30);b.on=20;}}
@@ -276,7 +305,8 @@ function nextStop(){
 }`)}`
 }
 
-export function flowModule(spec:RaceSpec){
+export function flowModule(spec:RaceSpec,crew=0){
+  if(crew)return crewFlow(spec)
   const {goal,look}=spec,run=goal==='race'||goal==='trial'||goal==='survive'
   return `// The start, the laps and the end.
 function opening(){
@@ -304,4 +334,72 @@ function racing(){
   if(--s.left<=0){s.left=0;finish(0);return;}
   if(s.left<300&&s.left%30===0)sound('alarm');`)}
 }`
+}
+
+/** The laps and the end for several players. Whoever finishes looks on, and the round ends when all have. */
+function crewFlow(spec:RaceSpec){
+  const {goal,look,cup}=spec,run=goal==='race'||goal==='trial'||goal==='survive',missiles=has(spec,'shot')||has(spec,'mine')||spec.rivals.some(item=>item.style==='tricky')
+  return `// The start, the laps and the end.
+function opening(){
+  for(let q of s.team)q.gone=0;
+  if(s.clock>8&&(i.pressA||i.tap||i.pressUp||i.pressLeft||i.pressRight)){s.phase=1;s.go=75;s.clock=1;s.grace=0;sound('click');music('${look.music}',0.4);}
+}
+function racing(){
+  if(s.go>0){
+    s.go--;
+    if(s.go%25===0)sound(s.go?'click':'power');
+    if(s.go<=0){note(s.w.go,s.look.good);${everyone('s.hand=90;')}}
+    return;
+  }
+  s.ticks++;
+  ${everyone(`let p=s.p;
+  if(s.shake>0)s.shake--;
+  if(p.end||resting())continue;
+  if(i.pressB||i.tap&&i.y<150&&i.x<330)s.push=1;
+  steer();powers();
+  ${run?`let n=laps();
+  if(n>s.lap){
+    s.lap=n;s.did.lap++;gain(50,p.x,p.y);
+    if(s.lap>=s.laps){arrive();continue;}
+    if(n>s.ahead){s.ahead=n;note(s.lap===s.laps-1?s.w.last:s.w.lap+' '+(s.lap+1)+' / '+s.laps);sound('power');music('${look.music}',min(1,0.4+s.lap/s.laps*0.6));}
+  }`:goal==='deliver'?`let q=s.stop;
+  if(hypot(q.x-p.x,q.y-p.y)<3.2&&p.fall<=0){
+    s.got++;s.did.prize++;s.left+=s.extra;gain(40,q.x,q.y);spark(1,q.x,q.y,5,s.look.good,20);sound('coin');
+    note(s.got+' / '+s.count,s.look.good);
+    if(s.got<s.count)nextStop();
+  }`:''}`)}
+  if(s.phase!==1)return;
+  bumps();${when(missiles,'\n  flying9();')}
+  if(s.phase!==1)return;
+  ${run?`let driving=0;
+  for(let q of s.team)if(!q.end&&q.gone<90)driving++;
+  if(!driving||s.grace>0&&--s.grace<=0){close9();return;}`:'if(s.got>=s.count){s.points+=floor(s.left/3);finish(1);return;}'}${when(timed(spec),`
+  if(--s.left<=0){s.left=0;${run?'close9();':'finish(0);'}return;}
+  if(s.left<300&&s.left%30===0)sound('alarm');`)}
+}
+// Friends push each other aside. Nobody gets hurt.
+function bumps(){
+  for(let k=1;k<s.team.length;k++)for(let j=0;j<k;j++){
+    let a=s.team[j],b=s.team[k],x=b.x-a.x,y=b.y-a.y,d=hypot(x,y);
+    if(d>2.2||d<0.01||a.out||b.out||a.end||b.end||a.air>0||b.air>0||a.fall>0||b.fall>0)continue;
+    let push=(2.2-d)*0.5/d;
+    a.x-=x*push;a.y-=y*push;b.x+=x*push;b.y+=y*push;
+    let speed=((b.vx-a.vx)*x+(b.vy-a.vy)*y)/d;
+    if(speed<0){a.vx+=x/d*speed*0.6;a.vy+=y/d*speed*0.6;b.vx-=x/d*speed*0.6;b.vy-=y/d*speed*0.6;}
+    if(speed<-0.12)sound('hit');
+  }
+}${when(run,`
+function arrive(){
+  let p=s.p;
+  s.done++;p.end=s.done;p.v=0;s.at9=rank();
+  emitEvent('first',p.id);
+  note('P'+(p.id+1)+' · '+s.w.place+' '+s.at9,s.hues[p.id]);sound('win');spark(1,p.x,p.y,5,s.look.good,24);
+  s.grace=s.grace>0?min(s.grace,900):900;
+}
+function close9(){
+  let won=0;
+  ${everyone(`s.at9=rank();
+  if(s.p.end${goal==='race'?'&&s.at9<=s.least':''}){won=1;s.points+=${goal==='race'?'(s.racers.length+s.team.length+1-s.at9)*100':goal==='trial'?'floor(s.left/3)':'s.hp*50'};}`)}
+  ${cup?'over();':'finish(won);'}
+}`)}`
 }

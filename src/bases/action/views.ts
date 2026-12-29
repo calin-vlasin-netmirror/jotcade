@@ -268,7 +268,7 @@ ${weaponDraw(spec)}`
   return `  for(let p of s.team){
   if(p.out)continue;
   let m=p.mine;
-${one.replace(/\bs\.(lure|open|ray|arms|spin|slash|slashAt|slashFar|power)\b/g,'m.$1').replace('s.heroColor,s.heroTrim','p.a,p.b')}
+${one.replace(/\bs\.(lure|open|ray|arms|spin|slash|slashAt|slashFar|power)\b/g,'m.$1').replace('s.heroColor,s.heroTrim','p.a9,p.b9')}
   if(s.phase===1&&p.down<=0)tag(p.id===s.p.id?'▼':'P'+(p.id+1),p.x,p.y-p.r-16,p.id===s.p.id?15:17,s.hues[p.id]);
   }`
 }

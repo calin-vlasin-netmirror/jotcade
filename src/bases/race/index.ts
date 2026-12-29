@@ -1,7 +1,8 @@
 import type {CreativeProject} from '../../creative/types'
 import {blend,changeSpec,choice,compact,composition,contrast,folded,hex,light,marker,quote,readSpec,record,rows,visible,whole,words} from '../common'
 import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,round,runState,seeded,decorFigures,flatDecor,hasFront,tidy} from '../kit'
-import {cupModule,cupState,floorsOf,intakeCup,onRound,pointsOf,roundFile} from './cup'
+import {everyone,teamState} from '../crew'
+import {cupModule,cupOwn,cupState,floorsOf,intakeCup,onRound,pointsOf,roundFile} from './cup'
 import {driveModule,flowModule,has,othersModule,powerModule,trackModule} from './engine'
 import {vehicleCatalog,vehicleNames,vehicleSolids} from './shapes'
 import {spot,trackOf,type Track} from './tracks'
@@ -127,7 +128,11 @@ function nextStage(spec:RaceSpec,k:number,floors:readonly string[]){
   const {road,things,decor,signs,colors,rivals,cars,map,mx,my,mz,player}=stage(onRound(spec,spec.cup!.rounds[k],k+2))
   return {look:colors,floor:floors.indexOf(spec.cup!.rounds[k].floor),track:road.rows,gap:road.gap,long:road.length,things,decor,signs,map,mx,my,mz,p:player,rivals,cars}
 }
-function initFile(spec:RaceSpec){
+/** The way that is still missing to the line at the start. */
+const beginOf=(spec:RaceSpec)=>-(5+(fragile(spec)?0:Math.ceil(spec.rivals.length/2))*5.5)
+/** The player at the start of a further race, for the players of a room. */
+const fresh=(spec:RaceSpec)=>'let p=s.p;'+Object.entries(stage(spec).player).filter(([name])=>!['x','y','a','k','d','o','run'].includes(name)).map(([name,value])=>`p.${name}=${value};`).join('')
+function initFile(spec:RaceSpec,crew:number){
   const {goal,level,hero}=spec,flat=flatCamera(spec.camera),{road,things,decor,signs,path,colors,rivals,start,cars,map,mx,my,mz,player}=stage(spec)
   const {form,forms}=cast(spec.figures,[vehicleCatalog],flat,vehicleSolids),dressed=(item:{figure:string;color:string;trim:string},ground=path)=>({form:form(item.figure),a:visible(item.color,ground,1.5),b:item.trim})
   const w=wordsFor(spec),top=round({grip:.8,slide:.82,heavy:.74,swift:.88}[hero.ride]*spec.tune.speed/100,3)
@@ -139,10 +144,11 @@ function initFile(spec:RaceSpec){
   const lap=road.length/(top*30*.86),ease={easy:1.3,normal:1.1,hard:.96}[level],placed=things.filter(item=>item.k==='prize').length
   const seconds=(goal==='trial'?spec.laps*lap*1.2*ease+3:goal==='collect'?Math.max(1,spec.count*1.3/Math.max(1,placed))*lap*1.7*ease+10:lap*.8*ease+16)*spec.tune.time/100
   const how=w.steer.length+w.brake.length+spec.powers[0].name.length+w.own.length+24
+  const most=spec.cup?spec.prize?Math.max(3,Math.round(things.filter(item=>item.k==='prize').length*spec.laps*.7)):Math.max(3,pointsOf(spec)[0]):0
   return `${marker}${JSON.stringify(spec).replace(/[\u2028\u2029]/g,' ')}
 // Balance. Change these numbers freely.
 s.top=${top};s.pace=${round({easy:.9,normal:1.02,hard:1.08}[level]*(goal==='race'?1:goal==='survive'?.91:.83)*spec.tune.rivals/100,3)};s.quick=${spec.tune.power/100};
-s.laps=${spec.laps};s.least=${spec.place};s.count=${spec.count};s.hp=${spec.hearts};s.most=${spec.hearts};s.left=${Math.round(seconds*30)};s.extra=${Math.round(lap*.6*ease*30*spec.tune.time/100)};
+s.laps=${spec.laps};s.least=${spec.place};s.count=${crew&&goal==='collect'?Math.round(spec.count*(.6+crew*.4)):spec.count};s.hp=${spec.hearts+(crew?1:0)};s.most=${spec.hearts+(crew?1:0)};s.left=${Math.round(seconds*30)};s.extra=${Math.round(lap*.6*ease*30*spec.tune.time/100)};
 // Words and colours.
 s.title=${quote(spec.title)};
 s.goalLine=${compact(folded(spec.objective))};
@@ -172,38 +178,44 @@ s.shots=[];s.mines=[];s.stop=null;s.fuel=${spec.fuel==='time'?.5:0};s.hold9=-1;s
 s.go=0;s.hand=0;s.ticks=0;s.lap=0;s.done=0;s.got=0;s.at9=0;s.did=${noEvents(events)};
 s.eye=${round(start.a,3)};s.cx=${round(start.x)};s.cy=${round(start.y)};s.fov=58;s.mid=206;s.yaw=${spec.camera==='chase3d'?'-(s.eye+PI/2)':0};s.rot=${spec.camera==='turn2d'?'-PI/2-s.eye':0};s.cr=cos(s.rot);s.sr=sin(s.rot);
 ${goal==='deliver'?'nextStop();':''}
-${spec.cup?(floorsOf(spec).length>1?'s.floor=0;\n':'')+cupState(spec,spec.prize?Math.max(3,Math.round(things.filter(item=>item.k==='prize').length*spec.laps*.7)):Math.max(3,pointsOf(spec)[0])):''}ownInit();`.replace('@forms@',()=>compact(forms()))
+${spec.cup?(floorsOf(spec).length>1?'s.floor=0;\n':'')+cupState(spec,most,crew):''}${crew?`s.grace=0;s.ahead=0;
+${teamState(crew,compact(player),['s.hero.a','s.hero.b'],{hp:'s.hp',most:'s.most',fuel:'s.fuel',hold9:'-1',hand:'0',lap:'0',at9:'0',push:'0',eye:'s.eye',cx:'s.cx',cy:'s.cy',fov:'58',mid:'206',yaw:'s.yaw',rot:'s.rot',cr:'s.cr',sr:'s.sr',shake:'0',
+    did:noEvents(events),tw:'null',...spec.cup?cupOwn(spec,most):{}})}
+lineup(${beginOf(spec)});
+${everyone('ownInit();')}`:'ownInit();'}`.replace('@forms@',()=>compact(forms()))
 }
 const start=(id:string)=>'function step_'+id+'(){\n'
-export function buildRace(input:RaceSpec):CreativeProject{
+/** `crew` builds the version for the players of a room. It is never saved. */
+export function buildRace(input:RaceSpec,crew=0):CreativeProject{
   const spec=cleanRace(input)
+  const own=`${crew?'if(s.p.out||s.p.end)continue;\n  ':''}let d=s.did;
+  ${ownCalls(events)}
+  ownStep();
+  s.push=0;`
   const systems=[
     {id:'drive_',label:'Driving, laps and powers',dependsOn:[],code:`s.clock++;
 fade();
 if(s.phase===0)opening();
 else if(s.phase===1)racing();${spec.cup?'\nelse if(s.phase===3)garage();':''}
 else ending();
-watch();`},
+${crew?everyone('watch();'):'watch();'}`},
     {id:'road',label:'Rivals, traffic and things on the road',dependsOn:['drive_'],code:`if(s.phase===1&&s.go<=0){
   others();
   things();
 }`},
     {id:'own',label:spec.twist.name.replace(/[<>]/g,''),dependsOn:['road'],code:`if(s.phase===1&&s.go<=0){
-  let d=s.did;
-  ${ownCalls(events)}
-  ownStep();
-  s.push=0;
+  ${crew?everyone(own):own}
 }`},
   ]
   return {version:1,format:flatCamera(spec.camera)?'2d':'3d',title:spec.title,objective:spec.objective,
     memory:`Made from the race base: goal ${spec.goal}, track ${spec.track.shape}, camera ${spec.camera}. Own mechanic: ${spec.twist.name}. ${spec.twist.hint}`,
-    scenes:[],scripts:[{id:'init',source:initFile(spec)},
+    scenes:[],scripts:[{id:'init',source:initFile(spec,crew)},
       {id:'update',source:[composition(systems,[{actions:'a;wait 6',field:'s.phase',op:'gt',value:0}]),...systems.map(item=>'step_'+item.id+'();')].join('\n')},
       {id:'draw',source:'// Back to front: the ground, everything on it, the readouts.\nground();\nscene();\npanel();'},
       ...tidy([...systems.map(item=>({id:item.id,source:start(item.id)+item.code+'\n}'})),
         {id:'twist',source:twistModule(spec)},
-        {id:'track',source:trackModule(spec)},{id:'driving',source:driveModule(spec)},{id:'powers_',source:powerModule(spec)},
-        {id:'others_',source:othersModule(spec)},{id:'flow',source:flowModule(spec)},...spec.cup?[{id:'cup',source:cupModule(spec)},...spec.cup.rounds.map((_,k)=>roundFile(nextStage(spec,k,floorsOf(spec)),k))]:[],...viewModules(spec)])]}
+        {id:'track',source:trackModule(spec,crew)},{id:'driving',source:driveModule(spec,crew)},{id:'powers_',source:powerModule(spec,crew)},
+        {id:'others_',source:othersModule(spec,crew)},{id:'flow',source:flowModule(spec,crew)},...spec.cup?[{id:'cup',source:cupModule(spec,crew,crew?fresh(spec):'',''+beginOf(spec))},...spec.cup.rounds.map((_,k)=>roundFile(nextStage(spec,k,floorsOf(spec)),k))]:[],...viewModules(spec,crew)])]}
 }
 export const readRace=(project?:CreativeProject)=>readSpec(project,cleanRace,buildRace)
 export const changeRace=(project:CreativeProject,spec:RaceSpec)=>changeSpec(project,spec,readRace,buildRace,twistModule)

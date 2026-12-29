@@ -175,7 +175,7 @@ function scene(){
   if(s.phase===1)tag(p.id===s.p.id?'▼':'P'+(p.id+1),p.x,p.y-1.75,p.id===s.p.id?15:17,s.hues[p.id]);`)}
   if(p.safe%8<5||s.phase!==1){
     let lean=p.on?0.05*abs(sin(p.run*3)):0;
-    stand(s.forms[s.hero.form],p.x,p.y-0.7-lean,0.7,${crew?'p.a,p.b':'s.hero.a,s.hero.b'},p.face,-PI/2,p.stun>0?1:0,20);
+    stand(s.forms[s.hero.form],p.x,p.y-0.7-lean,0.7,${crew?'p.a9,p.b9':'s.hero.a,s.hero.b'},p.face,-PI/2,p.stun>0?1:0,20);
   }
   if(p.ward>0&&(p.ward>40||s.clock%8<4))ring(p.x,p.y-0.65,1.15+0.05*sin(time*9),l.good);
   if(p.fast>0&&abs(p.vx)>0.1)for(let k=1;k<4;k++)beam(p.x-p.face*(0.5+k*0.3),p.y-0.3*k,p.x-p.face*(0.9+k*0.4),p.y-0.3*k,l.accent,4);${when(act==='swing',`
