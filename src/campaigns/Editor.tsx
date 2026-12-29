@@ -1,3 +1,4 @@
+import {tr} from '../i18n/translate'
 import {commerceOpen} from '../deploymentTarget'
 import {useEffect,useMemo,useState} from 'react'
 import {CircleAlert,Save,Send} from 'lucide-react'
@@ -166,7 +167,7 @@ export function Editor({contest,usage,sources,update}:{contest?:Contest;usage:Us
             <textarea className="contest-rules-text" value={s.rules} maxLength={contestLimits.rules} onChange={e=>set({rules:e.target.value})}/></label>
           {staleDates(s)&&<p className="contest-todo"><CircleAlert aria-hidden/><span>The dates in the rules differ from the dates above. <button type="button" className="outline" onClick={()=>set({rules:withDates(s).rules})}>Use the contest dates</button></span></p>}
           <div className="site-actions"><button type="button" className="outline" onClick={()=>{
-            if(!s.rules.trim()||confirm('Replace the current rules with the template?'))set({rules:rulesTemplate(s)})
+            if(!s.rules.trim()||confirm(tr('Replace the current rules with the template?')))set({rules:rulesTemplate(s)})
           }}>Fill in a template</button></div>
           <small>The template uses the name, dates, prize and contact above. It is a starting point, not legal advice. Promotions have different rules in each country.</small>
         </section>

@@ -1,3 +1,4 @@
+import {tr} from './i18n/translate'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { CheckCircle2, KeyRound, MailCheck, MailWarning } from 'lucide-react'
 import { Brand } from './ui'
@@ -20,7 +21,7 @@ export default function AuthAction() {
   useLayoutEffect(() => {
     // Keep the one-time credential out of browser history and all subsequent URLs.
     history.replaceState(null, '', location.pathname)
-    document.title = (reset ? 'Reset password' : 'Verify email') + ' • Jotcade'
+    document.title = tr(reset ? 'Reset password' : 'Verify email') + ' • Jotcade'
     if (!token.current) {
       setView('invalid')
       return

@@ -93,7 +93,7 @@ try {
       await lab.getByText('What if I skip a move?').click()
       const variation=lab.locator('.lab-omit button').first()
       const alternative=await variation.innerText()
-      assert.match(alternative,/Skip #1/)
+      assert.match(alternative,/Skip move 1/)
       await variation.scrollIntoViewIfNeeded()
       await snap('without')
       await variation.click()

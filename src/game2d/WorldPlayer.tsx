@@ -1,3 +1,4 @@
+import {known} from '../i18n/translate'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronsRight, ChevronsUp, Clock3, Coins, Crosshair, Crown, Heart, LockKeyholeOpen, Magnet, Pause, RotateCcw, Share2, Shield, Star, Undo2, Volume2, VolumeX } from 'lucide-react'
 import type { Game } from '../catalog'
@@ -458,7 +459,7 @@ export function WorldPlayer({game,onExit,save,embedded,stagePreview,project}:Pla
           {worlds && <strong className="stage-result">
             {worlds} {worlds===1?'world':'worlds'} · {count} stages · 2 checkpoints per stage
           </strong>}
-          <p>{game.description}</p>
+          <p dir="auto">{known(game.description)}</p>
           {saved?.status==='paused' && !state.conflict && <>
             <p className="run-summary">{summary(saved)}</p>
             <button className="primary" disabled={phase==='loading'} onClick={()=>void start(saved)}>{playIcon}Continue game</button>

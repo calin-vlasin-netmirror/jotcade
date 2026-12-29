@@ -142,7 +142,7 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
             {m.balance&&' · '+balanceLabels[m.balance.status]}
             {manual>0&&<em> · {manual} to check manually</em>}</small>}
         </summary>
-        <p>{step.prompt}</p>
+        <p dir="auto">{step.prompt}</p>
         <p><b>Expected result</b> {step.acceptance}</p>
         {!m&&!!proofs.length&&<details><summary>Planned tests</summary>
           {proofs.map((proof,p)=><p key={p}>{proof.label} · {proof.effect==='manual'?'Creator review':proof.control+' → '+proof.effect+
@@ -468,7 +468,7 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
         {history?.quality&&!!history.recent.length&&<Lab q={history.quality}/>}
         {history?.recent?.length?<div className="cb-recent"><h3>Recent builds</h3>
           {history.recent.map(entry=><button key={entry.id} onClick={()=>void act('status',{id:entry.id})}>
-            <span>{entry.title}</span><small>{status[entry.status]}</small><ArrowRight aria-hidden="true"/></button>)}
+            <span dir="auto">{entry.title}</span><small>{status[entry.status]}</small><ArrowRight aria-hidden="true"/></button>)}
         </div>:null}
         </>:<>
         <button className="cb-link" onClick={()=>void recent()}>← Build modes & history</button>

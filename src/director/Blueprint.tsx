@@ -27,7 +27,7 @@ export function Blueprint({design,index,revise}:{design:GameDesign;index:number;
       {a?<><div className="jc-contracts">{a.systems.map((s,i)=><div key={i}>
         <strong>{s.name}</strong><span>{s.input} <b>→</b> {s.output}</span>
       </div>)}</div>
-      {fields.map(k=><p key={k}><strong>{labels[k]}</strong> {a[k]}</p>)}</>:<p>{design.goal}</p>}
+      {fields.map(k=><p key={k}><strong>{labels[k]}</strong> {a[k]}</p>)}</>:<p dir="auto">{design.goal}</p>}
       {cost.steps>0&&<small>{cost.checks} planned control checks · {cost.manual} planned manual checks. Scope is an estimate based on remaining work.</small>}
     </details>
   </section>

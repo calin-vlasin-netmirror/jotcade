@@ -1,3 +1,4 @@
+import {locale} from './i18n/language'
 import {useEffect,useRef,useState} from 'react'
 import {ArrowUpRight,CheckCircle2,Landmark,RefreshCw,Wallet} from 'lucide-react'
 import {Modal} from './ui'
@@ -13,8 +14,8 @@ type Payout={amount:number;currency:string;created:number;arrival:number;status:
 type Funds={enabled:boolean;message?:string;balances:Balance[];payouts:Payout[];submitted?:boolean}
 type Panel='Account'|'Payouts'|'Sales'
 type Review={kind:'refund';row:Sale;request:string}|{kind:'withdraw';row:Balance;request:string}
-const region=new Intl.DisplayNames(['en'],{type:'region'})
-const date=(at:number)=>new Date(at).toLocaleDateString('en',{year:'numeric',month:'short',day:'numeric'})
+const region=new Intl.DisplayNames([locale],{type:'region'})
+const date=(at:number)=>new Date(at).toLocaleDateString(locale,{year:'numeric',month:'short',day:'numeric'})
 const label=(r:Sale)=>r.kind==='club'?'Club membership':'Game sponsorship'
 const bankLabel=(r:Balance)=>r.bank?r.bank.name+' •••• '+r.bank.last4:'No linked bank for '+r.currency.toUpperCase()
 
@@ -162,7 +163,7 @@ function WalletDialog({username,close}:{username:string;close:()=>void}){
           {!sales.rows.length&&<p>No payments yet. Fully refunded sales are excluded.</p>}
           {sales.rows.map((r,i)=><section className="cw-box" key={r.id??i}>
             <div className="cw-row"><b>{label(r)}</b><strong>{money(r.gross)}</strong></div>
-            <small>{new Date(r.paid).toLocaleString('en')}{r.refunded>0?' · Refunded '+money(r.refunded):''}</small>
+            <small>{new Date(r.paid).toLocaleString(locale)}{r.refunded>0?' · Refunded '+money(r.refunded):''}</small>
             <div className="cw-row"><span>You {money(r.creator)}</span><span>Jotcade {money(r.platform)}</span></div>
             {r.id&&<button className="outline" disabled={busy} onClick={()=>start({kind:'refund',row:r,request:r.pending?.request??crypto.randomUUID()})}>
               {r.pending?'Check pending refund':'Refund payment'}</button>}

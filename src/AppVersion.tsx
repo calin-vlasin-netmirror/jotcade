@@ -119,7 +119,7 @@ export function AppVersion() {
         notes.current?.scrollTo(0, 0)
         void refresh(true)
       }}>
-      <b>{environment}</b> {installed ? 'v'+installed.version : unavailable || needsRefresh ? 'Build' : 'Loading…'}{' '}
+      <b>{environment}</b> {installed ? 'v'+installed.version : unavailable || needsRefresh ? 'Version' : 'Loading…'}{' '}
       <span>{installed ? timestamp(installed) : builtAt} UTC</span>
       {needsRefresh ? <RefreshCw aria-label="New build available" /> : <History aria-hidden="true" />}
     </button>

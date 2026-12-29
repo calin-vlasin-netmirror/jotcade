@@ -40,7 +40,7 @@ function Mine(){
     {!data.contests.length?<p className="site-note">Nothing here yet. Your drafts, running contests and past results will show up on this page.</p>:
       <ul className="contest-list">{data.contests.map(c=><li key={c.id}><a className="site-panel" href={'/campaigns/'+c.id}>
         <span className="contest-status" data-status={c.status}>{statusNames[c.status]}</span>
-        <h2>{c.name||'Untitled contest'}</h2><p>{c.title}</p>
+        <h2>{c.name||'Untitled contest'}</h2><p dir="auto">{c.title}</p>
         <small className="site-meta"><span className="site-meta"><Users aria-hidden/>{c.players} players, {c.rounds} rounds</span>
           <span className="site-meta"><CalendarClock aria-hidden/>{when(c.opens,'en')} to {when(c.closes,'en')}</span></small></a></li>)}</ul>}
   </>

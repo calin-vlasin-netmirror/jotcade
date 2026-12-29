@@ -1,3 +1,5 @@
+import {tr} from '../i18n/translate'
+import {language,locale} from '../i18n/language'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {Copy,Download,ExternalLink,EyeOff,Eye,Play,Trash2} from 'lucide-react'
 import {QRCodeSVG} from 'qrcode.react'
@@ -46,8 +48,8 @@ export function Results({detail:{contest,days,reports,plan},update,reload}:{deta
   return <>
     <section className="site-hero contest-hero">
       <span className="contest-status" data-status={contest.status}>{statusNames[contest.status]}</span>
-      <h1>{contest.settings.name}</h1>
-      <p>{contest.title}. {when(contest.settings.opens,'en')} to {when(contest.closed??contest.settings.closes,'en')}.</p>
+      <h1 dir="auto">{contest.settings.name}</h1>
+      <p><bdi>{contest.title}</bdi> · {when(contest.settings.opens,language)} – {when(contest.closed??contest.settings.closes,language)}</p>
       <div className="site-actions"><a className="primary" href={url} target="_blank" rel="noopener"><ExternalLink aria-hidden/>Open contest page</a>
         <button type="button" className="outline" disabled={busy} onClick={()=>void run('duplicate')}><Copy aria-hidden/>Duplicate</button></div>
       {error&&<p className="site-error" role="alert">{error}</p>}{note&&<p className="site-note" role="status">{note}</p>}
@@ -55,7 +57,7 @@ export function Results({detail:{contest,days,reports,plan},update,reload}:{deta
       {reports>0&&<p className="site-error">{reports===1?'One player reported':reports+' players reported'} a problem with this contest. Check the name, prize and rules.</p>}
     </section>
     <dl className="contest-numbers">{([['Visits',sum.views],['Rounds started',sum.starts],['Rounds finished',sum.finishes],['Players entered',sum.entries],['Button clicks',sum.clicks]] as const).map(([name,value])=>
-      <div className="site-panel" key={name}><dt>{name}</dt><dd>{value.toLocaleString('en')}</dd></div>)}</dl>
+      <div className="site-panel" key={name}><dt>{name}</dt><dd>{value.toLocaleString(locale)}</dd></div>)}</dl>
     <p className="site-note">A visit counts once per half hour for each network, so offices and schools can count as one. {sum.entries} of {plan.players.toLocaleString('en')} places used.</p>
     {days.length>1&&<Days days={days}/>}
     <Entries contest={contest}/>
@@ -111,7 +113,7 @@ function Entries({contest}:{contest:Contest}){
   const load=useCallback((from=0)=>act<Page>('results',{id,from}).then(page=>set(old=>from&&old?{...page,entries:[...old.entries,...page.entries]}:page)).catch((e:Error)=>setError(e.message)),[id])
   useEffect(()=>{void load()},[load])
   async function change(action:'hide'|'remove',entry:ContestEntry){
-    if(action==='remove'&&!confirm('Delete the entry of '+entry.name+' for good?'))return
+    if(action==='remove'&&!confirm(tr('Delete the entry of '+entry.name+' for good?')))return
     setError('')
     try{await act(action,{id,entry:entry.id,...(action==='hide'&&{hidden:!entry.hidden})});await load()}catch(e){setError((e as Error).message)}
   }
@@ -142,7 +144,7 @@ function Entries({contest}:{contest:Contest}){
         <tbody>{data.entries.map(e=>{
           const rank=e.hidden||e.score===null?0:++place
           return <tr key={e.id} data-winner={rank>0&&rank<=settings.winners} data-hidden={e.hidden}>
-            <td>{rank||''}</td><td>{e.name}</td>{settings.email!=='none'&&<td>{e.email}{e.marketing&&<small>Agreed to news</small>}</td>}
+            <td>{rank||''}</td><td dir="auto">{e.name}</td>{settings.email!=='none'&&<td dir="auto">{e.email}{e.marketing&&<small>Agreed to news</small>}</td>}
             <td>{e.score??''}</td><td>{e.plays}</td><td>{e.note||(e.hidden?'Hidden':'')}</td>
             <td><div>{e.replay&&<button type="button" className="icon" aria-label={'Watch the best round of '+e.name} title="Watch best round" onClick={()=>show(e)}><Play/></button>}
               <button type="button" className="icon" aria-label={(e.hidden?'Show ':'Hide ')+e.name} title={e.hidden?'Show in the ranking':'Hide from the ranking'} onClick={()=>void change('hide',e)}>{e.hidden?<Eye/>:<EyeOff/>}</button>

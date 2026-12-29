@@ -1,3 +1,4 @@
+import {known} from './i18n/translate'
 import { hostedProduction } from './deploymentTarget'
 import { lazy, Suspense, useEffect, useRef, useState, type PointerEvent } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUp, Check, Compass, Copy, Gamepad2, Link2, Pause, RotateCcw, Share, Share2 } from 'lucide-react'
@@ -139,7 +140,7 @@ export function GameIntro({ game, mode, reviews, deferLinks }: {
       <span>{mode}</span>
       <ReviewShortcut reviews={reviews}/>
     </div>
-    <h1>{game.title}</h1>
+    <h1 dir="auto">{game.title}</h1>
     <Challenge game={game}/>
     <span className="game-byline">
       {game.premiumEdition ? 'Premium edition · v'+game.premiumEdition+' by @'+game.creator :
@@ -480,7 +481,7 @@ function RunnerPlayer({ game, onExit, save, embedded }: PlayerProps<RunnerConfig
           <p className="keys"><kbd>Space</kbd> Jump <kbd>←</kbd><kbd>→</kbd> Pace <kbd>P</kbd> Pause</p>
         </> : <>
           <GameIntro deferLinks game={game} mode={'Runner · ' + game.config.durationSeconds + 's'} reviews={reviews}/>
-          <p>{game.description}</p>
+          <p dir="auto">{known(game.description)}</p>
           {saved?.status==='paused' && !progressState.conflict && <>
             <p className="run-summary">{summary(saved)}</p>
             <button className="primary" disabled={phase==='loading'} onClick={()=>start(saved)}>{playIcon}Continue game</button>

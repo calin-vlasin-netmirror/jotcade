@@ -3,6 +3,7 @@ import {CircleAlert} from 'lucide-react'
 import {Shell} from '../site/Shell'
 import {missingDetails,updated} from './company'
 import {legal,type Language,type Page} from './texts'
+import {language as chosen} from '../i18n/language'
 import './legal.css'
 
 const words={
@@ -12,7 +13,7 @@ const words={
 export default function LegalPage({page}:{page:Page}){
   const [language,setLanguage]=useState<Language>(()=>{
     const asked=new URLSearchParams(location.search).get('lang')
-    return asked==='ro'||asked==='en'?asked:navigator.language.toLowerCase().startsWith('ro')?'ro':'en'
+    return asked==='ro'||asked==='en'?asked:chosen
   })
   const t=words[language],text=legal(page,language),other=page==='terms'?'privacy':'terms'
   useEffect(()=>{document.title=text.title+' • Jotcade'},[text.title])
@@ -22,7 +23,7 @@ export default function LegalPage({page}:{page:Page}){
     setLanguage(next)
   }
   return <Shell><article className="legal" lang={language}>
-    <header className="site-hero"><h1>{text.title}</h1><p>{text.intro}</p>
+    <header className="site-hero"><h1 dir="auto">{text.title}</h1><p>{text.intro}</p>
       <div className="site-actions"><small>{t.updated}: {new Date(updated+'T12:00:00').toLocaleDateString(language==='ro'?'ro-RO':'en-GB',{day:'numeric',month:'long',year:'numeric'})}</small>
         <button type="button" className="outline" lang={language==='ro'?'en':'ro'} onClick={change}>{t.other}</button></div></header>
     {missingDetails().length>0&&<p className="legal-draft" role="note"><CircleAlert aria-hidden/>{t.draft}</p>}

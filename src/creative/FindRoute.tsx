@@ -71,7 +71,7 @@ export default function FindRoute({project,replay}:Props){
       <small>We replaced one move at a time with a wait of the same length. Select an outcome to replay it.</small>
       {alternatives.map(({step,omitted,actions,status,score})=><button key={step} type="button"
         onClick={()=>replay({actions,field:status,op:'eq',value:1})}>
-        <span>Skip #{step} · {moveList(omitted)}</span>
+        <span>Skip move {step} · {moveList(omitted)}</span>
         <b>{status==='won'?'Still won':status==='lost'?'Lost':'Still playing'} · {score} pts</b>
       </button>)}
     </details>}

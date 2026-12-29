@@ -1,3 +1,5 @@
+import {locale} from './i18n/language'
+import {tr} from './i18n/translate'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight, Check, CloudCheck, Copy, FolderOpen, Gamepad2, Globe,
@@ -53,7 +55,7 @@ function summary(draft:Draft) {
   const slots=Object.keys(draft.artwork??{})
   return gameplaySummary(draft)+(slots.length?' · Custom art for '+slots.join(', '):draft.kit?' · '+kitLabel(draft):'')
 }
-const formatTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const formatTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
 
 function Versions({ current, restore, busy }: {
   current: Project; restore: (revision: Revision) => void; busy: boolean
@@ -78,8 +80,8 @@ function Versions({ current, restore, busy }: {
         {v.version === current.live?.version && ' · Live in release ' + current.live.number}</strong>
       {v.version===verifiedVersion&&<p className="verified-draft">Last tested by AI Game Developer · Simulation and visual checks passed</p>}
       <small>{formatTime.format(v.updated)}</small>
-      <h3>{v.title}</h3>
-      <p>{v.description}</p>
+      <h3 dir="auto">{v.title}</h3>
+      <p dir="auto">{v.description}</p>
       <p>{summary(v)}</p>
       {v.version < current.version && <button className="outline" disabled={busy}
         onClick={() => restore(v)}><RotateCcw />Restore version {v.version}</button>}
@@ -108,7 +110,7 @@ function SharedLink({ game, onManage }: {
     <div className="release-summary">
       {current && <div><GameArt game={game} /></div>}
       <section>
-        {current && <h3>{game.title}</h3>}
+        {current && <h3 dir="auto">{game.title}</h3>}
         <span>{live.visibility === 'public' ? <><Globe />Public</> : <><Link />Unlisted</>} · Release {live.number} · Version {live.version}</span>
       </section>
     </div>
@@ -221,7 +223,7 @@ function ReleaseHistory({ game, busy, error, resetError, close, preview, apply }
       {action === 'compare' ? <Compare game={game} release={release} list={list} /> : <>
         <div className="release-summary">
           <div><GameArt game={release.snapshot} /></div>
-          <section><h3>{release.snapshot.title}</h3><p>{summary(release.snapshot)}</p></section>
+          <section><h3 dir="auto">{release.snapshot.title}</h3><p>{summary(release.snapshot)}</p></section>
         </div>
         {action === 'restore' && <>
           <p>Save this release as a new private draft. Version {game.version} stays in Versions. Your live game stays the same.</p>
@@ -263,7 +265,7 @@ function ReleaseHistory({ game, busy, error, resetError, close, preview, apply }
                 {item.restoredFrom && ' · From release ' + item.restoredFrom}</small>
               <div className="release-summary">
                 <div><GameArt game={item.snapshot} /></div>
-                <section><strong>{item.snapshot.title}</strong><p>{summary(item.snapshot)}</p></section>
+                <section><strong dir="auto">{item.snapshot.title}</strong><p>{summary(item.snapshot)}</p></section>
               </div>
               {item.changelog && <p className="release-changelog">{item.changelog}</p>}
               {item.gameplayChanged && <small>Gameplay changed in this release</small>}
@@ -452,7 +454,7 @@ export function Studio({ initial, username }: { initial: Project; username: stri
     <header className="studio-nav">
       <Brand />
       <a href="/my-games"><FolderOpen />My Games</a>
-      <h1>{draft.title || 'Untitled'}</h1>
+      <h1 dir="auto">{draft.title || tr('Untitled')}</h1>
       <button className="save-game" aria-label="Save" onClick={() => void save()} disabled={chatLocked || busy || !valid}>
         {busy ? <LoaderCircle /> : changed ? <Save /> : <CloudCheck />}
         <span role="status">{busy ? 'Saving…' : changed ? 'Save' : 'Saved'}</span>
@@ -520,7 +522,7 @@ export function Studio({ initial, username }: { initial: Project; username: stri
               </label>)}
             </div>}
             {draft.prompt && <details className="private-prompt">
-              <summary>Original prompt · Private</summary><p>{draft.prompt}</p>
+              <summary>Original prompt · Private</summary><p dir="auto">{draft.prompt}</p>
             </details>}
           </>}
         </fieldset>
@@ -559,10 +561,10 @@ export function Studio({ initial, username }: { initial: Project; username: stri
       {panel === 'publish' && !game.reviewPending && <>
         <div className="release-cover"><GameArt game={draft} /></div>
         <section className="release-details">
-          <h3>{draft.title}</h3>
+          <h3 dir="auto">{draft.title}</h3>
           <p>by {username} · Draft version {game.version}</p>
           {game.live && <p>Currently live · Release {game.live.number}</p>}
-          {draft.description && <p>{draft.description}</p>}
+          {draft.description && <p dir="auto">{draft.description}</p>}
           {world?<p>{config.instructions} Test the controls and goal before publishing.</p>:
             <p>Tap or press Space to jump{config.jumpCount === 2 ? ' twice' : ''}.</p>}
         </section>

@@ -1,3 +1,4 @@
+import {locale} from './i18n/language'
 import {useEffect,useState} from 'react'
 import {Check, Circle, Coins, CreditCard, LockKeyhole, RefreshCw} from 'lucide-react'
 import {api} from './projects'
@@ -10,7 +11,7 @@ import './creatorPlans.css'
 import {SponsorEarnings} from './Sponsorship'
 
 const money=(cents:number)=>'$'+(cents/100).toFixed(2)
-const date=(t:number)=>new Date(t).toLocaleDateString('en',{month:'short',day:'numeric',year:'numeric'})
+const date=(t:number)=>new Date(t).toLocaleDateString(locale,{month:'short',day:'numeric',year:'numeric'})
 const path='/api/creator/plans'
 const giftText:Record<GiftKind,{title:string;open:string;used?:string}>={
   welcome:{title:'Welcome',open:'Sign in with Google or confirm an email address.',used:'This email already received its welcome coins.'},

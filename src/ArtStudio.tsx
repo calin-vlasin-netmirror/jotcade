@@ -294,7 +294,7 @@ export function ArtStudio({game,prompt,onClose,onPreview}:Props) {
   return <dialog ref={dialog} data-testid="art-studio" className="art-studio" aria-labelledby="art-title" onCancel={onClose}>
     <header className="art-header">
       <Palette aria-hidden="true"/>
-      <div><h2 id="art-title">AI Art Studio</h2><p>{game.title}</p></div>
+      <div><h2 id="art-title">AI Art Studio</h2><p dir="auto">{game.title}</p></div>
       <button className="icon" aria-label="Close Art Studio" onClick={onClose}><X/></button>
     </header>
     <div className="art-body">

@@ -1,3 +1,5 @@
+import {LanguageChoice} from './i18n/LanguageChoice'
+import {tr} from './i18n/translate'
 import { commerceOpen, demoPath, hostedProduction } from './deploymentTarget'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowRight, Dices, Menu, X, Save, Library, Sparkles, Box, Compass, CircleHelp,
@@ -249,9 +251,9 @@ export function Home({ explore }: { explore: boolean }) {
     field.current?.focus()
   }
   const surprise = () => {
-    const eligible=engine==='runner'?examples.map(e=>e.prompt):engine==='3d'?
+    const eligible=(engine==='runner'?examples.map(e=>e.prompt):engine==='3d'?
       ['A 3D maze inside a research lab. Collect two keys and avoid patrolling robots.', 'Fly over a mountain forest in 3D and steer through ten golden gates.']:
-      engine==='world'?ideas.filter(s=>!s.includes('3D')):ideas
+      engine==='world'?ideas.filter(s=>!s.includes('3D')):ideas).map(tr)
     fillExample(eligible[idea===''&&!hosted?1:(eligible.indexOf(idea)+1)%eligible.length],engine)
   }
   const close = () => { setPanel(undefined); setResumeCreate(false) }
@@ -373,7 +375,7 @@ export function Home({ explore }: { explore: boolean }) {
               ['Puzzle',ideas[2],'world'],
               ['FPS maze','Explore a 3D first-person maze. Find the key, unlock the door and sneak past two guards.','3d'],
             ]:[['Slow run',ideas[1]],['Double jump',ideas[2]],['Speed run',ideas[3]]]).map(([name,prompt,mode])=>
-              <button key={name} type="button" disabled={starting} onClick={()=>fillExample(prompt,mode as Mode)}>{name}</button>)}
+              <button key={name} type="button" disabled={starting} onClick={()=>fillExample(tr(prompt),mode as Mode)}>{name}</button>)}
           </div>
           {hosted&&<div className="home-try" role="group" aria-label="Free playground">
             <a href="/try" aria-label="Remix a 3D game with Northlight Keeper"><Box aria-hidden="true"/>Remix 3D</a>
@@ -391,6 +393,7 @@ export function Home({ explore }: { explore: boolean }) {
       <div>{explore?<a href="/">Create a game <ArrowRight/></a>:<button onClick={()=>setPanel('How it works')}><CircleHelp/>Quick guide</button>}
         <a href={explore&&hosted?'/library':'/explore'}>{explore&&hosted?'My Library':'Explore games'}</a>
         <LegalLinks/>
+        <LanguageChoice/>
       </div>
     </footer>
     <Suspense fallback={<Modal title="Opening…" close={close}><p role="status">Loading tools…</p></Modal>}>

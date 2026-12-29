@@ -382,3 +382,6 @@ dialog:has(.idea-revision) {width:min(94vw,530px)}
   .landing .card .card-art>img { transition:none; transform:none }
   .landing .card:is(:focus-visible,:hover) .card-art>img { transform:none }
 }
+.language-choice { display:inline-flex;align-items:center;gap:.45em;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer }
+.language-choice svg { width:1.05em;height:1.05em }
+.language-choice:hover { color:var(--text) }

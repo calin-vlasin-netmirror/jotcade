@@ -80,7 +80,7 @@ export default function GameDirectorPanel({game,initial,frame,available,close,ch
   }
   return <Modal title="Game Director" busy={!!busy} close={()=>dirty?confirmClose(true):close()}>
     <section className="jc-team jc-director">
-      <div><strong>{game.title}</strong> · {engine} · v{game.version}</div>
+      <div><strong dir="auto">{game.title}</strong> · {engine} · v{game.version}</div>
       <div className="jc-facts">{Object.entries(facts).map(([name,v])=>
         <span key={name}>{factLabel(name)} <b>{typeof v==='boolean'?v?'on':'off':v}</b></span>)}</div>
       {maze&&<p className="jc-note">{maze.won?'Automated escape completed':'Escape unconfirmed'} · {maze.keys} keys collected · {maze.unlocked}/{maze.doors} doors opened · {maze.ticks} ticks</p>}

@@ -10,6 +10,8 @@ import { Brand } from './ui'
 import { hosted } from './projects'
 import { AppVersion } from './AppVersion'
 
+import {language} from './i18n/language'
+import {tr} from './i18n/translate'
 import {installController} from './playController'
 import {commerceOpen,frostveilDemo,hostedProduction} from './deploymentTarget'
 
@@ -84,7 +86,7 @@ class PageRecovery extends Component<{children:ReactNode},{failed:boolean}>{
   }
 }
 
-const view=winter?
+const view=()=>winter?
   <Suspense fallback={<main className="missing">Loading Frostveil…</main>}><Frostveil exit={leaveFrostveil}/></Suspense>:
   contest?<ContestPage slug={contest[2]} embedded={!!contest[1]}/>:
   hosted&&/^\/embed\/[a-z0-9-]{1,64}$/.test(path)?<EmbeddedGame slug={path.slice(7)}/>:<>
@@ -106,8 +108,15 @@ const view=winter?
   }
   <AppVersion />
 </>
-createRoot(document.getElementById('root')!).render(
-  <PageRecovery><Suspense fallback={<main className="missing" role="status"><Brand/>Loading…</main>}>
-    {view}
-  </Suspense></PageRecovery>
-)
+// A contest page speaks the language its organiser chose.
+const translated=language!=='en'&&!contest
+const start=()=>{
+  if(translated){document.documentElement.lang=language;document.title=tr(document.title)}
+  createRoot(document.getElementById('root')!).render(
+    <PageRecovery><Suspense fallback={<main className="missing" role="status"><Brand/>Loading…</main>}>
+      {view()}
+    </Suspense></PageRecovery>
+  )
+}
+if(translated)void import('./i18n/words').then(m=>m.load(path)).catch(()=>{}).then(start)
+else start()

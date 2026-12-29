@@ -193,7 +193,7 @@ export function DuoPlayer({slug,version,project,artwork,close}:Props){
       if(!room?.cup){close();return}
       stop.current();setRoom(undefined);setView(undefined);setBusy(false);returnToCup(true);edit('')
     }}><ArrowLeft size={16}/>{room?.cup?'Back to cup':room?'Leave room':'Back'}</button>
-      <strong>{project.title}</strong><span>2 players</span></header>
+      <strong dir="auto">{project.title}</strong><span>2 players</span></header>
     {!room?<div className="duo-card">
       <h2>Play together</h2>
       <p>Invite a friend to a private room. You can both play as guests.</p>

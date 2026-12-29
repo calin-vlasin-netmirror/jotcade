@@ -1,3 +1,4 @@
+import {tr} from './i18n/translate'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { WorldSpec } from './game2d/rules'
 import { PromptBuilder, PromptEditor, StudioGuide } from './StudioGuide'
@@ -217,7 +218,7 @@ function Intro({game,choose,dimension,format,disabled,browse}:IntroProps) {
         <button key={name} title={text} aria-label={name} disabled={disabled} onClick={()=>choose(text)}>
           {dimension!=='3d'&&!game&&!creative&&!(quick&&mix)?<span className="idea-thumb">{ideas[i].spec?<WorldArt spec={ideas[i].spec}/>:<SceneArt/>}</span>:
             <Sparkles aria-hidden="true"/>}
-          <span><bdi>{name}</bdi>{quick && <small>{(mix?linkedIdeas:ideas)[i].hint}</small>}</span>
+          <span><bdi>{tr(name)}</bdi>{quick && <small>{(mix?linkedIdeas:ideas)[i].hint}</small>}</span>
           <ArrowUpRight aria-hidden="true"/>
         </button>)}
     </div>
@@ -1360,7 +1361,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           onClick={()=>switchTab('chat')}>Review in Chat<ChevronRight aria-hidden="true"/></button>}
         <div className="preview-metadata">
           <span>{candidate?'Proposed changes':'Draft v'+saved?.version}</span>
-          <h3>{showing.title}</h3><p>{project?.keyboard?keyboardHint(showing.description,project.keyboard):showing.description}</p>
+          <h3 dir="auto">{showing.title}</h3><p dir="auto">{project?.keyboard?keyboardHint(showing.description,project.keyboard):showing.description}</p>
           {arena && <p><b>{arena.heroes.length} heroes · {arena.lanes} {arena.lanes===1?'lane':'lanes'} · {arena.minutes} min</b> · Try 3D solo in the preview. Publish to host a 3D online match and invite friends.</p>}
           {project && <ProjectPanel collapsed onOccupied={setFilesOpen} project={project} before={candidate ? current?.creative : undefined} apply={game&&!blocked&&!busy?previewProject:undefined}/>}
           {worldGame(showing.config) && showing.config.stages && <EncounterSummary stages={showing.config.stages}/>}

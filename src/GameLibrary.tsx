@@ -1,3 +1,4 @@
+import {known} from './i18n/translate'
 import {lazy,Suspense,useEffect,useRef,useState} from 'react'
 import {ArrowLeft,ArrowRight,Gamepad2,GitFork,Link2,Search,Shuffle,SlidersHorizontal,X,Check,Users} from 'lucide-react'
 import {hosted,hostedProduction,frostveilDemo} from './deploymentTarget'
@@ -196,12 +197,12 @@ export function GameLibrary({explore,published,ratings,loading}:{explore:boolean
               <Suspense fallback={<div className="art-loading"/>}><GameArt game={item}/></Suspense>}
             <span className="card-play" aria-hidden>{playIcon}</span>
           </div>
-          <div className="card-meta"><div><h3 id={'title-'+item.slug}>{item.title}</h3>
+          <div className="card-meta"><div><h3 id={'title-'+item.slug} dir="auto">{item.title}</h3>
             {view==='Weekly jam'&&i<3&&!filtered&&(hub.feed?.weekly[item.slug]??0)>0&&<small>🏆 Weekly spotlight · #{i+1}</small>}
             <div className="card-by" id={'genre-'+item.slug}>{genre(item)}{!worldGame(item.config)&&<span> · {item.config.durationSeconds}s</span>}</div>
           </div><span className="format-tag">{gameFormat(item)}</span></div>
           {explore&&summary(item).count>0&&<Rating summary={summary(item)}/>}
-          {explore&&<p>{item.description}</p>}
+          {explore&&<p dir="auto">{known(item.description)}</p>}
         </a>
         {hosted&&<DiscoverLinks {...{game:item,hub,view}}/>}
       </div>)}

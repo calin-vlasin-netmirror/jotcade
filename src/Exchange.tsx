@@ -271,7 +271,7 @@ export function Exchange({games,slug,editor}:Props){
           {!data.offers.length&&!data.editions?.length&&<p>{focus?'This offer is unavailable.':slug?'No offers for this release.':find.trim()||filter?'No matching listings.':editor?'No public 3D packs yet. Choose List to share your own work.':'List a public game as an editable template or offer cosmetics to players.'}</p>}
           {data.offers.map(o=><article key={o.id}>
             <small>{labels[o.kind]} · v{o.version} · @{o.creator}</small>
-            <h3>{o.title}</h3>
+            <h3 dir="auto">{o.title}</h3>
             {o.premium&&<p><b>{o.premium.title} · v{o.premium.version}</b> {o.premium.description}</p>}
             <p>{details[o.kind]}</p>
             {o.includes&&<p><b>Includes</b> · {o.includes.join(', ')}</p>}
@@ -336,7 +336,7 @@ export function Exchange({games,slug,editor}:Props){
           {data.settlementPaused&&<p>Settlement is paused while a game or a partner refund is under review. You can still respond to refund requests.</p>}
           <p>{data.wallet.earned} earned · {data.wallet.paid} settled</p>
           {data.shares.map(s=><article key={s.id}><small>Partner income · @{s.owner} · {labels[s.kind]} · v{s.version}</small>
-            <h3>{s.title}</h3><p>{s.orders} orders · {s.earned} test coins to you</p></article>)}
+            <h3 dir="auto">{s.title}</h3><p>{s.orders} orders · {s.earned} test coins to you</p></article>)}
           {data.cases.map(c=><article key={c.id}><small>Open refund request · {labels[c.kind]}</small>
             <h3>{c.reason}</h3><p>{c.stripe?testUSD(c.gross)+' USD · Stripe sandbox':c.gross+' test coins'} · A refund reverses all original creator shares.</p>
             <div className="lab-actions"><button disabled={busy} className="outline" onClick={()=>refresh({action:'resolve',id:c.id,refund:false},'Request declined.')}>Decline request</button>
@@ -345,7 +345,7 @@ export function Exchange({games,slug,editor}:Props){
           </article>)}
           <button className="outline" disabled={busy||!!data.settlementPaused||!!data.cases.length||due<=0} onClick={()=>refresh({action:'settle',amount:due},'Test payout recorded. No money was transferred.')}>Simulate payout</button>
           {data.sales.map(s=><article key={s.id}><small>{labels[s.kind]} · v{s.version} · {s.price} coins</small>
-            <h3>{s.title}</h3><p>{s.plays} game {s.plays===1?'start':'starts'} · {s.visitors} store {s.visitors===1?'visitor':'visitors'} · {s.repeatVisits} returned after 24h</p>
+            <h3 dir="auto">{s.title}</h3><p>{s.plays} game {s.plays===1?'start':'starts'} · {s.visitors} store {s.visitors===1?'visitor':'visitors'} · {s.repeatVisits} returned after 24h</p>
             <SaleNotice sale={s} busy={busy} relist={relist(s)}/>
             {!!s.stripe&&<small>Test coin sales</small>}
             <p>{s.sales} {s.sales===1?'sale':'sales'} · {s.gross} gross · {s.net} to you · {s.shared} to partners · {s.gross-s.net-s.shared} to platform</p>

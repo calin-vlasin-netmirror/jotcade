@@ -6,7 +6,7 @@ import { version } from './package.json'
 const builtAt = new Date().toISOString().slice(0,19).replace('T',' ')
 export default defineConfig(({mode}) => ({
   ...(mode === 'hostedproduction' ? {envDir: false as const, build: {outDir: '.tmp/dist-production'}} : {}),
-  plugins: [react(), mode !== 'hostedproduction' && previewPlugin(), {
+  plugins: [react({jsxImportSource: '/src/i18n'}), mode !== 'hostedproduction' && previewPlugin(), {
     name:'jotcade-build-time',
     generateBundle(){
       this.emitFile({type:'asset',fileName:'build-time.txt',source:builtAt})

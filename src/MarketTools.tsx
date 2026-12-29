@@ -50,7 +50,7 @@ export function editionLink(slug:string,offer:string){
 }
 export function PastPurchases({items,slug,busy,refresh}:{items:PastPurchase[];slug:string}&Actions){
   return items.map(e=><article key={e.offer}>
-    <small>Your previous {e.kind==='premium'?'edition':labels[e.kind].toLowerCase()} · v{e.version}</small><h3>{e.title}</h3>
+    <small>Your previous {e.kind==='premium'?'edition':labels[e.kind].toLowerCase()} · v{e.version}</small><h3 dir="auto">{e.title}</h3>
     {e.kind!=='premium'&&<p>This item ended when the creator updated the game or stopped the listing.</p>}
     {e.state!=='active'&&<p>Refund request · {e.state}</p>}
     {e.kind==='premium'&&e.state!=='refunded'&&<a className="primary" href={editionLink(slug,e.offer)}>Play edition</a>}
@@ -70,7 +70,7 @@ export function MarketLibrary({data,busy,refresh}:Actions&{data:MarketDetails}){
       const partner=t.partner===data.viewer
       return <article key={t.id}>
         <small>{labels[t.kind]} · v{t.version} · {t.accepted?'Active':'Pending'}</small>
-        <h3>{t.title}</h3>
+        <h3 dir="auto">{t.title}</h3>
         <p>@{t.owner} keeps {100-t.percent}% and @{t.partner} gets {t.percent}% of creator proceeds. A refund reverses both shares.</p>
           <p>For Stripe test sales, both creators need to finish Connect setup in <a className="lab-origin" href="/my-games?connect=account">Earnings &amp; payouts</a>.</p>
         <p>Acceptance allows one editable copy with source credit, excluding artwork, premium content and private notes. Games with licensed 3D items cannot be copied. You can publish a variation. Ending the split only affects future sales.</p>
@@ -93,7 +93,7 @@ export function MarketLibrary({data,busy,refresh}:Actions&{data:MarketDetails}){
         payment:r.stripe?{method:'stripe_test',currency:'USD',cents:r.gross}:{method:'test_coins',coins:r.gross},receipt:r},null,2)
       return <article key={r.offer}>
         <small>{labels[r.kind]} · @{r.owner} · v{r.premiumVersion??r.version} · {r.stripe?testUSD(r.gross)+' USD · Stripe sandbox':r.gross+' test coins'}</small>
-        <h3>{r.title}</h3>
+        <h3 dir="auto">{r.title}</h3>
         {r.release&&<p>Source release {r.release} · {r.slug?<a className="lab-origin" href={'/play/'+r.slug}>Play current game</a>:'Source offline'}</p>}
         {!refunded&&isStudioProduct(r.kind)&&<p>Open a game in 3D Studio, then use Marketplace → Library to add this purchase.</p>}
         {r.slots&&!refunded&&<p>In Art Studio · {r.slots}</p>}

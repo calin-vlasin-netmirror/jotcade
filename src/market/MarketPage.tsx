@@ -44,7 +44,7 @@ function ProductCard({item}:{item:MarketItem}){
   return <a className="site-card market-card" href={'/market/'+item.id}>
     <Cover item={item}/>
     <span className="market-line"><small>{labels[item.kind]}</small><b>{priceText(item.price)}</b></span>
-    <h3>{item.title}</h3>
+    <h3 dir="auto">{item.title}</h3>
     <small><span>@{item.creator}</span><Rating item={item}/>{item.sold>0&&<span>{bought(item.sold)}</span>}</small>
   </a>
 }
@@ -166,7 +166,7 @@ function ProductPage({id}:{id:string}){
       </div>
       <div className="site-panel market-buy">
         <p className="market-kind">{labels[item.kind]}</p>
-        <h1>{item.title}</h1>
+        <h1 dir="auto">{item.title}</h1>
         <p className="site-meta"><a href={'/market/by/'+item.creator}>@{item.creator}</a><Rating item={item}/>{item.sold>0&&<span>{bought(item.sold)}</span>}</p>
         <p className="market-price">{priceText(item.price)}{item.price>0&&<small>{item.price} test coins</small>}</p>
         <a className="primary" href={forPlayers?'/play/'+item.slug:'/my-games?product='+item.id}>

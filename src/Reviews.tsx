@@ -1,3 +1,4 @@
+import {locale} from './i18n/language'
 import { useRef, useState } from 'react'
 import { ArrowUp, ChevronDown, Flag, MessageSquare, Pencil, Star, Trash2 } from 'lucide-react'
 import { Account } from './Account'
@@ -89,7 +90,7 @@ function ReviewForm({ game, reviews, dialog }: { game: Game; reviews: ReviewsSta
     }}>
       {action === 'save' ? <>
         <div className="review-game">
-          <div aria-hidden="true"><GameArt game={game}/></div><strong>{game.title}</strong>
+          <div aria-hidden="true"><GameArt game={game}/></div><strong dir="auto">{game.title}</strong>
         </div>
         {entry && draft && <p>
           You already reviewed this game.{' '}
@@ -106,7 +107,7 @@ function ReviewForm({ game, reviews, dialog }: { game: Game; reviews: ReviewsSta
         {username ? <p>Posting publicly as <strong>@{username}</strong></p> :
           <p>Sign in to publish. Your draft stays in this tab.</p>}
       </> : action === 'delete' ? <>
-        <p>Your rating and review for <strong>{game.title}</strong> will be removed. This can’t be undone.</p>
+        <p>Your rating and review for <strong dir="auto">{game.title}</strong> will be removed. This can’t be undone.</p>
       </> : <fieldset className="review-reasons" disabled={busy || !!disabled}>
         <legend>Why are you reporting this review?</legend>
         {['Spam', 'Harassment', 'Other'].map(label => <label key={label}>
@@ -139,7 +140,7 @@ function ReviewRow({ entry, reviews }: { entry: ReviewEntry; reviews: ReviewsSta
       <div className="review-author"><strong>@{entry.author}</strong>{mine && <span>You</span>}</div>
       <div className="review-meta">
         <strong><Star aria-hidden="true" fill="currentColor"/>{entry.stars}/5</strong>
-        <time dateTime={date.toISOString()}>{date.toLocaleDateString('en', { month:'short', day:'numeric', year:'numeric' })}</time>
+        <time dateTime={date.toISOString()}>{date.toLocaleDateString(locale, { month:'short', day:'numeric', year:'numeric' })}</time>
         <span>Release {entry.release}</span>
       </div>
       {hidden ? <p className="review-muted">Hidden by moderation. Only you and moderators can see this rating.</p> :

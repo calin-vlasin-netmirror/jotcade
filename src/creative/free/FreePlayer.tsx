@@ -116,7 +116,7 @@ export default function FreePlayer(props:Props){
   const running=phase==='running',paused=phase==='paused'
   return <div className="creative-player free-player" data-phase={phase}>
     <div className="creative-bar">
-      <b>{project.title}</b>
+      <b dir="auto">{project.title}</b>
       <span data-testid="free-score"><Star fill="currentColor"/>{score}</span>
       {guide&&(paused||running)&&<button className="icon" aria-label={howTo[locale]} title={howTo[locale]} aria-haspopup="dialog"
         onClick={()=>{controller.current?.pause();showHelp(true)}}><Gamepad2/></button>}

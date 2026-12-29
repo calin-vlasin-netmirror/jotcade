@@ -79,7 +79,7 @@ export function DailyChallenge({game,cover}:{game:Game;cover:string}){
     <img src={cover} alt="" width="576" height="323" decoding="async"/>
     <div>
       <small><Trophy aria-hidden/>Daily challenge</small>
-      <h2>{game.title}</h2>
+      <h2 dir="auto">{game.title}</h2>
       <p>Top the board by midnight UTC.</p>
     </div>
     <a className="primary" href={daily(game.slug)}>Join challenge <ArrowUpRight aria-hidden/></a>

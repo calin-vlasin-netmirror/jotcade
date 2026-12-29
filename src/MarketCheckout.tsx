@@ -63,7 +63,7 @@ export function StripeOption({price,busy,demo,start}:{price:number;busy:boolean;
 export function OpenCheckouts({orders,busy,check}:{orders:PendingOrder[];busy:boolean;check:(token:string,mode:CheckMode)=>void}){
   return orders.map(o=><article className="lab-checkout" key={o.token}>
     <small>Stripe sandbox · {testUSD(o.gross)} USD</small>
-    <h3>{o.title}</h3>
+    <h3 dir="auto">{o.title}</h3>
     <p>{paymentNotice[o.state]}</p>
     <div className="lab-actions">
       {o.state==='open'&&<>
@@ -86,7 +86,7 @@ export function StripeEarnings({sales}:{sales:StripeSale[]}){
     <p>Each order shows its original split before processing fees. Refunds reverse both creator shares.</p>
     {sales.map((s,i)=><article key={i} data-testid="market-stripe-sale">
       <small>{saleLabels[s.state]} · {new Date(s.created).toLocaleDateString()} · {s.direct?'Creator link':'Standard'}</small>
-      <h3>{s.title}</h3>
+      <h3 dir="auto">{s.title}</h3>
       <p>{testUSD(s.gross)} order · {s.role==='owner'?'Creator':'Collaborator'}</p>
       <dl className="lab-stripe-split">
         <div className={s.role==='owner'?'lab-your-share':''}><dt>Creator{s.role==='owner'?' · you':''}</dt><dd>{testUSD(s.owner)}</dd></div>

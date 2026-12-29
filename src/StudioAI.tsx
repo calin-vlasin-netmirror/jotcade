@@ -241,7 +241,7 @@ export function StudioAI({ game, session, update, busy, saveError, resetError, c
       </div> : <>
         <div className="ai-current">
           <div><GameArt game={game} /></div>
-          <div><strong>{game.title}</strong><span>Draft v{game.version} · {worldGame(game.config)?
+          <div><strong dir="auto">{game.title}</strong><span>Draft v{game.version} · {worldGame(game.config)?
             (game.config.creative?'Creative · '+projectFormat(game.config.creative):game.config.scene3d?'3D · '+game.config.scene3d.style:'Custom 2D · '+game.config.rules.length+' rules'):scenery(game.art)+' · '+game.config.durationSeconds+'s'}</span></div>
         </div>
         {history.length > 0 && <details className="ai-history">

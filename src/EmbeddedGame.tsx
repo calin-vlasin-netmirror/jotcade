@@ -20,7 +20,7 @@ export function EmbeddedGame({slug}:{slug:string}){
   return <main className="dc-embed" ref={ref} tabIndex={-1}>
     {!play?<section>
       {!game.creator&&<img src={'/brand/'+slug+'-hd.webp'} alt=""/>}
-      <h1>{game.title}</h1><p>{game.description}</p>
+      <h1 dir="auto">{game.title}</h1><p dir="auto">{game.description}</p>
       {!(worldGame(game.config)&&game.config.arena)&&<button className="primary" onClick={()=>{ref.current?.focus();start(true)}}>Play here</button>}
     </section>:<Player game={{...game,kit:game.creator?game.kit:templateDraft(game.slug)?.kit,preview:true,support:undefined,shopEnabled:false,release:undefined}} embedded={ref}/>}
     <a href={'/play/'+slug} target="_blank" rel="noopener noreferrer">Open on Jotcade ↗</a>

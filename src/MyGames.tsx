@@ -1,3 +1,4 @@
+import {locale} from './i18n/language'
 import { hostedProduction } from './deploymentTarget'
 import {Exchange} from './Exchange'
 import {CreatorPlans} from './CreatorPlans'
@@ -25,8 +26,8 @@ import './my-games.css'
 
 const endpoint = '/api/games/manage'
 const maxSelection = 50
-const date = new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'short'})
-const shortDate = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric'})
+const date = new Intl.DateTimeFormat(locale, {dateStyle:'medium', timeStyle:'short'})
+const shortDate = new Intl.DateTimeFormat(locale,{month:'short',day:'numeric',year:'numeric'})
 const folders = {
   active: {label:'Active', icon:FolderOpen},
   archived: {label:'Archived', icon:Archive},

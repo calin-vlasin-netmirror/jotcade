@@ -1,3 +1,6 @@
+import {tr} from './i18n/translate'
+import {locale} from './i18n/language'
+import {LanguageChoice} from './i18n/LanguageChoice'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDownUp, ArrowRight, Check, ChevronRight, Cloud, Gamepad2, Globe, Heart, History, Library,
@@ -19,7 +22,7 @@ import { SocialPanel } from './SocialPanel'
 const pages = { '/dashboard': 'Dashboard', '/library': 'My Library', '/profile': 'My profile' }
 const views = { all: 'All games', paused: 'Continue', favorites: 'Favorites', recent: 'Recent', saved: 'Cloud saves' }
 type View = keyof typeof views
-const date = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric' })
 const titleCase = (name: string) => name.charAt(0).toUpperCase() + name.slice(1)
 const byline = (game: LibraryGame) => game.release.gameId.startsWith('builtin-') ? 'Jotcade' : '@' + game.creator
 const browse = (view: View) => '/library?view=' + view
@@ -94,6 +97,7 @@ function Profile({ data, update }: { data: DashboardData; update: (profile: Play
       </label>
       {(error || invalid) && <p role="alert">{error || invalid}</p>}
       {saved && <p role="status"><Check aria-hidden="true"/> Profile saved.</p>}
+      <LanguageChoice/>
       <div className="dash-actions">
         <button className="primary" disabled={busy || !!invalid || !dirty}>{busy ? 'Saving…' : 'Save profile'}</button>
         <button type="button" className="outline" disabled={busy || !dirty} onClick={() => edit(data.profile)}>Discard</button>
@@ -141,10 +145,10 @@ function PersonalSummary({ data }: { data: DashboardData }) {
   return <section className="dash-panel dash-summary">
     <div className="dash-person">
       <Avatar avatar={profile.avatar} size={66}/>
-      <div><h2>{profile.displayName}</h2><p>@{player.username} · {player.creator ? 'Creator' : 'Player'}</p></div>
+      <div><h2 dir="auto">{profile.displayName}</h2><p>@{player.username} · {player.creator ? 'Creator' : 'Player'}</p></div>
       <a className="icon" href="/profile" aria-label="Edit profile" title="Edit profile"><Pencil/></a>
     </div>
-    {profile.bio && <p className="dash-bio">{profile.bio}</p>}
+    {profile.bio && <p className="dash-bio" dir="auto">{profile.bio}</p>}
     <div className="dash-stats">
       <a href={browse('saved')}><Cloud/>Cloud saves<strong>{stats.saved}</strong><ChevronRight/></a>
       <a href={browse('favorites')}><Heart/>Favorites<strong>{stats.favorites}</strong><ChevronRight/></a>
@@ -166,7 +170,7 @@ function Cards({ games, actions, showcase = false, summary = false }: {
       return <article className="dash-card" key={release.gameId}>
         <a href={play(game)} className="dash-tile">
           <div className="dash-art"><GameArt game={game}/></div>
-          <h3>{game.title}</h3>
+          <h3 dir="auto">{game.title}</h3>
           <p>by {byline(game)} · Release {release.number}</p>
         </a>
         {showcase ? <p>{game.plays.toLocaleString()} {game.plays === 1 ? 'play' : 'plays'}
@@ -182,7 +186,7 @@ function Cards({ games, actions, showcase = false, summary = false }: {
             <p>Score {save.score.toLocaleString()} · Best {save.best.toLocaleString()}</p>
             <p className="dash-synced"><Cloud aria-hidden="true"/>Saved {date.format(save.updated)}</p>
           </div> : game.incompatible ? <p>New course. Earlier progress is kept separately.</p> :
-            game.lastPlayed ? <p>Played {date.format(game.lastPlayed)}</p> : worldGame(game.config)?<p>{game.description}</p>:<p>{game.config.durationSeconds}s · {game.config.speed} pace</p>)}
+            game.lastPlayed ? <p>Played {date.format(game.lastPlayed)}</p> : worldGame(game.config)?<p dir="auto">{game.description}</p>:<p>{game.config.durationSeconds}s · {game.config.speed} pace</p>)}
         </>}
         {!summary && <a className="dash-play" href={play(game)}>{playIcon}{action}</a>}
       </article>
@@ -207,7 +211,7 @@ function Overview({ data, actions }: { data: DashboardData; actions: Actions }) 
             save?.status === 'won' ? 'Won' : save ? 'Run ended' : 'Played'
           return <a href={play(game)} key={game.release.gameId}>
             <div className="dash-art"><GameArt game={game}/></div>
-            <div><h3>{game.title}</h3>
+            <div><h3 dir="auto">{game.title}</h3>
               <p>{result}{save && ' · Score ' + save.score.toLocaleString()} · {date.format(game.lastPlayed!)}</p>
             </div>
             <ChevronRight />
@@ -303,7 +307,7 @@ export default function Dashboard({ signInError = '' }: { signInError?: string }
   const [pending, setPending] = useState(false)
   const busy = useRef(false)
   useEffect(() => {
-    document.title = pages[path] + ' • Jotcade'
+    document.title = tr(pages[path]) + ' • Jotcade'
     if (signInError) history.replaceState(null, '', path)
     let active = true
     async function load() {

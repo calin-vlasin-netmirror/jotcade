@@ -22,15 +22,17 @@ try{
   await shot('legal-terms-phone')
   await page.getByRole('button',{name:'Read in English'}).click()
   await page.getByRole('heading',{name:'Terms of use'}).waitFor()
-  await page.getByRole('link',{name:'Privacy',exact:true}).first().click()
+  await page.goto('/privacy?lang=en')
   await page.getByRole('heading',{name:'Privacy',exact:true}).waitFor()
   await page.setViewportSize({width:1440,height:900})
   await fits()
   await shot('legal-privacy')
   await page.goto('/')
-  await page.locator('.home-footer').getByRole('link',{name:'Terms'}).waitFor()
+  await page.locator('.home-footer').getByRole('link',{name:'Termeni'}).waitFor()
 
-  // Sign-up asks for the date once and explains a refusal.
+  // Sign-up asks for the date once and explains a refusal. In English from here.
+  await page.getByRole('button',{name:'English'}).click()
+  await page.getByRole('button',{name:'Română'}).waitFor()
   await page.goto('/my-games')
   const dialog=page.getByRole('dialog')
   await dialog.getByRole('button',{name:/Need an account/}).click()
