@@ -294,10 +294,12 @@ async function verifyTemporary(req: Request, encoded?: string) {
 const embedRoute=/^\/embed\/(?:c\/)?[a-z0-9-]{1,64}$/
 // Public storefront and contests. Selling stays off in the production build.
 const marketPage=/^\/(?:campaigns|c\/[a-z0-9-]{1,64}|market(?:\/(?:by\/[a-z0-9_]{1,40}|[a-z0-9-]{1,64}))?)\/?$/
-function secure(response: Response, simulation=false,embed=false) {
+/** A build gives new content a new name, so a browser may keep these files for good. Everything else is asked for again. */
+const lasting=/^\/(?:assets\/[\w.-]+-[\w-]{8}\.(?:css|js|woff2|png|webp|wav|aac)|models\/[a-z]+-[a-f0-9]{8}\.jcm)$/
+function secure(response: Response, simulation=false,embed=false,path='') {
   if(response.status===101)return response
   const headers = new Headers(response.headers)
-  headers.set('Cache-Control', 'private, no-store')
+  headers.set('Cache-Control', response.status===200&&lasting.test(path)&&!headers.get('Content-Type')?.includes('text/html') ? 'private, max-age=31536000, immutable' : 'private, no-store')
   headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
   headers.set('X-Content-Type-Options', 'nosniff')
   headers.set('Referrer-Policy', 'no-referrer')
@@ -830,7 +832,7 @@ export default {
       // A tab may close after a paid reservation. Keep the same generation and
       // settlement alive within the Worker's grace period, without retrying it.
       const response:Promise<Response>=route(req,env,()=>ctx?.waitUntil(response.then(()=>{},()=>{})),work=>ctx?.waitUntil(work))
-      return secure(await response, /^\/assets\/(?:simulation|creative|free|balance|lab)\.worker-[\w-]+\.js$/.test(pathname),embedRoute.test(pathname))
+      return secure(await response, /^\/assets\/(?:simulation|creative|free|balance|lab)\.worker-[\w-]+\.js$/.test(pathname),embedRoute.test(pathname),pathname)
     } catch(error) {
       const place=placeOf(new URL(req.url).pathname),kind=errorOf(error)
       console.error('Jotcade request failed',place,kind)

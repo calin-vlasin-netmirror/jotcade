@@ -500,3 +500,12 @@ test('admin and public preview metadata expose test mode only for the exact serv
     expect(admin.provider).toMatchObject({available:true,enabled:true,remaining:22})
   }
 })
+test('browsers keep files with a content name and ask again for everything else',async()=>{
+  const {env}=setup(),served=(status:number,type:string)=>({...env,ASSETS:{fetch:async()=>new Response('x',{status,headers:{'Content-Type':type}})}}) as unknown as typeof env
+  const cache=async(path:string,status=200,type='application/octet-stream')=>(await site.fetch(new Request(origin+path,{headers:{authorization:auth}}),served(status,type))).headers.get('Cache-Control')
+  for(const path of ['/models/knight-0a1b2c3d.jcm','/assets/index-Bx_9-a1Z.js'])expect(await cache(path)).toBe('private, max-age=31536000, immutable')
+  // A missing file or a page in its place must not stay in the browser.
+  expect(await cache('/models/knight-0a1b2c3d.jcm',404)).toContain('no-store')
+  expect(await cache('/assets/index-Bx_9-a1Z.js',200,'text/html; charset=utf-8')).toContain('no-store')
+  for(const path of ['/explore','/jotcade.svg','/art/hero.webp'])expect(await cache(path)).toContain('no-store')
+})
