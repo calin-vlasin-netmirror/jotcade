@@ -11,5 +11,5 @@ test('readouts keep their place on their panels above a floor of many tiles',()=
   expect(labels.get(goal)).toMatchObject({y:53,backed:true})
   // A line on a dialog is not moved by the floor below it.
   const floor=Array.from({length:12},(_,k):DrawCommand=>({op:'rect',args:[k*80,440,80,100,'#443322']})),dialog:DrawCommand={op:'rect',args:[56,360,848,162,'#101018']},more:DrawCommand={op:'text',args:['Space',850,502,15,'#ffffff','center']}
-  expect(layoutHUD(ctx,[...floor,dialog,more],960).get(more)).toBeUndefined()
+  expect(layoutHUD(ctx,[...floor,dialog,more],960).get(more)).toMatchObject({y:502})
 })

@@ -2,7 +2,7 @@ import {height,width,type DrawCommand} from './api'
 import {settleReadouts,type HUDLabel,type Readout} from './hudRows'
 
 type Region={left:number;right:number;center:number;half:number;text?:string;order?:number}
-type Piece=Region&{label:HUDLabel}
+type Piece=Region&{label:HUDLabel;cover:number}
 export const gameFont=(size:number)=>'700 '+size+'px "DM Sans Variable", "Outfit", system-ui, sans-serif'
 
 /**
@@ -50,9 +50,9 @@ export function layoutHUD(ctx:CanvasRenderingContext2D,commands:DrawCommand[],di
       continue
     }
     if(labels.size>=32){labels.clear();return labels}
-    const panel=boxes.findLast(box=>!box.text&&x>=box.left&&x<=box.right&&Math.abs(y-box.center)<=box.half&&box.half*2>=f*.8)
-    // A dialog hides the tiles below it. Its lines stay where the author put them.
-    if(panel&&cards.some(card=>card.order!>panel.order!&&x>=card.left&&x<=card.right&&Math.abs(y-card.center)<=card.half))continue
+    // A dialog hides the tiles below it, so they neither carry nor push its lines.
+    const cover=cards.reduce((top,card)=>x>=card.left&&x<=card.right&&Math.abs(y-card.center)<=card.half?Math.max(top,card.order!):top,0)
+    const panel=boxes.findLast(box=>!box.text&&box.order!>cover&&x>=box.left&&x<=box.right&&Math.abs(y-box.center)<=box.half&&box.half*2>=f*.8)
     let size=Math.max(f,Math.min(minimum,Math.floor(f*1.48)))
     const room=panel?Math.max(0,Math.min(
       anchor===0?Infinity:(x-panel.left-5)/anchor,
@@ -84,7 +84,7 @@ export function layoutHUD(ctx:CanvasRenderingContext2D,commands:DrawCommand[],di
     const label={x:left+span*anchor,y:base,size,limit:room,backed:false}
     labels.set(item,label)
     readouts.push({text,originalY:y,font:f,left,right:left+span,label,metrics})
-    const piece={left,right:left+span,center:base,half,text,label}
+    const piece={left,right:left+span,center:base,half,text,label,cover}
     // Paired counters at opposite ends stay aligned when one side moves.
     // Overlapping readouts on the same baseline can move independently.
     const row=rows.get(y)
@@ -94,7 +94,7 @@ export function layoutHUD(ctx:CanvasRenderingContext2D,commands:DrawCommand[],di
   for(const row of rows.values()){
     const vacant=(offset:number)=>row.every(piece=>{
       const at=piece.center+offset
-      return at>=6+piece.half&&at<=height-6-piece.half&&boxes.every(box=>
+      return at>=6+piece.half&&at<=height-6-piece.half&&boxes.every(box=>box.order!<piece.cover||
         box.text===piece.text&&Math.abs(box.center-at)<4||piece.left>=box.right+6||piece.right<=box.left-6||
         Math.abs(at-box.center)>=piece.half+box.half+3)
     })
