@@ -1,15 +1,15 @@
 import {memo,useLayoutEffect,useRef} from 'react'
 import type {Hero} from '../types'
-import {portraitMesh} from './portraitMesh'
+import {requestPortrait} from './portraitQueue'
 
-const cache=new WeakMap<Hero,HTMLCanvasElement>()
+// Tiles are shared by the picker, the score table and the health bar.
+const cache=new WeakMap<Hero,Promise<HTMLCanvasElement>|HTMLCanvasElement>()
 
-function paint(canvas:HTMLCanvasElement,hero:Hero,large:boolean){
+function paint(canvas:HTMLCanvasElement,face:Uint8ClampedArray,hero:Hero,large:boolean){
   const ctx=canvas.getContext('2d')
   if(!ctx)return
   const n=canvas.width,{backdrop:shade=hero.color,frame='none'}=hero.portrait??{}
-  const face=portraitMesh(hero,n,large)
-  ctx.putImageData(new ImageData(face,n),0,0)
+  ctx.putImageData(new ImageData(face as Uint8ClampedArray<ArrayBuffer>,n),0,0)
   ctx.globalCompositeOperation='destination-over'
   const glow=ctx.createRadialGradient(.42*n,.39*n,.12*n,.55*n,.41*n,.75*n)
   glow.addColorStop(0,shade)
@@ -60,27 +60,49 @@ function border(ctx:CanvasRenderingContext2D,n:number,[dim,bright,mid,stone]:rea
   }
 }
 
+function tile(hero:Hero,size:number){
+  let picture=cache.get(hero)
+  if(!picture){
+    picture=new Promise<HTMLCanvasElement>(done=>{requestPortrait(hero,size,false,face=>{
+      const canvas=document.createElement('canvas')
+      canvas.width=canvas.height=size
+      paint(canvas,face,hero,false)
+      cache.set(hero,canvas)
+      done(canvas)
+    })})
+    cache.set(hero,picture)
+  }
+  return picture
+}
+
 export const HeroPortrait=memo(function HeroPortrait({hero,large=false}:{hero:Hero;large?:boolean}){
-  const ref=useRef<HTMLCanvasElement>(null)
+  const ref=useRef<HTMLCanvasElement>(null),shown=useRef('')
   const size=large?896:208
   useLayoutEffect(()=>{
-    const canvas=ref.current
-    if(!canvas)return
-    const context=canvas.getContext('2d')
-    if(!context)return
-    context.clearRect(0,0,size,size)
-    if(large){
-      paint(canvas,hero,true)
-      return
+    const canvas=ref.current,context=canvas?.getContext('2d')
+    if(!canvas||!context)return
+    let current=true
+    const draw=(fill:()=>void)=>{
+      if(!current)return
+      context.clearRect(0,0,size,size)
+      fill()
+      canvas.style.background='none'
+      canvas.dataset.drawn=shown.current=hero.id
     }
-    let tile=cache.get(hero)
-    if(!tile){
-      tile=document.createElement('canvas')
-      tile.width=tile.height=size
-      paint(tile,hero,false)
-      cache.set(hero,tile)
+    // While a new picture of the same hero is drawn, the last one stays.
+    if(shown.current!==hero.id){
+      context.clearRect(0,0,size,size)
+      canvas.style.background=hero.color+'38'
+      delete canvas.dataset.drawn
     }
-    context.drawImage(tile,0,0)
+    let stop=()=>{}
+    if(large)stop=requestPortrait(hero,size,true,face=>draw(()=>paint(canvas,face,hero,true)))
+    else{
+      const picture=tile(hero,size)
+      if(picture instanceof HTMLCanvasElement)draw(()=>context.drawImage(picture,0,0))
+      else void picture.then(ready=>draw(()=>context.drawImage(ready,0,0)))
+    }
+    return ()=>{current=false;stop()}
   },[hero,large,size])
   return <span aria-hidden className="fv-portrait" data-hero={hero.id} style={{background:'none',overflow:'hidden'}}>
     <canvas ref={ref} width={size} height={size} style={{width:'100%',height:'100%',display:'block'}}/>

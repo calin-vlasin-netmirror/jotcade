@@ -6,7 +6,7 @@ Open [Creative → MOBA](https://staging.jotcade.com/studio?mode=creative&format
 
 1. Use **Discuss** for ideas or **Plan** for a brief. Choose **Build** to generate a playable version from the conversation. The first build creates a private draft. Further builds are previews until you choose **Apply changes**.
 2. Open **Play preview**, select a hero and choose **Practice vs bots**. Move or attack with a tap, drag to pan, use the minimap to scout, and press V to switch between angled and overhead views. The controls panel lists shortcuts. Buy equipment and craft upgrades in shop range. Push with the next wave and break the opposing core.
-3. Open **Arena editor** from chat. Use **Match** for map type, pacing, economy and unit statistics. In **Map**, choose a tool and tap the board to add or remove obstacles, shops and neutral camps. Placement keeps lanes clear. In **Heroes**, choose the roster. Inspect item IDs and recipes in **Shop**. Preview your edits and apply them as a version.
+3. Open **Arena editor** from chat. In **Match**, open a group to change towers and cores, soldiers, camps and the boss, gold, or levels and fights. The groups show the ordinary value next to every number you change, and one button brings them back. **Names** renames the two sides and the boss. In **Map**, choose the route of each lane or draw your own with up to four bends, then use the terrain tools to add or remove obstacles, shops and neutral camps. Placement keeps lanes clear. In **Heroes**, change health, damage, armor, speed, growth, weapon powers, the four abilities, the portrait and the 3D costume of a hero, or start a new one from it. In **Shop**, change an item or add your own with extra stats, an active power and a recipe. Preview your edits and apply them as a version.
 4. **Publish** as public or unlisted, then open the play link for multiplayer. Only published releases host matches. An unlisted link can be used by anyone who has it. See the [room guide](arena-network.md) for invitations, matchmaking, ranking, reconnection, expiration and replays.
 
 ## Prompts
@@ -15,6 +15,8 @@ Open [Creative → MOBA](https://staging.jotcade.com/studio?mode=creative&format
 - “Add two original heroes. One support heals nearby allies and freezes a target area. One assassin dashes and poisons enemies. Keep the economy and map.”
 - “Give towers 25% more health, set XP gain to 125% and gold gain to 110%. Leave hero abilities intact.”
 - “Add a shop item called Tide Band. Give it 22 armor, an active shield and a total cost of 720 gold. Require armor-1 for the recipe.”
+- “Two lanes along the edges and one straight diagonal. Two towers on each lane. Name the sides Rangers and Outlaws.”
+- “Sable: 140 attack damage, 60 armor, 35% critical hits, arrows that poison. Half-figure portrait at sunset with a gold frame.”
 - “Simulează 100 de meciuri și verifică echilibrul.”
 
 The AI director compiles a structured change to the map, match, roster and shop. The server checks supported fields, repairs blocked terrain placements when possible, then runs a short opening simulation. The opening test cannot predict late-game behavior or verify every detail of a natural-language request. A **Build** uses one metered generation. Playing a match and running bot simulations make no model calls.
@@ -35,12 +37,12 @@ Open a published play link and select **Quick match**. With a player account, yo
 
 | File | Contents |
 | --- | --- |
-| match.json | Team size, time limit, difficulty, visibility, waves, economy and rule overrides |
-| map.json | Region, lanes, new terrain and removed default features |
+| match.json | Team size, time limit, difficulty, visibility, waves, economy, names and rule overrides |
+| map.json | Region, lanes, routes, moved objects, new terrain and removed default features |
 | heroes.json | Active hero IDs, additions and overrides |
 | shop.json | Item additions and overrides |
 
-The runtime uses built-in combat behaviors and procedural 2.5D art. The 20 starter heroes have four slots each, composed from 12 ability types. Up to 10 hero definitions and 20 item definitions can be added or overridden. The map has one or three fixed lane paths. Team sizes are 1, 2, 3 or 5. Match timers range from 5 to 45 minutes. The [engine notes](../src/arena/README.md) describe simulation and performance.
+The runtime uses built-in combat behaviors and procedural 2.5D art. The 20 starter heroes have four slots each, composed from 12 ability types. Up to 10 hero definitions and 20 item definitions can be added or overridden. The map has one to three lanes. Each follows one of six routes or a route you draw, mirrored so both sides walk the same distance. A side can have one to five heroes, always blue against red. Limits for every number are in [spec.ts](../src/arena/spec.ts) and [types.ts](../src/arena/types.ts). Match timers range from 5 to 45 minutes. The [engine notes](../src/arena/README.md) describe simulation and performance.
 
 ## Verification
 

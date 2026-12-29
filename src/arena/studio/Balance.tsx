@@ -52,7 +52,7 @@ function Results({r,spec}:{r:Snapshot;spec:ArenaSpec}){
         const hero=getHero(spec,h.id)!
         const band=estimate(h.pairedWins,h.pairs)
         return <div className="rb-hero" key={h.id}>
-          <div><b><i style={{background:hero.color}}/>{hero.name}</b>
+          <div><b><i style={{background:hero.color}}/><bdi>{hero.name}</bdi></b>
             <small>{h.wins}/{h.picks} wins · {h.kills}/{h.deaths} K/D</small></div>
           {band?<div>
             <div className="rb-line"><b>{band.percent}%</b><span>{h.pairs} {h.pairs===1?'pair':'pairs'} · {band.low}–{band.high}%</span></div>

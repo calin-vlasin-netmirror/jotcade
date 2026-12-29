@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {editMap,mapObjects,mapIssue} from './mapEdit'
+import {editMap,mapObjects,mapIssue,withRoads} from './mapEdit'
 import {defaultArena,validArena} from './spec'
 import {arenaMap,arenaBases,homeBase,inShop,sq,lineClear,viewArena} from './world'
 import {networkView} from '../../server/staging/arenaWire'
@@ -47,6 +47,14 @@ describe('Native Frostveil map edits',()=>{
     expect(client.spec.mapEdits).toEqual(spec.mapEdits)
     expect(client.units.find(u=>u.kind==='tower'&&u.lane===1&&u.team===0)).toMatchObject({x:380,y:620})
     expect(room.units.every(u=>Number.isFinite(u.x+u.y))).toBe(true)
+  })
+  it('keeps chosen routes, names and rules in the exported files',()=>{
+    const spec=withRoads({...frostSpec,names:{blue:'Rangers',boss:'Old Tusk'},rules:{...frostSpec.rules,towersPerLane:2}},['bottom','top',[{x:500,y:500}]])
+    expect(spec.roads).toEqual(['top',[{x:500,y:500}],'bottom'])
+    const files=modulesFor(spec)
+    expect(files['map.json'].roads).toEqual(spec.roads)
+    expect(files['match.json'].names).toEqual(spec.names)
+    expect(parseModules(wire(files))).toEqual(spec)
   })
   it('updates every spawn, lane endpoint, shop, respawn and wave origin with a moved core',()=>{
     const spec=move(frostSpec,'core-0',95,905)

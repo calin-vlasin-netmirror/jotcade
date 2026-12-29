@@ -120,7 +120,7 @@ try{
   await page.screenshot({path:image('editor')})
   const board=await map.boundingBox()
   assert(board.width>250&&Math.abs(board.height-board.width)<2,'Map must fill a square editing area')
-  await map.click({position:{x:.394*board.width,y:.19*board.height}})
+  await map.click({position:{x:.48*board.width,y:.18*board.height}})
   await page.getByText(/1 added/).waitFor()
   await btn('Balance').click()
   phase='bot preview'
@@ -178,7 +178,8 @@ try{
   }
   const watchPage=await guest(join)
   await id('watch',watchPage).click()
-  await id('board',watchPage).waitFor({timeout:36000})
+  // The feed starts after 15 seconds. Software rendering needs a while for three battles.
+  await id('board',watchPage).waitFor({timeout:90000})
   if(full){
     phase='rejoin on mobile'
     await phone.reload()

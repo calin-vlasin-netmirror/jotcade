@@ -8,7 +8,7 @@ import ts from 'typescript'
 
 const root='src'
 // Owner console, developer tools and exported pages stay in English.
-const skip=/\/(?:Admin|AdminAccess|AdminFinance|AdminReleases|AdminAlerts|ModelPreview|qaPlayer|portable|LaunchPoster|SpriteImporter)\.tsx$|\/(?:legal|studio3d|pocket|i18n|frostveil)\/|\/arena\/studio\/|\.test\./
+const skip=/\/(?:Admin|AdminAccess|AdminFinance|AdminReleases|AdminAlerts|ModelPreview|qaPlayer|portable|LaunchPoster|SpriteImporter)\.tsx$|\/(?:legal|studio3d|pocket|i18n|frostveil)\/|\.test\./
 const only=process.argv.find(a=>a.startsWith('--files='))?.slice(8).split(',')
 const files=[]
 const walk=dir=>{for(const name of readdirSync(dir)){const path=join(dir,name).replaceAll('\\','/');if(statSync(path).isDirectory())walk(path);else if(/\.tsx$/.test(name)&&!skip.test('/'+path))files.push(path)}}

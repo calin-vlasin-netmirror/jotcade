@@ -14,12 +14,15 @@ export function itemFacts(item:Item){
   if(item.active)facts.push(item.active==='heal'?'Heals '+power+'%':item.active==='shield'?'Shield '+power:'Haste '+power+'s')
   return facts.join(' · ')
 }
-const seconds={stun:1.5,frost:3,poison:5,haste:5,shield:6} as const
+/** What an ability does when a creator leaves its duration and strength alone. */
+export const ordinaryEffect:Partial<Record<Ability['kind'],{seconds:number;strength?:number}>>={
+  stun:{seconds:1.5},frost:{seconds:3,strength:52},poison:{seconds:5,strength:20},haste:{seconds:5,strength:40},shield:{seconds:6},
+}
 const extras={stun:'Stun',slow:'Slow',poison:'Poison',push:'Push',pull:'Pull',heal:'Heal',shield:'Shield',haste:'Haste'} as const
 /** Only what the ordinary spell of this kind does not already say. */
 export function abilityFacts(a:Ability){
   const facts:string[]=[]
-  if(a.seconds!==undefined&&a.kind in seconds)facts.push(a.seconds+'s')
+  if(a.seconds!==undefined&&ordinaryEffect[a.kind])facts.push(a.seconds+'s')
   if(a.strength!==undefined)facts.push(a.kind==='poison'?a.strength+' damage per second':a.kind==='frost'?'-'+a.strength+'% speed':'+'+a.strength+'% speed')
   if(a.also)facts.push(extras[a.also.kind]+' '+a.also.amount+(['stun','slow','poison','haste'].includes(a.also.kind)?'s':''))
   return facts.join(' · ')

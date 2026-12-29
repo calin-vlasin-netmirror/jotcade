@@ -99,32 +99,36 @@ export function portraitMesh(hero:Hero,size:number,large=false){
     })
   }
   const rim=new Color(hero.color),tone=new Color(),total=new Float32Array(size*size*4)
-  const albedo=[0,0,0],n=[0,0,0]
+  // Plain numbers and typed arrays from here on. This runs for every pixel of
+  // every portrait, and a phone would pause for each small array.
+  // Finish and shade are stored as bytes.
+  const corner=faces.array,paint=color.array,shine=glaze.array,shape=inlay?.array
+  const taps=[-.9,-.4,.4,-.9,.9,.4,-.4,.9].map(v=>v*1.6),edge=[rim.r,rim.g,rim.b]
+  const hm=1/Math.hypot(kx,ky,kz+1)
   for(let at=0;at<owner.length;at++){
     const i=owner[at]
     if(i<0)continue
-    const a=faces.getX(i),b=faces.getX(i+1),d=faces.getX(i+2),u=weight[2*at],v=weight[2*at+1],w=1-u-v
-    const e1=[0,1,2].map(k=>view[3*b+k]-view[3*a+k]),e2=[0,1,2].map(k=>view[3*d+k]-view[3*a+k])
-    const f=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]]
-    const fm=1/Math.max(1e-9,Math.hypot(...f))
-    for(let k=0;k<3;k++)n[k]=shade[3*a+k]*w+shade[3*b+k]*u+shade[3*d+k]*v
-    let m=1/Math.max(1e-6,Math.hypot(...n))
+    const a=corner[i],b=corner[i+1],d=corner[i+2],u=weight[2*at],v=weight[2*at+1],w=1-u-v
+    const a3=3*a,b3=3*b,d3=3*d
+    const e1x=view[b3]-view[a3],e1y=view[b3+1]-view[a3+1],e1z=view[b3+2]-view[a3+2]
+    const e2x=view[d3]-view[a3],e2y=view[d3+1]-view[a3+1],e2z=view[d3+2]-view[a3+2]
+    const fx=e1y*e2z-e1z*e2y,fy=e1z*e2x-e1x*e2z,fz=e1x*e2y-e1y*e2x
+    const fm=1/Math.max(1e-9,Math.sqrt(fx*fx+fy*fy+fz*fz))
+    let nx=shade[a3]*w+shade[b3]*u+shade[d3]*v,ny=shade[a3+1]*w+shade[b3+1]*u+shade[d3+1]*v,nz=shade[a3+2]*w+shade[b3+2]*u+shade[d3+2]*v
+    let m=1/Math.max(1e-6,Math.sqrt(nx*nx+ny*ny+nz*nz))
     // Curved bodies use the averaged normal. Caps, blades and gems keep their edge.
-    const along=(n[0]*f[0]+n[1]*f[1]+n[2]*f[2])*m*fm
-    const metal=glaze.getX(a),rough=glaze.getY(a),hard=1-step(.62,.93,along)*(rough<.2?.25:1-.25*metal)
-    for(let k=0;k<3;k++)n[k]=n[k]*m*(1-hard)+f[k]*fm*hard
-    m=1/Math.max(1e-6,Math.hypot(...n))
-    const nx=n[0]*m,ny=n[1]*m,nz=n[2]*m
-    albedo[0]=color.getX(a)*w+color.getX(b)*u+color.getX(d)*v
-    albedo[1]=color.getY(a)*w+color.getY(b)*u+color.getY(d)*v
-    albedo[2]=color.getZ(a)*w+color.getZ(b)*u+color.getZ(d)*v
-    const open=inlay?inlay.getW(a)*w+inlay.getW(b)*u+inlay.getW(d)*v:1
+    const along=(nx*fx+ny*fy+nz*fz)*m*fm
+    const metal=shine[2*a]/255,rough=shine[2*a+1]/255,hard=1-step(.62,.93,along)*(rough<.2?.25:1-.25*metal)
+    nx=nx*m*(1-hard)+fx*fm*hard;ny=ny*m*(1-hard)+fy*fm*hard;nz=nz*m*(1-hard)+fz*fm*hard
+    m=1/Math.max(1e-6,Math.sqrt(nx*nx+ny*ny+nz*nz))
+    nx*=m;ny*=m;nz*=m
+    const open=shape?(shape[4*a+3]*w+shape[4*b+3]*u+shape[4*d+3]*v)/255:1
     // Four taps soften the contour of the cast shadow.
-    const lx=lamp[3*a]*w+lamp[3*b]*u+lamp[3*d]*v,ly=lamp[3*a+1]*w+lamp[3*b+1]*u+lamp[3*d+1]*v
-    const lz=lamp[3*a+2]*w+lamp[3*b+2]*u+lamp[3*d+2]*v
+    const lx=lamp[a3]*w+lamp[b3]*u+lamp[d3]*v,ly=lamp[a3+1]*w+lamp[b3+1]*u+lamp[d3+1]*v
+    const lz=lamp[a3+2]*w+lamp[b3+2]*u+lamp[d3+2]*v
     let lit=0
-    for(const [ox,oy] of [[-.9,-.4],[.4,-.9],[.9,.4],[-.4,.9]]){
-      const sx=Math.min(map-1,Math.max(0,Math.round(lx+ox*1.6))),sy=Math.min(map-1,Math.max(0,Math.round(ly+oy*1.6)))
+    for(let t=0;t<8;t+=2){
+      const sx=Math.min(map-1,Math.max(0,Math.round(lx+taps[t]))),sy=Math.min(map-1,Math.max(0,Math.round(ly+taps[t+1])))
       if(shadow[sy*map+sx]<lz+.34)lit+=.25
     }
     const lambert=nx*kx+ny*ky+nz*kz
@@ -132,22 +136,21 @@ export function portraitMesh(hero:Hero,size:number,large=false){
     const key=Math.max(0,(lambert+wrap)/(1+wrap))*lit*1.5
     const fill=.17+.12*ny+.11*Math.max(0,nx*.7+nz*.5)
     const back=Math.max(0,nx*.72+ny*.28-nz*.42)**2*1.5+Math.max(0,1-nz)**4*.22
-    const hx=kx,hy=ky,hz=kz+1,hm=1/Math.hypot(hx,hy,hz)
-    const gloss=Math.max(0,(nx*hx+ny*hy+nz*hz)*hm)**(6+150*(1-rough)**2)*lit*(1-rough*.82)
+    const gloss=Math.max(0,(nx*kx+ny*ky+nz*(kz+1))*hm)**(6+150*(1-rough)**2)*lit*(1-rough*.82)
     const bounce=2*nz*ny,sky=step(-.2,.65,bounce)*.55+(1-step(.02,.2,Math.abs(bounce-.16)))*.5
-    const glow=Math.max(0,Math.max(...albedo)-1.02)
-    for(let k=0;k<3;k++){
-      const warm=look.warm[k],cool=look.cool[k],edge=[rim.r,rim.g,rim.b][k]
-      const base=albedo[k]*(1-.42*metal)
-      let value=base*(key*warm+fill*cool)*(.42+.58*open)
-      value+=(metal*(.28+albedo[k]*.95)*sky*cool*.6+gloss*(.16+1.5*metal*(.35+albedo[k])+(rough<.2?.9:0)))*(.35+.65*open)
-      value+=back*look.rim*(edge*.62+.07)*open+albedo[k]*glow*.55
-      n[k]=value
-    }
-    // Filmic shoulder keeps bright armour from clipping to white.
-    tone.setRGB(...n.map(x=>x*(2.51*x+.03)/(x*(2.43*x+.59)+.14)) as [number,number,number])
+    const red=paint[a3]*w+paint[b3]*u+paint[d3]*v,green=paint[a3+1]*w+paint[b3+1]*u+paint[d3+1]*v,blue=paint[a3+2]*w+paint[b3+2]*u+paint[d3+2]*v
+    const glow=Math.max(0,Math.max(red,green,blue)-1.02)
     const pixel=4*(Math.floor(Math.floor(at/side)/fine)*size+Math.floor(at%side/fine))
-    total[pixel]+=tone.r;total[pixel+1]+=tone.g;total[pixel+2]+=tone.b;total[pixel+3]++
+    for(let k=0;k<3;k++){
+      const albedo=k===0?red:k===1?green:blue,warm=look.warm[k],cool=look.cool[k]
+      const base=albedo*(1-.42*metal)
+      let x=base*(key*warm+fill*cool)*(.42+.58*open)
+      x+=(metal*(.28+albedo*.95)*sky*cool*.6+gloss*(.16+1.5*metal*(.35+albedo)+(rough<.2?.9:0)))*(.35+.65*open)
+      x+=back*look.rim*(edge[k]*.62+.07)*open+albedo*glow*.55
+      // Filmic shoulder keeps bright armour from clipping to white.
+      total[pixel+k]+=x*(2.51*x+.03)/(x*(2.43*x+.59)+.14)
+    }
+    total[pixel+3]++
   }
   const pixels=new Uint8ClampedArray(size*size*4)
   for(let i=0;i<total.length;i+=4){

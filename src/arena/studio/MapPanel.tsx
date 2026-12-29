@@ -3,16 +3,23 @@ import type {ArenaSpec,Terrain} from '../types'
 import {arenaMap,arenaBases,sq} from '../world'
 import {editMap,mapObjects} from '../mapEdit'
 import {palette} from '../ArenaCover'
+import {LanesPanel,type Drawing} from './LanesPanel'
 export function MapPanel({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
   const [tool,select]=useState<Terrain['kind']|'erase'|'move'>('tree')
   const [selected,pick]=useState('')
   const [message,note]=useState('')
+  const [drawing,draw]=useState<Drawing>()
   const {paths,terrain}=arenaMap(spec)
   const objects=mapObjects(spec)
   const focus=objects.find(o=>o.id===selected)
   const [night,land,tree,peak,road]=palette[spec.theme]
   function place(x:number,y:number){
     note('')
+    if(drawing){
+      const p={x:Math.max(24,Math.min(976,x)),y:Math.max(24,Math.min(976,y))}
+      if(drawing.points.length<4)draw({...drawing,points:[...drawing.points,p]})
+      return
+    }
     try{
       if(tool==='move'&&focus){
         edit(editMap(spec,{op:'move',id:focus.id,x,y}))
@@ -45,12 +52,16 @@ export function MapPanel({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
       {objects.map(o=>o.kind==='tower'?<rect key={o.id} x={o.x-20} y={o.y-20} width={40} height={40} stroke="#fff" strokeWidth={5}
         fill={o.id.startsWith('tower-0')?'#59edff':'#ff617e'}><title>{o.label}</title></rect>:
         tool==='move'&&o.kind==='waypoint'?<circle key={o.id} cx={o.x} cy={o.y} r={14} fill={night} stroke="#fff" strokeWidth={6}><title>{o.label}</title></circle>:null)}
+      {drawing&&<g data-testid="drawn-lane"><polyline points={[arenaBases(spec)[0],...drawing.points,arenaBases(spec)[1]].map(p=>p.x+','+p.y).join(' ')}
+        stroke="#c5ff32" strokeWidth={12} strokeDasharray="26 14" strokeLinejoin="round" fill="none"/>
+        {drawing.points.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={17} fill="#c5ff32" stroke={night} strokeWidth={5}/>)}</g>}
       {focus&&<circle cx={focus.x} cy={focus.y} r={43} fill="none" stroke="#c5ff32" strokeWidth={7}/>}
     </svg>
     <div className="rd-stack">
+      <LanesPanel spec={spec} edit={edit} drawing={drawing} draw={d=>{draw(d);pick('');note('')}}/>
       <h3>Terrain</h3>
       <p>{tool==='move'?'Select a feature, tower, core or lane bend. Tap its new position to move it.':'Choose a tool and tap the map. Trees and rocks block movement. Camps spawn neutral enemies. Shops sell equipment.'}</p>
-      <div className="rd-tools">{(['move','tree','rock','camp','shop','erase'] as const).map(t=><button key={t} aria-pressed={t===tool} onClick={()=>{select(t);pick('');note('')}}>{t}</button>)}</div>
+      <div className="rd-tools rd-kinds">{(['move','tree','rock','camp','shop','erase'] as const).map(t=><button key={t} aria-pressed={t===tool} onClick={()=>{select(t);draw(undefined);pick('');note('')}}>{t}</button>)}</div>
       {tool==='move'&&<label>Map object<select aria-label="Map object" value={focus?.id??''} onChange={e=>{pick(e.target.value);note('')}}>
         <option value="">Select on the map</option>
         {objects.map(o=><option key={o.id} value={o.id}>{o.label} ({Math.round(o.x)}, {Math.round(o.y)})</option>)}

@@ -1,6 +1,7 @@
 import {useRef,useState} from 'react'
-import {artStyles,landscapes,settlements,armorStyles,weapons,type ArenaSpec,type ArtDirection,type Hero,type HeroDesign} from '../types'
-import {direction,outfit,styleNames,paletteFromPixels} from '../direction'
+import {artStyles,landscapes,settlements,type ArenaSpec,type ArtDirection} from '../types'
+import {direction,styleNames,paletteFromPixels} from '../direction'
+import {Costume} from './Costume'
 import {arenaHeroes} from '../catalog'
 import {lastCheck} from '../visualCheck'
 import './artDirection.css'
@@ -9,14 +10,10 @@ export function ArtPanel({spec,edit,review}:{spec:ArenaSpec;edit:(spec:ArenaSpec
   const [error,report]=useState('')
   const [selected,pick]=useState(spec.heroes[0])
   const current=useRef(spec);current.current=spec
-  const a=direction(spec),heroes=arenaHeroes(spec),h=heroes.find(x=>x.id===selected)??heroes[0],costume=outfit(h)
+  const a=direction(spec),heroes=arenaHeroes(spec),h=heroes.find(x=>x.id===selected)??heroes[0]
   const rest=(spec.customHeroes??[]).filter(other=>other.id!==h.id)
   const checked=lastCheck(spec)
   function change(patch:Partial<ArtDirection>){edit({...spec,art:{...a,...patch}})}
-  function fit(patch:Partial<HeroDesign>){
-    const next:Hero={...h,design:{...costume,...patch}}
-    edit({...spec,customHeroes:[...rest,next]})
-  }
   async function reference(file:File){
     report('')
     try{
@@ -47,7 +44,7 @@ export function ArtPanel({spec,edit,review}:{spec:ArenaSpec;edit:(spec:ArenaSpec
       {([['wildlife','Wildlife'],['bridges','Breakable bridges'],['weatherEffects','Weather slows travel'],['boss','Neutral boss']] as const).map(([k,name])=>
         <label key={k}>{name}<button aria-pressed={!!a[k]} onClick={()=>change({[k]:!a[k]})}>{a[k]?'On':'Off'}</button></label>)}
     </div>
-    <p>Change landscape to reroute lanes. In 3D solo and online matches, meteors can break a bridge temporarily and storms can slow off-road travel.</p>
+    <p>Change landscape to reroute lanes, unless you chose their routes in Map. In 3D solo and online matches, meteors can break a bridge temporarily and storms can slow off-road travel.</p>
     <label className="rd-reference">Pick a color from a reference
       <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{
         const file=e.target.files?.[0];e.target.value='';if(file)void reference(file)
@@ -58,14 +55,8 @@ export function ArtPanel({spec,edit,review}:{spec:ArenaSpec;edit:(spec:ArenaSpec
     <h3>Hero workshop</h3>
     <p>Adjust the 3D costume independently of combat stats. Imported meshes use their own gear.</p>
     <div className="rd-grid">
-      <label>Character<select value={h.id} onChange={e=>pick(e.target.value)}>{heroes.map(hero=><option key={hero.id} value={hero.id}>{hero.name}</option>)}</select></label>
-      {rest.length>=10?<p>All ten custom slots are in use. Choose a custom hero.</p>:<>
-        <label>Armor<select value={costume.armor} onChange={e=>fit({armor:e.target.value as HeroDesign['armor']})}>{armorStyles.map(v=><option key={v}>{v}</option>)}</select></label>
-        <label>Weapon<select value={costume.weapon} onChange={e=>fit({weapon:e.target.value as HeroDesign['weapon']})}>{weapons.map(v=><option key={v}>{v}</option>)}</select></label>
-        <label>Trim<input type="color" value={costume.accent} onChange={e=>fit({accent:e.target.value})}/></label>
-        <label>Cape<button aria-pressed={costume.cape} onClick={()=>fit({cape:!costume.cape})}>{costume.cape?'On':'Off'}</button></label>
-        <label>Size · {Math.round(costume.scale*100)}%<input type="range" step="5" min="85" max="120" value={Math.round(costume.scale*100)} onChange={e=>fit({scale:+e.target.value/100})}/></label>
-      </>}
+      <label>Character<select value={h.id} onChange={e=>pick(e.target.value)}>{heroes.map(hero=><option key={hero.id} value={hero.id} translate="no">{hero.name}</option>)}</select></label>
+      {rest.length>=10?<p>All ten custom slots are in use. Choose a custom hero.</p>:<Costume hero={h} change={next=>edit({...spec,customHeroes:[...rest,next]})}/>}
     </div>
     <h3>Visual check</h3>
     {!checked?<p>Play a 3D preview for a few seconds. Return here to inspect the latest frame and performance.</p>:
