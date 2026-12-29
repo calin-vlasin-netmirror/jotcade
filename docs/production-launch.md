@@ -6,7 +6,7 @@ The pilot: everyone can play. About 20 invited people can create, with free coin
 
 ## Before launch
 
-1. Owner decisions: minimum age, who approves public games, the address for alerts, company data for the legal pages.
+1. Owner decisions: minimum age (now 16, see [checks](moderation.md)), who approves public games (now the owner), the address for [alerts](alerts.md) (now the owner's own), and the company data for the [legal pages](legal-pages.md). A lawyer approves both pages.
 2. The full test suite, then `npm run build:production`. It checks the types, the separation from staging and the finished files.
 3. On staging, the Overview page shows a copy from last night and a passed rehearsal, see [backups](backups.md).
 

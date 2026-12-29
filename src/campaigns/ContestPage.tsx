@@ -203,7 +203,7 @@ function Contest({contest,embedded,reload}:{contest:PublicContest;embedded:boole
         <details className="site-panel"><summary>{t.readRules}</summary>{contest.extended&&<p className="site-note">{t.extended(when(settings.closes,language))}</p>}<p className="contest-rules">{settings.rules}</p></details>
         <details className="site-panel"><summary>{t.details}</summary>
           <p className="site-note">{t.data(settings.organiser,settings.email!=='none')}</p>
-          <p className="site-note">{t.contact}: <Contact value={settings.contact}/>{settings.privacy&&<><br/><a href={settings.privacy} target="_blank" rel="noopener noreferrer nofollow">{t.privacy}</a></>}</p>
+          <p className="site-note">{t.contact}: <Contact value={settings.contact}/>{settings.privacy&&<><br/><a href={settings.privacy} target="_blank" rel="noopener noreferrer nofollow">{t.privacy}</a></>}<br/><a href="/privacy" target="_blank" rel="noopener">{t.privacy} · Jotcade</a></p>
           {player&&me&&<Leave language={language} slug={slug} player={player} done={next=>{
             remember(slug);setPlayer(undefined);setMe(null);setExtra(n=>n-1);setBoard(next);setResult(undefined);setPhase('idle');setTicket('');setNote(t.left)
           }}/>}

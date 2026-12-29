@@ -29,6 +29,8 @@ const accountAction=hosted && ['/verify-email','/reset-password'].includes(path)
 const errorCode=new URLSearchParams(location.search).get('auth')
 const googleError=errorCode==='conflict'?'This email is already registered or does not match. Log in with your original method and connect Google in My profile.':
   errorCode==='invite'?'Creating games is by invitation for now. Open Studio, choose Sign up and enter your invitation code first.':
+  errorCode==='age'?'To make an account with Google, choose Sign up and enter your date of birth first.':
+  errorCode==='young'?'You are below the minimum age for an account. You can still play the public games without one.':
   errorCode==='denied'?'Google sign-in was cancelled or access was denied.':
   errorCode==='error'?'Google sign-in could not be verified. Please try again.':''
 if(hosted && path==='/admin') document.title='Super Admin • Jotcade'
@@ -54,6 +56,8 @@ if(contests)document.title='Contests • Jotcade'
 const market=commerceOpen?path.match(/^\/market(?:\/([a-f0-9-]{36})|\/by\/([a-z0-9_]{1,40}))?$/):null
 if(market)document.title='Market • Jotcade'
 const MarketPage=lazy(()=>import('./market/MarketPage'))
+const LegalPage=lazy(()=>import('./legal/LegalPage'))
+const legalPage=hosted&&(path==='/terms'||path==='/privacy')?path.slice(1) as 'terms'|'privacy':null
 const kitPage=path.match(/^\/kits(?:\/([a-z]{1,20}))?$/)
 if(kitPage)document.title='Game formats • Jotcade'
 const studioId = path.match(/^\/studio\/([a-f0-9-]{36})$/)?.[1]
@@ -90,6 +94,7 @@ const view=winter?
   hosted && path==='/admin' ? <Suspense fallback={<main className="missing">Checking access…</main>}><AdminAccess/></Suspense> :
   explore&&location.search==='?family=1'?<Suspense fallback={<p>Loading arcade…</p>}><FamilyArcade/></Suspense>:
   kitPage?<KitsPage kit={kitPage[1]}/>:
+  legalPage?<LegalPage page={legalPage}/>:
   market?<MarketPage id={market[1]} seller={market[2]}/>:
   contests?contests[1]?<Organiser view={contests[1]}/>:<ContestsHome/>:
   game ? <Player game={game} /> :

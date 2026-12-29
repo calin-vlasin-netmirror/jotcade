@@ -27,7 +27,8 @@ import { isRunnerConfig } from '../../src/game/engine'
 import { PreviewError } from '../openai'
 import {asksComplex} from '../../src/modelTiers'
 import type {PlaytestReport} from '../../src/creative/playtest'
-import {beginGoogle,finishGoogle,type Providers} from './providers'
+import {available,beginGoogle,deliver,finishGoogle,type Providers} from './providers'
+import {errorOf,incidentURL,placeOf,runAlerts,type Outside} from './alerts'
 import {deployment,type Deployment,type DeploymentEnv} from './deployment'
 export { StudioStore } from './accounts'
 export {RecoveryDrill} from './backup'
@@ -759,23 +760,33 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
   if (!['GET', 'HEAD'].includes(req.method)) return new Response(null, { status: 405 })
   const frostveilPreview = !productionBuild && /^\/frostveil\/?$/.test(path)
   const contestPage = /^\/campaigns\/(?:mine|new|[a-f0-9-]{36})\/?$/.test(path)
-  if (!frostveilPreview && !contestPage && !/^\/(?:admin\/?|my-games\/?|try\/?|studio(?:\/(?:new|[a-f0-9-]{36}))?\/?)?$/.test(path)) {
+  if (!frostveilPreview && !contestPage && !/^\/(?:admin\/?|my-games\/?|try\/?|terms|privacy|studio(?:\/(?:new|[a-f0-9-]{36}))?\/?)?$/.test(path)) {
     return new Response('Not found', { status: 404 })
   }
   return env.ASSETS.fetch(new Request(origin + '/index.html', { method: req.method }))
 }
 
 export default {
-  async scheduled(_event:unknown,env:Env){
+  async scheduled(event:unknown,env:Env){
+    const at=(event as {scheduledTime?:number}|undefined)?.scheduledTime
+    // Alerts run every hour, the checks and the copy every six.
+    const full=typeof at!=='number'||new Date(at).getUTCHours()%6===0
     // A failed check never stops the backup, and the other way round.
-    const [check,backup]=await Promise.allSettled([checkServices(env,studioStoreName,origin),dailyBackup(env,studioStoreName)])
-    if(check.status==='fulfilled'){
+    const [check,backup]=full?await Promise.allSettled([checkServices(env,studioStoreName,origin),dailyBackup(env,studioStoreName)]):[]
+    if(check?.status==='fulfilled'){
       const health=check.value
       if(health.budget==='warning'||health.budget==='full'||health.stale)console.warn('Jotcade usage review',health)
       else console.info('Jotcade health',health)
     }
-    if(backup.status==='fulfilled'&&backup.value)console.info('Jotcade backup',backup.value)
-    const failed=[check,backup].filter(r=>r.status==='rejected').map(r=>String(r.reason?.message))
+    if(backup?.status==='fulfilled'&&backup.value)console.info('Jotcade backup',backup.value)
+    const failed=[check,backup].filter(r=>r?.status==='rejected').map(r=>String((r as PromiseRejectedResult).reason?.message))
+    if(available(env).email)try{
+      const outside:Outside={...(check?.status==='rejected'?{services:failed[0].slice(0,300)}:{}),
+        // Staging can run without the second bucket. Production cannot.
+        ...(env.BACKUP_BUCKET||productionBuild?{backup:await backupRecord(env,studioStoreName)}:{})}
+      const sent=await runAlerts(env,studioStoreName,outside,mail=>deliver(env,mail))
+      if(sent)console.info('Jotcade alerts sent',sent)
+    }catch(e){failed.push('Alerts failed: '+errorOf(e))}
     if(failed.length)throw Error(failed.join(' · '))
   },
   async fetch(req: Request, env: Env, ctx?:Pick<ExecutionContext,'waitUntil'>) {
@@ -785,7 +796,12 @@ export default {
       // settlement alive within the Worker's grace period, without retrying it.
       const response:Promise<Response>=route(req,env,()=>ctx?.waitUntil(response.then(()=>{},()=>{})))
       return secure(await response, /^\/assets\/(?:simulation|creative|free|balance|lab)\.worker-[\w-]+\.js$/.test(pathname),embedRoute.test(pathname))
-    } catch {
+    } catch(error) {
+      const place=placeOf(new URL(req.url).pathname),kind=errorOf(error)
+      console.error('Jotcade request failed',place,kind)
+      // Counted for the owner. The visitor's answer does not wait for it.
+      const noted=Promise.resolve().then(()=>env.STUDIO.getByName(studioStoreName).fetch(new Request(incidentURL,{method:'POST',body:JSON.stringify({place,error:kind})}))).then(r=>r.body?.cancel(),()=>{})
+      ctx?.waitUntil(noted)
       return secure(Response.json({ error: productionBuild?'Jotcade is temporarily unavailable.':'Staging is temporarily unavailable.' }, { status: 503 }))
     }
   },

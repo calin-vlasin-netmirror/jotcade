@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type {SqlStorage} from '@cloudflare/workers-types'
 import {profile} from './progress'
 import {admit} from './invites'
+import {minimumAge,refuseAge,type AgeEnv} from './ageRule'
 import {invitation,type AdminEnv} from './owner'
 import {creatorAccess,type OpenAccessEnv} from './openAccess'
 import {userLimit} from './admin'
@@ -20,7 +21,7 @@ export function initIdentity(db:SqlStorage){
   db.exec('CREATE INDEX IF NOT EXISTS actions_by_expiry ON email_actions(expires)')
 }
 const normal=(value:unknown)=>typeof value==='string'?value.trim().toLowerCase():''
-function emailAddress(value:unknown){
+export function emailAddress(value:unknown){
   const v=normal(value)
   if(v.length>254 || v.split('@')[0].length>64 || /\.\.|^\.|\.@/.test(v))return ''
   return /^[a-z0-9_+.'%-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(v)?v:''
@@ -45,11 +46,11 @@ type Action={username:string|null;email:string;kind:'reset'|'signup'|'verify'}
 const fail=(error:string,status=400)=>Response.json({error},{status})
 const invalid=()=>fail('This link has expired or has already been used. Request another link.',400)
 const done=()=>Response.json({ok:true})
-export function identityRoute(db:SqlStorage,env:Providers&OpenAccessEnv&AdminEnv,path:string,method:string,body:Record<string,unknown>,
-  username:string|null,ip:string,now:number,cb:Callbacks){
+export function identityRoute(db:SqlStorage,env:Providers&OpenAccessEnv&AdminEnv&AgeEnv,path:string,method:string,body:Record<string,unknown>,
+  username:string|null,ip:string,now:number,cb:Callbacks,cookie:string|null=null){
   const config=available(env)
   const byInvite=creatorAccess(env)==='invite'
-  if(path==='/api/auth/options'&&method==='GET')return Response.json({...config,...(byInvite?{invite:true}:{})})
+  if(path==='/api/auth/options'&&method==='GET')return Response.json({...config,...(byInvite?{invite:true}:{}),...(minimumAge(env)?{age:minimumAge(env)}:{})})
   if(path==='/api/auth/identity'&&method==='GET'){
     if(!username)return fail('Please log in.',401)
     const identity=byUser(db,username)
@@ -84,6 +85,8 @@ export function identityRoute(db:SqlStorage,env:Providers&OpenAccessEnv&AdminEnv
     const invited=()=>creator===true?admit(db,env,handle,body.invite,now,invitation(env,body.invite,now)):undefined
     if(!existing){
       if(limited('google-signup:'+ip,12))return rate()
+      const tooYoung=refuseAge(env,body.born,body.young===true?'__Host-jotcade-young=1':null,now)
+      if(tooYoung)return tooYoung
       const refused=invited()
       if(refused)return refused
       create(handle,secretToken(),creator===true)
@@ -103,6 +106,9 @@ export function identityRoute(db:SqlStorage,env:Providers&OpenAccessEnv&AdminEnv
     if(!email)return fail('Enter a valid email address.')
     const kind=path==='/api/auth/attach'?'verify':path==='/api/auth/signup'?'signup':'reset'
     if(limited('mail:ip:'+ip,20)||limited('mail:address:'+email,5)||limited('mail:total',200))return rate()
+    // Asked before the address is used, so a refused person leaves nothing here.
+    const tooYoung=kind==='signup'?refuseAge(env,body.born,cookie,now):undefined
+    if(tooYoung)return tooYoung
     const known=byEmail(db,email)
     let target:string|null=null
     if(kind==='verify'){

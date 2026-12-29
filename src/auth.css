@@ -149,3 +149,5 @@
   .auth-form .auth-alternatives { gap: .5rem }
   .auth-form .auth-intro { font-size: .91rem }
 }
+.auth-terms { color: #9da1b1; line-height: 1.45; text-align: center }
+.auth-terms a { color: #d1d2e5; text-decoration: underline; text-underline-offset: .2rem }

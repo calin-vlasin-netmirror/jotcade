@@ -24,6 +24,7 @@ import { creativeWorld } from './creative/project'
 import {pinKey} from './creative/pins'
 import { projectFormat } from './creative/source'
 import { LaunchKit } from './LaunchKit'
+import { reviewMessage as releaseMessage } from './releaseReview'
 
 const settings = [
   ['speed', 'Speed'], ['jumpCount', 'Jumps'], ['obstacles', 'Gaps'],
@@ -112,6 +113,7 @@ function SharedLink({ game, onManage }: {
       </section>
     </div>
     {!current && <p>Version {game.version} is still a draft. This link opens the last published version.</p>}
+    {game.review && <p role="status">{releaseMessage(game.review)}</p>}
     <label>Game link<input ref={field} readOnly value={path} onFocus={e => e.target.select()} /></label>
     <button className="primary" onClick={copy}>{message === 'Copied' ? <Check /> : <Copy />}Copy link</button>
     {message && <p role="status">{message}</p>}
@@ -282,6 +284,7 @@ function ReleaseHistory({ game, busy, error, resetError, close, preview, apply }
 const dialogs = {
   publish: 'Publish game', share: 'Your game is live!', history: 'Versions',
   withdraw: 'Unpublish game?', rotate: 'Replace this link?', duplicate: 'Game duplicated',
+  held: 'Waiting for a review',
 }
 type Dialog = keyof typeof dialogs | 'releases' | 'ai'
 
@@ -431,7 +434,7 @@ export function Studio({ initial, username }: { initial: Project; username: stri
       )
       setGame(next)
       setDraft(pickDraft(next))
-      setPanel(panel === 'withdraw' ? undefined : 'share')
+      setPanel(panel === 'withdraw' ? undefined : next.review?.state === 'held' ? 'held' : 'share')
     } catch (reason) {
       setError(errors(reason))
     } finally {
@@ -571,11 +574,13 @@ export function Studio({ initial, username }: { initial: Project; username: stri
           {choices.map(([key, title, hint]) => <label key={key}>
             <input name="visibility" type="radio" aria-label={title} checked={visibility === key}
               onChange={() => setVisibility(key)} />
-            <span><strong>{title}</strong><small>{hint}</small></span>
+            <span><strong>{title}</strong><small>{hint}{key === 'public' && game.joinsAfterReview && ' A person checks each new game first. Until then your link already works.'}</small></span>
           </label>)}
         </fieldset>
-        {game.live && visibility !== game.live.visibility &&
-          <p>This changes visibility and disables the current link. Share the new link after publishing.</p>}
+        {game.review?.state === 'declined' && <p role="alert">{releaseMessage(game.review)}</p>}
+        {game.live && visibility !== game.live.visibility && (visibility === 'public' && game.joinsAfterReview ?
+          game.review?.state === 'listing' && <p role="status">{releaseMessage(game.review)}</p> :
+          <p>This changes visibility and disables the current link. Share the new link after publishing.</p>)}
         {publishNew ? <>
           {impact === 'checking' && <p role="status">Checking saved game compatibility…</p>}
           {impact === 'unknown' && <p role="alert">Could not check compatibility. If gameplay changed, saves and personal bests will stay separate.</p>}
@@ -586,6 +591,11 @@ export function Studio({ initial, username }: { initial: Project; username: stri
           {busy ? 'Checking game…' : 'Publish game'}<ArrowUpRight />
         </button>
         <button disabled={busy} onClick={close}>{publishNew ? 'Keep as draft' : 'Cancel'}</button>
+      </>}
+      {panel === 'held' && game.review && <>
+        <p role="status">{releaseMessage(game.review)}</p>
+        <p>{game.live ? 'Players still see release ' + game.live.number + '. ' : ''}You can keep working on the game. Publishing a new version replaces this request.</p>
+        <button className="primary" onClick={close}>Back to the game</button>
       </>}
       {panel === 'share' && <SharedLink game={game} onManage={setPanel} />}
       {(panel === 'withdraw' || panel === 'rotate') && <>

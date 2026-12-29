@@ -42,6 +42,7 @@ import {reviewVisuals} from '../vision'
 import {reviewDirections} from '../vision/directions'
 import {actionAnimation} from '../vision/animation'
 import type {CloudTask, TaskOutput} from './cloudTasks'
+import {screen,screenInput} from './screening'
 type QuotaEnv={JOTCADE_ENV?:string;AI_DAILY_REQUESTS?:string;STAGING_TEST_MODE?:string}
 function dailyLimit(env:QuotaEnv){
   if(env.JOTCADE_ENV!=='production')return limits.stagingDailyAttempts
@@ -216,6 +217,14 @@ export default {
       return json({active:deployment(env,'ai')})
     const art=req.url==='https://ai.internal/internal/artwork' && req.method==='POST'
     const cloud=req.url==='https://ai.internal/internal/cloud-build' && req.method==='POST'
+    // Free, and needed even while generation is paused. Only the site can reach it.
+    if(req.url==='https://ai.internal/internal/screen'&&req.method==='POST'){
+      const screenKey=env.OPENAI_API_KEY?.trim(),input:unknown=await req.json().catch(()=>null)
+      if(!screenInput(input))return failure(400,'Invalid content check.')
+      if(!screenKey)return failure(503,'Content check unavailable.')
+      try{return json({scores:await screen(input,screenKey)})}
+      catch(e){console.error('Jotcade content check failed.',(e as Error).message.slice(0,60));return failure(503,'Content check unavailable.')}
+    }
     if (!art && !cloud && (url.pathname !== '/api/preview' || url.search)) return failure(404, 'Unknown endpoint.')
     if (req.method !== 'GET' && req.method !== 'POST') return failure(405, 'Use GET or POST.')
     const key = env.OPENAI_API_KEY?.trim()

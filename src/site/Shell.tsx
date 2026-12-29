@@ -2,6 +2,7 @@ import {lazy,Suspense,type ReactNode} from 'react'
 import {ArrowRight} from 'lucide-react'
 import {commerceOpen,hosted} from '../deploymentTarget'
 import {Brand} from '../ui'
+import {LegalLinks} from '../legal/Links'
 import '../home.css'
 import './site.css'
 
@@ -31,7 +32,7 @@ export function Shell({current,children}:{current?:Section;children:ReactNode}){
     <main id="main-content" tabIndex={-1}>{children}</main>
     <footer className="home-footer">
       <Brand/>
-      <div><a href="/">Create a game <ArrowRight aria-hidden/></a><a href="/explore">Explore games</a></div>
+      <div><a href="/">Create a game <ArrowRight aria-hidden/></a><a href="/explore">Explore games</a><LegalLinks/></div>
     </footer>
   </div>
 }

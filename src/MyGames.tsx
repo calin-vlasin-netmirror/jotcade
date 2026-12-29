@@ -20,6 +20,7 @@ import { GameArt } from './GameArt'
 import { Rating } from './Rating'
 import { worldGame } from './catalog'
 import { formatOf } from './kits/names'
+import { reviewMessage } from './releaseReview'
 import './my-games.css'
 
 const endpoint = '/api/games/manage'
@@ -171,6 +172,7 @@ const ProjectInfo=memo(function ProjectInfo({game,selecting}:{game:ManagedProjec
       <h3 dir="auto">{game.title}</h3>
       <p>{playCount(game)}</p>
       {live&&pendingRelease(game)&&<p className="project-pending">New draft · Players see v{live.version}</p>}
+      {game.review&&<p className="project-pending">{reviewMessage(game.review)}</p>}
       {!selecting&&<div className="project-edit"><Pencil aria-hidden="true"/>Edit in Studio</div>}
     </div>
   </>

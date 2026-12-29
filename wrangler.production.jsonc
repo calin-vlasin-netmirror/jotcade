@@ -7,7 +7,7 @@
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "workers_dev": false,
   "limits": { "cpu_ms": 120000 },
-  "triggers": { "crons": ["47 */6 * * *"] },
+  "triggers": { "crons": ["47 * * * *"] },
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "preview_urls": false,
   "routes": [],
@@ -19,6 +19,8 @@
     "AI_USER_DAILY_MICROS": "2500000",
     "CREATOR_ACCESS": "invite",
     "STUDIO_COINS": "on",
+    "MODERATION": "on",
+    "MINIMUM_AGE": "16",
     "PRODUCTION_EMAIL_FROM": "accounts@notify.jotcade.com"
   },
   "send_email": [

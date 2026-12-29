@@ -49,6 +49,8 @@ const binding=(req:Request)=>sha(req.headers.get('Cookie')?.match(/(?:^|;\s*)__H
 function redirect(path:string,state?:string,session?:string|null){
   const headers=new Headers({Location:path})
   headers.append('Set-Cookie',cookie(state??'',state?600:0))
+  // The date of birth is needed once, on the way back.
+  if(!state)headers.append('Set-Cookie','__Host-jotcade-born=; Secure; Path=/; SameSite=Lax; Max-Age=0')
   if(session)headers.append('Set-Cookie',session)
   return new Response(null,{status:303,headers})
 }
@@ -94,10 +96,16 @@ export async function finishGoogle(req:Request,env:Providers,studio:(path:string
     })
     if(payload.nonce!==flow.nonce || payload.email_verified!==true ||
       (payload.azp!==undefined && payload.azp!==env.GOOGLE_CLIENT_ID))return error('error')
+    const cookies=req.headers.get('Cookie')
     const auth=await studio('/internal/google',{subject:payload.sub,email:payload.email,
       creator:flow.creator===true,link:flow.linking===true,
-      invite:req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-jotcade-invite=([\w-]{1,40})(?:;|$)/)?.[1]})
-    if(auth.status===403&&(await auth.clone().json() as {invite?:boolean}).invite)return error('invite')
+      invite:cookies?.match(/(?:^|;\s*)__Host-jotcade-invite=([\w-]{1,40})(?:;|$)/)?.[1],
+      born:cookies?.match(/(?:^|;\s*)__Host-jotcade-born=([\d-]{10})(?:;|$)/)?.[1],young:/(?:^|;\s*)__Host-jotcade-young=1(?:;|$)/.test(cookies??'')})
+    if(!auth.ok&&auth.status!==409){
+      const refusal=await auth.clone().json() as {invite?:boolean;age?:number}
+      if(refusal.invite)return error('invite')
+      if(refusal.age)return redirect('/dashboard?auth='+(auth.status===403?'young':'age'),undefined,auth.headers.get('Set-Cookie'))
+    }
     if(!auth.ok)return error(auth.status===409?'conflict':auth.status===403?'denied':'error')
     return redirect(safeReturn(String(flow.destination),flow.creator===true),undefined,auth.headers.get('Set-Cookie'))
   }catch{return error('error')}

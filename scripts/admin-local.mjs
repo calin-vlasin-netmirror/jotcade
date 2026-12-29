@@ -27,6 +27,12 @@ let unexpected = 0
 let upstreamFailure = false
 let phase = 'local HTTPS setup'
 const fakeProvider = async request => {
+  // The free content check. The marker word stands for something it notices.
+  if (request.url === 'https://api.openai.com/v1/moderations' && request.method === 'POST' &&
+      request.headers.get('Authorization') === 'Bearer ' + fakeKey) {
+    const { input } = await request.json()
+    return Response.json({ results: input.map(text => ({ category_scores: { sexual: String(text).includes('REDTEXT') ? 0.92 : 0.01 } })) })
+  }
   if (request.url !== 'https://api.openai.com/v1/responses' || request.method !== 'POST' ||
       request.headers.get('Authorization') !== 'Bearer ' + fakeKey) {
     unexpected++
@@ -77,6 +83,7 @@ try {
       STAGING_LOGIN: secret(httpUser + ':' + httpPassword),
       ADMIN_BOOTSTRAP: secret(code),
       ADMIN_MFA_KEY: encryptionKey,
+      MODERATION: 'on',
       ...(process.argv.includes('--coins') ? { STUDIO_COINS: 'on' } : {}),
     },
     assets: {
@@ -153,7 +160,9 @@ try {
   const privateTitle = 'Unpublished revision'
   await accepted(post(member, path, { draft: { ...draft, title: privateTitle }, version: 1 }))
   const listed = async () => (await accepted(get(anonymous, '/api/explore'))).games.some(item => item.title === draft.title)
-  assert(await listed())
+  assert.equal(released.live.visibility, 'unlisted')
+  assert.equal(released.review.state, 'listing')
+  assert(!await listed())
 
   phase = 'owner enrollment and initial MFA'
   const button = (root, name) => root.getByRole('button', { name, exact: true })
@@ -224,6 +233,18 @@ try {
     await button(dialog, 'Confirm').click()
     await dialog.waitFor({ state: 'hidden' })
   }
+  phase = 'alert address'
+  assert.equal((await readAdmin()).alerts.email, null)
+  await field(page, 'Address for alerts').fill('ops@example.invalid')
+  await button(page, 'Save and send a test').click()
+  await confirm('Hear about problems')
+  await button(page, 'Turn off').waitFor()
+  await fits()
+  if (process.argv.includes('--screenshots')) await page.screenshot({path:'.tmp/admin-alerts.png'})
+  assert.equal((await readAdmin()).alerts.email, 'ops@example.invalid')
+  await button(page, 'Turn off').click()
+  await confirm('Test address only')
+  assert.equal((await readAdmin()).alerts.email, null)
   phase = 'invitations'
   await nav('Users')
   const invitations = page.locator('.admin-invites')
@@ -243,6 +264,46 @@ try {
   await button(invitations,'Cancel').click()
   await confirm('No longer needed')
   assert.deepEqual((await readAdmin()).invites,[])
+
+  phase = 'approve a game for Explore and decline one the check noticed'
+  const flaggedDraft = { ...draft, title: 'Second try', description: 'A REDTEXT line' }
+  const { game: second2 } = await accepted(post(member, '/api/games', { draft: flaggedDraft }))
+  const { game: heldGame } = await accepted(post(member, '/api/games/' + second2.id + '/publish', { visibility: 'unlisted', version: 1 }))
+  assert.equal(heldGame.live, null)
+  await button(page,'Refresh dashboard').click()
+  await page.getByText('Dashboard updated.',{exact:true}).waitFor()
+  await nav('Approvals')
+  const waitingGame = page.getByRole('article').filter({hasText:draft.title})
+  const noticed = page.getByRole('article').filter({hasText:'Second try'})
+  await noticed.getByText('A REDTEXT line').waitFor()
+  await fits()
+  if (process.argv.includes('--screenshots')) await page.screenshot({path:'.tmp/admin-approvals.png'})
+  await button(noticed,'Play game').click()
+  await page.locator('.admin-preview canvas, .admin-preview button').first().waitFor()
+  if (process.argv.includes('--screenshots')) await page.screenshot({path:'.tmp/admin-held-game.png'})
+  await page.locator('.admin-preview').getByRole('button',{name:'Back',exact:true}).first().click()
+  await heading('Waiting for you').waitFor()
+  await page.setViewportSize({width:360,height:780})
+  await fits()
+  if (process.argv.includes('--screenshots')) await page.screenshot({path:'.tmp/admin-approvals-phone.png'})
+  await button(noticed,'Decline').click()
+  await confirm('Remove the adult line')
+  await noticed.waitFor({state:'detached'})
+  await button(waitingGame,'Approve').click()
+  await confirm('Fine for everyone')
+  await page.getByText('Nothing is waiting.').waitFor()
+  assert(await listed())
+  // The link from before the approval still opens the game.
+  const approvedSlug = (await accepted(get(anonymous, play))).game.slug
+  const memberPage = await member.newPage()
+  await memberPage.goto('/my-games')
+  await memberPage.getByText('Reason: Remove the adult line').waitFor()
+  if (process.argv.includes('--screenshots')) await memberPage.screenshot({path:'.tmp/my-games-declined.png'})
+  await memberPage.close()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await accepted(post(member, '/api/games/manage', { action:'trash', targets:(await accepted(get(member,'/api/games/manage'))).games.filter(g=>g.id===second2.id).map(({id,token})=>({id,token})) }))
+  await button(page,'Refresh dashboard').click()
+  await page.getByText('Dashboard updated.',{exact:true}).waitFor()
   await nav('Overview')
 
   phase = 'budget changes, phone pause and tablet resume'
@@ -339,7 +400,7 @@ try {
   assert.equal(calls,0)
   phase = 'moderator sales hold and independent release'
   const salesReport = 'The description does not match the public version.'
-  await accepted(post(anonymous,'/api/reviews/'+released.live.path.slice(6)+'/issue',{
+  await accepted(post(anonymous,'/api/reviews/'+approvedSlug+'/issue',{
     requestId:randomUUID(),topic:'fraud',text:salesReport,release:released.live.number,
   }))
   const pendingReport=(await readAdmin()).issues[0]

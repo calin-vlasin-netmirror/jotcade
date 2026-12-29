@@ -10,6 +10,7 @@ import { policy, reserve, settle } from './usage'
 import { userLimit } from './admin'
 import { liveCondition } from './releases'
 import {isSingleImage,validPack,type ArtPack} from '../../src/artPack'
+import {markAi} from './aiMark'
 
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const fail=(error:string,status:number)=>Response.json({error},{status})
@@ -227,12 +228,15 @@ const contestArt=(db:SqlStorage,id:string)=>db.exec(`SELECT 1 FROM campaign_art 
   WHERE a.asset=? AND ${contestOpen} LIMIT 1`,id).toArray().length>0
 export function fetchArtwork(db:SqlStorage,username:string|null,id:string,bucket?:R2Bucket):Response|Promise<Response> {
   if (!uuid.test(id)) return missing()
-  const row=db.exec<{owner:string;remote:number;slot:string}>(`SELECT owner,remote,slot FROM art_assets WHERE id=?
+  const row=db.exec<{owner:string;remote:number;slot:string;imported:number}>(`SELECT owner,remote,slot,prompt LIKE 'Imported %' imported FROM art_assets WHERE id=?
     AND NOT EXISTS(SELECT 1 FROM lab_art_license l WHERE l.asset=art_assets.id AND l.ended=1)`,id).toArray()[0]
   if (!row) return missing()
   // Resolve the currently playable version on every read. A draft change never
   // publishes its bytes. Unpublish, trash, block or rollback revoke access immediately.
-  const owner=row.owner===username && !userLimit(db,username).suspended
+  const owner=row.owner===username && !userLimit(db,username).suspended ||
+    // The site owner reviews a version before it is live.
+    !!username && db.exec(`SELECT 1 FROM owner_account o JOIN release_requests q ON q.declined IS NULL
+      JOIN art_refs a ON a.project=q.project AND a.version=q.version WHERE o.username=? AND a.asset=? LIMIT 1`,username,id).toArray().length>0
   if (!owner && !db.exec(`SELECT 1 FROM art_refs a JOIN projects p ON p.id=a.project AND p.live_version=a.version
     JOIN game_releases g ON ${liveCondition}
     WHERE a.asset=? AND p.owner=? AND p.slug IS NOT NULL AND p.visibility IN ('public','unlisted')
@@ -241,12 +245,23 @@ export function fetchArtwork(db:SqlStorage,username:string|null,id:string,bucket
     LIMIT 1`,id,row.owner).toArray().length && !contestArt(db,id)) return missing()
   const model=isModelSlot(row.slot)
   const headers={'Content-Type':mimeType(model),'Cross-Origin-Resource-Policy':'same-origin','Cache-Control':'private, no-store'}
+  // Every picture that a model made leaves with the mark, also in an export.
+  const marked=(bytes:ArrayBuffer)=>model||row.imported?bytes:markAi(bytes)
   if (row.remote) {
     if (!bucket) return missing()
-    return bucket.get(key(id,model)).then(async item=>item ? new Response(await item.arrayBuffer(),{headers}) : missing())
+    return bucket.get(key(id,model)).then(async item=>item ? new Response(marked(await item.arrayBuffer()),{headers}) : missing())
   }
   const parts=db.exec<{bytes:ArrayBuffer}>('SELECT bytes FROM art_chunks WHERE asset=? ORDER BY part',id).toArray()
-  return parts.length ? new Response(new Blob(parts.map(p=>p.bytes)),{headers}) : missing()
+  return parts.length ? new Response(marked(new Uint8Array(Buffer.concat(parts.map(p=>Buffer.from(p.bytes)))).buffer),{headers}) : missing()
+}
+
+/** Server only. The caller decides who may see it. */
+export async function readArtwork(db:SqlStorage,id:string,bucket?:R2Bucket):Promise<ArrayBuffer|null>{
+  const row=db.exec<{remote:number;slot:string}>('SELECT remote,slot FROM art_assets WHERE id=?',id).toArray()[0]
+  if(!row)return null
+  if(row.remote)return (await bucket?.get(key(id,isModelSlot(row.slot))))?.arrayBuffer()??null
+  const parts=db.exec<{bytes:ArrayBuffer}>('SELECT bytes FROM art_chunks WHERE asset=? ORDER BY part',id).toArray()
+  return parts.length?new Blob(parts.map(p=>p.bytes)).arrayBuffer():null
 }
 
 export async function cleanupArtwork(db:SqlStorage,bucket:R2Bucket) {

@@ -1,0 +1,28 @@
+# Email alerts
+
+The schedule runs every hour (`17 * * * *` on staging, `47 * * * *` in production). The dependency check and the nightly copy keep their six-hour rhythm. `server/staging/alerts.ts` collects what needs a person and mails it to one address.
+
+**Address:** Super Admin → Overview → Email alerts. Until one is saved, the owner's own verified address is used. Saving sends a test. **Turn off** stops all of them. The audit log records on or off, never the address.
+
+Each problem is mailed at most once a day until it ends. A new problem is mailed at the next run without repeating the others.
+
+| Alert | When |
+|---|---|
+| Failed check | The database, the AI Worker or the site files did not answer the six-hour check |
+| Database down | The database does not answer the hourly run. The mail goes to the last known address, at most every six hours |
+| Failed requests | 5 or more requests ended in a server error within two hours |
+| AI failures | 4 or more AI requests, and at least 40%, failed in three hours |
+| Open AI charges | A request has no final cost after an hour |
+| AI budget | 80% and 100% of the daily or monthly budget |
+| Refunds | A refund is still pending after an hour |
+| Copy of the data | No copy, a copy older than 31 hours, or a failed restore rehearsal. Staging stays silent until its second bucket exists |
+| Waiting games | A game waits for approval |
+| Reports | A safety or fraud report is open |
+
+Payments that arrive at Stripe but not here need Stripe's own list to notice. That comparison belongs to the real payments package.
+
+Failed requests are stored for seven days as a page type, an error type and a count. Names, addresses, ids and game names are cut out before anything is stored. The list is on the same page.
+
+**Creators** with a verified address get an email when their game is approved or declined, with the reason. Text typed by a person is always escaped.
+
+Tests: `server/staging/alerts.test.ts`, and `scripts/admin-local.mjs` for the page.

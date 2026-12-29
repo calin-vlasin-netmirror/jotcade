@@ -62,6 +62,36 @@ export function releaseRisk(draft:Draft,notes:string){
   }
   for(const line of lines)if(line){const reason=publicRisk(line);if(reason)return reason}
 }
+const hidden=new Set(['prompt','memory','artwork','id'])
+/** Every line of a release that a player could read, for the automatic check. */
+export function publicStrings(...parts:unknown[]):string[]{
+  const lines=new Set<string>()
+  const add=(text:string)=>{
+    for(const line of text.split('\n')){
+      const value=line.normalize('NFKC').replace(/\p{Cf}/gu,'').replace(/\s+/g,' ').trim()
+      // Encoded pictures and sounds are long and have no spaces.
+      if(/\p{L}{3}/u.test(value)&&(value.length<=160||value.includes(' ')))lines.add(value)
+    }
+  }
+  const script=(source:string)=>{
+    const found:string[]=[]
+    try{
+      for(const token of tokenizer(source,{ecmaVersion:2022})){
+        const {value}=token as Token&{value:unknown}
+        if((token.type===tokTypes.string||token.type===tokTypes.template)&&typeof value==='string')found.push(value)
+      }
+      // Older rule files are plain sentences without quotes.
+      found.length?found.forEach(add):add(source)
+    }catch{add(source)}
+  }
+  const walk=(value:unknown,key='')=>{
+    if(typeof value==='string')(key==='source'?script:add)(value)
+    else if(Array.isArray(value))value.forEach(v=>walk(v))
+    else if(value&&typeof value==='object')for(const [k,v] of Object.entries(value))if(!hidden.has(k))walk(v,k)
+  }
+  parts.forEach(part=>walk(part))
+  return [...lines]
+}
 export function initSignals(db:SqlStorage){
   db.exec('CREATE TABLE IF NOT EXISTS replay_signal (signature TEXT PRIMARY KEY, expires INTEGER, repeats INTEGER)')
   db.exec('CREATE INDEX IF NOT EXISTS replay_expiry ON replay_signal(expires)')

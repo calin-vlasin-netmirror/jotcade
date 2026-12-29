@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight, ClipboardList, Cpu, ExternalLink, Gamepad2, House, KeyRound, LockKeyhole,
-  Flag, Menu, Pause, Play, RefreshCw, Search, Star, Users, Wallet,
+  Flag, Menu, Pause, Play, RefreshCw, Search, ShieldCheck, Star, Users, Wallet,
 } from 'lucide-react'
 import type { AdminAction, AdminData, AdminReview, CoinReport, Policy, ReviewDecision, UsagePeriod } from './admin-types'
 import { Brand, Modal } from './ui'
@@ -9,12 +9,14 @@ import {issueTopics} from './reviewTypes'
 import { dailyAttempts, platformName } from './deploymentTarget'
 import { api } from './projects'
 import { AdminFinance } from './AdminFinance'
+import { AdminReleases } from './AdminReleases'
+import { AdminAlerts } from './AdminAlerts'
 import { coinMicros, coins } from './coins'
 import { modelName, tierInfo, tiers } from './modelTiers'
 import './admin.css'
 
 const navigation = [
-  ['Overview', House], ['AI & Usage', Cpu], ['Finance', Wallet], ['Users', Users], ['Games', Gamepad2], ['Reports', Flag], ['Audit log', ClipboardList],
+  ['Overview', House], ['AI & Usage', Cpu], ['Finance', Wallet], ['Users', Users], ['Games', Gamepad2], ['Approvals', ShieldCheck], ['Reports', Flag], ['Audit log', ClipboardList],
 ] as const
 type Page = typeof navigation[number][0]
 const guidance:Record<Page,string> = {
@@ -23,6 +25,7 @@ const guidance:Record<Page,string> = {
   Finance:'Review Studio sales, sponsorships and estimated AI costs in USD. Reporting periods use UTC.',
   Users:'Find a creator or player and review their access before changing an account.',
   Games:'Find a project by title or creator. Review its visibility before changing who can play it.',
+  Approvals:'Play each game before it joins Explore. Approve it, or tell the creator what to change.',
   Reports:'Check flagged reviews and game issues. Review the context before taking action.',
   'Audit log':'Trace administrative changes and the reasons recorded for them.',
 }
@@ -452,7 +455,7 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
   }
   const reports = data.reviews.filter(r=>r.reports>0).length + data.issues.length + (data.commentFlags?.length??0) + (data.contestFlags?.length??0)
   const nav = <nav className="admin-nav" aria-label="Super Admin">
-    {navigation.map(([title, Icon]) => <button key={title} aria-current={page === title ? 'page' : undefined}
+    {navigation.filter(([title]) => title !== 'Approvals' || data.releases?.active).map(([title, Icon]) => <button key={title} aria-current={page === title ? 'page' : undefined}
       onClick={() => {
         setPage(title)
         setDrawer(false)
@@ -460,7 +463,8 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
         setNotice('')
         window.scrollTo(0,0)
       }}><Icon/>{title}{title==='Reports' && reports>0 &&
-        <span className="admin-queue" aria-hidden="true">{reports>99?'99+':reports}</span>}</button>)}
+        <span className="admin-queue" aria-hidden="true">{reports>99?'99+':reports}</span>}{title==='Approvals' && !!data.releases?.waiting.length &&
+        <span className="admin-queue" aria-hidden="true">{data.releases.waiting.length}</span>}</button>)}
   </nav>
   const toggle = policy.paused ? 'Resume generation' : 'Pause generation'
   const pause = <button aria-label={toggle} className="outline admin-toggle" disabled={busy} onClick={() => ask({
@@ -527,6 +531,8 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
           {data.signals.safety>0&&<button className="admin-link" onClick={()=>setPage('Reports')}>Review {data.signals.safety} open safety or fraud reports</button>}
           {data.signals.patterns>0&&<p className="admin-alert">{data.signals.patterns} groups of five or more matching replays in the past hour. Check unusual activity before issuing prizes. Identical runs can be legitimate.</p>}
         </section>}
+        {data.alerts&&<AdminAlerts key={data.alerts.email??''} data={data} date={date} save={email=>ask({title:email?'Send alerts to this address?':'Turn alerts off?',
+          detail:email?email+' gets a test email now.':'Nobody will be told when something breaks.',body:{action:'alertAddress',email}})}/>}
         <div className="admin-row"><div className="admin-inline"><h2>Game generation</h2>{state}</div>
           <button className="admin-link" onClick={() => setPage('AI & Usage')}>{provider.unlimited ? 'View usage' : 'Manage limits'} <ArrowUpRight/></button>
         </div>
@@ -591,6 +597,7 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
       {page === 'Overview' || page === 'AI & Usage' ? <Usage data={data} ask={ask}/> :
         page === 'Finance' ? <AdminFinance lock={lock} revision={data.updated}/> :
         page === 'Reports' ? <Reports data={data} ask={ask}/> :
+        page === 'Approvals' ? <AdminReleases data={data} ask={ask} date={date}/> :
         <Inventory key={page} page={page} data={data} ask={ask}/>}
       {page !== 'Finance' && <p className="admin-help">Last updated {date(data.updated)}</p>}
       {page === 'AI & Usage' && !provider.unlimited && <div className="admin-bottom">{actions}</div>}

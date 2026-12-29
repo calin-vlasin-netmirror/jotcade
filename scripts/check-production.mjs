@@ -27,7 +27,7 @@ assert.deepEqual(site.services,[{binding:'GENERATOR',service:ai.name}])
 assert.deepEqual(site.r2_buckets,[{binding:'ART_BUCKET',bucket_name:'jotcade-art-production'},{binding:'BACKUP_BUCKET',bucket_name:'jotcade-backup-production'}])
 assert.deepEqual(site.assets,{directory:'./.tmp/dist-production',binding:'ASSETS',run_worker_first:true,html_handling:'none'})
 assert.deepEqual(site.vars,{JOTCADE_ENV:'production',AI_DAILY_MICROS:'10000000',AI_MONTHLY_MICROS:'40000000',AI_USER_DAILY_MICROS:'2500000',
-  CREATOR_ACCESS:'invite',STUDIO_COINS:'on',PRODUCTION_EMAIL_FROM:'accounts@notify.jotcade.com'})
+  CREATOR_ACCESS:'invite',STUDIO_COINS:'on',MODERATION:'on',MINIMUM_AGE:'16',PRODUCTION_EMAIL_FROM:'accounts@notify.jotcade.com'})
 assert.deepEqual(ai.vars,{JOTCADE_ENV:'production',AI_DAILY_REQUESTS:'1000',JOTCADE_PAUSED:'true'})
 assert.deepEqual(ai.assets,{directory:'./dist-qa',binding:'QA_ASSETS',run_worker_first:true,html_handling:'none'})
 assert.deepEqual(ai.browser,{binding:'BROWSER'})
@@ -102,7 +102,7 @@ try {
     assert.equal((await visit('/explore',invalid)).status,503)
     assert.equal((await preview(invalid)).status,503)
   }
-  for(const invalid of [{AI_DAILY_MICROS:'0'},{AI_USER_DAILY_MICROS:'10000001'},{CREATOR_ACCESS:'everyone'},{STUDIO_COINS:'off'},{AI_MONTHLY_MICROS:'1e9'},{ART_BUCKET:undefined},{BACKUP_BUCKET:undefined}])
+  for(const invalid of [{AI_DAILY_MICROS:'0'},{AI_USER_DAILY_MICROS:'10000001'},{CREATOR_ACCESS:'everyone'},{STUDIO_COINS:'off'},{MODERATION:undefined},{MINIMUM_AGE:undefined},{MINIMUM_AGE:'0'},{MODERATION:'off'},{AI_MONTHLY_MICROS:'1e9'},{ART_BUCKET:undefined},{BACKUP_BUCKET:undefined}])
     assert.equal((await visit('/explore',invalid)).status,503)
   for(const invalid of [{AI_DAILY_REQUESTS:'1001'},{BROWSER:undefined},{AI_DAILY_REQUESTS:'1.5'},{JOTCADE_PAUSED:'false'}])
     assert.equal((await preview(invalid)).status,503)
@@ -138,4 +138,7 @@ if(withAssets&&!process.exitCode){
     assert(!/staging\.jotcade\.com|api\.stripe\.com|sk_(?:live|test)_/.test(js),'Staging or provider reference in '+file)
   }
   console.log('Hosted production assets verified at '+dir)
+  // Company details are public text, so the finished pages are the place to look.
+  const {missingDetails}=await import('data:text/javascript,'+encodeURIComponent((await import('esbuild')).transformSync(readFileSync('src/legal/company.ts','utf8'),{loader:'ts'}).code))
+  if(missingDetails().length)console.log('NOT READY TO LAUNCH. src/legal/company.ts still needs: '+missingDetails().join(', '))
 }

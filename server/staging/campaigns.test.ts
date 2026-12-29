@@ -85,7 +85,7 @@ function fixture(){
     return {ticket,result}
   }
   const join=(slug:string,ticket:string,more:object={},visitor?:string)=>
-    send('c/'+slug,{action:'join',ticket,name:'Ana',email:'ana@example.com',rules:true,marketing:true,...more},'',visitor)
+    send('c/'+slug,{action:'join',ticket,name:'Ana',email:'ana@example.com',rules:true,age:true,marketing:true,...more},'',visitor)
   return {send,signIn,json,settings,create,open,play,join}
 }
 
@@ -218,7 +218,7 @@ test('the entry form follows the organiser settings and players can remove thems
     expect((await r.json() as {error:string}).error).toMatch(message)
   }
   await refuse({age:true,rules:false},/rules/)
-  await refuse({},/age/)
+  await refuse({age:false},/age/)
   await refuse({age:true,email:''},/email/)
   await refuse({age:true,email:'nope'},/email/)
   await refuse({age:true,name:'x'},/name/)

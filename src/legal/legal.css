@@ -1,0 +1,9 @@
+.legal { max-width:46rem }
+.legal section { margin-top:2rem }
+.legal h2 { margin:0 0 .6rem }
+.legal :is(section p,li) { color:#d1d2dc; line-height:1.6; margin:.5rem 0; text-wrap:pretty }
+.legal ul { margin:.4rem 0; padding-left:1.2rem }
+.legal .site-note { margin-top:2.4rem }
+.legal .site-note a { color:var(--lime) }
+.legal-draft { display:flex; gap:.7rem; align-items:flex-start; background:#352a14; color:#ffe2a8; border-radius:12px; padding:.85em 1em; line-height:1.45 }
+.legal-draft svg { flex:none; width:1.25em; height:1.25em; margin-top:.1em }

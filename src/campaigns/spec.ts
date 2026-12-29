@@ -124,7 +124,8 @@ export function cleanSettings(value:unknown,now:number,draft:boolean):ContestSet
     rules:need(text(o.rules,max.rules,'Rules',true),40,'Rules'),contact,privacy:link(o.privacy,'Privacy policy'),accent,opens,closes,
     email:o.email==='required'?'required':o.email==='optional'?'optional':o.email==='none'?'none':fail('Choose whether to ask for an email address.'),
     marketing:o.email==='none'?'':text(o.marketing,max.marketing,'News choice'),
-    age:o.age===18?18:o.age===16?16:o.age===0?0:fail('Choose an age requirement.'),
+    // An email address is personal data, so players confirm they are old enough to give it.
+    age:o.age===18?18:o.age===16?16:o.age===0?(draft&&(o.email==='optional'||o.email==='required')?16:0):fail('Choose an age requirement.'),
     buttonLabel,buttonUrl,board:o.board,winners:o.winners,
   }
 }
@@ -149,5 +150,5 @@ export function liveChange(before:ContestSettings,after:ContestSettings){
 export function startingSettings(now:number,language:ContestLanguage='en'):ContestSettings{
   const opens=Math.ceil(now/3600000)*3600000
   return {name:'',organiser:'',language,intro:'',prize:'',rules:'',contact:'',privacy:'',accent:'#c1fb55',opens,closes:opens+14*86400000,
-    email:'optional',marketing:'',age:0,buttonLabel:'',buttonUrl:'',board:true,winners:1}
+    email:'optional',marketing:'',age:16,buttonLabel:'',buttonUrl:'',board:true,winners:1}
 }

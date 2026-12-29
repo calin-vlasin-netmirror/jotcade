@@ -30,6 +30,8 @@ export type TradeHold = {id:string;owner:string;title:string;held:number;release
 export type ReviewDecision = 'hide' | 'restore' | 'dismiss'
 export type Entry = {time:number; actor:string; action:string; target:string; reason:string; before:string; after:string}
 export type AdminData = {
+  alerts?:{email:string|null;incidents:{place:string;error:string;hits:number;last:number}[]}
+  releases?:{active:boolean;approval:'all'|'flagged';waiting:import('./releaseReview').ReviewRequest[]}
   invites?:{id:string;note:string;created:number;expires:number;username:string|null;used:number|null}[]
   /** Shown once, right after it was created. */
   inviteCode?:string
@@ -47,6 +49,9 @@ export type AdminData = {
 export type AdminAction = {reason:string} & (
   {action:'invite'; note:string} |
   {action:'cancelInvite'; id:string} |
+  {action:'alertAddress'; email:string} |
+  {action:'approval'; approval:'all'|'flagged'} |
+  {action:'releaseDecision'; id:string; version:number; approve:boolean} |
   {action:'commentDecision'; id:string; hide:boolean} |
   {action:'contestDecision'; id:string; hide:boolean} |
   {action:'pause'; paused:boolean} |

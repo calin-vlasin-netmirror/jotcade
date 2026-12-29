@@ -29,6 +29,9 @@ export type Release = ReleaseIdentity & {
 export type Project = Revision & {
   verifiedVersion?:number
   reviewPending?:boolean
+  review?:import('./releaseReview').ReleaseReview
+  /** Explore needs a person's approval for this game. */
+  joinsAfterReview?:boolean
   id: string
   rating?: import('./reviewTypes').RatingSummary
   live: null | {

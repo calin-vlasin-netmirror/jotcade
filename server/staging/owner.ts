@@ -3,6 +3,7 @@ import { Secret, TOTP } from 'otpauth'
 import type { SqlStorage } from '@cloudflare/workers-types'
 import {audit,dashboard} from './admin'
 import {prepareRefund} from './connectRefunds'
+import type {Mail} from './email'
 
 export type AdminEnv = {ADMIN_BOOTSTRAP?:string; ADMIN_MFA_KEY?:string}
 type Owner = { username:string; sealed:string; counter:number }
@@ -49,7 +50,7 @@ export function invitation(env:AdminEnv,input:unknown,now:number) {
 
 export function ownerAccess(db:SqlStorage, env:AdminEnv, path:string, method:string, body:Record<string,unknown>,
   username:string|null, session:string, now:number, limited:()=>boolean,
-  validPassword:(password:unknown)=>boolean, renew:()=>{response:Response;hash:string}) {
+  validPassword:(password:unknown)=>boolean, renew:()=>{response:Response;hash:string},queue?:(mail:Mail)=>void) {
   const deny=(status=403,error='Verify your administrator identity.')=>Response.json({error},{status})
   const owner=db.exec<Owner>('SELECT username,sealed,counter FROM owner_account WHERE id=1').toArray()[0]
   const same=!!username && owner?.username===username
@@ -70,7 +71,7 @@ export function ownerAccess(db:SqlStorage, env:AdminEnv, path:string, method:str
   }
   if(path==='/api/admin'){
     if(!grant)return deny()
-    return dashboard(db,username,now,method==='POST'?body:undefined)
+    return dashboard(db,username,now,method==='POST'?body:undefined,queue)
   }
   if(method!=='POST'||(owner&&!same))return deny()
   if(limited())return deny(429,'Too many verification attempts. Please wait five minutes.')

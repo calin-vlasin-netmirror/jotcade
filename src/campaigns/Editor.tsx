@@ -151,13 +151,14 @@ export function Editor({contest,usage,sources,update}:{contest?:Contest;usage:Us
         </section>
         <section className="site-panel form"><h2>3. Entries</h2>
           <fieldset><legend>Email address</legend><div className="segments">{([['required','Required'],['optional','Optional'],['none','Do not ask']] as const).map(([id,name])=>
-            <label key={id}><input type="radio" name="email" checked={s.email===id} onChange={()=>set({email:id})}/>{name}</label>)}</div>
+            <label key={id}><input type="radio" name="email" checked={s.email===id} onChange={()=>set({email:id,...(id!=='none'&&s.age===0?{age:16}:{})})}/>{name}</label>)}</div>
             <small>{s.email==='none'?'You will only have names, so plan how winners claim the prize.':'Asked after the first round, together with the name for the leaderboard.'}</small></fieldset>
           {s.email!=='none'&&<label className="field"><span className="form-label">Extra choice for news (optional)</span>
             <input value={s.marketing} maxLength={contestLimits.marketing} placeholder="Send me offers by email" onChange={e=>set({marketing:e.target.value})}/>
             <small>Never ticked in advance and never needed to take part. Write only to people who agreed.</small></label>}
           <fieldset><legend>Age confirmation</legend><div className="segments">{([[0,'None'],[16,'16+'],[18,'18+']] as const).map(([id,name])=>
-            <label key={id}><input type="radio" name="age" checked={s.age===id} onChange={()=>set({age:id})}/>{name}</label>)}</div></fieldset>
+            <label key={id}><input type="radio" name="age" checked={s.age===id} disabled={id===0&&s.email!=='none'} onChange={()=>set({age:id})}/>{name}</label>)}</div>
+            {s.email!=='none'&&<small>Players who give an email address confirm that they are at least 16.</small>}</fieldset>
           <label className="form-check"><input type="checkbox" checked={s.board} onChange={e=>set({board:e.target.checked})}/><span>Show the ten best scores on the contest page</span></label>
         </section>
         <section className="site-panel form"><h2>4. Rules</h2>

@@ -145,10 +145,20 @@ export function GameIntro({ game, mode, reviews, deferLinks }: {
       {game.premiumEdition ? 'Premium edition · v'+game.premiumEdition+' by @'+game.creator :
         game.preview ? 'Private preview' : game.creator ? 'by @' + game.creator : 'by Jotcade'}
       {game.release && !game.preview && ' · Release ' + game.release.number}
+      {game.creator && !game.preview && <MadeWithAi game={game}/>}
     </span>
     {!game.preview&&game.origin&&<a className="dc-settings" href={'/play/'+game.origin.slug}>Remixed from @{game.origin.owner} · v{game.origin.release}</a>}
     {!deferLinks&&<GameLinks game={game}/>}
   </div>
+}
+
+// Games from a ready-made format have no AI in them until their rules change.
+function MadeWithAi({game}:{game:Game}){
+  const project=worldGame(game.config)?game.config.creative:undefined
+  const format=!game.artwork&&!!project?.scripts[0]?.source.startsWith('// @jotcade-kit ')
+  const [ai,set]=useState(!format)
+  useEffect(()=>{if(format)void import('./kits').then(kits=>set(!kits.readKit(project))).catch(()=>set(true))},[format,project])
+  return ai?<> · Made with AI</>:null
 }
 
 export function GameLinks({game}:{game:Game}){

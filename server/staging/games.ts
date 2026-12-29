@@ -9,7 +9,8 @@ import { dedicatedEngine } from '../../src/director/engines'
 import { isRunnerConfig } from '../../src/game/engine'
 import { isWorldSpec, checkWorld } from '../../src/game2d/rules'
 import { checkCourse } from '../../src/game/validator'
-import { initReleases, liveCondition, recordRelease, releaseHistory } from './releases'
+import { askForReview, creatorReview, dropRequest, initReleases, liveCondition, nextAddress, openRelease, recordRelease, releaseHistory, wasDeclined } from './releases'
+import type { Gate, ReleasePolicy } from './moderation'
 import { initReviews, summaryFor } from './reviews'
 import { checkChatSave, initChat, moveChat, prepareChat, recordDraftTurn, validChat } from './chat'
 import {initDirector,directorStore} from './directorStore'
@@ -116,7 +117,7 @@ function privateProject(sql: SqlStorage, row: Row): Project {
       number: row.number, compatibility: row.compatibility }
     : null
   return { ...JSON.parse(row.contents) as Revision, id: row.id, plays: row.plays, live,
-    verifiedVersion:row.verified_version??undefined, reviewPending:row.review_pending?true:undefined,
+    verifiedVersion:row.verified_version??undefined, reviewPending:row.review_pending?true:undefined, review:creatorReview(sql,row.id),
     ...(live && row.rating_game ? {rating: summaryFor(sql, row.rating_game)} : {}) }
 }
 
@@ -157,7 +158,10 @@ function playerGame(sql: SqlStorage, row: Playable, ratings: boolean) {
 }
 
 function playable(sql: SqlStorage, slug: string, ratings = false) {
-  const row = sql.exec<Playable>(releaseQuery + ' WHERE p.slug=?', slug).toArray()[0]
+  const row = sql.exec<Playable>(releaseQuery + ' WHERE p.slug=?', slug).toArray()[0] ??
+    // A link shared before the game joined Explore.
+    (slug.startsWith('u/') ? sql.exec<Playable>(releaseQuery + ` JOIN moved_links m ON m.project=p.id
+      WHERE m.old=? AND p.visibility='public'`, slug).toArray()[0] : undefined)
   return row ? playerGame(sql,row,ratings) : null
 }
 
@@ -207,12 +211,6 @@ export function editSnapshot(sql: SqlStorage, owner: string, projectId: string, 
   const draft = parseDraft(JSON.parse(row.contents))
   if (!draft) return failure(422, 'This draft cannot be edited with AI. Try restoring an earlier version.')
   return { config: draft.config, art: draft.art ?? null }
-}
-
-function slugFromTitle(title: string) {
-  const name = title.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-')
-    .slice(0, 47).replace(/^-+|-+$/g, '')
-  return (name || 'runner') + '-' + crypto.randomUUID().replaceAll('-', '').slice(0, 16)
 }
 
 function saveRevision(sql: SqlStorage, id: string, revision: Revision) {
@@ -369,6 +367,7 @@ function manage(db:SqlStorage,owner:string,method:string,body:unknown) {
       // Withdraw in the same transaction. A restore never exposes a former
       // public or unlisted release without an explicit publish.
       db.exec('UPDATE projects SET live_version=NULL,visibility=NULL,slug=NULL,published=NULL WHERE id=?',id)
+      dropRequest(db,id)
     }
     db.exec(`INSERT INTO project_lifecycle(project,archived_at,trashed_at,serial) VALUES(?,?,?,1)
       ON CONFLICT(project) DO UPDATE SET archived_at=excluded.archived_at,
@@ -389,7 +388,8 @@ export function marketFork(sql:SqlStorage,username:string){
     return id
   }
 }
-export function games(sql: SqlStorage, method: string, path: string, body: unknown, username: string | null,marketEnabled=false,newId?:string): Response {
+export function games(sql: SqlStorage, method: string, path: string, body: unknown, username: string | null,marketEnabled=false,newId?:string,
+  policy:ReleasePolicy={active:false,approval:'all'},gate?:Gate): Response {
   if (method !== 'GET' && method !== 'POST') return failure(405, 'Method not allowed.')
   const player = /^\/api\/play\/([a-z0-9-]{1,64}|u\/[a-f0-9]{32})$/.exec(path)
   if (player) return play(sql, player[1], method, body)
@@ -445,7 +445,9 @@ export function games(sql: SqlStorage, method: string, path: string, body: unkno
   }
   if (path==='/api/games/manage') return manage(sql,username,method,body)
   const read = (id: string) => sql.exec<Row>(ownerQuery + ' AND p.id=? AND l.trashed_at IS NULL', username, id).toArray()[0]
-  const result = (id: string) => Response.json({ game: privateProject(sql, read(id)) })
+  const own = (row: Row): Project => ({ ...privateProject(sql, row),
+    ...(policy.active && policy.approval === 'all' && row.visibility !== 'public' ? { joinsAfterReview: true } : {}) })
+  const result = (id: string) => Response.json({ game: own(read(id)) })
   const invalid = () => failure(400, 'Check the title, description and game settings.')
   if (path === '/api/games') {
     if (method === 'GET') {
@@ -486,7 +488,7 @@ export function games(sql: SqlStorage, method: string, path: string, body: unkno
   const project = privateProject(sql,row)
   if(action==='director')return directorStore(sql,id,project.version,method==='POST'?body:undefined)
   if(action==='development')return developmentStore(sql,id,project.version,method==='POST'?body:undefined)
-  if (method === 'GET' && !action) return Response.json({ game: project })
+  if (method === 'GET' && !action) return Response.json({ game: own(row) })
   if (method === 'GET' && action === 'releases') return Response.json({ releases: releaseHistory(sql, id) })
   if (method === 'GET' && action === 'history') {
     const verified = verifiedVersion(sql,id)
@@ -541,6 +543,7 @@ export function games(sql: SqlStorage, method: string, path: string, body: unkno
     if(body.development)developmentStore(sql,id,version,body.development)
   } else if (action === 'unpublish') {
     if(hasClub(sql,id,Date.now()))return clubHold()
+    dropRequest(sql,id)
     sql.exec('UPDATE projects SET live_version=NULL,visibility=NULL,slug=NULL,published=NULL WHERE id=?', id)
   } else {
     if (sql.exec('SELECT 1 FROM blocked_games WHERE project=?',id).toArray().length) {
@@ -562,6 +565,7 @@ export function games(sql: SqlStorage, method: string, path: string, body: unkno
       const unsafe=releaseRisk(target.snapshot,changelog)
       if(unsafe)return failure(422,unsafe)
       if(endedLicense(sql,id,target.version))return failure(409,'This release uses a refunded marketplace purchase.')
+      if(wasDeclined(sql,id,target.version,project.live.visibility))return failure(409,'This version was not approved. Choose another release.')
       if (!parseDraft(target.snapshot) || !playableDraft(target.snapshot.config)) {
         return failure(422, 'This release could not be validated. Your current game is still live.')
       }
@@ -589,23 +593,30 @@ export function games(sql: SqlStorage, method: string, path: string, body: unkno
         return failure(409, 'This link is no longer active. Reload your game.')
       }
     } else if (row.visibility === visibility && row.live_version === project.version) {
-      return Response.json({ game: project })
+      if (project.review && project.review.state !== 'declined') dropRequest(sql,id)
+      return result(id)
     } else if (!playableDraft(project.config)) {
       if(worldGame(project.config))return failure(422, 'This game failed its simulation check. Adjust the rules and try again.')
       return failure(422, 'The test player could not finish this level. Change the settings and try again.')
     }
-    const publicSlug = row.public_slug ?? (visibility === 'public' ? slugFromTitle(project.title) : null)
-    const slug = visibility === 'public' ? publicSlug : row.visibility === 'unlisted' && !rotate
-      ? row.slug : 'u/' + crypto.randomUUID().replaceAll('-', '')
-    if(row.slug&&slug!==row.slug&&hasClub(sql,id,Date.now()))return clubHold()
-    if (!rotate && row.live_version !== project.version) {
-      const published = Date.now()
-      recordRelease(sql, {
-        project: id, snapshot: project, published, visibility, changelog: changelog.trim(),
-      })
-      sql.exec('UPDATE projects SET live_version=?, published=? WHERE id=?', project.version, published, id)
+    const now = Date.now()
+    let shown: 'public' | 'unlisted' = visibility
+    if (policy.active && !rotate) {
+      // No path may publish a version that was not checked.
+      if (gate?.version !== project.version) return failure(503, 'The safety check did not run. Nothing was published. Try again.')
+      if (wasDeclined(sql, id, project.version, visibility))
+        return failure(409, 'This version was not approved. Change the game before you publish it again.')
+      const noticed = gate.findings.length > 0 && !gate.approved
+      const joins = visibility === 'public' && row.visibility !== 'public' && policy.approval === 'all' && !gate.approved && !gate.trusted
+      if (noticed || joins)
+        askForReview(sql, id, { version: project.version, visibility, changelog, live: !noticed, hash: gate.hash, findings: gate.findings }, now)
+      else dropRequest(sql, id)
+      if (noticed) return result(id)
+      if (joins) shown = 'unlisted'
     }
-    sql.exec('UPDATE projects SET visibility=?, slug=?, public_slug=? WHERE id=?', visibility, slug, publicSlug, id)
+    const address = nextAddress(sql, id, project.title, shown, rotate === true)
+    if(address.moved&&hasClub(sql,id,now))return clubHold()
+    openRelease(sql, id, project, shown, address, changelog, now, rotate === true)
   }
   return result(id)
 }

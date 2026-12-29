@@ -9,6 +9,7 @@ import { Brand, Modal, playIcon } from './ui'
 import {GameLibrary} from './GameLibrary'
 import {FormatStrip} from './kits/FormatStrip'
 import {catalogPath} from './creatorBrowse'
+import {LegalLinks} from './legal/Links'
 import {homeBuild,openStudio} from './studioHandoff'
 import {coins,complexQuote,gameCeiling,gameStart,quoteFor} from './coins'
 import {CoinQuote} from './CoinQuote'
@@ -389,6 +390,7 @@ export function Home({ explore }: { explore: boolean }) {
       <Brand/>
       <div>{explore?<a href="/">Create a game <ArrowRight/></a>:<button onClick={()=>setPanel('How it works')}><CircleHelp/>Quick guide</button>}
         <a href={explore&&hosted?'/library':'/explore'}>{explore&&hosted?'My Library':'Explore games'}</a>
+        <LegalLinks/>
       </div>
     </footer>
     <Suspense fallback={<Modal title="Opening…" close={close}><p role="status">Loading tools…</p></Modal>}>

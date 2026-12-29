@@ -38,7 +38,9 @@ export function trimDraftHistory(db:SqlStorage,project:string,current:number) {
     AND NOT EXISTS (SELECT 1 FROM game_releases g WHERE g.project=revisions.project
       AND g.version=revisions.version)
     AND NOT EXISTS (SELECT 1 FROM verified_builds v WHERE v.project=revisions.project
-      AND v.version=revisions.version)`,project,current-draftWindow)
+      AND v.version=revisions.version)
+    AND NOT EXISTS (SELECT 1 FROM release_requests q WHERE q.project=revisions.project
+      AND q.version=revisions.version AND q.declined IS NULL)`,project,current-draftWindow)
 }
 
 export function requireReview(db:SqlStorage,project:string,version:number) {

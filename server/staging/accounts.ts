@@ -11,6 +11,9 @@ import {projectNotes,projectRequests} from './projectDirection'
 import {advanceBuild,advanceQueue,buildAction,initBuilds,nextBuild,trashBuilds,remember,type CloudEnv} from './cloudBuilds'
 import { commerceOpen, productionBuild } from '../deploymentTarget'
 import {admit,forgetInvited,initInvites} from './invites'
+import {refuseAge,type AgeEnv} from './ageRule'
+import {alertSent,alertURL,alertsDue,incidentURL,initAlerts,recordIncident,type Outside} from './alerts'
+import {initModeration,releasePolicy,screenRequest,type Gate} from './moderation'
 import {directorDoc} from './directorStore'
 import { worldGame } from '../../src/catalog'
 import { initOwner, invitation, isOwner, ownerAccess, unlockedOwner, type AdminEnv } from './owner'
@@ -43,7 +46,7 @@ import {checkoutMode,type PlanEnv} from './planCheckout'
 import {initReviewRounds,handleReviews} from './reviewRounds'
 import {initGameIssues} from './gameIssues'
 import {identityRoute, initIdentity, loginName, validHandle} from './identity'
-import {deliver,type Mail,type Providers} from './providers'
+import {available,deliver,type Mail,type Providers} from './providers'
 import { initAdmin, userLimit } from './admin'
 import { initUsage, policy, reserve, settle, usedToday, type BudgetEnv } from './usage'
 import {checkpoint,checkpointURL} from './operations'
@@ -91,7 +94,7 @@ async function readBody(req: Request, limit: number) {
 // This object is private to the site Worker. All SQL and ownership decisions run synchronously.
 export class StudioStore {
   private sql: SqlStorage
-  constructor(private state: DurableObjectState,private env:AdminEnv & Providers & PlanEnv & BudgetEnv & CloudEnv & OpenAccessEnv & {ART_BUCKET?:R2Bucket}={}) {
+  constructor(private state: DurableObjectState,private env:AdminEnv & Providers & PlanEnv & BudgetEnv & CloudEnv & OpenAccessEnv & {ART_BUCKET?:R2Bucket;MODERATION?:string} & AgeEnv={}) {
     const db = this.sql = state.storage.sql
     db.exec('CREATE TABLE IF NOT EXISTS accounts (username TEXT PRIMARY KEY, salt TEXT NOT NULL, verifier TEXT NOT NULL)')
     db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, username TEXT NOT NULL, expires INTEGER NOT NULL)')
@@ -123,6 +126,8 @@ export class StudioStore {
     initAppReleases(db)
     initCampaigns(db)
     initInvites(db)
+    initModeration(db,this.env)
+    initAlerts(db)
   }
 
   // The object also wakes when nobody opens My Games. Never extend another
@@ -174,6 +179,15 @@ export class StudioStore {
     if(req.method==='GET'&&req.url===checkpointURL)return checkpoint(this.state,Date.now(),this.env.STAGING_TEST_MODE==='open'&&!openSite(this.env))
     // Only the scheduled handler builds this address. The site never forwards it from a visitor.
     if(req.method==='GET'&&req.url.startsWith(backupURL))return backupRequest(this.sql,String(this.state.id),req.url)
+    if(req.method==='POST'&&(req.url===alertURL||req.url===incidentURL)){
+      const body=await req.json() as {outside?:Outside;sent?:string[];place?:string;error?:string},now=Date.now()
+      return this.state.storage.transactionSync(()=>{
+        if(req.url===incidentURL)recordIncident(this.sql,body.place,body.error,now)
+        else if(body.sent)alertSent(this.sql,body.sent,now)
+        else return Response.json(alertsDue(this.sql,body.outside??{},now))
+        return Response.json({ok:true})
+      })
+    }
     const path = new URL(req.url).pathname
     // Creative games can upload a full offline run at four ASCII bytes per tick.
     const replay=/^\/api\/(?:player\/progress\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})|reviews\/[a-z0-9-]{1,64}\/finish)$/.test(path)
@@ -201,6 +215,14 @@ export class StudioStore {
         LEFT JOIN player_sessions p ON p.token=s.token WHERE s.token=? AND s.expires>? AND p.token IS NULL`,
         digest(token),Date.now()).toArray()[0]?.username
       return fetchArtwork(this.sql,creator||null,path.slice('/api/artwork/'.length),this.env.ART_BUCKET)
+    }
+    let gate:Gate|undefined
+    if(req.method==='POST'&&token&&releasePolicy(this.sql).active){
+      const at=Date.now()
+      const who=this.sql.exec<{username:string}>('SELECT username FROM sessions WHERE token=? AND expires>?',digest(token),at).toArray()[0]?.username
+      const screened=who?await screenRequest(this.sql,this.env,who,path,body,at,cost=>this.limited('screen:'+who,60,3600000,at,cost)):undefined
+      if(screened instanceof Response)return screened
+      gate=screened?.gate
     }
     const notifications:Mail[]=[]
     let scheduleRecovery=false
@@ -360,14 +382,14 @@ export class StudioStore {
         return identityRoute(db,this.env,path,req.method,body,identity?.username??null,ip,now,{
           limited:this.limited.bind(this),password:currentPassword,hash:(p,s)=>hashPassword(p,s).toString('hex'),
           renew:(name,limited)=>renew(name,limited).response,queue:mail=>notifications.push(mail),
-        })
+        },req.headers.get('cookie'))
       }
       if (path.startsWith('/api/admin')) {
         // Closing a contest starts the countdown for its personal data.
         scheduleRecovery=body.action==='contestDecision'
         return ownerAccess(db,this.env,path,req.method,body,username,digest(token??''),now,
           ()=>this.limited('second-factor:'+ip,15,300000,now)||this.limited('second-factor:'+username,8,300000,now),
-          currentPassword,()=>renew(username!))
+          currentPassword,()=>renew(username!),available(this.env).email?mail=>notifications.push(mail):undefined)
       }
       if(path==='/internal/allowance'||path==='/internal/reserve'){
         const limits=policy(db)
@@ -532,6 +554,8 @@ export class StudioStore {
         ).toArray()[0]
         if (authPath === '/api/signup') {
           if (record) return fail('That username is already taken.', 409)
+          const tooYoung=refuseAge(this.env,body.born,req.headers.get('cookie'),now)
+          if(tooYoung)return tooYoung
           if(!publicPlayer){
             const refused=admit(db,this.env,handle,body.invite,now,invitation(this.env,body.invite,now))
             if(refused)return refused
@@ -604,7 +628,7 @@ export class StudioStore {
         if (this.limited('director:'+username,90,60000,now))return fail('Please wait a minute.',429)
       }
       if (path === '/api/games' || path.startsWith('/api/games/')) {
-        const result=games(db,req.method,path,body,username,marketEnabled)
+        const result=games(db,req.method,path,body,username,marketEnabled,undefined,releasePolicy(db),gate)
         if(req.method==='POST' && result.ok){
           pruneChangedRecoveries(db,username)
           if(path==='/api/games/manage' && body.action==='trash')trashBuilds(db,username)

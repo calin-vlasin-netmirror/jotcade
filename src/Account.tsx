@@ -8,7 +8,7 @@ import {remixLink} from './remixLink'
 import {creatorRoute} from './creatorRoute'
 import './hosted-auth.css'
 
-type Options = { email: boolean; google: boolean; invite?: boolean }
+type Options = { email: boolean; google: boolean; invite?: boolean; age?: number }
 type Mode = 'login' | 'signup' | 'email' | 'forgot'
 
 export function Account({ initial, close, done, player = false }: {
@@ -24,12 +24,18 @@ export function Account({ initial, close, done, player = false }: {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [invite, setInvite] = useState('')
+  const [born, setBorn] = useState('')
   const byInvite = !player && !!options?.invite
   const signup = mode === 'signup'
   const forgot = mode === 'forgot'
   const byEmail = forgot || mode === 'email'
   const title = sent ? 'Check your email' : forgot ? 'Reset your password' : mode === 'email' ?
     'Sign up with email' : signup ? 'Create your account' : 'Welcome back'
+  const askAge = !!options?.age && (signup || mode === 'email')
+  const birth = askAge && <div className="auth-field"><label>Date of birth
+    <input type="date" name="born" value={born} onChange={e => setBorn(e.target.value)} required min="1900-01-01"
+      max={new Date().toISOString().slice(0, 10)} autoComplete="bday"/></label>
+    <small>Used once to check the minimum age. We do not keep it.</small></div>
   const action = forgot ? (sent ? 'Send another reset link' : 'Send reset link') :
     byEmail ? (sent ? 'Resend verification email' : 'Send verification email') :
       signup ? 'Create account' : 'Log in'
@@ -62,13 +68,13 @@ export function Account({ initial, close, done, player = false }: {
       setError('')
       try {
         if (byEmail) {
-          await api(forgot ? '/api/auth/forgot' : '/api/auth/signup', { email: email.trim() })
+          await api(forgot ? '/api/auth/forgot' : '/api/auth/signup', { email: email.trim(), ...(askAge ? { born } : {}) })
           setSent(true)
         } else {
           const path = (player ? '/api/player/' : '/api/') + mode
           const result = await api<{ username: string }>(path, {
             username: String(values.get('username')).trim(), password: values.get('password'),
-            ...(byInvite && invite.trim() ? { invite: invite.trim() } : {}),
+            ...(byInvite && invite.trim() ? { invite: invite.trim() } : {}), ...(askAge ? { born } : {}),
           })
           done(result.username)
         }
@@ -92,6 +98,7 @@ export function Account({ initial, close, done, player = false }: {
       </> : <>
         <p>{forgot ? 'Enter your verified email and we’ll send you a link to choose a new password.' :
           'We’ll email you a link to verify your address. Then you can choose your username and password.'}</p>
+        {birth}
         <EmailField value={email} change={setEmail} />
       </> : <>
         <p className="auth-intro">{player ?
@@ -100,6 +107,7 @@ export function Account({ initial, close, done, player = false }: {
         {byInvite && <div className="auth-field"><label>Invitation code{!signup && <span> only the first time you create</span>}
           <input name="invite" value={invite} onChange={e => setInvite(e.target.value)} maxLength={40} required={signup}
             autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABCD-EFGH-JKLM"/></label></div>}
+        {birth}
         <div className="auth-alternatives">
           {pending ? <div className="auth-option-loading" role="status">Loading sign-in options…</div> :
             options === null ? <div className="auth-option-error">
@@ -111,8 +119,16 @@ export function Account({ initial, close, done, player = false }: {
               }}>Try again</button>
             </div> :
             options.google ? <a className="outline auth-google" href={busy ? undefined : google} aria-disabled={busy}
-            onClick={() => { if (byInvite && invite.trim())
-              document.cookie = '__Host-jotcade-invite=' + encodeURIComponent(invite.trim().slice(0, 40)) + '; Secure; Path=/; SameSite=Lax; Max-Age=600' }}>
+            onClick={event => {
+              if (askAge && !born) {
+                event.preventDefault()
+                setError('Enter your date of birth first.')
+                return
+              }
+              const hand = (name: string, value: string) => { document.cookie = '__Host-jotcade-' + name + '=' + encodeURIComponent(value) + '; Secure; Path=/; SameSite=Lax; Max-Age=600' }
+              if (byInvite && invite.trim()) hand('invite', invite.trim().slice(0, 40))
+              if (askAge) hand('born', born)
+            }}>
             Continue with Google <ArrowUpRight aria-hidden="true" />
           </a> : <div className="auth-local-mark" aria-hidden="true"><KeyRound/></div>}
           {signup && (pending ? <div className="auth-option-loading" aria-hidden="true"/> :
@@ -133,6 +149,7 @@ export function Account({ initial, close, done, player = false }: {
         {byEmail ? <Mail /> : signup ? <Gamepad2 /> : <KeyRound />}
         {busy ? 'Please wait…' : action}
       </button>
+      {(signup || mode === 'email') && <small className="auth-terms">By signing up you accept the <a href="/terms" target="_blank">terms of use</a>. The <a href="/privacy" target="_blank">privacy page</a> says how we use your data.</small>}
       {byEmail ? <button type="button" disabled={busy} className="auth-link"
         onClick={() => change(forgot ? 'login' : 'signup')}><ArrowLeft />{forgot ? 'Back to log in' : 'Back to sign up'}</button> :
         <>

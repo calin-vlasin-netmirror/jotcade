@@ -1,6 +1,11 @@
 import {cancelInvite,createInvite,invites} from './invites'
 import type { SqlStorage } from '@cloudflare/workers-types'
 import {initSignals,serviceSignals} from './safety'
+import {decideRequest,heldGame,reviewQueue} from './releases'
+import {approveContent,releasePolicy,setApproval} from './moderation'
+import {alertAddress,recentIncidents,setAlertAddress} from './alerts'
+import {emailAddress} from './identity'
+import type {Mail} from './email'
 import {commentFlags,resolveComment} from './community'
 import {contestFlags,resolveContest} from './campaigns'
 import type { AdminData, AdminGame, Entry } from '../../src/admin-types'
@@ -46,9 +51,9 @@ function overview(db:SqlStorage, username:string, now:number): Omit<AdminData,'p
     WHERE p.live_version IS NOT NULL OR b.project IS NOT NULL ORDER BY p.published DESC`).toArray()
   return {
     username,updated:now,policy:policy(db),usage:summary(db,now),
-    signals:serviceSignals(db,now),
+    signals:serviceSignals(db,now),alerts:{email:alertAddress(db),incidents:recentIncidents(db,now)},
     commentFlags:commentFlags(db),
-    contestFlags:contestFlags(db),invites:invites(db),
+    contestFlags:contestFlags(db),invites:invites(db),releases:{...releasePolicy(db),waiting:reviewQueue(db)},
     users:people.map(u=>({...u,creator:!!u.creator,suspended:!!u.suspended,owner:u.username===username,used:u.creator?usedToday(db,u.username,now):0})),
     games:published.map(g=>({...g,blocked:!!g.blocked})),
     reviews:getAdminReviews(db),issues:getIssues(db),tradeHolds:activeHolds(db),
@@ -60,11 +65,15 @@ const int = (n:unknown,min:number,max:number): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n>=min && n<=max
 const usd = (n:number) => '$'+ (n/1e6).toFixed(6).replace(/0+$/,'').replace(/\.$/,'')
 
-export function dashboard(db:SqlStorage,username:string,now:number,changes?:Input) {
+export function dashboard(db:SqlStorage,username:string,now:number,changes?:Input,queue?:(mail:Mail)=>void) {
   if (!changes) return Response.json(overview(db,username,now))
   const {action,reason} = changes
   // Owner grant has already been verified. The on-demand report is read-only.
   if(action==='finance')return finance(db,now,changes.period)
+  if(action==='heldGame'){
+    const game=typeof changes.id==='string'?heldGame(db,changes.id):null
+    return game?Response.json({game}):Response.json({error:'This version is no longer waiting for a review.'},{status:409})
+  }
   const bad = (error='Invalid administrative action.',status=400) => Response.json({error},{status})
   if (typeof reason!=='string' || reason.trim().length<4 || reason.length>180 || /[\x00-\x1f<>]/.test(reason)) {
     return bad('Enter a short reason of 4–180 characters.')
@@ -93,6 +102,37 @@ export function dashboard(db:SqlStorage,username:string,now:number,changes?:Inpu
     case 'cancelInvite': {
       if(typeof changes.id!=='string'||!cancelInvite(db,changes.id))return bad('This invitation was already used or cancelled.',409)
       record('Cancel invitation',changes.id,'Unused','Cancelled')
+      break
+    }
+    case 'alertAddress': {
+      const email=changes.email===''?null:emailAddress(changes.email)
+      if(changes.email!==''&&!email)return bad('Enter a valid email address.')
+      const before=alertAddress(db)
+      setAlertAddress(db,email)
+      record('Change alert address','Alerts',before?'On':'Off',email?'On':'Off')
+      if(email)queue?.({kind:'alert',to:email,lines:['This is a test. Alerts will come to this address.']})
+      break
+    }
+    case 'approval': {
+      const {approval}=changes
+      if(approval!=='all'&&approval!=='flagged')return bad()
+      const label={all:'Every new game',flagged:'Only games the check noticed'}
+      const before=releasePolicy(db).approval
+      setApproval(db,approval)
+      record('Change release reviews','Explore',label[before],label[approval])
+      break
+    }
+    case 'releaseDecision': {
+      const {id,version,approve}=changes
+      if(typeof id!=='string'||!int(version,1,Number.MAX_SAFE_INTEGER)||typeof approve!=='boolean')return bad()
+      const decided=decideRequest(db,id,version,approve,reason.trim(),now)
+      if(decided==='gone')return bad('The creator changed this game in the meantime. Refresh the list.',409)
+      if(approve)approveContent(db,decided.hash)
+      const to=db.exec<{email:string}>('SELECT email FROM identities WHERE username=?',decided.owner).toArray()[0]?.email
+      if(to)queue?.(approve?{kind:'approved',to,title:decided.title,path:decided.path}:
+        {kind:'declined',to,title:decided.title,project:id,version,reason:reason.trim(),listing:!decided.held})
+      record(approve?'Approve release':'Decline release',decided.title+' v'+version+' by @'+decided.owner,'Waiting',
+        approve?'Published':decided.held?'Not published':'Kept out of Explore')
       break
     }
     case 'contestDecision': {

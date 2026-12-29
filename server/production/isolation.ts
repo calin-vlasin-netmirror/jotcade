@@ -13,7 +13,7 @@ const optional = {
   ai: ['OPENAI_API_KEY','ANTHROPIC_API_KEY'],
 }
 // Product settings that are not secret. Any other value stops the Worker.
-const settings:Record<string,string[]> = {CREATOR_ACCESS:['invite','open'],STUDIO_COINS:['on']}
+const settings:Record<string,string[]> = {CREATOR_ACCESS:['invite','open'],STUDIO_COINS:['on'],MODERATION:['on'],MINIMUM_AGE:['13','14','15','16','17','18']}
 const budgets = {
   site: ['AI_DAILY_MICROS','AI_MONTHLY_MICROS','AI_USER_DAILY_MICROS'],
   ai: ['AI_DAILY_REQUESTS'],
@@ -33,6 +33,8 @@ export function productionBindings<T>(target:Target, env:Bindings):T {
   if(!productionBuild || env.JOTCADE_ENV!=='production' ||
      Object.keys(env).some(key=>!allowed.has(key)) ||
      required[target].some(key=>!env[key]) ||
+     // Nothing goes public in production without the content check and an age rule.
+     (target==='site' && (env.MODERATION!=='on'||!env.MINIMUM_AGE)) ||
      budgets[target].some(key=>!bounded(env[key],target==='ai'?1000:40_000_000)) ||
      (target==='site' && Object.entries(settings).some(([key,values])=>env[key]!==undefined&&!values.includes(String(env[key])))) ||
      (target==='site' && (Number(env.AI_USER_DAILY_MICROS)>Number(env.AI_DAILY_MICROS) ||
