@@ -182,7 +182,8 @@ export function quickDesign(base:CreativeProject,prompt:string):GameDesign|undef
   return isGameDesign(design)?design:undefined
 }
 
-const limits={turns:3,time:140_000}
+// The written player is worth a short wait. A second one starts only when the first was quick.
+const limits={turns:3,time:140_000,player:15_000}
 export async function quickChange({prompt,base:world,memory,priorRequests}:QuickInput,key:string,send:typeof fetch,record:(u:TokenUsage)=>void):Promise<QuickResult>{
   const base=world.creative,workspace=base&&workspaceFiles(base,true)
   if(!base?.format||base.studio||!workspace||!pinIn(prompt))throw new PreviewError(400,'Point at something in a saved 2D or 3D game.')
@@ -201,7 +202,8 @@ export async function quickChange({prompt,base:world,memory,priorRequests}:Quick
       throw error
     }finally{if(!measured)known=false}
   }
-  const player:Ask=async body=>known&&left()>30_000?ask(body,Math.min(left()-15_000,45_000)):undefined
+  let played=started
+  const player:Ask=async body=>known&&Date.now()-played<limits.player&&left()>30_000?ask(body,Math.min(left()-15_000,45_000)):undefined
   const files=workspace.files.map(({id,source})=>({id,source:strip(source)}))
   const request=(rejected?:{edits:unknown;problem:string})=>structuredBody({name:'jotcade_quick_change_v1',schema,maxOutput:3600,
     instructions:guide+'\n'+programGuide(base.format as '2d'|'3d',true),
@@ -240,6 +242,7 @@ export async function quickChange({prompt,base:world,memory,priorRequests}:Quick
         continue
       }
       // The old routes stay useful as a start, even when they no longer end in a win.
+      played=Date.now()
       const seen=await play(made,player)
       if(seen.issue){rejected={edits:answer.edits,problem:seen.issue.slice(0,600)};continue}
       const first=firstDifference(base,project,[probe.actions,...routes])

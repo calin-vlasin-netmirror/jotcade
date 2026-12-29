@@ -21,7 +21,11 @@ import type {Outcome} from './daily'
 
 const PointTool=lazy(()=>import('./PointTool'))
 /** Only the Studio can point. `start` opens the tool at the first picture. */
-export type StudioPointing=import('./PointTool').Pointing&{start?:boolean}
+export type StudioPointing=import('./PointTool').Pointing&{start?:boolean
+  /** The round is over for the creator: they asked for a change and wait for it. Playing on ends the wait. */
+  waits?:(waiting:boolean)=>void
+  /** The AI is working on a change that was asked from inside the game. */
+  coming?:boolean}
 type Props=Callbacks&{pointing?:StudioPointing;/** Starts in this language without changing the visitor's saved choice. */language?:Locale;onRecording?:(clip?:import('../recording').Recording)=>void;project:CreativeProject;guide?:ControlGuide;account?:AwardAccount;artwork?:LoadedArtwork;autoPlay?:boolean;resume?:string;onRestart?:()=>void;onExit?:()=>void}
 type Phase='loading'|'running'|'paused'|'won'|'lost'|'error'
 // Falls once behind the result. Plain styles, so a won game costs no canvas.
@@ -57,6 +61,7 @@ export default function FreePlayer(props:Props){
   const [recent,announce]=useState(0)
   const screen=useRef<HTMLDivElement>(null)
   const [aiming,aim]=useState<{state?:import('./game').FreeSnapshot;tape:string}>()
+  const [asked,ask]=useState(false)
   const localized=copy[locale]
   useEffect(()=>{
     const session=awardSession(rewardKey(project),props.account,(mask,cloud)=>{updateAwards(mask);setSynced(cloud)})
@@ -71,12 +76,16 @@ export default function FreePlayer(props:Props){
   }
   async function point(){
     const control=controller.current
-    if(!control)return
+    if(!control||listeners.current.pointing?.coming)return
     control.pause()
     const state=await control.look()
     if(controller.current===control)aim({state,tape:control.tape()})
   }
   function resume_(){aim(undefined);controller.current?.resume()}
+  useEffect(()=>{
+    if(phase!=='running')return
+    ask(false);listeners.current.pointing?.waits?.(false)
+  },[phase])
   useEffect(()=>{
     if(!recent)return
     const timer=setTimeout(()=>announce(0),5000)
@@ -133,7 +142,8 @@ export default function FreePlayer(props:Props){
   const running=phase==='running',paused=phase==='paused'
   // While the AI works on the game, the Studio takes the tool away.
   const aimed=props.pointing&&aiming
-  const canPoint=!!props.pointing&&phase!=='loading'&&phase!=='error'
+  const coming=paused&&asked&&!!props.pointing?.coming
+  const canPoint=!!props.pointing&&!props.pointing.coming&&phase!=='loading'&&phase!=='error'
   return <div className="creative-player free-player" data-phase={phase} data-pointing={!!aimed||undefined}>
     <div className="creative-bar">
       <b dir="auto">{project.title}</b>
@@ -153,7 +163,8 @@ export default function FreePlayer(props:Props){
         aria-label={project.title} aria-describedby={objectiveId} data-pointer={!!(controls.mask&pointer)} data-testid="free-play"/>
       {phase==='won'&&!aimed&&<div className="creative-confetti" aria-hidden="true">{confetti.map((style,i)=><i key={i} style={style}/>)}</div>}
       {!running&&!aimed&&<div className="creative-overlay" role="status">
-        <strong>{phase==='error'?error:paused?localized.paused:phase==='won'?localized.won:phase==='lost'?localized.lost:localized.loading}</strong>
+        <strong>{phase==='error'?error:paused?coming?'Your change is on its way':localized.paused:phase==='won'?localized.won:phase==='lost'?localized.lost:localized.loading}</strong>
+        {coming&&<p>The new version opens here. You can play on until then.</p>}
         {(phase==='won'||phase==='lost')&&<>{localized.score} {score}</>}
         {(phase==='won'||phase==='lost')&&outcome&&<ShareResult title={project.title} name={rewardKey(project)} outcome={outcome} locale={locale}/>}
         {phase!=='loading'&&<div>
@@ -166,7 +177,7 @@ export default function FreePlayer(props:Props){
     </div>
     {aimed&&props.pointing&&screen.current&&<Suspense fallback={<p role="status">Opening tool…</p>}>
       <PointTool project={project} state={aimed.state} tape={aimed.tape} screen={screen.current}
-        pointing={{...props.pointing,ask(request){aim(undefined);props.pointing?.ask(request)}}}
+        pointing={{...props.pointing,ask(request){aim(undefined);ask(true);props.pointing?.waits?.(true);props.pointing?.ask(request)}}}
         show={frame=>controller.current?.show(frame)} close={()=>aim(undefined)}/>
     </Suspense>}
     {paused&&!aimed&&project.format==='3d'&&<AdaptiveResolution locale={locale}/>}

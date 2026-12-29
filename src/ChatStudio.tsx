@@ -15,6 +15,7 @@ import {UserRequest} from './UserRequest'
 import {conversationBrief,needsChoiceReview,studioIntent,needsPlan,asksForReview,seeds,freeAlternative,repairHint} from './studioFlow'
 import type {BuildRecord} from './director/jobs'
 import {BuildNotice,BuildTurn,useBuildNotices,playDuringBuild,openBuild,buildLabel as cloudLabel} from './director/BuildNotice'
+import {pinIn} from './pin'
 import {BuildPreviewStatus,useBuildPreview} from './director/BuildPreview'
 import './studio-workbench.css'
 import {workspaceTools,workspaceCommand,type WorkspaceTool} from './creative/studioTools'
@@ -1027,7 +1028,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   // The same object for the whole session, so a new price never restarts the game.
   const pointing=useMemo(()=>({
     keep:(next:CreativeProject,note:string)=>live.current.keepPointed(next,note),
-    ask(request:string){live.current.discussChange(request);placeOrder(request)},
+    // On a phone the creator stays with the game. The new version opens there.
+    ask(request:string){live.current.discussChange(request);setTab('preview');placeOrder(request)},
     quote(request:string){
       const {balance,config}=live.current
       return balance&&quoteFor(complexityOf(request,sourceSize(config)),balance,cloudEligible)
@@ -1039,6 +1041,13 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     placeOrder(undefined)
     primary()
   },[order,prompt,loading])
+  const coming=!!cloudJob&&!!pinIn(cloudJob.prompt)&&cloudJob.projectId===game?.id&&cloudJob.status
+  const came=useRef(coming)
+  useEffect(()=>{
+    // Only the chat says why a change did not arrive.
+    if(came.current==='running'&&coming==='stopped')setTab('chat')
+    came.current=coming
+  },[coming])
   if (hidden) return null
   const reason = unavailable || (loading ? '' : !balance?.enabled ? 'AI is unavailable right now.' :
     balance.unlimited ? '' : cursor>=200 ? 'This conversation has reached its limit of 100 requests.' :
@@ -1372,7 +1381,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       {showing ? <>
         {livePreview&&<BuildPreviewStatus game={livePreview} job={cloudJob} editor={!game} load={loadPreview} open={()=>openCloud(cloudJob?'status':'advanced')}/>}
         <StudioPreview onOccupied={setPreviewOccupied} onLook={game&&project?.format&&!blocked&&!busy?previewProject:undefined} pinScope={pinScope} draft={showing} hidden={!!desk || visualOpen || !!help || reviewFrame!==undefined || directorFrame!==undefined || sceneOpen || directorOpen || artOpen || environmentOpen || suspended || (phone&&!mobilePreview)}
-          pointing={game&&save&&project?.format&&!blocked&&!busy&&!attaching?pointing:undefined}
+          pointing={game&&save&&project?.format&&(!blocked&&!busy&&!attaching||coming==='running')?pointing:undefined} coming={coming==='running'}
           bench={point=>game&&project?.format&&!candidate&&<div className="studio-bench" role="group" aria-label="Quick edits">
             <button disabled={blocked||!!busy||attaching} onClick={point}><MousePointerClick/>Point and change</button>
             <button disabled={blocked||!!busy} onClick={()=>setDesk('canvas')}><MousePointer2/>Edit scene</button>

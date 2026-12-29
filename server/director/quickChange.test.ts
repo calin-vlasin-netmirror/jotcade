@@ -108,6 +108,25 @@ test('a change that makes the game impossible gets one milder try, and a game th
   expect(failed.send).toHaveBeenCalledTimes(3)
   expect(failed.record).toHaveBeenCalledWith({inputTokens:300,outputTokens:150,cachedTokens:30})
 })
+test('a slow written player is asked once, so that an edit does not wait for it',async()=>{
+  const real=Date.now
+  let late=0
+  const clock=vi.spyOn(Date,'now').mockImplementation(()=>real()+late)
+  try{
+    const three={result:'patch',edits:[{id:'home',before:'s.got===2',after:'s.got===3'}]}
+    const {result,send,bodies}=change([three,three])
+    const reply=send.getMockImplementation()!
+    send.mockImplementation(async(...call)=>{
+      const answered=await reply(...call)
+      if(!String(call[1]?.body).includes('jotcade_quick_change_v1'))late+=20_000
+      return answered
+    })
+    expect(await result).toMatchObject({autoplay:{verdict:'unsure'}})
+    expect(bodies).toHaveLength(2)
+    // One written player for each edit.
+    expect(send).toHaveBeenCalledTimes(4)
+  }finally{clock.mockRestore()}
+})
 test('a wish that is too large leaves this way, and a refusal stays a refusal',async()=>{
   const large=change([{result:'larger',edits:[]}])
   await expect(large.result).rejects.toMatchObject({status:422,issue:'rules'})

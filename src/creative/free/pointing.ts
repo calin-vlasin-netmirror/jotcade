@@ -22,7 +22,8 @@ export type Target={
   state?:{path:string;fields:Record<string,unknown>}
 }
 type Fields=Record<string,unknown>
-type Actor={path:string;fields:Fields;at:number[]}
+/** A row with one coordinate, such as a patch somewhere down a straight road, has only that axis. */
+type Actor={path:string;fields:Fields;at:number[];axis?:number}
 
 /** Everything in the state that has a position, with its path. */
 export function actors(snapshot:FreeSnapshot):Actor[]{
@@ -47,6 +48,11 @@ export function actors(snapshot:FreeSnapshot):Actor[]{
         found.push(depth?{path,fields:scalars(row),at}:
           {path:[key,y,z].filter(name=>plain(name)!==undefined).map(name=>path+'.'+name).join(', '),fields:{},at})
       }
+      const lone=(['x','y','z'] as const).filter(key=>plain(key)!==undefined)
+      if(!list&&path.endsWith(']')&&lone.length===1){
+        const axis='xyz'.indexOf(lone[0])
+        found.push({path,fields:scalars(row),at:[0,1,2].map(i=>i===axis?plain(lone[0])!:0),axis})
+      }
       for(const [key,value] of Object.entries(row)){
         const next=link(value)
         if(next!==undefined)walk(next,list?path+'['+key+']':path+'.'+key,depth+1)
@@ -64,6 +70,7 @@ function nearest(scene:Opening,item:Opening['items'][number],all:Actor[]){
   const spread=item.model?1.2:Math.max(18,Math.min(70,Math.max(item.bounds.w,item.bounds.h)*.75))
   let best:Actor|undefined,least=Infinity,named=false
   for(const actor of all){
+    if(actor.axis!==undefined)continue
     // On the ground the state often has x and z, and the drawing adds the height.
     const [x,y,z]=actor.at
     const far=item.model?Math.min(Math.hypot(item.at[0]-x,item.at[2]-z),Math.hypot(item.at[0]-x,item.at[2]-y)):
@@ -72,7 +79,11 @@ function nearest(scene:Opening,item:Opening['items'][number],all:Actor[]){
     const says=actor.path.split(', ').every(path=>call.includes(path))
     if(far<=spread&&(says&&!named||says===named&&far<least)){best=actor;least=far;named=says}
   }
-  return best
+  if(best)return best
+  // One coordinate is weak proof. The code must read it, and no second row may fit.
+  const lone=all.filter(({axis,at})=>axis!==undefined&&RegExp('[\\w\\])]\\.'+'xyz'[axis]+'\\b').test(call)&&
+    Math.abs(item.at[axis]-at[axis])<=(item.model?.6:6))
+  return lone.length===1?lone[0]:undefined
 }
 // Fixed numbers belong to the scenery, whoever happens to stand there.
 function fixed(call:string,solid:boolean){

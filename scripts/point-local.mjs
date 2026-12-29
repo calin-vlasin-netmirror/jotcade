@@ -40,7 +40,7 @@ try{
     const errors=[],builds=[],saves=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.setDefaultTimeout(20000)
-    let current=game
+    let current=game,build,finish=false
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url())
       if(url.origin!==origin)return route.abort()
@@ -50,8 +50,17 @@ try{
       if(path==='/api/builds'){
         const body=req.postDataJSON()
         if(body.action==='history')return reply({recent:[]})
-        builds.push(body)
-        return route.fulfill({status:503,json:{error:'No build in this test.'}})
+        if(body.action==='start'){
+          builds.push(body)
+          build={id:randomUUID(),seq:1,mode:'autonomous',status:'running',phase:'build',prompt:body.prompt,format:'2d',projectId:game.id,version:current.version,
+            index:0,milestones:[],created:Date.now(),updated:Date.now(),costMicros:0,calls:1,unknown:0,repairs:0}
+        }else if(body.action==='status'&&build&&finish&&build.status==='running'){
+          // The answer of the AI, saved by the queue.
+          const scripts=current.config.creative.scripts.map(s=>s.id==='draw'?{...s,source:s.source+(project===flat?"text('NEW',480,270,60,'#ffffff','center');":"text('NEW',480,120,60,'#ffffff','center');")}:s)
+          current={...current,version:current.version+1,config:{...current.config,creative:{...current.config.creative,scripts}}}
+          build={...build,seq:2,status:'complete',phase:'build',version:current.version,playableVersion:current.version,verifiedVersion:current.version,index:1,updated:Date.now()}
+        }
+        return build?reply({build}):route.fulfill({status:404,json:{error:'No build.'}})
       }
       if(path.startsWith('/api/studio-chat/'))return reply({messages:[],cursor:0})
       if(path==='/api/preview'&&req.method()==='GET')return reply({enabled:true,remaining:100,personalRemaining:4,coins:900,claude:true})
@@ -137,6 +146,14 @@ try{
     else assert.match(builds[0].prompt,/State s\.crate/)
     await page.waitForTimeout(400)
     await page.screenshot({path:out+name+'-5.png'})
+    // The new version replaces the paused round by itself.
+    await page.locator('.creative-overlay strong').filter({hasText:/on its way|pe drum/}).waitFor({timeout:6000})
+    await page.locator('.free-player[data-phase=paused]').waitFor()
+    finish=true
+    await page.locator('.free-player').waitFor({state:'detached'})
+    assert.match(await page.locator('.build-preview-status [role=status]').textContent()??'',/v4/)
+    await page.waitForTimeout(700)
+    await page.screenshot({path:out+name+'-6.png'})
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),'no sideways scrolling')
     assert.deepEqual(errors,[])
     console.log(name,'ok',JSON.stringify(builds[0].prompt).slice(0,420),builds[0].coins)

@@ -30,7 +30,7 @@ const LookEditor=lazy(()=>import('./creative/free/LookEditor'))
 const PlayLab=lazy(()=>import('./creative/PlayLab'))
 
 type Pointing=import('./creative/free/PointTool').Pointing
-type Props = { bench?:import('react').ReactNode|((point:()=>void)=>import('react').ReactNode); pointing?:Pointing; draft: Draft; hidden?: boolean; onStyle?:(style:ArtStyle)=>void; busy?:boolean; project?:PlayerProps['project']; playtest?:PlaytestReport
+type Props = { bench?:import('react').ReactNode|((point:()=>void)=>import('react').ReactNode); pointing?:Pointing; coming?:boolean; draft: Draft; hidden?: boolean; onStyle?:(style:ArtStyle)=>void; busy?:boolean; project?:PlayerProps['project']; playtest?:PlaytestReport
   onOccupied?:(occupied:boolean)=>void
   onLook?:(next:import('./creative/types').CreativeProject)=>void; pinScope?:string; onReview?:(message:string)=>void; initialStage?:number; onStageChange?:(index:number)=>void; previewScenery?:boolean }
 
@@ -120,7 +120,7 @@ function PreviewSession(props:Props&Carry){
   return <Panel key={props.hidden?'hidden':'visible'} {...props} recording={recording}/>
 }
 
-function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest, initialStage, onStageChange, previewScenery, pinScope, onReview, recording, onOccupied, pointing, carry }: Props & Capture & Carry) {
+function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest, initialStage, onStageChange, previewScenery, pinScope, onReview, recording, onOccupied, pointing, coming, carry }: Props & Capture & Carry) {
   const scope = useRef<HTMLElement>(null)
   const unlockAudio = usePreviewAudio(scope)
   const poster = useRef<HTMLButtonElement>(null)
@@ -129,7 +129,9 @@ function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest,
   const [testing,test]=useState(false)
 
   const [expanded, setExpanded] = useState(false)
-  const occupied=!!session||expanded||testing||styling
+  // After a request from inside the game the next version may replace the paused round.
+  const [waiting,wait]=useState(false)
+  const occupied=!waiting&&(!!session||expanded)||testing||styling
   useLayoutEffect(()=>{
     if(!occupied||!onOccupied)return
     onOccupied(true)
@@ -249,7 +251,7 @@ function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest,
       <PlayLab preview={onLook} recording={recording.current} pinScope={pinScope} onReview={onReview} project={creative} artwork={draft.artwork} close={()=>test(false)}/>
     </Suspense>}
     {!session && !expanded && playtest && <PlaytestPanel report={playtest} version={project?.version}/>}
-    {session ? <Player key={session.id} game={session.game} resume={session.resume} pointing={creative?.format&&pointing?{...pointing,start:session.point}:undefined} onRecording={clip=>{recording.current=clip}} embedded={scope} stagePreview={solo} project={project}/> : <>
+    {session ? <Player key={session.id} game={session.game} resume={session.resume} pointing={creative?.format&&pointing?{...pointing,start:session.point,waits:wait,coming}:undefined} onRecording={clip=>{recording.current=clip}} embedded={scope} stagePreview={solo} project={project}/> : <>
       {world && stages && <StagePicker stages={stages} index={index} choose={i=>{choose(i);onStageChange?.(i)}}
         shop={config.shop} quests={config.quests} npcChat={config.npcChat} scene={scene}/>}
       {(atmosphere || previewScenery || maps) && <div className="spatial-preview">

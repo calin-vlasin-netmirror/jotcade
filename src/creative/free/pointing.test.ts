@@ -62,6 +62,14 @@ describe('Pointing at the running game',()=>{
     const {scene:ground}=after(game(rally,'s.a=1;','s.t=tick;',"camera(0,6,11,0,0,0,55);box(-3,0,0,1,1,1,'#ff0000');"),1)
     expect(pointBrief(ground,undefined,{x:480,y:270})).toContain('“0, 0, 0”')
   })
+  it('finds a row that has a single coordinate, and only when it is the one',()=>{
+    const road=(rows:string)=>after(game(rally,'s.patches='+rows+';','s.t=tick;',
+      "camera(0,6,11,0,0,0,55);for(let k=0;k<s.patches.length;k++){let p=s.patches[k];box(0,.3,p.z,2,.6,2,'#e8f6ff');}"),2).scene
+    const middle={x:480,y:270}
+    expect(pointAt(road('[{z:-6,got:false},{z:0,got:false},{z:4.5,got:false}]'),middle)).toMatchObject({label:'patches',state:{path:'s.patches[1]',fields:{z:0,got:false}}})
+    // Two rows at the same place could be either one.
+    expect(pointAt(road('[{z:0,got:false},{z:0.1,got:false}]'),middle)?.state).toBeUndefined()
+  })
   it('skips speeds, targets and offsets and reads entities too',()=>{
     const snapshot={tick:0,score:0,seed:1,prior:0,rows:[{vx:1,vy:2,targetX:3,targetY:4,offsetX:1,offsetY:1,playerX:5,playerY:6,list:[1]},[[2]],{x:7,z:8,name:'a'}]}
     expect(actors(snapshot as never)).toEqual([
