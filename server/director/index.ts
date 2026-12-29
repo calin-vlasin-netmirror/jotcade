@@ -12,6 +12,7 @@ import {interactionFailure} from '../interactionFailure'
 import {repairAdvice} from '../creativeBindings'
 import {missingItems,rememberFailure} from '../creativeRepair'
 import {playToTheEnd} from '../testPlayer'
+import {freePlayCheck,type FreePlay} from '../freePlayer'
 import {actionContract,actionRequest,actionResponse} from './waveAction'
 import {buildContract,buildRequest,buildResponse} from './buildBoard'
 import {puzzleContract,puzzleRequest,puzzleResponse} from './puzzleBoard'
@@ -19,7 +20,7 @@ import {kitFor,playBase,systemsRequest,systemsResponse} from './ownSystems'
 import {PreviewError,type ChatHistory} from '../openai'
 import {prepareLocally,validateContext} from './design'
 import {checkpointMemory,recapProject,verifyGates} from './evidence'
-import {checkProofs} from './proofs'
+import {checkProofs,settleEndings} from './proofs'
 import {proveVictory} from './victoryProof'
 import {exploreGame} from './exploration'
 import {creatorGoal,type CreatorScope} from './acceptance'
@@ -256,6 +257,10 @@ const oneTap=(prompt:string,checks:ReturnType<typeof prepareStage>['creatorCheck
   checks.some(t=>t.field==='won'&&t.value===1&&!t.actions.includes(';')&&!/\d/.test(t.actions))||
   /\b(?:one|single)[ -](?:tap|click|press) (?:to win|wins)|(?:un singur (?:click|tap)|o singur[aă] ap[aă]sare) (?:pentru |ca )?(?:a |s[aă] )?c[aâ][sș]tig/i.test(prompt)
 
+const automaticEvidence=({tick,score}:NonNullable<FreePlay['won']>,lost:FreePlay['lost'])=>
+  'The automatic player won from the start at tick '+tick+' with score '+score+', and the same moves won again. '+
+  (lost?'Another run lost at tick '+lost.tick+'.':'Waiting alone did not win.')
+
 type Running={game:CreativeProject;report:PlaytestReport}
 /** Build and check one step. When a game runs but the step cannot be confirmed, the error carries that game. */
 export async function buildStage(input:StageInput,key:string,send:typeof fetch,record:(u:TokenUsage)=>void){
@@ -291,7 +296,7 @@ async function runStage(input:StageInput,key:string,send:typeof fetch,record:(u:
   let pose:ReturnType<typeof animationEvidence>
   let solution:string|undefined
   try{
-    result=await generateCreative(request,key,send,record,async(game,report,routes,experiments,review)=>{
+    result=await generateCreative(request,key,send,record,async(game,report,routes,experiments,review,ask)=>{
       // Keep all deterministic checks inside the metered correction loop.
       // Evidence from a rejected attempt must never enter a checkpoint.
       gateFailure=undefined
@@ -301,6 +306,15 @@ async function runStage(input:StageInput,key:string,send:typeof fetch,record:(u:
       const gate=design.steps[index].check
       const extra:string[]=[]
       const proofs:string[]=[]
+      // Every replay below is a recipe of up to 20 seconds. A game that takes
+      // longer is played to both of its endings by the automatic player.
+      let played:FreePlay|undefined
+      const quickWin=oneTap(input.prompt,request.creatorChecks)
+      const player=async()=>played??=await playToTheEnd(game,ask,{quickWin})
+      const endings=async()=>{
+        const {won,lost,flaw,issue}=await player()
+        return won&&lost&&!flaw&&!issue?automaticEvidence(won,lost):undefined
+      }
       if(pose?.status==='measured'){
         report.checks.push({origin:'proof',requirement:'Equipment motion',status:'matched',evidence:pose.evidence})
         proofs.push(pose.evidence)
@@ -315,7 +329,7 @@ async function runStage(input:StageInput,key:string,send:typeof fetch,record:(u:
       }
       const mechanics=request.creatorScope?.mechanics
       if(final&&mechanics?.length){
-        const decision=await adjudicateMechanics(game,report,request.creatorScope!,experiments,review)
+        const decision=await adjudicateMechanics(game,report,request.creatorScope!,experiments,review,endings)
         const {failures}=decision
         experiments=decision.experiments
         if(failures.length){
@@ -348,24 +362,31 @@ async function runStage(input:StageInput,key:string,send:typeof fetch,record:(u:
       if(explored?.losing)routes.push(explored.losing)
       if(explored?.discovered)routes.push(explored.discovered)
       if(final&&(gate==='win'||!!solution)){
-        const simple=oneTap(input.prompt,request.creatorChecks)
-        const win=proveVictory(game,report,[...extra,...routes,...(input.witnesses??[]).map(w=>w.actions)],simple)
-        if(!win.ok){
+        const win=proveVictory(game,report,[...extra,...routes,...(input.witnesses??[]).map(w=>w.actions)],quickWin)
+        const seen=!win.ok&&(win.reason==='unproven'||win.reason==='budget')?await player():undefined
+        const long=seen?.won&&!seen.flaw&&!seen.issue?seen.won:undefined
+        if(!win.ok&&!long){
           gateFailure='Victory check. '+win.diagnostic
           return markSimulationSignal([gateFailure],
             win.reason==='simulation'||win.reason==='automatic'||win.reason==='missing'||
               win.reason==='trivial'&&!input.inferredPlan?'gameplay':'unverified')
         }
-        extra.push(win.actions)
-        proofs.push(win.evidence)
+        const evidence=win.ok?win.evidence:automaticEvidence(long!,seen!.lost)
+        if(win.ok)extra.push(win.actions)
+        report.won=true
+        proofs.push(evidence)
         // Short probes run before the full replay. Retire only the stale
         // completion warning after an independent win and its counterexample.
         report.checks=report.checks.filter(c=>!(c.requirement==='Simulation'&&c.status==='unverified'&&c.evidence.startsWith('No victory observed')))
         if(report.checks.every(c=>c.status==='matched'))report.status='passed'
-        report.checks.push({origin:'proof',requirement:'Repeatable victory',status:'matched',evidence:win.evidence})
+        report.checks.push({origin:'proof',requirement:'Repeatable victory',status:'matched',evidence})
       }
-      const outcome=checkProofs(game,input.design,input.index,report,input.witnesses,[...extra,...routes],
-        input.index===0&&!input.base&&!input.repair)
+      let outcome=checkProofs(game,input.design,input.index,report,input.witnesses,[...extra,...routes],
+        input.index===0&&!input.base&&!input.repair&&!input.resume)
+      if(outcome.open.length&&outcome.failures.length===outcome.open.filter(o=>o.failure).length){
+        const evidence=await endings()
+        if(evidence)outcome=settleEndings(outcome,report,evidence)
+      }
       if(outcome.failures.length)return outcome.failures
       try{
         const prior=input.base?.creative
@@ -394,6 +415,16 @@ async function runStage(input:StageInput,key:string,send:typeof fetch,record:(u:
         if(!(error instanceof PreviewError)||error.issue!=='playtest')throw error
         gateFailure=error.message.slice(0,240)
         return [gateFailure]
+      }
+      if(final&&gate==='win'&&!input.editing){
+        // A new game that was built in steps gets the same note as a short one.
+        const seen=played??await playToTheEnd(game,undefined,{quickWin})
+        if(seen.issue){
+          gateFailure=seen.issue.slice(0,240)
+          return markSimulationSignal([gateFailure],'gameplay')
+        }
+        const note=freePlayCheck(seen)
+        if(note.status==='matched')report.checks.push(note)
       }
       needsChallengeRepair=outcome.needsChallengeRepair
       witnesses=outcome.witnesses

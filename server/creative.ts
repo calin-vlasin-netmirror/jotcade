@@ -309,7 +309,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   /** A base explains exactly what is wrong with an answer, so one correction inside the step is worth its price. */
   onBase?:boolean;victoryBrief?:string;components?:boolean;editing?:string;verificationOnly?:boolean;focusedRetry?:boolean;animationRepair?:{diagnostic:string;append?:boolean};creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
   record:(usage:TokenUsage)=>void,
-  checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[],review?:MechanicReview)=>string[]|Promise<string[]>,
+  checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[],review?:MechanicReview,ask?:Ask)=>string[]|Promise<string[]>,
   compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>,
   checkpoint?:{preview?:boolean;previewEdit?:boolean;resume?:CreativeProject;allowFinalReplay?:boolean;measure?:(project:CreativeProject)=>import('./director/boostEvidence').BehaviorEvidence
     /** Reports the current game once it runs without a measured failure, and nothing once one is found. */
@@ -1055,7 +1055,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             if(attempts.size>1)report.repairCount=attempts.size
             // Director checks are planned before code generation. Failing one
             // uses this same reservation, deadline and bounded repair loop.
-            const failures=await checkCandidate?.(project,report,all.map(t=>t.test.actions),verdict.experiments??[],components?dispute:undefined)
+            const failures=await checkCandidate?.(project,report,all.map(t=>t.test.actions),verdict.experiments??[],components?dispute:undefined,askPlayer)
             if(!failures?.length){
               if(request.creatorScope?.goal&&!request.creatorScope.deferred)
                 report.checks.push({origin:'proof',requirement:'Prompt coverage',status:'matched',

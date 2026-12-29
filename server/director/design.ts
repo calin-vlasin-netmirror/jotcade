@@ -380,7 +380,10 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   const natives=input.rich?options.engines.filter(name=>name==='arena'&&options.suggested===name):options.engines
   const suggested=options.suggested&&natives.includes(options.suggested)?options.suggested:undefined
   const ready=input.rich&&!checks.tests.length?suggested:undefined
-  const count=integrated?1:requested
+  // One request writes a normal game with its rules, endings and display. A
+  // second step only added a check that a playable game could fail.
+  const single=integrated||automatic&&fresh&&!input.rich
+  const count=single?1:requested
   const body=structuredBody({
     model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,action:chooseAction&&!integrated,puzzle:choosePuzzle&&!integrated,building:chooseBuilding&&!integrated,natives,sources,mechanics,rich:input.rich,ready}),
     // 40 KiB input and 4,000 output tokens still fit the plan reservation.
@@ -393,7 +396,7 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   })
   if(new TextEncoder().encode(body).length>40*1024)
     throw new PreviewError(413,'Shorten the design notes or revision to leave room for the project inventory.','context')
-  return {body,format,count,integrated,chooseAssembly,chooseAction:chooseAction&&!integrated,choosePuzzle:choosePuzzle&&!integrated,chooseBuilding:chooseBuilding&&!integrated,natives,ready,automatic,mechanics,sources}
+  return {body,format,count,single,integrated,chooseAssembly,chooseAction:chooseAction&&!integrated,choosePuzzle:choosePuzzle&&!integrated,chooseBuilding:chooseBuilding&&!integrated,natives,ready,automatic,mechanics,sources}
 }
 
 // A rejected local request has a known zero cost. After dispatch, only
@@ -607,7 +610,7 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
     console.warn('Plan rejected',JSON.stringify(sizes(design)).slice(0,1200))
     throw new PreviewError(422,'The planner returned an invalid brief, step or role assignment. Retry planning.','format')
   }
-  if(count&&count!==design.steps.length)
+  if(count&&count!==design.steps.length&&!('single' in prepared&&prepared.single&&!prepared.integrated))
     throw new PreviewError(422,'The plan did not match the requested number of build steps. Retry planning.','format')
   if(/[<>]/.test(design.title))
     throw new PreviewError(422,'The generated title contains unsupported characters. Use a plain title.','format')

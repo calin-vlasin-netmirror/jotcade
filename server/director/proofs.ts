@@ -99,12 +99,29 @@ function compare(game:CreativeProject,actions:string,control:Proof['control'],bu
     active:active.state.status,baseline:without.state.status,baselineTick:without.state.tick}
 }
 
+const awaiting='Awaiting a paired replay of the hazard.'
+/** An ending that no short recipe reached. A longer game needs a player that watches the screen. */
+type Open={requirement:string;step:number;proof:number;failure?:string}
+type Outcome=ReturnType<typeof checkProofs>
+export const automaticRoute='automatic player'
+/** The automatic player won and lost this exact game from its start, so what the player does decides the ending. */
+export function settleEndings(outcome:Outcome,report:PlaytestReport,evidence:string):Outcome{
+  const {open}=outcome
+  if(!open.length)return outcome
+  const failures=outcome.failures.filter(f=>!open.some(o=>o.failure===f))
+  report.checks=report.checks.filter(c=>!(c.evidence===awaiting&&open.some(o=>o.requirement===c.requirement)))
+  for(const {requirement} of open)report.checks.push({origin:'proof',requirement,status:'matched',evidence})
+  if(outcome.needsChallengeRepair&&report.checks.every(c=>c.status==='matched'))report.status='passed'
+  return {witnesses:[...outcome.witnesses,...open.map(({step,proof})=>({step,proof,actions:automaticRoute}))],failures,needsChallengeRepair:false,open:[]}
+}
+
 /** Only persist input recipes. Every new checkpoint and every repair must
  * independently reproduce the outcome against a control-removed baseline.
  * Model claims or test names alone can never match a requirement. */
 export function checkProofs(game:CreativeProject,design:GameDesign,index:number,report:PlaytestReport,
   history:Witness[]=[],reviewRoutes:string[]=[],allowPrivatePreview=false){
   let needsChallengeRepair=false
+  const open:Open[]=[]
   const budget:Budget={work:0,pairs:0}
   const witnesses:Witness[]=[],failures:string[]=[]
   const cache=new Map<string,ReturnType<typeof compare>>()
@@ -181,18 +198,21 @@ export function checkProofs(game:CreativeProject,design:GameDesign,index:number,
          (effect==='survive'||effect==='won'&&control==='any'&&report.won)){
         needsChallengeRepair=true
         report.status='partial'
-        report.checks.push({origin:'proof',requirement,status:'unverified',evidence:'Awaiting a paired replay of the hazard.'})
+        report.checks.push({origin:'proof',requirement,status:'unverified',evidence:awaiting})
+        open.push({requirement,step,proof})
         continue
       }
       const reason=budget.work>=replayWork||budget.pairs>=MAX_PAIRS?'Replay budget reached. Use shorter working routes.':
         'No route demonstrated '+effect+(minimum?' (minimum '+minimum+')':'')+' with '+control+' compared with the same run without that input.'
       const guidance=effect==='survive'?' The active route must stay alive through a real defeat on the same route without the specified control. Replay through the hazard.':
         effect==='lost'?' The active route must lose because of the specified input. Waiting alone cannot prove this.':''
-      failures.push(requirement+' · '+reason+diagnostic+guidance+(previous?' Previously observed route: '+previous.actions+'.':'')+
-        ' Restore the behavior. Keep existing controls, objectives, timings and player checks.')
+      const failure=requirement+' · '+reason+diagnostic+guidance+(previous?' Previously observed route: '+previous.actions+'.':'')+
+        ' Restore the behavior. Keep existing controls, objectives, timings and player checks.'
+      failures.push(failure)
+      if(effect==='survive'||effect==='won'&&control==='any')open.push({requirement,step,proof,failure})
       continue
     }
     report.checks.push({origin:'proof',requirement,status:'matched',evidence})
   }
-  return {witnesses,failures,needsChallengeRepair}
+  return {witnesses,failures,needsChallengeRepair,open}
 }

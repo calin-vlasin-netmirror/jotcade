@@ -5,7 +5,7 @@ import type {CreativeProject} from '../../src/creative/types'
 import type {Mechanic} from '../../src/director/mechanics'
 import {experimentSchema,readExperiment,replayInstructions} from '../creativeReview'
 import {sameInputs} from '../creativeTestRepair'
-import {simulationSignal} from '../creativeSignals'
+import {markSimulationSignal,simulationSignal} from '../creativeSignals'
 import {structuredBody} from '../openai'
 import type {CreatorScope,MechanicExperiment} from './acceptance'
 import {verifyMechanics} from './mechanicProof'
@@ -79,18 +79,35 @@ function replacements(answer:Record<string,unknown>|undefined,ids:number[]){
  * the game and all original contracts stay outside the reviewer's output.
  * Retain evidence from a single complete replay, counting all simulation. */
 export async function adjudicateMechanics(game:CreativeProject,report:PlaytestReport,scope:CreatorScope,
-  experiments:MechanicExperiment[],review?:MechanicReview){
+  experiments:MechanicExperiment[],review?:MechanicReview,endings?:()=>Promise<string|undefined>){
   const mechanics=scope.mechanics??[],budget={ticks:0,work:0}
+  // A plain victory or defeat can lie far beyond a short recipe. The player
+  // that watches the screen may show it instead. Its rule has no other terms.
+  const proven=new Map<number,string>()
+  const ending=(id:number)=>{
+    const m=mechanics[id-1]
+    return (m.effect==='won'||m.effect==='lost')&&m.control==='any'&&!m.condition
+  }
   function run(rows:MechanicExperiment[]){
     const measured:PlaytestReport={...report,checks:[],ticks:0,runs:0}
     const failedIds:number[]=[],comparisonOnly:number[]=[],wrongKeys:number[]=[]
-    const failures=verifyMechanics(game,measured,mechanics,rows,budget,(id,locked,wrongKey)=>{
+    let failures=verifyMechanics(game,measured,mechanics,rows,budget,(id,locked,wrongKey)=>{
+      if(proven.has(id))return
       failedIds.push(id)
       if(locked)comparisonOnly.push(id)
       if(wrongKey)wrongKeys.push(id)
     })
     report.ticks+=measured.ticks
     report.runs+=measured.runs
+    for(const [id,evidence] of proven){
+      const requirement='Mechanic '+id+' · '+mechanics[id-1].effect
+      if(!failures.some(f=>f.startsWith(requirement+' · ')))continue
+      const signal=simulationSignal(failures)
+      failures=failures.filter(f=>!f.startsWith(requirement+' · '))
+      if(signal&&failures.length)markSimulationSignal(failures,signal)
+      measured.checks.push({origin:'proof',requirement,status:'matched',evidence})
+      if(mechanics[id-1].effect==='won')measured.won=true
+    }
     return {rows,measured,failedIds,comparisonOnly,wrongKeys,failures,disputed:failures.length>0&&failures.length===failedIds.length}
   }
   let replay=run(experiments)
@@ -98,6 +115,14 @@ export async function adjudicateMechanics(game:CreativeProject,report:PlaytestRe
     const local=experiments.map(row=>replay.failedIds.includes(row.id)&&!replay.comparisonOnly.includes(row.id)?
       normalize(row,mechanics[row.id-1],replay.wrongKeys.includes(row.id)):row)
     if(local.some((row,i)=>row!==experiments[i]))replay=run(local)
+  }
+  const long=replay.failedIds.filter(ending)
+  if(replay.disputed&&long.length){
+    const evidence=await endings?.()
+    if(evidence){
+      for(const id of long)proven.set(id,evidence)
+      replay=run(replay.rows)
+    }
   }
   if(replay.disputed&&review){
     const {rows,failedIds,comparisonOnly,failures,measured}=replay
