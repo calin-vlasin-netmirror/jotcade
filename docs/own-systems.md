@@ -11,6 +11,8 @@ This page describes the change that followed.
 
 `richBase` and `ownStep` in [design.ts](../server/director/design.ts) shape the plan. [ownSystems.ts](../server/director/ownSystems.ts) holds the request, the compiler and the checks. Every base leaves the file `twist` open and calls it at fixed moments, such as a defeated enemy, a right move or a new building.
 
+The first step is told what the second one brings ([baseStep.ts](../server/director/baseStep.ts)) and cannot refuse the order. In the first two live orders after the change the base still answered "unsupported", because the order named rules that belong to the second step. The game was then written from nothing.
+
 ## What is checked, without AI
 
 - Each moment is one closed function, and helpers are only functions.

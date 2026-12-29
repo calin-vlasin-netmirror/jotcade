@@ -385,6 +385,19 @@ test('a complex order on a tested base needs one AI answer for each step and no 
   expect((await advance(passed,undefined,'free')).task).toMatchObject({kind:'review',browserOnly:true,index:1})
   expect(await job('status',{id})).toMatchObject({status:'complete',version:2,verifiedVersion:2,calls:5,repairs:0})
 })
+test.each([true,false])('a base that did not fit is no yardstick for later repairs (declined: %s)',async declined=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:{...design,assembly:'buildDefend'}})
+  await advance({error:declined?'Step 1. The game needs custom mechanics. Rebuild as a programmable game using the full brief.':'Step 1. The new rules did not pass validation.',
+    diagnosis:'implementation',diagnostic:'[rules] Replace the program.',rebuild:true})
+  // The whole program costs more than five times the refusal.
+  await advance({candidate:preview},undefined,'expensive')
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'verify',playableVersion:1})
+  await advance({candidate:original})
+  expect(await job('status',{id})).toMatchObject(declined?{status:'running',phase:'review'}:{status:'stopped',error:expect.stringContaining('twice the initial build')})
+  expect(await job('status',{id})).not.toHaveProperty('declined')
+})
 test('own systems that the test player could not confirm never pass as finished',async()=>{
   const {job,advance}=fixture()
   const {id}=await job('start',{...start,size:'complex'})

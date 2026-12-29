@@ -10,6 +10,7 @@ import type {FreePlay} from '../freePlayer'
 import {buildContext,PreviewError,structuredBody} from '../openai'
 import {briefLanguage} from '../creativeLanguage'
 import {copy,pick,range,record} from './pursuit'
+import {baseStep} from './baseStep'
 
 // The model designs a wave action game: its world, characters, rhythm and one
 // mechanic of its own, written as code. The engine supplies movement, weapons,
@@ -57,7 +58,8 @@ const guide=[
   'hint tells the player in one short sentence how to use the mechanic. objective states how to win. Choose 6 to 10 cards that fit the idea, include twist, and at least one second weapon. Difficulty is tuned by the engine afterwards. Obey explicit numbers for waves, seconds and health.',
 ]
 export function actionRequest(prompt:string,design:GameDesign,repair?:object){
-  return structuredBody({name:'jotcade_wave_action_v1',schema:schema(design.format),maxOutput:4200,instructions:[buildContext,...guide].join('\n'),input:JSON.stringify({prompt,language:briefLanguage(prompt),design,repair})})
+  const step=baseStep(schema(design.format),guide,design)
+  return structuredBody({name:'jotcade_wave_action_v1',schema:step.schema,maxOutput:4200,instructions:[buildContext,...step.guide].join('\n'),input:JSON.stringify({prompt,language:briefLanguage(prompt),...step.input,repair})})
 }
 
 type Raw=Record<string,unknown>

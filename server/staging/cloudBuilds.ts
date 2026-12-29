@@ -46,6 +46,8 @@ type Job=BuildRecord & RecoveryState & {
   stepPaid?:{request:string;coins:number}[]
   /** Version before the current step, 0 for a new game. */
   stepBase?:number
+  /** The tested base did not fit, so no program of this step was paid for yet. */
+  declined?:boolean
   /** Raised only by a retry or a new plan that the creator asks for. */
   costCap?:number
   draft?:Candidate; revision?:string; retryFeedback?:string; stepStarted?:number; fault?:string;resampled?:boolean;runtimeRepair?:boolean;browserOnly?:boolean
@@ -102,7 +104,7 @@ function canReplayFinal(job:Job){
 }
 function present(job:Job){
   const {editing,editSourceVersion,priorRequests,pendingMechanics,draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,browserOnly,witnesses,directorBrief,guidance,manualRun,autoRoute,
-    inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,spare,stepPaid,stepBase,costCap,...build}=job
+    inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,spare,stepPaid,stepBase,costCap,declined,...build}=job
   delete build.chatThread
   if(verificationStep(job)&&!job.fragment&&job.phase!=='repair'&&!job.guidance&&
     (!job.recovery||noPlayableChange(job.recovery.reason)))build.verificationOnly=true
@@ -580,6 +582,7 @@ function openNotes(issues?:string[]){
   return notes?.length?notes:undefined
 }
 // A complex order on a tested base: the base first, then its own systems.
+const declines=(error?:string)=>!!error&&/needs custom mechanics/.test(error)
 const baseSteps=(design?:GameDesign)=>!!design?.assembly&&design.assembly!=='lanePursuit'&&design.steps.length===2
 function validPreview(candidate:Candidate){
   const p=candidate.playtest,sample=candidate.responseProbe
@@ -643,8 +646,12 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     if(billed.models&&task.kind!=='review')
       job.models=[...new Set([...job.models??[],...billed.models.map(m=>m.model.replace(':long',''))])].slice(-6)
     if(ticket.automatic)job.automaticCostMicros=(job.automaticCostMicros??0)+billed.costMicros
-    else if(task.kind==='build'&&billed.costMicros>0)
+    // An answer that only declined a base is no build. The first program after
+    // it is what later repairs are measured against.
+    if(task.kind==='build'&&billed.costMicros>0&&(!ticket.automatic||job.declined)&&!declines(output.error)){
       job.recoveryCost??={basis:billed.costMicros,start:job.automaticCostMicros??0}
+      delete job.declined
+    }else if(task.kind==='build'&&!job.recoveryCost&&declines(output.error))job.declined=true
   }
   else job.unknown++
   if(job.status==='cancelled')return save(db,owner,job,now)

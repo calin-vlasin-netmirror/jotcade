@@ -91,9 +91,15 @@ test('a complex order starts from a tested base and adds its own systems in a se
   expect(bodies[0].instructions).toContain('For this COMPLEX order the rules of the tested bases change.')
   expect(design).toMatchObject({assembly:'buildDefend',steps:[{check:'controls',proofs:[{control:'right'}]},{title:later.title,prompt:later.prompt,check:'controls',proofs:[{effect:'manual'}]}]})
   expect(isGameDesign(design)).toBe(true)
+  // The base may not refuse for a rule that the second step brings.
   const common={prompt:orchard.prompt,design,components:true,inferredPlan:true,rich:true}
   const base=await buildStage({...common,index:0,preview:true},'test',send,record)
   expect(base).toMatchObject({provisional:true,autoplay:{verdict:'clean',base:true}})
+  expect(bodies[1].instructions).toContain('This is step one of two')
+  expect(bodies[1].instructions).not.toContain('Return unsupported')
+  expect(JSON.stringify(bodies[1].text)).not.toContain('unsupported')
+  expect(JSON.parse(bodies[1].input)).toMatchObject({laterStep:{prompt:later.prompt},design:{steps:[{title:first.title}]}})
+  expect(JSON.parse(bodies[1].input).design.steps).toHaveLength(1)
   const game=await buildStage({...common,index:1,base:base.config,memory:base.memory},'test',send,record)
   expect(send).toHaveBeenCalledTimes(3)
   expect(bodies[2].text.format.name).toBe('jotcade_own_systems_v1')
