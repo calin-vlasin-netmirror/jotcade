@@ -49,7 +49,7 @@ function rank(){let n=1+s.done;for(let r of s.rivals)if(!r.end&&r.run>s.p.run)n+
 }
 
 export function driveModule(spec:RaceSpec){
-  const {hero,track,goal}=spec,flat=flatCamera(spec.camera)
+  const {hero,track,goal,cup}=spec,flat=flatCamera(spec.camera)
   const [turn,grip,pull]={grip:[.056,.24,.017],slide:[.056,.085,.016],heavy:[.047,.3,.013],swift:[.064,.18,.021]}[hero.ride]
   const crash=track.edge==='wall'
   return `// How the player drives. Gas is on by itself while somebody plays.
@@ -61,7 +61,7 @@ function steer(){
   if(i.click&&i.y>90){
     ${flat?'st=clamp(turnTo(p.a,atan2(i.y-seenY(p.x,p.y),i.x-seenX(p.x,p.y))-s.rot)*2.2,-1,1);':spec.camera==='high3d'?'st=clamp(turnTo(p.a,atan2((i.y-300)*1.25,i.x-480))*2.2,-1,1);':'st=clamp((i.x-480)/230,-1,1);'}
   }
-  if(st||i.up||i.down||i.a||i.click)s.hand=120;
+  if(st||i.up||i.down||i.a||i.click)${cup?'{s.hand=120;s.drove=1;}':'s.hand=120;'}
   else if(s.hand>0)s.hand--;
   let off=abs(p.o)>half&&p.air<=0,top=s.top*(p.boost>0?1.38:1)*(off&&p.boost<=0?0.5:1)*(p.spin>0?0.4:1);
   if(p.air<=0){
@@ -73,13 +73,13 @@ function steer(){
   if(p.safe>0)p.safe--;
   if(p.ward>0)p.ward--;
   if(p.bump>0)p.bump--;
-  let pace=min(1,abs(p.v)/(s.top*0.32)),hold=${grip};${when(has(spec,'drift'),`
+  let pace=min(1,abs(p.v)/(s.top*0.32)),hold=${grip}${when(cup,'*s.grip')};${when(has(spec,'drift'),`
   if(p.slide>0){hold=0.06;st*=1.42;}`)}
   if(p.slick>0){p.slick--;hold=0.025;st*=0.5;}
   if(p.spin>0){p.spin--;hold=0.05;st=0;p.whirl+=0.42;}else p.whirl=0;
   if(p.air>0){p.air--;p.up=sin(p.air/p.full*PI)*p.full*0.11;hold=0.02;st*=0.25;if(p.air<=0){p.up=0;spark(4,p.x,p.y,1.6,s.look.dust,12);sound('step');}}
   p.st=st;
-  p.a+=st*${turn}*pace*(p.v<0?-1:1)*(1-0.22*min(1,p.v/s.top));
+  p.a+=st*${turn}${when(cup,'*(0.5+0.5*s.grip)')}*pace*(p.v<0?-1:1)*(1-0.22*min(1,p.v/s.top));
   if(p.a>PI)p.a-=6.2832;if(p.a<-PI)p.a+=6.2832;
   p.vx+=(cos(p.a)*p.v-p.vx)*hold;p.vy+=(sin(p.a)*p.v-p.vy)*hold;
   let was=hypot(p.vx,p.vy);
@@ -118,7 +118,7 @@ function hop(n){
   if(p.air>0)return;
   p.air=n;p.full=n;s.did.jump++;sound('jump');
 }
-function turbo(n){let p=s.p;p.boost=max(p.boost,n);p.v=max(p.v,s.top*0.8);spark(1,p.x,p.y,2.4,s.look.accent,12);sound('engine');}
+function turbo(n){let p=s.p;p.boost=max(p.boost,n${when(cup,'*s.force')});p.v=max(p.v,s.top*0.8);spark(1,p.x,p.y,2.4,s.look.accent,12);sound('engine');}
 function guard(n){s.p.ward=max(s.p.ward,n);sound('power');}
 function heal(n){${fragile(spec)?"s.hp=min(s.most,s.hp+n);spark(2,s.p.x,s.p.y,'+'+n,s.look.good,28);sound('heal');":'gain(30*n,s.p.x,s.p.y);'}}
 function moreTime(n){${timed(spec)?"s.left+=n*30;spark(2,s.p.x,s.p.y,'+'+n+' s',s.look.good,34);":'turbo(20*n);'}}
@@ -179,7 +179,7 @@ function powers(){
 
 /** Rivals, traffic and the things that lie on the track. */
 export function othersModule(spec:RaceSpec){
-  const {rivals,traffic,goal,fuel}=spec,hunt=fragile(spec),tricky=rivals.some(item=>item.style==='tricky')
+  const {rivals,traffic,goal,fuel,cup}=spec,hunt=fragile(spec),tricky=rivals.some(item=>item.style==='tricky')
   return `// ${hunt?'Hunters: they follow the player along the track.':'Rivals: they follow the track, each in its own way.'}
 function spin(r,n){
   if(r.spin>0)return;
@@ -191,7 +191,7 @@ function others(){${when(rivals.length,`
     if(r.end)continue;
     let q=s.racers[r.n],k=floor((((r.d+r.v*9)%s.long)+s.long)%s.long/s.gap)%s.track.length;
     let bend=max(abs(s.track[k][3]),abs(s.track[(k+1)%s.track.length][3])),ahead=r.run-p.run;
-    ${hunt?`let want=s.top*s.pace*q.fast*(ahead<0?1+clamp(-ahead/70,0,0.3):0.82);`:`let want=s.top*s.pace*q.fast*(1-clamp(ahead/150,-0.13,0.17));`}
+    ${hunt?`let want=s.top*s.pace*q.fast*(ahead<0?1+clamp(-ahead/70,0,0.3):0.82);`:`let want=s.${cup?'field':'top'}*s.pace*q.fast*(1-clamp(ahead/150,-0.13,0.17));`}
     want*=clamp(1.24-bend*q.care,0.56,1);
     if(r.slow>0){r.slow--;want*=0.6;}
     if(r.boost>0){r.boost--;want*=1.25;}
@@ -226,7 +226,7 @@ function others(){${when(rivals.length,`
     }
     ${hunt?'':`if(ahead>1)r.lead=1;
     else if(r.lead&&ahead<-1){r.lead=0;s.did.pass++;gain(15,r.x,r.y);sound('spark');}
-    if(r.run>=s.long*s.laps){r.end=1;s.done++;r.v=0;if(s.done>=s.least){s.at9=rank();finish(0);}}`}
+    ${cup?'if(r.run>=s.long*s.laps){s.done++;r.end=s.done;r.v=0;if(s.done>=s.rivals.length){over();return;}}':'if(r.run>=s.long*s.laps){r.end=1;s.done++;r.v=0;if(s.done>=s.least){s.at9=rank();finish(0);}}'}`}
   }`)}${when(traffic.length,`
   for(let c of s.cars){
     let q=s.drivers[c.n];
@@ -292,7 +292,7 @@ function racing(){
   ${run?`let n=laps();
   if(n>s.lap){
     s.lap=n;s.did.lap++;gain(50,p.x,p.y);
-    if(s.lap>=s.laps){${goal==='race'?'s.at9=rank();s.points+=(s.racers.length+1-s.at9)*100;finish(s.at9<=s.least?1:0);':goal==='trial'?'s.points+=floor(s.left/3);finish(1);':'s.points+=s.hp*50;finish(1);'}return;}
+    if(s.lap>=s.laps){${spec.cup?'over();':goal==='race'?'s.at9=rank();s.points+=(s.racers.length+1-s.at9)*100;finish(s.at9<=s.least?1:0);':goal==='trial'?'s.points+=floor(s.left/3);finish(1);':'s.points+=s.hp*50;finish(1);'}return;}
     note(s.lap===s.laps-1?s.w.last:s.w.lap+' '+(s.lap+1)+' / '+s.laps);sound('power');music('${look.music}',min(1,0.4+s.lap/s.laps*0.6));
   }`:goal==='collect'?`if(s.got>=s.count){s.points+=floor(s.left/3);finish(1);return;}`:`let q=s.stop;
   if(hypot(q.x-p.x,q.y-p.y)<3.2&&p.fall<=0){

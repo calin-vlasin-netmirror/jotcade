@@ -5,6 +5,8 @@ import {readComposition} from '../../../server/creativeComposition'
 import {checkProject} from '../../creative/project'
 import {sourceBudget,sourceSize} from '../../creative/free/modules'
 import {acts,buildRace,cameras,changeRace,cleanRace,conflict,edges,effects,flatCamera,goals,moves,readRace,rides,ruleHint,shapes,styles,triggers,type RaceSpec} from './index'
+import {createFree,packFree} from '../../creative/free/game'
+import {readState} from '../action/pilot'
 import {balanceRace,flyRace} from './pilot'
 import {applyRaceDials,raceDials} from './quick'
 import {spot,trackOf} from './tracks'
@@ -124,4 +126,86 @@ test('the Balance dials change numbers and keep a hand-written mechanic',()=>{
 test('a changed description stays readable',()=>{
   const spec=by('race'),next=changeRace(buildRace(spec),{...spec,laps:2,hero:{...spec.hero,color:'#00aaff'}})
   expect(readRace(next)).toMatchObject({laps:2,hero:{color:'#00aaff'}})
+})
+
+describe('a cup',()=>{
+  const cup=specs.find(spec=>spec.cup)!,A=packFree(16,480,270),D=packFree(8,480,270)
+  /** Every state in which the phase changed, with the test driver at the wheel. */
+  const story=(spec:RaceSpec)=>{
+    const project=buildRace(spec),{tape,status}=flyRace(project),sim=createFree(project),seen:ReturnType<typeof readState>[]=[]
+    let was=0
+    tape.forEach((pack,t)=>{sim.step(pack);if(t%5===0||t===tape.length-1){const s=readState(sim.snapshot());if(s.phase!==was){was=s.phase;seen.push(s)}}})
+    return {status,seen}
+  }
+  test('runs every race on its own track, adds the points and ends with the table',()=>{
+    const {status,seen}=story(cup),races=seen.filter(s=>s.phase===1),stops=seen.filter(s=>s.phase===3),end=seen.at(-1)!
+    expect(status).toBe('won')
+    expect(races.map(s=>s.round)).toEqual([0,1,2])
+    expect(stops.length).toBe(2)
+    expect(new Set(races.map(s=>JSON.stringify(s.track))).size).toBe(3)
+    expect(races.map(s=>s.look.ground)).toEqual([cup.track.ground,...cup.cup!.rounds.map(item=>item.ground)])
+    for(const s of [...stops,end]){
+      const sums=s.table.map((row:{sum:number})=>row.sum)
+      expect(sums).toEqual([...sums].sort((a,b)=>b-a))
+      expect(s.table.length).toBe(cup.rivals.length+1)
+      // Every place gives its points exactly once in each race.
+      expect(s.table.map((row:{won:number})=>row.won).sort((a:number,b:number)=>b-a)).toEqual([10,7,5,3,2])
+    }
+    expect(end.table.reduce((sum:number,row:{sum:number})=>sum+row.sum,0)).toBe(27*3)
+    expect(end.table[end.at9-1].n).toBe(-1)
+  })
+  test('sells improvements for the things collected, and they change the next race',()=>{
+    const {seen}=story(cup),[,first,,second]=seen,last=seen.at(-1)!
+    expect(first.money).toBe(first.got)
+    expect(second.shop.some((item:{got:number})=>item.got>0)).toBe(true)
+    expect(second.spent).toBeGreaterThan(0)
+    expect(second.money).toBe(second.got-second.spent)
+    expect(last.top*last.grip*last.force).toBeGreaterThan(last.first)
+  })
+  test('never sells what the player cannot pay, and never above the last level',()=>{
+    const dear=cleanRace({...cup,cup:{...cup.cup!,levels:1,shop:[{name:'Engine',part:'speed',price:99,gain:40}]}}),sim=createFree(buildRace(dear))
+    const {tape}=flyRace(buildRace(dear))
+    let s=readState(sim.snapshot()),t=0
+    while(s.phase!==3&&t<tape.length){sim.step(tape[t++]);if(t%5===0)s=readState(sim.snapshot())}
+    // The highest price is what a very good race can bring, never more.
+    expect(s.shop[0].price).toBeLessThan(99)
+    const poor=s.money<s.shop[0].price
+    for(let k=0;k<30;k++)sim.step(packFree(0,480,270))
+    for(let k=0;k<6;k++){sim.step(A);sim.step(packFree(0,480,270))}
+    s=readState(sim.snapshot())
+    expect(s.phase).toBe(3)
+    expect(s.shop[0].got).toBe(poor?0:1)
+    expect(s.money).toBeGreaterThanOrEqual(0)
+    sim.step(D);sim.step(packFree(0,480,270));sim.step(A)
+    expect(readState(sim.snapshot())).toMatchObject({phase:1,round:1})
+  })
+  test('a finger buys and starts the next race',()=>{
+    const project=buildRace(cup),sim=createFree(project),{tape}=flyRace(project)
+    let s=readState(sim.snapshot()),t=0
+    while(s.phase!==3){sim.step(tape[t++]);if(t%5===0)s=readState(sim.snapshot())}
+    for(let k=0;k<30;k++)sim.step(packFree(0,480,270))
+    const touch=(x:number,y:number)=>{sim.step(packFree(128,x,y));sim.step(packFree(0,x,y));return readState(sim.snapshot())}
+    expect(touch(200,300).phase).toBe(3)
+    const bought=touch(700,260)
+    expect(bought.shop.map((item:{got:number})=>item.got)).toEqual(s.money>=s.shop[1].price?[0,1,0]:[0,0,0])
+    expect(touch(700,440)).toMatchObject({phase:1,round:1})
+  })
+  test('works with one more track, without a garage, without prizes and with own points',()=>{
+    const small=cleanRace({...cup,prize:null,laps:1,cup:{...cup.cup!,rounds:cup.cup!.rounds.slice(0,1),shop:[],points:[4,3]}}),{status,seen}=story(small)
+    expect(status).toBe('won')
+    expect(seen.at(-1)!.table.reduce((sum:number,row:{sum:number})=>sum+row.sum,0)).toBe(14)
+    expect(readRace(buildRace(small))).toEqual(small)
+  })
+  test('the Balance sliders keep working',()=>{
+    const changed=applyRaceDials(buildRace(cup),new Map([['laps',1]]))
+    expect(readRace(changed)).toMatchObject({laps:1,cup:{name:'Livada'}})
+  })
+  test('an answer with small slips still gives a cup, and other goals give none',()=>{
+    const {answer}=raceSamples.find(item=>'cup' in item.answer)!,raw=answer as Record<string,unknown>,messy={...raw,laps:9,cup:{...cup.cup,points:[1,9,4],levels:9,shop:[{name:'',part:'speed',price:0,gain:90},{name:'Wings',part:'fly',price:2,gain:3}],rounds:[...cup.cup!.rounds,{shape:'moebius'}],words:['one']}}
+    expect(mendRace(messy,'Messy','3d')).toMatchObject({laps:4,cup:{points:[9,4,1],levels:4,shop:[{name:'speed',price:1,gain:40}],rounds:[{name:'Pasul Înghețat'},{name:'Orașul de Zahăr'}],words:[]}})
+    expect(mendRace({...raw,goal:'survive'},'Hunt','3d').cup).toBeUndefined()
+    expect(mendRace({...raw,cup:null},'One race','3d').cup).toBeUndefined()
+    expect(mendRace({...raw,cup:{name:'Empty',rounds:[]}},'One race','3d').cup).toBeUndefined()
+    expect(conflict({...by('trial'),cup:cup.cup})).toMatch(/cup/)
+  })
 })

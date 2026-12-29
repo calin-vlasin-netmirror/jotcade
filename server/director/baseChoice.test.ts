@@ -20,6 +20,7 @@ const plain=(text:string)=>text.normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
 test.each([
   ['Vreau un joc de curse cu mașini',true],['A kart racing game with penguins',true],['Cursă de bărci pe un râu',true],['Drive a taxi and avoid traffic',true],['Conduc o motocicletă prin deșert',true],
   ['Horse race in the mountains',true],['Sanie cu câini pe gheață',true],['Formula 1 pe Marte',true],['Un joc de drift noaptea în oraș',true],['Barcă cu motor pe un râu plin de crocodili, trebuie să scap de pirați.',true],['O albină duce polenul cât mai mult și schimbă florile',false],['Rennspiel mit Schnecken',true],
+  ['Campionat de karturi cu 3 piste și garaj între curse',true],['A kart championship with four tracks and a garage for upgrades',true],
   ['Parchez o rulotă într-un camping',false],['First person racing',false],['Racing for two players',false],['A platform game with cars',false],['Un puzzle cu mașini',false],
   ['Un joc cu pisici care prind pește',false],['Tower defense cu tancuri',false],['Fotbal cu mașini',false],
 ] as const)('racing · %s: %s',(text,fits)=>{expect(racingFits(plain(text))).toBe(fits)})

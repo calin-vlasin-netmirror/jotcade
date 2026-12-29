@@ -1,4 +1,4 @@
-import {acts,cameras,cleanRace,edges,effects,flatCamera,floors,fuels,goals,lengths,moves,readRace,rides,roads,ruleHint,shapes,styles,triggers,twistApi,vehicleNames,widths,wordKeys,
+import {acts,cameras,cleanRace,cupKeys,edges,effects,flatCamera,floors,fuels,goals,lengths,moves,parts,readRace,rides,roads,ruleHint,shapes,styles,triggers,twistApi,vehicleNames,widths,wordKeys,
   type RaceSpec} from '../../src/bases/race'
 import {figureNames,sceneryFigures,spriteFigures} from '../../src/bases/action/figures'
 import {balanceRace,flyRace} from '../../src/bases/race/pilot'
@@ -19,6 +19,8 @@ const schema=record({
   prize:maybe(record(partFields)),
   pads:record({boost:range(0,3),slick:range(0,3),ramp:range(0,3)}),
   powers:list(record({act:pick(acts),name:copy(16)}),1,4),fuel:pick(fuels),
+  cup:maybe(record({name:copy(22),rounds:list(record({name:copy(22),shape:pick(shapes),floor:pick(floors),ground:hex,pattern:hex,path:hex,kerb:hex,decor:list(pick(sceneryFigures),3,3)}),1,3),
+    points:list(range(0,100),0,8),shop:list(record({name:copy(18),part:pick(parts),price:range(1,99),gain:range(2,40)}),0,3),levels:range(1,4),words:list(copy(44),0,cupKeys.length)})),
   twist:twistField(triggers,effects,{init:6,step:20,lap:8,prize:8,pass:6,hit:6,jump:6,draw:10}),
   words:list(copy(110),0,wordKeys.length),
 })
@@ -35,6 +37,8 @@ const guide=[
   'Track: snake and zigzag have many bends, oval is simple, eight crosses itself, street has right angles, bean, hook and crown lie between. edge is what waits beside the road: slow ground, a wall, or fall into the depth. floor is the ground beside it and road what the way is made of: water for boats, neon for the future, ice slides. ground, path and pattern are their colours: path differs clearly from ground, pattern is a quiet variation of ground, kerb stands out.',
   'hero is what the player drives or rides, ride how it feels: grip exact, slide drifts, heavy slow and strong, swift fast and light. Rival styles: steady, sprinter fast on straights, rammer pushes, drifter fast in bends, tricky lays traps. Rivals have names and clearly different colours. Traffic moves along, against or cross the road. blocks stand on the road.',
   'Powers on Space: turbo, drift (hold in bends to charge a turbo), jump, shield, shot, mine, pulse spins out everyone near. fuel fills the power: time, prize by collecting, or box, where boxes on the road give one of 2 to 4 powers by luck. One power without box, and no drift in boxes. pads are boost strips, slick spots and ramps on the road, 0 none to 3 many.',
+  'cup: null for one race. Give it only when the request asks for a championship, cup, season, several races or tracks, or a garage. Then goal is race and one game holds 2 to 4 races on different tracks: track is the first with cup.name as its name, rounds are the others in order, each with its own name, shape, floor, colours and decor. laps is for each race, at most 4. Every race gives points by place, a table shows the standings, and place is the worst place in the final table that still wins. points lists them for the first, second, third place and so on when the request names them, else []. shop is the garage between the races: up to 3 improvements the player buys, part speed, grip or power, gain in percent for each level, 5 to 12 is normal, levels how often each can be bought. Money is the number of things collected so far, or the points when prize is null. So with a garage give a prize that fits as money, and a price of about 4 to 9. shop is [] when the request wants no garage. '+
+    `words is [] unless locale is custom, then these ${cupKeys.length} texts in the language of the request, in this order: ${cupKeys.join(', ')}. help says that the arrows choose and Space confirms.`,
   guideLines.figures(names,spriteFigures,'turn is true for a vehicle or animal seen from above with its front at y -1, false for something that stands upright.'),
   'Look: ink and accent are for dark panels. Use a palette of the actual theme, light or dark. backdrop is the horizon in 3D.',
   guideLines.twist('init (start), step (30 times per second), lap (a lap is done), prize (something collected or delivered), pass (a rival overtaken), hit (the player was hit), jump (a landing), draw'),
@@ -42,6 +46,17 @@ const guide=[
   guideLines.end,
 ]
 export const raceRequest=boardRequest({name:'jotcade_race_board_v1',schema,guide,maxOutput:4600})
+
+/** A cup that can be played, or none when the answer has no second track. */
+function mendCup(value:unknown,title:string){
+  const raw=object(value),rounds=array(raw.rounds).slice(0,3).map(object).filter(item=>shapes.some(name=>name===item.shape))
+  if(!rounds.length)return
+  const points=array(raw.points).slice(0,8).map(n=>within(n,0,100,0)).sort((a,b)=>b-a),texts=array(raw.words)
+  return {name:plain(raw.name,22,title.slice(0,22)),levels:within(raw.levels,1,4,3),points:points[0]?points:[],
+    rounds:rounds.map((item,k)=>({...item,name:plain(item.name,22,'Track '+(k+2)),decor:mendDecor(item.decor,sceneryFigures,['tree','rock','flower'])})),
+    shop:array(raw.shop).slice(0,3).map(object).filter(item=>parts.some(name=>name===item.part)).map(item=>({part:item.part,name:plain(item.name,18,String(item.part)),price:within(item.price,1,99,5),gain:within(item.gain,2,40,8)})),
+    words:texts.length===cupKeys.length?texts:[]}
+}
 
 const twin={top2d:'high3d',turn2d:'chase3d',chase3d:'turn2d',high3d:'top2d'} as const
 export function mendRace(raw:Raw,title:string,view:'2d'|'3d'):RaceSpec{
@@ -52,9 +67,10 @@ export function mendRace(raw:Raw,title:string,view:'2d'|'3d'):RaceSpec{
   const needed=goal==='collect'||goal==='deliver',prize=raw.prize||needed?named(raw.prize??{color:'#ffd166',trim:'#ffffff'},'Prize','gem'):null
   const powers=array(raw.powers).slice(0,4).map(item=>({act:acts.find(act=>act===object(item).act)??'turbo',name:plain(object(item).name,16,'Turbo')})),first=powers[0]??{act:'turbo',name:'Turbo'}
   const useful=powers.filter(item=>item.act!=='drift'),box=raw.fuel==='box'&&useful.length>1
-  return cleanRace({...raw,...common,base:'race',goal,camera,rivals,traffic,prize,
+  const cup=goal==='race'&&rivals.length?mendCup(raw.cup,common.title):undefined,races=1+(cup?.rounds.length??0)
+  return cleanRace({...raw,...common,base:'race',goal,camera,rivals,traffic,prize,cup,
     blocks:goal==='survive'&&!rivals.length&&!traffic.length&&!blocks.length?[{name:'Barrel',figure:'barrel',color:'#c0392b',trim:'#ffffff'}]:blocks,
-    laps:within(raw.laps,1,9,3),place:within(raw.place,1,Math.max(1,Math.min(3,rivals.length)),1),count:within(raw.count,1,60,10),hearts:within(raw.hearts,1,9,3),
+    laps:within(raw.laps,1,cup?Math.max(2,Math.floor(12/races)):9,cup?2:3),place:within(raw.place,1,Math.max(1,Math.min(3,rivals.length)),1),count:within(raw.count,1,60,10),hearts:within(raw.hearts,1,9,3),
     hero:{ride:'grip',...named(raw.hero,'Racer','racer')},track:{...track,decor:mendDecor(track.decor,sceneryFigures,['tree','rock','flower'])},
     powers:box?useful:[first],fuel:box?'box':raw.fuel==='prize'&&prize?'prize':'time'})
 }

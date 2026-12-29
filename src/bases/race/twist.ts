@@ -13,6 +13,10 @@ export const twistApi=[
   'Actions: turbo(ticks), guard(ticks) shield, hop(ticks) jump, harm(1) a hit, heal(1), moreTime(seconds), pulse(range) rivals nearby spin out, spin(rival,ticks), slowRivals(ticks), gain(points,x,y), note(text,color), spark(1,x,y,range,color,16) ring, spark(0,x,y,range,color,18) burst, sound("coin"|"power"|"boom"|"glass"|"heal"|"alarm"|"jump"|"spark"), luck() 0 to 1, dice(n) 0 to n-1.',
   'draw may only use disc(x,y,range,color), ring(x,y,range,color), orb(x,y,radius,color,lift), beam(x1,y1,x2,y2,color,width) and tag(text,x,y,size,color), all in world units, and must not change anything. Colours: s.look.accent, s.look.good, s.look.danger, s.look.ink or "#rrggbb". Loops need a fixed small limit. No recursion, no while, no text functions except + and .length.',
 ]
+/** What a second step may know about a cup. */
+export const cupApi=[
+  'This game is a cup, and the base already runs all of it: s.round is the present race from 0, s.names the names of the tracks, s.total and s.sums the points of the player and of each rival, s.table the standings after a race, s.shop the garage with {name,part,got}, s.money the money. The next race replaces s.p, s.rivals, s.cars and s.things, and t stays. Compare s.round with a field of t in step to notice a new race. Never write another garage, table or track.',
+]
 const say:Record<string,[string,string]>={
   en:['Every # laps|Every # things you collect|Every # overtakes|After # hits|Every # jumps|Every # seconds|Press E every # s','a long turbo|a shield|rivals slow down|everyone near you spins out|extra points|extra time|a big jump|extra help'],
   ro:['La fiecare # ture|La fiecare # lucruri adunate|La fiecare # depășiri|După # lovituri|La fiecare # sărituri|La fiecare # secunde|Apasă E la fiecare # s','un turbo lung|un scut|adversarii încetinesc|cei din jur derapează|puncte în plus|timp în plus|o săritură mare|ajutor în plus'],

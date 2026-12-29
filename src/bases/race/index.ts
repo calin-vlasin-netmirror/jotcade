@@ -1,6 +1,7 @@
 import type {CreativeProject} from '../../creative/types'
 import {blend,changeSpec,choice,compact,composition,contrast,folded,hex,light,marker,quote,readSpec,record,rows,visible,whole,words} from '../common'
 import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,round,runState,seeded,spriteFigures,tidy} from '../kit'
+import {cupModule,cupState,floorsOf,intakeCup,onRound,pointsOf,roundFile} from './cup'
 import {driveModule,flowModule,has,othersModule,powerModule,trackModule} from './engine'
 import {vehicleCatalog,vehicleNames,vehicleSolids} from './shapes'
 import {spot,trackOf,type Track} from './tracks'
@@ -9,7 +10,8 @@ import {acts,cameras,edges,effects,events,flatCamera,floors,fragile,fuels,goals,
 import {viewModules} from './views'
 
 export * from './types'
-export {ruleHint,twistApi} from './twist'
+export {cupKeys,parts} from './cup'
+export {cupApi,ruleHint,twistApi} from './twist'
 export {vehicleNames}
 const ranges={speed:[50,160],rivals:[40,150],dangers:[0,250],time:[40,400],power:[25,400]} as Record<keyof RaceSpec['tune'],[number,number]>
 
@@ -32,7 +34,7 @@ export function cleanRace(value:unknown):RaceSpec{
     pads:{boost:whole(pads.boost,0,3,'Boosts'),slick:whole(pads.slick,0,3,'Slippery spots'),ramp:whole(pads.ramp,0,3,'Ramps')},
     powers:rows(o.powers,1,4,'powers').map((item,k)=>{const raw=record(item,'power '+(k+1));return {act:choice(raw.act,acts,'what power '+(k+1)+' does'),name:words(raw.name,16,'the name of power '+(k+1))}}),
     fuel:choice(o.fuel,fuels,'how the power fills'),
-    twist:intakeTwist(o.twist,triggers,effects,hooks),tune:intakeTune(o.tune,ranges),words:intakeWords(o,wordKeys.length),
+    twist:intakeTwist(o.twist,triggers,effects,hooks),...o.cup===null||o.cup===undefined?{}:{cup:intakeCup(o.cup)},tune:intakeTune(o.tune,ranges),words:intakeWords(o,wordKeys.length),
   }
   const problem=conflict(spec)
   if(problem)throw Error(problem)
@@ -40,9 +42,10 @@ export function cleanRace(value:unknown):RaceSpec{
 }
 /** Choices that do not work together. */
 export function conflict(spec:RaceSpec):string|undefined{
-  const {goal,rivals,place,prize,traffic,blocks,fuel,powers}=spec
+  const {goal,rivals,place,prize,traffic,blocks,fuel,powers,cup}=spec
   if(goal==='race'&&!rivals.length)return 'A race needs at least one rival'
   if(goal==='race'&&place>rivals.length)return 'The place that wins must leave a place that loses'
+  if(cup&&goal!=='race')return 'Only races against rivals can make a cup'
   if(goal==='trial'&&rivals.length)return 'A time trial has no rivals'
   if((goal==='collect'||goal==='deliver')&&!prize)return 'Describe what is collected or delivered'
   if(goal==='survive'&&!rivals.length&&!traffic.length&&!blocks.length)return 'A game about survival needs hunters, traffic or obstacles'
@@ -96,31 +99,45 @@ export function layout(spec:RaceSpec,track:Track){
 }
 
 const dash=(road:RaceSpec['track']['road'],path:string)=>road==='asphalt'?light(path)>.35?blend(path,'#05060c',.35):blend(path,'#ffffff',.6):road==='dirt'||road==='wood'?blend(path,'#05060c',.22):blend(path,'#ffffff',.4)
-function initFile(spec:RaceSpec){
-  const {track,goal,level,hero,look}=spec,flat=flatCamera(spec.camera),road=trackOf(spec),{things,decor,signs}=layout(spec,road)
+/** Everything about one track that the first file needs: its colours, what lies there, and where everybody starts. */
+function stage(spec:RaceSpec){
+  const {track,goal,level,look}=spec,flat=flatCamera(spec.camera),road=trackOf(spec),{things,decor,signs}=layout(spec,road)
   const path=contrast(track.path,track.ground)>=1.3?track.path:visible(track.path,track.ground,1.35),colors={...palette(track.ground,look,flat),
     pattern:track.pattern,path,kerb:visible(track.kerb,path,1.5),edge:blend(path,light(path)>.4?'#05060c':'#ffffff',.3),lane:dash(track.road,path),under:blend(track.ground,'#05060c',.45),
     dust:blend(track.ground,'#ffffff',.35),slick:blend(path,'#05060c',.6),shine:blend(path,look.accent,.5)}
+  const danger=spec.tune.dangers/100*{easy:.7,normal:1,hard:1.25}[level]*(goal==='survive'?1:.75),random=seeded(spec.title+'cars')
+  const cars=spec.traffic.length?Array.from({length:Math.round(road.length/{narrow:85,normal:62,wide:48}[track.width]*danger)},(_,k)=>{
+    const d=round(road.length*.14+(k+random()*.5)*road.length*.84/Math.max(1,Math.round(road.length/{narrow:85,normal:62,wide:48}[track.width]*danger))),n=k%spec.traffic.length
+    return {n,d,o:round((spec.traffic[n].move==='against'?-1:1)*road.width*(.14+random()*.18)),t:round(random()*6),x:0,y:0,a:0,off:0}
+  }):[]
+  const hunt=fragile(spec),rowsAhead=hunt?0:Math.ceil(spec.rivals.length/2),begin=-(5+rowsAhead*5.5)
+  const cells=spec.rivals.map((_,k)=>hunt?{run:-(34+k*11),o:round((k%2?1:-1)*road.width*.2)}:{run:-(5+Math.floor(k/2)*5.5),o:round((k%2?1:-1)*road.width*.22)})
+  const rivals=cells.map(({run,o},n)=>{const at=spot(road,run,o);return {n,d:run,run,o,to:o,x:round(at.x),y:round(at.y),a:round(at.a,3),v:0,spin:0,slow:0,boost:0,whirl:0,wait:200+n*60,end:0,lead:1}})
+  const start=spot(road,begin,0),step=Math.ceil(road.rows.length/36),shown=road.rows.filter((_,k)=>k%step===0)
+  const xs=road.rows.map(p=>p[0]),ys=road.rows.map(p=>p[1]),wide=Math.max(...xs)-Math.min(...xs),tall=Math.max(...ys)-Math.min(...ys)
+  const mz=round(Math.min(118/wide,84/tall),4),mx=round(877-(Math.max(...xs)+Math.min(...xs))/2*mz,1),my=round(66-(Math.max(...ys)+Math.min(...ys))/2*mz,1)
+  return {road,things,decor,signs,path,colors,rivals,start,mx,my,mz,
+    cars:cars.map(item=>({...item,...(({x,y})=>({x:round(x),y:round(y)}))(spot(road,item.d,item.o))})),map:shown.flatMap(p=>[round(mx+p[0]*mz,1),round(my+p[1]*mz,1)]),
+    // The player, with the way that is still missing to the line.
+    player:{x:round(start.x),y:round(start.y),a:round(start.a,3),v:0,vx:0,vy:0,k:((Math.floor(begin/road.gap)%road.rows.length)+road.rows.length)%road.rows.length,o:0,d:round(road.length+begin),run:round(begin),st:0,up:0,air:0,full:1,boost:0,safe:0,
+      ward:0,bump:0,slick:0,spin:0,whirl:0,slide:0,fall:0,lost:0,back:0}}
+}
+/** A further race of the cup, as the garage puts it in place. */
+function nextStage(spec:RaceSpec,k:number,floors:readonly string[]){
+  const {road,things,decor,signs,colors,rivals,cars,map,mx,my,mz,player}=stage(onRound(spec,spec.cup!.rounds[k],k+2))
+  return {look:colors,floor:floors.indexOf(spec.cup!.rounds[k].floor),track:road.rows,gap:road.gap,long:road.length,things,decor,signs,map,mx,my,mz,p:player,rivals,cars}
+}
+function initFile(spec:RaceSpec){
+  const {goal,level,hero}=spec,flat=flatCamera(spec.camera),{road,things,decor,signs,path,colors,rivals,start,cars,map,mx,my,mz,player}=stage(spec)
   const {form,forms}=cast(spec.figures,[vehicleCatalog],flat,vehicleSolids),dressed=(item:{figure:string;color:string;trim:string},ground=path)=>({form:form(item.figure),a:visible(item.color,ground,1.5),b:item.trim})
   const w=wordsFor(spec),top=round({grip:.8,slide:.82,heavy:.74,swift:.88}[hero.ride]*spec.tune.speed/100,3)
   const driver={...dressed(hero)}
   const racers=spec.rivals.map((item,k)=>({...dressed(item),name:item.name,style:item.style,fast:round({steady:1,sprinter:.98,rammer:.98,drifter:1,tricky:.98}[item.style]-k*.022,3),
     care:item.style==='drifter'?.95:item.style==='steady'?1.25:1.45,lane:round(k%2?.55-k*.12:-.55+k*.12)}))
   const drivers=spec.traffic.map((item,k)=>({...dressed(item),move:item.move,fast:round(1-k*.14)}))
-  const danger=spec.tune.dangers/100*{easy:.7,normal:1,hard:1.25}[level]*(goal==='survive'?1:.75),random=seeded(spec.title+'cars')
-  const cars=drivers.length?Array.from({length:Math.round(road.length/{narrow:85,normal:62,wide:48}[track.width]*danger)},(_,k)=>{
-    const d=round(road.length*.14+(k+random()*.5)*road.length*.84/Math.max(1,Math.round(road.length/{narrow:85,normal:62,wide:48}[track.width]*danger))),n=k%drivers.length
-    return {n,d,o:round((drivers[n].move==='against'?-1:1)*road.width*(.14+random()*.18)),t:round(random()*6),x:0,y:0,a:0,off:0}
-  }):[]
   // How long a lap takes, for the clock.
   const lap=road.length/(top*30*.86),ease={easy:1.3,normal:1.1,hard:.96}[level],placed=things.filter(item=>item.k==='prize').length
   const seconds=(goal==='trial'?spec.laps*lap*1.2*ease+3:goal==='collect'?Math.max(1,spec.count*1.3/Math.max(1,placed))*lap*1.7*ease+10:lap*.8*ease+16)*spec.tune.time/100
-  const hunt=fragile(spec),rowsAhead=hunt?0:Math.ceil(racers.length/2),begin=-(5+rowsAhead*5.5)
-  const cells=racers.map((_,k)=>hunt?{run:-(34+k*11),o:round((k%2?1:-1)*road.width*.2)}:{run:-(5+Math.floor(k/2)*5.5),o:round((k%2?1:-1)*road.width*.22)})
-  const rivals=cells.map(({run,o},n)=>{const at=spot(road,run,o);return {n,d:run,run,o,to:o,x:round(at.x),y:round(at.y),a:round(at.a,3),v:0,spin:0,slow:0,boost:0,whirl:0,wait:200+n*60,end:0,lead:1}})
-  const start=spot(road,begin,0),step=Math.ceil(road.rows.length/36),shown=road.rows.filter((_,k)=>k%step===0)
-  const xs=road.rows.map(p=>p[0]),ys=road.rows.map(p=>p[1]),wide=Math.max(...xs)-Math.min(...xs),tall=Math.max(...ys)-Math.min(...ys)
-  const mz=round(Math.min(118/wide,84/tall),4),mx=round(877-(Math.max(...xs)+Math.min(...xs))/2*mz,1),my=round(66-(Math.max(...ys)+Math.min(...ys))/2*mz,1)
   const how=w.steer.length+w.brake.length+spec.powers[0].name.length+w.own.length+24
   return `${marker}${JSON.stringify(spec).replace(/[\u2028\u2029]/g,' ')}
 // Balance. Change these numbers freely.
@@ -145,17 +162,17 @@ s.track=${compact(road.rows)};
 s.gap=${road.gap};s.long=${road.length};s.wide=${road.width};
 s.things=${compact(things)};
 s.decor=${compact(decor)};s.signs=${compact(signs)};
-s.map=${compact(shown.flatMap(p=>[round(mx+p[0]*mz,1),round(my+p[1]*mz,1)]))};s.mx=${mx};s.my=${my};s.mz=${mz};
+s.map=${compact(map)};s.mx=${mx};s.my=${my};s.mz=${mz};
 // The run.
 ${runState}
-s.p={x:${round(start.x)},y:${round(start.y)},a:${round(start.a,3)},v:0,vx:0,vy:0,k:${((Math.floor(begin/road.gap)%road.rows.length)+road.rows.length)%road.rows.length},o:0,d:${round(road.length+begin)},run:${round(begin)},st:0,up:0,air:0,full:1,boost:0,safe:0,ward:0,bump:0,slick:0,spin:0,whirl:0,slide:0,fall:0,lost:0,back:0};
+s.p=${compact(player)};
 s.rivals=${compact(rivals)};
-s.cars=${compact(cars.map(item=>({...item,...(({x,y})=>({x:round(x),y:round(y)}))(spot(road,item.d,item.o))})))};
+s.cars=${compact(cars)};
 s.shots=[];s.mines=[];s.stop=null;s.fuel=${spec.fuel==='time'?.5:0};s.hold9=-1;s.back=${goal==='collect'?300:500};
 s.go=0;s.hand=0;s.ticks=0;s.lap=0;s.done=0;s.got=0;s.at9=0;s.did=${noEvents(events)};
 s.eye=${round(start.a,3)};s.cx=${round(start.x)};s.cy=${round(start.y)};s.fov=58;s.mid=206;s.yaw=${spec.camera==='chase3d'?'-(s.eye+PI/2)':0};s.rot=${spec.camera==='turn2d'?'-PI/2-s.eye':0};s.cr=cos(s.rot);s.sr=sin(s.rot);
 ${goal==='deliver'?'nextStop();':''}
-ownInit();`.replace('@forms@',()=>compact(forms()))
+${spec.cup?(floorsOf(spec).length>1?'s.floor=0;\n':'')+cupState(spec,spec.prize?Math.max(3,Math.round(things.filter(item=>item.k==='prize').length*spec.laps*.7)):Math.max(3,pointsOf(spec)[0])):''}ownInit();`.replace('@forms@',()=>compact(forms()))
 }
 const start=(id:string)=>'function step_'+id+'(){\n'
 export function buildRace(input:RaceSpec):CreativeProject{
@@ -164,7 +181,7 @@ export function buildRace(input:RaceSpec):CreativeProject{
     {id:'drive_',label:'Driving, laps and powers',dependsOn:[],code:`s.clock++;
 fade();
 if(s.phase===0)opening();
-else if(s.phase===1)racing();
+else if(s.phase===1)racing();${spec.cup?'\nelse if(s.phase===3)garage();':''}
 else ending();
 watch();`},
     {id:'road',label:'Rivals, traffic and things on the road',dependsOn:['drive_'],code:`if(s.phase===1&&s.go<=0){
@@ -186,7 +203,7 @@ watch();`},
       ...tidy([...systems.map(item=>({id:item.id,source:start(item.id)+item.code+'\n}'})),
         {id:'twist',source:twistModule(spec)},
         {id:'track',source:trackModule(spec)},{id:'driving',source:driveModule(spec)},{id:'powers_',source:powerModule(spec)},
-        {id:'others_',source:othersModule(spec)},{id:'flow',source:flowModule(spec)},...viewModules(spec)])]}
+        {id:'others_',source:othersModule(spec)},{id:'flow',source:flowModule(spec)},...spec.cup?[{id:'cup',source:cupModule(spec)},...spec.cup.rounds.map((_,k)=>roundFile(nextStage(spec,k,floorsOf(spec)),k))]:[],...viewModules(spec)])]}
 }
 export const readRace=(project?:CreativeProject)=>readSpec(project,cleanRace,buildRace)
 export const changeRace=(project:CreativeProject,spec:RaceSpec)=>changeSpec(project,spec,readRace,buildRace,twistModule)

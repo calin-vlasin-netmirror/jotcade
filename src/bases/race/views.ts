@@ -1,5 +1,6 @@
 import {bodySource,cardSource} from '../kit'
 import {quote} from '../common'
+import {cupPanel,floorsOf,roundLine} from './cup'
 import {has} from './engine'
 import {flatCamera,fragile,timed,type RaceSpec} from './types'
 
@@ -40,8 +41,9 @@ function stripe(x1,y1,x2,y2,color,w){${flat?`line(seenX(x1,y1),seenY(x1,y1),seen
 }
 
 function trackView(spec:RaceSpec){
-  const {track,look}=spec,flat=flatCamera(spec.camera),fall=track.edge==='fall',wall=track.edge==='wall',{road,floor}=track
-  const neon=road==='neon'
+  const {track,look}=spec,flat=flatCamera(spec.camera),fall=track.edge==='fall',wall=track.edge==='wall',{road}=track
+  const neon=road==='neon',floors=floorsOf(spec),floor=floors[0]
+  const below=(floor:RaceSpec['track']['floor'])=>`'${fall&&floor!=='water'&&floor!=='stars'?'glass':materials[floor]}'`
   if(flat)return `// The ground, the road and what stands beside it.
 function ground(){
   let l=s.look,n=s.track.length,far=${spec.camera==='turn2d'?52:50};
@@ -49,7 +51,7 @@ function ground(){
   let cx=floor(s.cx/13),cy=floor(s.cy/13);
   for(let c=${spec.camera==='turn2d'?'-4;c<5':'-4;c<5'};c++)for(let r=${spec.camera==='turn2d'?'-4;r<5':'-3;r<4'};r++){
     let h=abs((cx+c)*73+(cy+r)*151)%17,u=(cx+c)*13+h*0.6,v=(cy+r)*13+h*7%13*0.7,x=seenX(u,v),y=seenY(u,v);
-    if(x>-60&&x<1010&&y>-40&&y<590){${marks[floor]}}
+    if(x>-60&&x<1010&&y>-40&&y<590){${floors.length<2?marks[floor]:floors.map((name,k)=>`${k?'else ':''}if(s.floor===${k}){${marks[name]}}`).join('\n    ')}}
   }
   let near=[];
   for(let k=0;k<n;k++){let q=s.track[k];if(abs(q[0]-s.cx)<far&&abs(q[1]-s.cy)<${spec.camera==='turn2d'?52:36}){let z=s.track[(k+1)%n];near.push([seenX(q[0],q[1]),seenY(q[0],q[1]),seenX(z[0],z[1]),seenY(z[0],z[1]),k,q[3]]);}}
@@ -81,7 +83,7 @@ function ground(){
   ${spec.camera==='chase3d'?`let c=cos(s.eye),e=sin(s.eye);
   camera(p.x-c*8.4-e*j,4.1+p.up*0.5,p.y-e*8.4+c*j,p.x+c*7,0.9+p.up*0.4,p.y+e*7,s.fov);
   if(s.phase===0){let a=s.eye+0.5+sin(time*0.4)*0.4;camera(p.x+cos(a)*8.5,3,p.y+sin(a)*8.5,p.x,-0.6,p.y,50);}`:'camera(s.cx+j,25,s.cy+19+(s.phase?0:6),s.cx,0,s.cy-1.5+(s.phase?0:6),44);'}
-  surface('${fall&&floor!=='water'&&floor!=='stars'?'glass':materials[floor]}',s.cx,${fall?-16:-0.3},s.cy,${spec.camera==='chase3d'?'460,0.5,460':'150,0.5,150'},l.ground);
+  ${floors.length<2?`surface(${below(floor)}`:`let mat=${floors.map((name,k)=>k<floors.length-1?`s.floor===${k}?${below(name)}:`:below(name)).join('')};\n  surface(mat`},s.cx,${fall?-16:-0.3},s.cy,${spec.camera==='chase3d'?'460,0.5,460':'150,0.5,150'},l.ground);
   for(let j9=${spec.camera==='chase3d'?'-4;j9<27':'0;j9<n'};j9++){
     let k=${spec.camera==='chase3d'?'(p.k+j9+n)%n':'j9'},a=s.track[k],b=s.track[(k+1)%n];
     ${spec.camera==='high3d'?'if(abs(a[0]-s.cx)>42||a[1]-s.cy>16||a[1]-s.cy<-38)continue;':''}
@@ -159,6 +161,7 @@ function scene(){
 }`
 }
 
+const cupLines=(spec:RaceSpec)=>spec.cup?cupPanel(spec)+'\n':''
 function panelModule(spec:RaceSpec){
   const {goal,twist,camera}=spec,clock=timed(spec),hearts=fragile(spec),box=spec.fuel==='box'
   const button=twist.rule.on==='button'||!!twist.code?.step.some(line=>line.includes('s.push'))
@@ -167,7 +170,9 @@ function panelModule(spec:RaceSpec){
   return `// Readouts, the start, the title and the end.
 function panel(){
   let l=s.look,p=s.p;
-  if(s.phase===0){titleCard();return;}
+  if(s.phase===0){titleCard();return;}${when(spec.cup,`
+  if(s.phase===3){pitCard();return;}
+  if(s.phase===2){cupEnd();return;}`)}
   rect(14,12,232,${goal==='race'||hearts?152:146},l.panel,18);
   ${goal==='race'?"text(rank()+'',28,46,44,l.accent,'left');text('/ '+(s.racers.length+1),64,54,20,l.soft,'left');text(s.w.lap+' '+min(s.laps,s.lap+1)+' / '+s.laps,232,46,20,l.ink,'right');":
     count?"text(s.got+' / '+s.count,28,44,30,l.accent,'left');text('♥ '+s.hp,232,44,24,s.hp>1?l.good:l.danger,'right');":
@@ -176,7 +181,7 @@ function panel(){
   gauge(28,86,204,s.fuel,${box?"s.fuel>=1?s.powers[s.hold9]:'?'":'s.powers[0]'},l.accent,s.fuel>=1);
   gauge(28,124,204,s.tw.fill,${quote(twist.name)},l.good,s.tw.fill>=1);
   let t=${clock?'s.left':'s.ticks'},c=floor(t/30);
-  rect(412,12,136,44,l.panel,16);text(floor(c/60)+':'+(c%60<10?'0':'')+c%60,480,36,26,${clock?'s.left<300&&s.clock%30<15?l.danger:l.ink':'l.ink'});
+  rect(412,12,136,44,l.panel,16);text(floor(c/60)+':'+(c%60<10?'0':'')+c%60,480,36,26,${clock?'s.left<300&&s.clock%30<15?l.danger:l.ink':'l.ink'});${when(spec.cup,'\n  '+roundLine)}
   // The map of the track.
   rect(806,12,142,108,l.panel,18);
   let m=s.map,n=m.length;
@@ -194,7 +199,7 @@ function panel(){
   if(s.phase===2)endCard(${goal==='race'?"s.at9?s.w.place+' '+s.at9+' / '+(s.racers.length+1):''":count?"s.got+' / '+s.count":"s.w.lap+' '+min(s.lap,s.laps)+' / '+s.laps"});
 }
 function onMap(q,r,color){circle(s.mx+q.x*s.mz,s.my+q.y*s.mz,r,color);}
-${cardSource(spec,how)}`
+${when(spec.cup,cupLines(spec))}${cardSource(spec,how)}`
 }
 export const viewModules=(spec:RaceSpec)=>[
   {id:'places',source:placesModule(spec)},{id:'ground',source:trackView(spec)},

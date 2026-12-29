@@ -12,7 +12,9 @@ export type RaceResult={status:'running'|'won'|'lost';tick:number;score:number;l
 const L=1,R=2,D=8,A=16,B=32
 const turn=(a:number,b:number)=>{const d=(b-a)%(2*Math.PI);return d>Math.PI?d-2*Math.PI:d<-Math.PI?d+2*Math.PI:d}
 /** `skill` 0 does nothing, 1 is a beginner, 2 a good driver. */
-export function flyRace(project:CreativeProject,{skill=2,limit=12_000,look=0,start=12}={}):RaceResult{
+export function flyRace(project:CreativeProject,{skill=2,limit=0,look=0,start=12}={}):RaceResult{
+  // A cup has up to four races.
+  limit||=project.scripts.some(file=>file.id==='cup')?30_000:12_000
   const sim=createFree(project),out={update:0,draw:0,commands:0},tape:number[]=[]
   let keys=0,hits=0,bumped=0,s:State={}
   const pace=skill>1?3:7,act=/"powers":\[\{"act":"(\w+)"/.exec(project.scripts[0].source)?.[1]
@@ -46,6 +48,11 @@ export function flyRace(project:CreativeProject,{skill=2,limit=12_000,look=0,sta
       const k=Math.floor(p.d/s.gap),bend=Math.max(...[1,2,3,4].map(j=>Math.abs(row(k+j)[3])))
       if((Math.abs(off)>.55&&speed>s.top*.55)||(skill>1&&bend*speed>.27&&speed>s.top*.75&&p.boost<=0&&Math.abs(p.o)>s.wide*.3))bits|=D
       if(s.phase===0)bits=A
+      // In the garage: the first improvement with enough money, or the next race.
+      else if(s.phase===3){
+        const open=s.shop.findIndex((q:State)=>q.got<s.levels&&s.money>=Math.round(q.price*(1+.75*q.got))),to=open<0||skill<2?s.shop.length:open
+        bits=keys?0:s.sel===to?A:R
+      }
       else if(act==='drift'&&!s.powers[1]){if(Math.abs(off)>.12&&bend>.13&&skill>1&&s.fuel<.95)bits|=A}
       else if(s.fuel>=1&&t%(pace*3)===0){
         const danger=[...s.cars,...s.rivals].some((c:State)=>Math.hypot(c.x-p.x,c.y-p.y)<9)
@@ -65,18 +72,19 @@ export function flyRace(project:CreativeProject,{skill=2,limit=12_000,look=0,sta
 export type FairRace={spec:RaceSpec;project:CreativeProject;tries:number;fair:boolean;win?:RaceResult}
 /** Drives the whole game and makes it easier in small steps until it can be won. */
 export function balanceRace(input:RaceSpec,most=6,budget=60_000,make=buildRace):FairRace{
-  let spec=cleanRace(input),project=make(spec),left=budget
+  const {cup}=input
+  let spec=cleanRace(input),project=make(spec),left=cup?budget*1.6:budget
   for(let tries=1;;tries++){
     let win:RaceResult|undefined
     for(const skill of [2,1]){
-      const run=flyRace(project,{skill,look:skill>1?25:0,limit:Math.min(12_000,left)})
+      const run=flyRace(project,{skill,look:skill>1?25:0,limit:Math.min(cup?30_000:12_000,left)})
       left-=run.tick
       if(run.status==='won'){win=run;break}
       if(left<=2000)break
     }
     if(win||tries>=most||left<=3000)return {spec,project,tries,fair:!!win,win}
     const {tune}=spec
-    spec={...spec,tune:{...tune,rivals:Math.max(40,Math.round(tune.rivals*.93)),time:Math.min(400,Math.round(tune.time*1.18)),dangers:Math.round(tune.dangers*.82)}}
+    spec={...spec,tune:{...tune,rivals:Math.max(40,Math.round(tune.rivals*(cup?.9:.93))),time:Math.min(400,Math.round(tune.time*1.18)),dangers:Math.round(tune.dangers*.82)}}
     project=make(spec)
   }
 }

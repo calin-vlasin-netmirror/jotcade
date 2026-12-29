@@ -9,7 +9,7 @@ import {buildAim,readAim,twistApi as aimApi} from '../../src/bases/aim'
 import {balanceAim,flyAim} from '../../src/bases/aim/pilot'
 import {buildPlatform,readPlatform,twistApi as platformApi} from '../../src/bases/platform'
 import {balancePlatform,flyPlatform} from '../../src/bases/platform/pilot'
-import {buildRace,readRace,twistApi as raceApi} from '../../src/bases/race'
+import {buildRace,cupApi,readRace,twistApi as raceApi} from '../../src/bases/race'
 import {balanceRace,flyRace} from '../../src/bases/race/pilot'
 import {marker} from '../../src/bases/common'
 import {checkProject} from '../../src/creative/project'
@@ -51,7 +51,7 @@ const shared=<Spec extends {twist:object}>(spec:Spec|undefined,api:string[],view
   },
 }
 const sharedKit=(project?:CreativeProject)=>
-  shared(readRace(project),raceApi,['places','ground','scene','panel'],{lap:'a lap is done',prize:'something collected or delivered',pass:'a rival overtaken',hit:'the player was hit',jump:'a landing'},buildRace,balanceRace,flyRace)??
+  shared(readRace(project),project?.scripts.some(file=>file.id==='cup')?[...raceApi,...cupApi]:raceApi,['places','ground','scene','panel'],{lap:'a lap is done',prize:'something collected or delivered',pass:'a rival overtaken',hit:'the player was hit',jump:'a landing'},buildRace,balanceRace,flyRace)??
   shared(readPlatform(project),platformApi,['places','ground','scene','panel'],{jump:'a jump',prize:'something collected',kill:'an enemy beaten',hit:'the player was hit',check:'a checkpoint reached'},buildPlatform,balancePlatform,flyPlatform)??
   shared(readAim(project),aimApi,['places','field','scene','panel'],{shot:'a throw',score:'something hit',miss:'a throw without a hit',level:'a stage finished'},buildAim,balanceAim,flyAim)
 
