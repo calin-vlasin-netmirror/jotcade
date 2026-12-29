@@ -1,4 +1,3 @@
-import {productionBuild} from '../deploymentTarget'
 import {contestOpen} from './campaigns'
 import type { SqlStorage, R2Bucket, DurableObjectState } from '@cloudflare/workers-types'
 import { artSlots,isModelSlot,type ArtAsset,type Artwork } from '../../src/artwork'
@@ -239,7 +238,7 @@ export function fetchArtwork(db:SqlStorage,username:string|null,id:string,bucket
     WHERE a.asset=? AND p.owner=? AND p.slug IS NOT NULL AND p.visibility IN ('public','unlisted')
     AND NOT EXISTS(SELECT 1 FROM blocked_games b WHERE b.project=p.id)
     AND NOT EXISTS(SELECT 1 FROM project_lifecycle l WHERE l.project=p.id AND l.trashed_at IS NOT NULL)
-    LIMIT 1`,id,row.owner).toArray().length && (productionBuild||!contestArt(db,id))) return missing()
+    LIMIT 1`,id,row.owner).toArray().length && !contestArt(db,id)) return missing()
   const model=isModelSlot(row.slot)
   const headers={'Content-Type':mimeType(model),'Cross-Origin-Resource-Policy':'same-origin','Cache-Control':'private, no-store'}
   if (row.remote) {

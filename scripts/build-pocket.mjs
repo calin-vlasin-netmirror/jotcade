@@ -72,7 +72,7 @@ const html=`<!doctype html>
 </body>
 </html>`
 if(html.split(marker).length!==2)throw Error('Project placeholder must be unique')
-const output='dist-staging/pocket-runtime.zip'
+const output=(process.argv[2]??'dist-staging')+'/pocket-runtime.zip'
 const archive=zipSync({'player.html':strToU8(html)},{level:9,mtime:new Date(2000,0,1)})
 mkdirSync(dirname(output),{recursive:true})
 writeFileSync(output,archive)

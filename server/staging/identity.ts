@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import type {SqlStorage} from '@cloudflare/workers-types'
 import {profile} from './progress'
+import {admit} from './invites'
+import {invitation,type AdminEnv} from './owner'
+import {creatorAccess,type OpenAccessEnv} from './openAccess'
 import {userLimit} from './admin'
 import {available,secretToken,sha,type Mail,type Providers} from './providers'
 import {actionMinutes} from './email'
@@ -42,10 +45,11 @@ type Action={username:string|null;email:string;kind:'reset'|'signup'|'verify'}
 const fail=(error:string,status=400)=>Response.json({error},{status})
 const invalid=()=>fail('This link has expired or has already been used. Request another link.',400)
 const done=()=>Response.json({ok:true})
-export function identityRoute(db:SqlStorage,env:Providers,path:string,method:string,body:Record<string,unknown>,
+export function identityRoute(db:SqlStorage,env:Providers&OpenAccessEnv&AdminEnv,path:string,method:string,body:Record<string,unknown>,
   username:string|null,ip:string,now:number,cb:Callbacks){
   const config=available(env)
-  if(path==='/api/auth/options'&&method==='GET')return Response.json(config)
+  const byInvite=creatorAccess(env)==='invite'
+  if(path==='/api/auth/options'&&method==='GET')return Response.json({...config,...(byInvite?{invite:true}:{})})
   if(path==='/api/auth/identity'&&method==='GET'){
     if(!username)return fail('Please log in.',401)
     const identity=byUser(db,username)
@@ -77,13 +81,18 @@ export function identityRoute(db:SqlStorage,env:Providers,path:string,method:str
     if(!existing && byEmail(db,email))return fail('Connect Google from your existing profile.',409)
     if(existing && existing.email!==email)return fail('Check your account address.',409)
     const handle=existing?.username??'player_'+randomBytes(7).toString('hex')
+    const invited=()=>creator===true?admit(db,env,handle,body.invite,now,invitation(env,body.invite,now)):undefined
     if(!existing){
       if(limited('google-signup:'+ip,12))return rate()
+      const refused=invited()
+      if(refused)return refused
       create(handle,secretToken(),creator===true)
       db.exec('INSERT INTO identities VALUES(?,?,?,0)',handle,email,subject)
       db.exec('DELETE FROM email_actions WHERE email=?',email)
     }else{
       if(userLimit(db,handle).suspended)return fail('Account suspended.',403)
+      const refused=invited()
+      if(refused)return refused
       if(creator===true)profile(db,handle,'creator')
     }
     return cb.renew(handle,creator!==true)

@@ -8,10 +8,11 @@ import { initRecovery, nextRecoveryExpiry, pruneChangedRecoveries, purgeExpiredR
 import {checkQuickChat,readBuildChat} from './buildThreads'
 import {projectNotes,projectRequests} from './projectDirection'
 import {advanceBuild,advanceQueue,buildAction,initBuilds,nextBuild,trashBuilds,remember,type CloudEnv} from './cloudBuilds'
-import { productionBuild } from '../deploymentTarget'
+import { commerceOpen, productionBuild } from '../deploymentTarget'
+import {admit,forgetInvited,initInvites} from './invites'
 import {directorDoc} from './directorStore'
 import { worldGame } from '../../src/catalog'
-import { initOwner, isOwner, ownerAccess, unlockedOwner, type AdminEnv } from './owner'
+import { initOwner, invitation, isOwner, ownerAccess, unlockedOwner, type AdminEnv } from './owner'
 import {exchange} from './exchange'
 import {openMarketOrder} from './marketLedger'
 import {marketDue,marketEvent,marketNext,marketRequest,processMarket,type MarketJob} from './marketFlow'
@@ -45,7 +46,7 @@ import {deliver,type Mail,type Providers} from './providers'
 import { initAdmin, userLimit } from './admin'
 import { initUsage, policy, reserve, settle, usedToday, type BudgetEnv } from './usage'
 import {checkpoint,checkpointURL} from './operations'
-import {initTesters,publicStaging,testerFor,trust,unlimitedFor,type OpenAccessEnv} from './openAccess'
+import {initTesters,openSite,testerFor,trust,unlimitedFor,type OpenAccessEnv} from './openAccess'
 import {spatialOnly} from '../spatial'
 import { beginNpc, finishNpc, initNpc } from './npc'
 import type { StudioUsage } from '../../src/admin-types'
@@ -112,25 +113,26 @@ export class StudioStore {
     // Only the full StudioStore owns both sessions and metered chat builds.
     // The game-only schema must remain usable without an account/session store.
     initRecovery(db)
-    if(!productionBuild)initBuilds(db)
+    initBuilds(db)
     initInsights(db)
     initExperiments(db)
     initSponsors(db)
     initCreatorPayouts(db)
     initNpc(db)
     initAppReleases(db)
-    if(!productionBuild)initCampaigns(db)
+    initCampaigns(db)
+    initInvites(db)
   }
 
   // The object also wakes when nobody opens My Games. Never extend another
   // creator's 30-day deadline when a later deletion arrives.
   private async scheduleTrash() {
     let next=nextGameExpiry(this.sql)
-    const build=productionBuild?null:nextBuild(this.sql)
+    const build=nextBuild(this.sql)
     if(build!==null)next=Math.min(next??Infinity,build)
     const recovery=nextRecoveryExpiry(this.sql)
     if(recovery!==null)next=Math.min(next??Infinity,recovery)
-    const contest=productionBuild?null:nextCampaignWipe(this.sql)
+    const contest=nextCampaignWipe(this.sql)
     if(contest!==null)next=Math.min(next??Infinity,contest)
     const market=marketNext(this.sql)
     if(market!==null&&checkoutMode(this.env)==='test')next=Math.min(next??Infinity,market)
@@ -146,7 +148,7 @@ export class StudioStore {
       const now=Date.now()
       purgeExpiredGames(this.sql,now)
       purgeExpiredRecoveries(this.sql,now)
-      if(!productionBuild)wipeCampaigns(this.sql,now)
+      wipeCampaigns(this.sql,now)
     })
     if(checkoutMode(this.env)==='test'){
       const provider=new MarketStripe(this.env.STRIPE_TEST_SECRET!)
@@ -154,7 +156,7 @@ export class StudioStore {
     }
     if (this.env.ART_BUCKET) await cleanupArtwork(this.sql,this.env.ART_BUCKET)
     try{
-      if(!productionBuild)await advanceQueue(this.state.storage,this.env,()=>this.scheduleTrash())
+      await advanceQueue(this.state.storage,this.env,()=>this.scheduleTrash())
     }finally{await this.scheduleTrash()}
   }
 
@@ -168,12 +170,12 @@ export class StudioStore {
   }
 
   async fetch(req: Request): Promise<Response> {
-    if(req.method==='GET'&&req.url===checkpointURL)return checkpoint(this.state,Date.now(),this.env.STAGING_TEST_MODE==='open'&&!publicStaging(this.env))
+    if(req.method==='GET'&&req.url===checkpointURL)return checkpoint(this.state,Date.now(),this.env.STAGING_TEST_MODE==='open'&&!openSite(this.env))
     const path = new URL(req.url).pathname
     // Creative games can upload a full offline run at four ASCII bytes per tick.
     const replay=/^\/api\/(?:player\/progress\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})|reviews\/[a-z0-9-]{1,64}\/finish)$/.test(path)
-    const settlementKB=productionBuild?24:24+recoveryKiB
-    const contestSlug=productionBuild?undefined:/^\/api\/c\/([a-z0-9-]{1,64})$/.exec(path)?.[1]
+    const settlementKB=24+recoveryKiB
+    const contestSlug=/^\/api\/c\/([a-z0-9-]{1,64})$/.exec(path)?.[1]
     const maxKB=replay?MAX_REPLAY_KIB:contestSlug?contestTapeKB:path==='/api/campaigns'?64:/^\/api\/games(?:\/[a-f0-9-]{36})?$/.test(path)?184:path==='/api/artwork'?864:path==='/internal/settle'?settlementKB:
       path==='/api/builds'?64:path.endsWith('/development')?40:path==='/internal/reserve'||path==='/internal/app-releases'||path.endsWith('/director')?16:8
     // The large payload is only reachable through a private, server-constructed request.
@@ -209,7 +211,7 @@ export class StudioStore {
       // Contest pages also run inside other sites, so they never use the account cookie.
       if(contestSlug)return publicCampaign(db,req.method,contestSlug,body,now,(bucket,max,ttl,cost)=>this.limited(bucket+':'+ip,max,ttl,now,cost),
         owner=>contestPlan(db,owner,now,openTo(owner)))
-      const product=productionBuild?null:/^\/api\/market(?:\/([a-f0-9-]{36}))?$/.exec(path)
+      const product=!commerceOpen?null:/^\/api\/market(?:\/([a-f0-9-]{36}))?$/.exec(path)
       if(product){
         if(this.limited('market:'+ip,120,60000,now))return fail('Try again in a minute.',429)
         return storefront(db,req.method,product[1],body)
@@ -321,7 +323,7 @@ export class StudioStore {
         const actor=username ?? unlockedOwner(db,body.id,now)
         const open=openTo(actor)
         const turn=body.success===true && body.chat!==undefined ? finishChat(db,actor,body.id,body,open,
-          !productionBuild && username && token && body.recovery ? digest(token) : undefined) : undefined
+          username && token && body.recovery ? digest(token) : undefined) : undefined
         const usage=settle(db,body.id,body.success===true && !(turn instanceof Response),
           (body.usage ?? null) as StudioUsage|null,now)
         if (turn instanceof Response) return turn
@@ -401,7 +403,7 @@ export class StudioStore {
         if(creative && (!chat || (base && !(worldGame(base.config)&&(base.config.scene3d?.maze || base.config.creative || base.config.arena)))))
           return fail('Choose a Creative project or a first-person maze.')
         if(!creative && (chat?.action==='plan'||(base && worldGame(base.config)&&(base.config.creative||base.config.arena))))return fail('Switch to Creative mode.')
-        if(!productionBuild&&chat){
+        if(chat){
           const conflict=checkQuickChat(db,username,chat.thread)
           if(conflict)return conflict
         }
@@ -419,7 +421,7 @@ export class StudioStore {
           base ? (worldGame(base.config)?'worldEdit':chat?'runnerChat':'edit') : body.mode==='world'?'world':'create'
         // Only the ledger chooses the model. The site worker forwards the choice.
         let tier:Tier|undefined
-        if(!productionBuild&&operation==='creative'){
+        if(operation==='creative'){
           const chosen=asksComplex(body.size)
           const wanted=chosen?'complex':complexityOf(requestText(String(body.brief??body.prompt??''),context?.history),sourceSize(base?.config))
           const have=coinMode(db)&&!unlimited?wallet(db,username,now):Infinity
@@ -432,14 +434,14 @@ export class StudioStore {
         if (chat) claimChat(db,username,chat.thread,body.id)
         // prepareChat + editSnapshot bound this thread to this owner's exact draft.
         const designBrief=base&&chat?projectNotes(directorDoc(db,chat.thread)?.brief,
-          !productionBuild&&creative&&worldGame(base.config)&&base.config.creative?.format?remember(db,chat.thread):undefined,
-          productionBuild?undefined:projectRequests(db,chat.thread)):undefined
+          creative&&worldGame(base.config)&&base.config.creative?.format?remember(db,chat.thread):undefined,
+          projectRequests(db,chat.thread)):undefined
         return Response.json({ok:true,base,chat:context,designBrief:designBrief||undefined,tier,wallet:coinMode(db)&&!unlimited||undefined})
       }
       if(path==='/internal/export'){
         // The converter starts a container. Without the gate anyone can ask for one.
         if(!username||userLimit(db,username).suspended)return fail('Sign in to export.',401)
-        if(!unlimited&&publicStaging(this.env)&&(this.limited('export:'+username,6,3600000,now)||this.limited('export:'+ip,12,3600000,now)))
+        if(!unlimited&&openSite(this.env)&&(this.limited('export:'+username,6,3600000,now)||this.limited('export:'+ip,12,3600000,now)))
           return fail('You have reached the export limit for this hour. Download the Blender kit instead.',429)
         return Response.json({username})
       }
@@ -517,7 +519,7 @@ export class StudioStore {
         if (typeof password !== 'string' || password.length < 15 || password.length > 128 || !password.trim()) {
           return fail('Use a password of 15–128 characters.')
         }
-        if ((publicPlayer||publicStaging(this.env)) && authPath==='/api/signup' && this.limited('player-signup:'+ip,8,15*60000,now)) {
+        if ((publicPlayer||openSite(this.env)) && authPath==='/api/signup' && this.limited('player-signup:'+ip,8,15*60000,now)) {
           return fail('Too many registrations. Please try later.',429)
         }
         if (this.limited('auth:'+ip, 35, 15*60000, now) ||
@@ -527,6 +529,10 @@ export class StudioStore {
         ).toArray()[0]
         if (authPath === '/api/signup') {
           if (record) return fail('That username is already taken.', 409)
+          if(!publicPlayer){
+            const refused=admit(db,this.env,handle,body.invite,now,invitation(this.env,body.invite,now))
+            if(refused)return refused
+          }
           const salt = randomBytes(16).toString('hex')
           db.exec('INSERT INTO accounts VALUES (?,?,?)',handle,salt,hashPassword(password,salt).toString('hex'))
           profile(db,handle,publicPlayer?'player':'creator')
@@ -548,12 +554,17 @@ export class StudioStore {
             db.exec('UPDATE studio_orders SET owner=NULL WHERE owner=?',handle)
             detachClubOwner(db,handle)
             removeUserGames(db,handle)
+            forgetInvited(db,handle)
             db.exec('UPDATE ai_usage SET username=? WHERE username=?','deleted-'+randomBytes(8).toString('hex'),handle)
             db.exec('DELETE FROM sessions WHERE username=?',handle)
             db.exec('DELETE FROM accounts WHERE username=?',handle)
             return logged(null)
           }
-          if(!publicPlayer) profile(db,handle,'creator')
+          if(!publicPlayer){
+            const refused=admit(db,this.env,handle,body.invite,now,invitation(this.env,body.invite,now))
+            if(refused)return refused
+            profile(db,handle,'creator')
+          }
         }
         // Set by the site Worker after it checked the staging login.
         if(!publicPlayer&&!productionBuild&&req.headers.get('X-Tester')==='1')trust(db,handle)
@@ -564,13 +575,13 @@ export class StudioStore {
         return logged(null)
       }
       if (!username) return fail('Please log in to continue.', 401)
-      if(!productionBuild&&path==='/api/campaigns'&&req.method==='POST'){
+      if(path==='/api/campaigns'&&req.method==='POST'){
         if(userLimit(db,username).suspended)return fail('This account is suspended.',403)
         if(this.limited('contests:'+username,120,60000,now))return fail('Try again in a minute.',429)
         scheduleRecovery=body.action==='publish'||body.action==='end'
         return organise(db,username,body,now,contestPlan(db,username,now,unlimited))
       }
-      if(!productionBuild&&path==='/api/builds'&&req.method==='POST'){
+      if(path==='/api/builds'&&req.method==='POST'){
         if(body.action!=='status'&&body.action!=='history'&&this.limited('builds:'+username,60,60000,now))return fail('Wait a moment and try again.',429)
         const result=buildAction(db,username,body,now,unlimited)
         if(unlimited&&result.ok&&body.action==='status'&&body.waitForStep===true&&typeof body.id==='string')
@@ -581,9 +592,9 @@ export class StudioStore {
       if (path.startsWith('/api/studio-chat/')) {
         if (userLimit(db,username).suspended) return fail('This account is suspended.',403)
         const thread=path.slice('/api/studio-chat/'.length)
-        if (!productionBuild && req.method==='POST')return dismissRecovery(db,username,thread,body)
+        if (req.method==='POST')return dismissRecovery(db,username,thread,body)
         if (req.method!=='GET') return fail('Method not allowed.',405)
-        return productionBuild?readChat(db,username,thread,unlimited):readBuildChat(db,username,thread,unlimited)
+        return readBuildChat(db,username,thread,unlimited)
       }
       if (/^\/api\/games\/[a-f0-9-]{36}\/(director|development)$/.test(path)) {
         if (userLimit(db,username).suspended) return fail('This account is suspended.',403)
@@ -591,7 +602,7 @@ export class StudioStore {
       }
       if (path === '/api/games' || path.startsWith('/api/games/')) {
         const result=games(db,req.method,path,body,username,marketEnabled)
-        if(!productionBuild && req.method==='POST' && result.ok){
+        if(req.method==='POST' && result.ok){
           pruneChangedRecoveries(db,username)
           if(path==='/api/games/manage' && body.action==='trash')trashBuilds(db,username)
           // A trash + restore can leave the same revision number. Invalidate

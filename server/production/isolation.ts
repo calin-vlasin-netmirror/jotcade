@@ -5,13 +5,15 @@ export type Bindings = Record<string,unknown>
 
 const required = {
   site: ['ASSETS','GENERATOR','STUDIO','ARENA','DUO','ART_BUCKET'],
-  ai: ['PREVIEW_QUOTA'],
+  ai: ['PREVIEW_QUOTA','BROWSER','QA_ASSETS'],
 }
 const optional = {
   site: ['ACCESS_TEAM','ACCESS_AUD','ADMIN_BOOTSTRAP','ADMIN_MFA_KEY','TURN_KEY_ID','TURN_KEY_API_TOKEN',
     'GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','EMAIL','EMAIL_FROM','RESEND_API_KEY'],
-  ai: ['OPENAI_API_KEY'],
+  ai: ['OPENAI_API_KEY','ANTHROPIC_API_KEY'],
 }
+// Product settings that are not secret. Any other value stops the Worker.
+const settings:Record<string,string[]> = {CREATOR_ACCESS:['invite','open'],STUDIO_COINS:['on']}
 const budgets = {
   site: ['AI_DAILY_MICROS','AI_MONTHLY_MICROS','AI_USER_DAILY_MICROS'],
   ai: ['AI_DAILY_REQUESTS'],
@@ -27,10 +29,12 @@ export function productionBindings<T>(target:Target, env:Bindings):T {
   const allowed = new Set(['JOTCADE_ENV','CF_VERSION_METADATA','JOTCADE_DEPLOYMENT',
     ...required[target],...budgets[target],...optional[target].map(k=>'PRODUCTION_'+k)])
   if(target==='ai')allowed.add('JOTCADE_PAUSED')
+  else for(const key in settings)allowed.add(key)
   if(!productionBuild || env.JOTCADE_ENV!=='production' ||
      Object.keys(env).some(key=>!allowed.has(key)) ||
      required[target].some(key=>!env[key]) ||
-     budgets[target].some(key=>!bounded(env[key],target==='ai'?200:30_000_000)) ||
+     budgets[target].some(key=>!bounded(env[key],target==='ai'?1000:40_000_000)) ||
+     (target==='site' && Object.entries(settings).some(([key,values])=>env[key]!==undefined&&!values.includes(String(env[key])))) ||
      (target==='site' && (Number(env.AI_USER_DAILY_MICROS)>Number(env.AI_DAILY_MICROS) ||
        Number(env.AI_DAILY_MICROS)>Number(env.AI_MONTHLY_MICROS))) ||
      (target==='ai' && env.JOTCADE_PAUSED!=='true' &&

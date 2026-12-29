@@ -7,7 +7,6 @@ import {buildCeiling,ceilings as coinCeilings,coinMicros,coins,coinsFor,planCeil
 import type {Tier} from '../../src/modelTiers'
 import {routePatience} from '../claude'
 import {creativeLimits} from '../../src/creative/limits'
-import {productionBuild} from '../deploymentTarget'
 import {modelOperation} from './modelGeneration'
 import type { Policy, StudioUsage, UsagePeriod, UsageSummary } from '../../src/admin-types'
 
@@ -97,10 +96,8 @@ export function initUsage(db: SqlStorage, env: BudgetEnv={}) {
   db.exec('CREATE INDEX IF NOT EXISTS ai_creator ON ai_usage(username, started)')
   db.exec('CREATE INDEX IF NOT EXISTS ai_pending ON ai_usage(started) WHERE finished IS NULL')
   db.exec('CREATE INDEX IF NOT EXISTS ai_held ON ai_usage(started) WHERE held>0')
-  if(!productionBuild){
-    initCoins(db)
-    if(env.STUDIO_COINS==='on')useCoins(db)
-  }
+  initCoins(db)
+  if(env.STUDIO_COINS==='on')useCoins(db)
   initCredits(db)
 }
 

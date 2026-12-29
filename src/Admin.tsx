@@ -304,6 +304,24 @@ function Reports({data,ask}: {data:AdminData; ask:RequestChange}) {
   </section>
 }
 
+function Invitations({ data, ask }: { data: AdminData; ask: RequestChange }) {
+  const [note, setNote] = useState('')
+  const list = data.invites ?? []
+  return <article className="admin-invites">
+    <section><h3>Invitations</h3>
+      <p>One code lets one person create games while Studio is by invitation. It works for 60 days.</p>
+      {data.inviteCode && <p role="status">New code: <strong className="admin-code">{data.inviteCode}</strong> Copy it now. It is not shown again.</p>}
+      <label>Who is it for? <input value={note} maxLength={60} placeholder="Name or company, optional" onChange={e => setNote(e.target.value)}/></label>
+      {!!list.length && <details><summary>{list.length} {list.length === 1 ? 'invitation' : 'invitations'}, {list.filter(i => i.used).length} used</summary>
+        <ul>{list.map(i => <li key={i.id}>{i.note || 'No name'} · {i.used ? 'used' + (i.username ? ' by @' + i.username : '') : 'open until ' + date(i.expires)}
+          {!i.used && <> <button className="auth-link" onClick={() => ask({ title: 'Cancel invitation?', detail: 'The code for “' + (i.note || 'No name') + '” stops working.', body: { action: 'cancelInvite', id: i.id } })}>Cancel</button></>}</li>)}</ul>
+      </details>}
+    </section>
+    <div className="admin-commands"><button className="outline" onClick={() => ask({ title: 'Create invitation?',
+      detail: 'A new code for ' + (note.trim() || 'one creator') + '.', body: { action: 'invite', note: note.trim() } })}>Create code</button></div>
+  </article>
+}
+
 function Inventory({ page, data, ask }: { page: 'Users' | 'Games' | 'Audit log'; data: AdminData; ask: RequestChange }) {
   const [filter, setFilter] = useState('')
   const label = 'Search ' + page.toLowerCase()
@@ -312,6 +330,7 @@ function Inventory({ page, data, ask }: { page: 'Users' | 'Games' | 'Audit log';
   const audit = data.audit.filter(entry => matches(filter, entry.target, entry.actor, entry.reason, entry.action))
   const total = page === 'Users' ? users.length : page === 'Games' ? games.length : audit.length
   return <section className="admin-section">
+    {page === 'Users' && !filter && <div className="admin-list"><Invitations data={data} ask={ask}/></div>}
     <div className="admin-row">
       <label className="admin-search"><Search/><input type="search" aria-label={label} placeholder={label}
         value={filter} onChange={e => setFilter(e.target.value)} /></label>

@@ -18,8 +18,11 @@ export class ProductionDuo extends DuoRoom {
   }
 }
 
-const disabled = /^\/api\/(?:billing|player\/(?:membership|sponsors?|store)|creator\/plans|games\/(?:exchange|sponsors))(?:\/|$)/
+const disabled = /^\/api\/(?:billing|player\/(?:membership|sponsors?|store)|games\/(?:exchange|sponsors|connect|payouts|refund)|market)(?:\/|$)/
 export default {
+  async scheduled(event:unknown,env:Bindings) {
+    await site.scheduled(event,productionBindings<Parameters<typeof site.scheduled>[1]>('site',env))
+  },
   async fetch(req:Request,env:Bindings) {
     try {
       const bindings = productionBindings<Parameters<typeof site.fetch>[1]>('site',env)

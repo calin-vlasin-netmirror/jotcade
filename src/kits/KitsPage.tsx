@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useState} from 'react'
 import {ArrowLeft,ArrowRight,Clock3,Download,Gamepad2,LoaderCircle,PencilLine,Trophy} from 'lucide-react'
-import {Shell,commerce} from '../site/Shell'
+import {Shell} from '../site/Shell'
 import {hosted} from '../deploymentTarget'
 import {api,type Project} from '../projects'
 import {creativeWorld} from '../creative/world'
@@ -26,7 +26,7 @@ export default function KitsPage({kit}:{kit?:string}){
     <section className="site-hero">
       <h1>Ten game formats, ready to make yours</h1>
       <p>Pick a format, change the look, the pictures, the difficulty and the rules, then play it right away. No account and no AI needed. Keep the result as a normal project and edit every line of it in Studio.</p>
-      {commerce&&<div className="site-actions"><a className="outline" href="/campaigns"><Trophy/>Run a contest with one of these</a></div>}
+      {hosted&&<div className="site-actions"><a className="outline" href="/campaigns"><Trophy/>Run a contest with one of these</a></div>}
     </section>
     {kit&&<p className="site-error" role="alert">That format does not exist. Choose one below.</p>}
     <KitCards/>
@@ -87,7 +87,7 @@ function Editor({id}:{id:KitId}){
             hosted&&!project&&<button className="primary" disabled={!!busy||!!problem} onClick={()=>{
               if(!sendToStudio(cleanSpec(spec)))setError('Your browser blocked the transfer to Studio. Allow site storage and try again.')
             }}><PencilLine/>Open in Studio</button>}
-          {commerce&&!project&&(problem?<button className="outline" disabled><Trophy/>Use in a contest</button>:<a className="outline" href={'/campaigns/new?kit='+id} onClick={()=>{
+          {hosted&&!project&&(problem?<button className="outline" disabled><Trophy/>Use in a contest</button>:<a className="outline" href={'/campaigns/new?kit='+id} onClick={()=>{
             try{sessionStorage.setItem('jotcade.contest.kit',JSON.stringify(spec))}catch{/* The contest starts from the default options. */}
           }}><Trophy/>Use in a contest</a>)}
           {hosted&&<button className="outline" disabled={!!busy||!!problem} onClick={()=>void download()}>

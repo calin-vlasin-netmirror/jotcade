@@ -320,16 +320,16 @@ test('the cap measures UTF-8 after serialization and drops oversized optional me
   expect(recoveryPayload({config:baseConfig,art:5})).toBeUndefined()
 })
 
-test('production bundle excludes the buffer, flags and dismiss endpoint',async()=>{
+test('the production bundle also keeps a finished build that the page did not receive',async()=>{
   const production=runtime(true)
   try{
     await production.ready
     const {send,owner,get,inspect}=await fixture(production)
     const thread=id()
     const result=await get('preview',build(thread))
-    expect(result).not.toHaveProperty('recoverable')
-    expect((await inspect()).rows).toBeNull()
-    expect(await get(chat(thread))).toEqual({messages:result.messages,cursor:2})
-    expect((await send(chat(thread),{dismiss:2},owner)).status).toBe(405)
+    expect(result).toHaveProperty('recoverable')
+    expect((await inspect()).rows).toHaveLength(1)
+    expect((await send(chat(thread),{dismiss:2},owner)).status).toBe(200)
+    expect((await inspect()).rows).toHaveLength(0)
   }finally{await production.dispose()}
 },30000)

@@ -95,7 +95,9 @@ export async function finishGoogle(req:Request,env:Providers,studio:(path:string
     if(payload.nonce!==flow.nonce || payload.email_verified!==true ||
       (payload.azp!==undefined && payload.azp!==env.GOOGLE_CLIENT_ID))return error('error')
     const auth=await studio('/internal/google',{subject:payload.sub,email:payload.email,
-      creator:flow.creator===true,link:flow.linking===true})
+      creator:flow.creator===true,link:flow.linking===true,
+      invite:req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-jotcade-invite=([\w-]{1,40})(?:;|$)/)?.[1]})
+    if(auth.status===403&&(await auth.clone().json() as {invite?:boolean}).invite)return error('invite')
     if(!auth.ok)return error(auth.status===409?'conflict':auth.status===403?'denied':'error')
     return redirect(safeReturn(String(flow.destination),flow.creator===true),undefined,auth.headers.get('Set-Cookie'))
   }catch{return error('error')}

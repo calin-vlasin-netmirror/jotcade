@@ -1,8 +1,8 @@
+import {cancelInvite,createInvite,invites} from './invites'
 import type { SqlStorage } from '@cloudflare/workers-types'
 import {initSignals,serviceSignals} from './safety'
 import {commentFlags,resolveComment} from './community'
 import {contestFlags,resolveContest} from './campaigns'
-import {productionBuild} from '../deploymentTarget'
 import type { AdminData, AdminGame, Entry } from '../../src/admin-types'
 import { policy, reconcile, setPolicy, summary, usedToday } from './usage'
 import {finance} from './finance'
@@ -48,7 +48,7 @@ function overview(db:SqlStorage, username:string, now:number): Omit<AdminData,'p
     username,updated:now,policy:policy(db),usage:summary(db,now),
     signals:serviceSignals(db,now),
     commentFlags:commentFlags(db),
-    ...(productionBuild?{}:{contestFlags:contestFlags(db)}),
+    contestFlags:contestFlags(db),invites:invites(db),
     users:people.map(u=>({...u,creator:!!u.creator,suspended:!!u.suspended,owner:u.username===username,used:u.creator?usedToday(db,u.username,now):0})),
     games:published.map(g=>({...g,blocked:!!g.blocked})),
     reviews:getAdminReviews(db),issues:getIssues(db),tradeHolds:activeHolds(db),
@@ -73,6 +73,7 @@ export function dashboard(db:SqlStorage,username:string,now:number,changes?:Inpu
     audit(db,now,username,label,target,(reason as string).trim(),before,after)
   }
   const previous=policy(db)
+  let inviteCode:string|undefined
   switch (action) {
     case 'commentDecision': {
       if(typeof changes.id!=='string'||typeof changes.hide!=='boolean')return bad()
@@ -80,8 +81,22 @@ export function dashboard(db:SqlStorage,username:string,now:number,changes?:Inpu
       record('Comment moderation',changes.id,'Reported',changes.hide?'Hidden':'Dismissed')
       break
     }
+    case 'invite': {
+      const note=typeof changes.note==='string'?changes.note.trim():''
+      if(note.length>60||/[\x00-\x1f<>]/.test(note))return bad('Use up to 60 characters for the name.')
+      const code=createInvite(db,note,now)
+      if(!code)return bad('Too many unused invitations. Cancel some first.',409)
+      inviteCode=code
+      record('Create invitation',note||'No name','','Valid for 60 days')
+      break
+    }
+    case 'cancelInvite': {
+      if(typeof changes.id!=='string'||!cancelInvite(db,changes.id))return bad('This invitation was already used or cancelled.',409)
+      record('Cancel invitation',changes.id,'Unused','Cancelled')
+      break
+    }
     case 'contestDecision': {
-      if(productionBuild||typeof changes.id!=='string'||typeof changes.hide!=='boolean')return bad()
+      if(typeof changes.id!=='string'||typeof changes.hide!=='boolean')return bad()
       if(!resolveContest(db,changes.id,changes.hide,now))return bad('Contest report already handled.',409)
       record('Contest moderation',changes.id,'Reported',changes.hide?'Closed and hidden':'Dismissed')
       break
@@ -184,5 +199,5 @@ export function dashboard(db:SqlStorage,username:string,now:number,changes?:Inpu
     }
     default:return bad()
   }
-  return Response.json(overview(db,username,now))
+  return Response.json({...overview(db,username,now),...(inviteCode?{inviteCode}:{})})
 }

@@ -1,19 +1,20 @@
 import {ArrowRight,Check,ShieldCheck} from 'lucide-react'
 import {Shell} from '../site/Shell'
 import {offers} from '../studioOffers'
+import {commerceOpen} from '../deploymentTarget'
 import {kits} from '../kits'
 import {kitCover} from '../kits/KitsPage'
 import {contestPlans,keepDays} from './spec'
 import './organiser.css'
 
 const steps:[string,string][]=[
-  ['Choose a game','Start from one of ten formats, one of your own Jotcade games, or a game licensed on the market.'],
+  ['Choose a game',commerceOpen?'Start from one of ten formats, one of your own Jotcade games, or a game licensed on the market.':'Start from one of ten formats or one of your own Jotcade games.'],
   ['Make it yours','Your colours, name, prize, dates, rules and link. Set up a quiz about your own products.'],
   ['Share one link','Send the page, print the QR code, or place the contest inside your website.'],
   ['Pick the winners','See every score, watch the best rounds again and download the list as a spreadsheet file.'],
 ]
 const people=new Intl.NumberFormat('en')
-const plans=(['free','creator','pro','studio'] as const).map(id=>({...contestPlans[id],price:id==='free'?0:offers[id].amount}))
+const plans=(commerceOpen?['free','creator','pro','studio'] as const:['free'] as const).map(id=>({...contestPlans[id],price:id==='free'?0:offers[id].amount}))
 export default function ContestsHome(){
   return <Shell current="campaigns">
     <section className="site-hero">
@@ -26,14 +27,14 @@ export default function ContestsHome(){
       <div className="contest-formats">{kits.map(kit=><a className="site-card" key={kit.id} href={'/campaigns/new?format='+kit.id}>
         <span className="site-cover"><img src={kitCover(kit.id)} alt="" width="960" height="540" loading="lazy"/></span><h3>{kit.name}</h3></a>)}</div>
     </section>
-    <p className="site-note">Looking for something else? <a href="/market?type=contest">See games you can license for a contest</a>.</p>
-    <section className="site-section"><h2>Included in your Jotcade plan</h2>
+    {commerceOpen&&<p className="site-note">Looking for something else? <a href="/market?type=contest">See games you can license for a contest</a>.</p>}
+    <section className="site-section"><h2>{commerceOpen?'Included in your Jotcade plan':'What you get'}</h2>
       <div className="contest-plans">{plans.map(p=><div className="site-panel" key={p.sku}>
         <h3>{p.name}</h3><p className="contest-price">{p.price?'$'+(p.price/100).toFixed(2):'$0'}<small>{p.price?' / month':''}</small></p>
         <ul><li><Check aria-hidden/>{p.live===1?'1 contest':p.live+' contests'} running at a time</li>
           <li><Check aria-hidden/>{people.format(p.players)} players in each</li>
           <li><Check aria-hidden/>{p.badge?'Small “Made with Jotcade” link':'No Jotcade link'}</li></ul></div>)}</div>
-      <p className="site-note">Rounds are not limited, only the number of people who enter. Prices are for test checkout on this preview site.</p>
+      <p className="site-note">Rounds are not limited, only the number of people who enter.{commerceOpen&&' Prices are for test checkout on this preview site.'}</p>
     </section>
     <section className="site-section contest-honest"><h2><ShieldCheck aria-hidden/>What the score check does, and what it cannot do</h2>
       <p>The server plays every submitted round again from the recorded controls and compares it with the clock. Edited scores, invented rounds and rounds faster than real time are refused, and identical rounds are marked for you.</p>

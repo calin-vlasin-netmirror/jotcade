@@ -72,7 +72,7 @@ interface Env extends DeploymentEnv,QuotaEnv {
 // The ledger sends the size of the job. Only this Worker holds the keys, so it
 // alone decides which provider can serve it and reports what was used.
 function builder(env:Env,tier:unknown,background:boolean,budget?:number):typeof fetch{
-  const key=productionBuild?undefined:env.ANTHROPIC_API_KEY?.trim()
+  const key=env.ANTHROPIC_API_KEY?.trim()
   return key&&isTier(tier)?withClaude(fetch,key,tier,background,
     typeof budget==='number'?{micros:budget,cost:modelCost}:undefined):fetch
 }
@@ -215,7 +215,7 @@ export default {
     if(req.method==='GET' && req.url==='https://ai.internal/internal/deployment')
       return json({active:deployment(env,'ai')})
     const art=req.url==='https://ai.internal/internal/artwork' && req.method==='POST'
-    const cloud=!productionBuild && req.url==='https://ai.internal/internal/cloud-build' && req.method==='POST'
+    const cloud=req.url==='https://ai.internal/internal/cloud-build' && req.method==='POST'
     if (!art && !cloud && (url.pathname !== '/api/preview' || url.search)) return failure(404, 'Unknown endpoint.')
     if (req.method !== 'GET' && req.method !== 'POST') return failure(405, 'Use GET or POST.')
     const key = env.OPENAI_API_KEY?.trim()
@@ -226,7 +226,7 @@ export default {
     }
     try {
       if (req.method === 'GET') {
-        const claude=!productionBuild&&!!env.ANTHROPIC_API_KEY?.trim()
+        const claude=!!env.ANTHROPIC_API_KEY?.trim()
         return json({ enabled: true, remaining: (await quota(env)).remaining, ...(claude?{claude}:{}) })
       }
       const id = req.headers.get(idHeader)

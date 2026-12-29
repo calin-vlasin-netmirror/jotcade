@@ -2,14 +2,20 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "jotcade-ai-production",
   "main": "server/production/ai.ts",
-  "compatibility_date": "2026-03-01",
+  "compatibility_date": "2026-04-01",
   "compatibility_flags": ["nodejs_compat"],
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "limits": { "cpu_ms": 120000 },
+  "browser": { "binding": "BROWSER" },
+  "assets": {
+    "directory": "./dist-qa", "binding": "QA_ASSETS",
+    "run_worker_first": true, "html_handling": "none"
+  },
   "workers_dev": false,
   "preview_urls": false,
   "routes": [],
   "define": { "__JOTCADE_PRODUCTION__": "true" },
-  "vars": { "JOTCADE_ENV": "production", "JOTCADE_PAUSED": "true", "AI_DAILY_REQUESTS": "200" },
+  "vars": { "JOTCADE_ENV": "production", "JOTCADE_PAUSED": "true", "AI_DAILY_REQUESTS": "1000" },
   "durable_objects": {
     "bindings": [{ "name": "PREVIEW_QUOTA", "class_name": "ProductionQuota" }]
   },

@@ -2,7 +2,6 @@ import { baseConfig, isRunnerConfig, runnerOptions, type RunnerConfig } from '..
 import { checkCourse } from '../src/game/validator'
 import type { TokenUsage } from '../src/admin-types'
 import {claudeRoute} from './claude'
-import {productionBuild} from './deploymentTarget'
 import {PreviewError,ProviderResponseError,OutputLimitError,type PreviewIssue} from './providerErrors'
 
 const fields = ['jumpCount', 'speed', 'obstacles', 'pointsPerItem', 'durationSeconds'] as const
@@ -193,7 +192,7 @@ export function structuredBody(request: {
 
 export async function requestStructured(body: string, timeout: number, key: string, send: typeof fetch,
   onUsage?: (usage: TokenUsage) => void) {
-  const claude=productionBuild?undefined:claudeRoute(send)
+  const claude=claudeRoute(send)
   if(claude){
     const started=Date.now()
     const answer=await claude.ask(body,timeout,onUsage)

@@ -21,7 +21,6 @@ import {supportURL,type SupportPage} from '../../src/supportPage'
 import {initArtwork,ownsArtwork,validArtwork} from './artwork'
 import {validKit} from '../../src/artKits'
 import {collectionOwner} from '../../src/creatorBrowse'
-import {productionBuild} from '../deploymentTarget'
 import {initProjectDirection,rememberAcceptedTurn} from './projectDirection'
 import {checkQuickChat,linkQuickChat} from './buildThreads'
 
@@ -49,7 +48,7 @@ export function initGames(sql: SqlStorage) {
   )`)
   sql.exec('CREATE INDEX IF NOT EXISTS trash_expiry ON project_lifecycle(trashed_at) WHERE trashed_at IS NOT NULL')
   initChat(sql)
-  if(!productionBuild)initProjectDirection(sql)
+  initProjectDirection(sql)
   initDirector(sql)
   initDevelopment(sql)
   initExchange(sql)
@@ -463,18 +462,18 @@ export function games(sql: SqlStorage, method: string, path: string, body: unkno
     const error=checkpointPlan(sql,id,1,body.development)
     if(error)return error
     if (body.chatThread!==undefined) {
-      if(!productionBuild&&typeof body.chatThread==='string'){
+      if(typeof body.chatThread==='string'){
         const conflict=checkQuickChat(sql,username,body.chatThread)
         if(conflict)return conflict
       }
       const error=moveChat(sql,username,body.chatThread,id,body.chatCursor)
       if (error) return error
-      if(!productionBuild)linkQuickChat(sql,body.chatThread as string,id)
+      linkQuickChat(sql,body.chatThread as string,id)
     }
     const updated = Date.now()
     sql.exec('INSERT INTO projects(id,owner,version,updated) VALUES(?,?,1,?)', id, username, updated)
     saveRevision(sql, id, { ...draft, version: 1, updated })
-    if(!productionBuild&&body.chatThread!==undefined)rememberAcceptedTurn(sql,id,1)
+    if(body.chatThread!==undefined)rememberAcceptedTurn(sql,id,1)
     if(body.development)developmentStore(sql,id,1,body.development)
     return result(id)
   }
@@ -505,7 +504,7 @@ export function games(sql: SqlStorage, method: string, path: string, body: unkno
   }
   if (!action) {
     const change=body.localChange
-    if(!productionBuild&&(change!==undefined||body.chatCursor!==undefined)){
+    if((change!==undefined||body.chatCursor!==undefined)){
       const conflict=checkQuickChat(sql,username,id)
       if(conflict)return conflict
     }
@@ -535,7 +534,7 @@ export function games(sql: SqlStorage, method: string, path: string, body: unkno
       sql.exec("INSERT OR IGNORE INTO studio_chats(id,owner,request) VALUES(?,?,'')",id,username)
       recordDraftTurn(sql,id,(change as {prompt:string}).prompt.trim(),version)
     }
-    if(!productionBuild&&(change!==undefined||body.chatCursor!==undefined))rememberAcceptedTurn(sql,id,version)
+    if((change!==undefined||body.chatCursor!==undefined))rememberAcceptedTurn(sql,id,version)
     // A local keyboard or presentation edit cannot clear an unfinished review.
     if(project.reviewPending && (change!==undefined||JSON.stringify(project.config)===JSON.stringify(draft.config)))
       requireReview(sql,id,version)

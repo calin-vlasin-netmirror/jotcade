@@ -8,7 +8,7 @@ import {remixLink} from './remixLink'
 import {creatorRoute} from './creatorRoute'
 import './hosted-auth.css'
 
-type Options = { email: boolean; google: boolean }
+type Options = { email: boolean; google: boolean; invite?: boolean }
 type Mode = 'login' | 'signup' | 'email' | 'forgot'
 
 export function Account({ initial, close, done, player = false }: {
@@ -23,6 +23,8 @@ export function Account({ initial, close, done, player = false }: {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
+  const [invite, setInvite] = useState('')
+  const byInvite = !player && !!options?.invite
   const signup = mode === 'signup'
   const forgot = mode === 'forgot'
   const byEmail = forgot || mode === 'email'
@@ -66,6 +68,7 @@ export function Account({ initial, close, done, player = false }: {
           const path = (player ? '/api/player/' : '/api/') + mode
           const result = await api<{ username: string }>(path, {
             username: String(values.get('username')).trim(), password: values.get('password'),
+            ...(byInvite && invite.trim() ? { invite: invite.trim() } : {}),
           })
           done(result.username)
         }
@@ -94,6 +97,9 @@ export function Account({ initial, close, done, player = false }: {
         <p className="auth-intro">{player ?
           (signup ? 'Save your progress across devices and keep your favorite games in one place.' : 'Use your Jotcade account to sync your progress and review games.') :
           signup ? 'Save private drafts in Studio and share a playable link when you’re ready.' : 'Open Studio to pick up your projects where you left off.'}</p>
+        {byInvite && <div className="auth-field"><label>Invitation code{!signup && <span> only the first time you create</span>}
+          <input name="invite" value={invite} onChange={e => setInvite(e.target.value)} maxLength={40} required={signup}
+            autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABCD-EFGH-JKLM"/></label></div>}
         <div className="auth-alternatives">
           {pending ? <div className="auth-option-loading" role="status">Loading sign-in options…</div> :
             options === null ? <div className="auth-option-error">
@@ -104,7 +110,9 @@ export function Account({ initial, close, done, player = false }: {
                 retry(n => n + 1)
               }}>Try again</button>
             </div> :
-            options.google ? <a className="outline auth-google" href={busy ? undefined : google} aria-disabled={busy}>
+            options.google ? <a className="outline auth-google" href={busy ? undefined : google} aria-disabled={busy}
+            onClick={() => { if (byInvite && invite.trim())
+              document.cookie = '__Host-jotcade-invite=' + encodeURIComponent(invite.trim().slice(0, 40)) + '; Secure; Path=/; SameSite=Lax; Max-Age=600' }}>
             Continue with Google <ArrowUpRight aria-hidden="true" />
           </a> : <div className="auth-local-mark" aria-hidden="true"><KeyRound/></div>}
           {signup && (pending ? <div className="auth-option-loading" aria-hidden="true"/> :

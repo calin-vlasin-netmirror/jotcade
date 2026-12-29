@@ -11,8 +11,7 @@ import { hosted } from './projects'
 import { AppVersion } from './AppVersion'
 
 import {installController} from './playController'
-import {frostveilDemo,hostedProduction} from './deploymentTarget'
-const commerce=hosted&&!hostedProduction
+import {commerceOpen,frostveilDemo,hostedProduction} from './deploymentTarget'
 
 const path = window.location.pathname.replace(/\/+$/, '') || '/'
 const winter=!hostedProduction&&(path===frostveilDemo||path==='/frostveil')
@@ -29,6 +28,7 @@ const personal=hosted && ['/dashboard','/library','/profile'].includes(path)
 const accountAction=hosted && ['/verify-email','/reset-password'].includes(path)
 const errorCode=new URLSearchParams(location.search).get('auth')
 const googleError=errorCode==='conflict'?'This email is already registered or does not match. Log in with your original method and connect Google in My profile.':
+  errorCode==='invite'?'Creating games is by invitation for now. Open Studio, choose Sign up and enter your invitation code first.':
   errorCode==='denied'?'Google sign-in was cancelled or access was denied.':
   errorCode==='error'?'Google sign-in could not be verified. Please try again.':''
 if(hosted && path==='/admin') document.title='Super Admin • Jotcade'
@@ -48,10 +48,10 @@ const KitsPage=lazy(()=>import('./kits/KitsPage'))
 const ContestPage=lazy(()=>import('./campaigns/ContestPage'))
 const ContestsHome=lazy(()=>import('./campaigns/ContestsHome'))
 const Organiser=lazy(()=>import('./campaigns/Organiser'))
-const contest=commerce?path.match(/^(\/embed)?\/c\/([a-z0-9-]{1,64})$/):null
-const contests=commerce?path.match(/^\/campaigns(?:\/(mine|new|[a-f0-9-]{36}))?$/):null
+const contest=hosted?path.match(/^(\/embed)?\/c\/([a-z0-9-]{1,64})$/):null
+const contests=hosted?path.match(/^\/campaigns(?:\/(mine|new|[a-f0-9-]{36}))?$/):null
 if(contests)document.title='Contests • Jotcade'
-const market=commerce?path.match(/^\/market(?:\/([a-f0-9-]{36})|\/by\/([a-z0-9_]{1,40}))?$/):null
+const market=commerceOpen?path.match(/^\/market(?:\/([a-f0-9-]{36})|\/by\/([a-z0-9_]{1,40}))?$/):null
 if(market)document.title='Market • Jotcade'
 const MarketPage=lazy(()=>import('./market/MarketPage'))
 const kitPage=path.match(/^\/kits(?:\/([a-z]{1,20}))?$/)

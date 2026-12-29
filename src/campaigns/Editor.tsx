@@ -1,3 +1,4 @@
+import {commerceOpen} from '../deploymentTarget'
 import {useEffect,useMemo,useState} from 'react'
 import {CircleAlert,Save,Send} from 'lucide-react'
 import {kitIds,kitLimits,kits,starterSpec,cleanSpec,type KitId,type KitSpec} from '../kits'
@@ -124,7 +125,7 @@ export function Editor({contest,usage,sources,update}:{contest?:Contest;usage:Us
               {(['own','licence'] as const).map(kind=>sources.some(x=>x.kind===kind)&&<optgroup key={kind} label={kind==='own'?'My published games':'Licensed on the market'}>
                 {sources.filter(x=>x.kind===kind).map(x=><option key={sourceKey(x)} value={sourceKey(x)}>{x.title}</option>)}</optgroup>)}
             </select></label>
-          {!sources.some(x=>x.kind==='licence')&&<p className="site-note"><a href="/market?type=contest" target="_blank" rel="noopener">License a finished game on the market</a> to use it here.</p>}
+          {commerceOpen&&!sources.some(x=>x.kind==='licence')&&<p className="site-note"><a href="/market?type=contest" target="_blank" rel="noopener">License a finished game on the market</a> to use it here.</p>}
           {game.kind==='kit'?<KitOptions spec={game.spec} change={changeKit} contest/>:
             <p className="site-note">The contest uses the published version of this game as it is when you publish the contest. The final score counts, whether the round ends in a win or a loss.</p>}
         </section>

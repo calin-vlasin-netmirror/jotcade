@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react'
 import {Check, Circle, Coins, CreditCard, LockKeyhole, RefreshCw} from 'lucide-react'
 import {api} from './projects'
+import {commerceOpen} from './deploymentTarget'
 import {offers,type SKU,type PlanStatus} from './studioOffers'
 import {coins as amount,gameCeiling,giftTotal,type CoinStatus,type GiftKind} from './coins'
 import {modelName,tierInfo,tiers} from './modelTiers'
@@ -93,11 +94,11 @@ export function CreatorPlans({summary=false,modal}:{summary?:boolean;modal?:()=>
       {wallet&&<h3>{wallet.active?'Get more coins':'Plans'}</h3>}
       {preview&&<p className="plan-tag">Preview only · No charges or spendable {wallet?'coins':'credits'}</p>}
       {test&&<p className="plan-tag">Stripe sandbox · Use test cards only</p>}
-      {status?.mode==='off'&&<p>Checkout is unavailable.</p>}
+      {status?.mode==='off'&&<p>{wallet?'You cannot buy coins yet. Your free coins work as usual.':'Checkout is unavailable.'}</p>}
       {status&&!wallet&&<p><b>{status.credits} {preview?'simulated ':''}extra credits</b>{status.expires?' · Plan through '+date(status.expires):''}
         {status.unlimited&&<><br/>Unlimited staging access. Builds do not use credits here.</>}</p>}
       {wallet&&status.plan&&status.expires&&<p>{offers[status.plan].name} plan through {date(status.expires)}</p>}
-      {options}
+      {!(wallet&&status.mode==='off')&&options}
       {wallet?<p>All prices in USD. Plans renew monthly. Coins from a plan last until the end of its month, coins from a pack do not expire. Coins only pay for AI on Jotcade. They cannot be exchanged for money and are separate from the test coins in the market.</p>:
         <p>All prices in USD. Plans renew monthly. Monthly credits expire at the end of each billing period. Packs do not expire. On metered accounts, one successful generation uses one extra credit after the free allowance. Shared budgets still apply.</p>}
       {note&&<p role="status">{note}</p>}{error&&<p role="alert">{error}</p>}
@@ -105,7 +106,7 @@ export function CreatorPlans({summary=false,modal}:{summary?:boolean;modal?:()=>
       {!!status?.history.length&&<details><summary>Recent purchases</summary>{status.history.map((r,i)=>
         <p key={i}>{date(r.at)} · {name(r.sku)} · {money(r.amount)}{wallet&&!r.voided?' · '+amount(r.remaining)+' left':''} {r.voided?'· Reversed':''}</p>)}</details>}
       <button disabled={busy} className="outline" onClick={()=>update()}><RefreshCw/> Refresh balance</button>
-      {!modal&&<SponsorEarnings/>}
+      {!modal&&commerceOpen&&<SponsorEarnings/>}
       {preview&&!!status?.history.length&&<button disabled={busy} onClick={()=>update('reset')}>Reset preview</button>}
     </Modal>}
   </>

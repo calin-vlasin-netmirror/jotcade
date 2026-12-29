@@ -6,15 +6,23 @@
   "compatibility_flags": ["nodejs_compat"],
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "workers_dev": false,
+  "triggers": { "crons": ["47 */6 * * *"] },
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "preview_urls": false,
   "routes": [],
   "define": { "__JOTCADE_PRODUCTION__": "true" },
   "vars": {
     "JOTCADE_ENV": "production",
-    "AI_DAILY_MICROS": "2000000",
-    "AI_MONTHLY_MICROS": "30000000",
-    "AI_USER_DAILY_MICROS": "1000000"
+    "AI_DAILY_MICROS": "10000000",
+    "AI_MONTHLY_MICROS": "40000000",
+    "AI_USER_DAILY_MICROS": "2500000",
+    "CREATOR_ACCESS": "invite",
+    "STUDIO_COINS": "on",
+    "PRODUCTION_EMAIL_FROM": "accounts@notify.jotcade.com"
   },
+  "send_email": [
+    { "name": "PRODUCTION_EMAIL", "allowed_sender_addresses": ["accounts@notify.jotcade.com"] }
+  ],
   "assets": {
     "directory": "./.tmp/dist-production",
     "binding": "ASSETS",

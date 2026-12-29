@@ -208,3 +208,8 @@
 
 .admin-context {margin:1.2em 0 .65em;color:var(--subtle);line-height:1.52;max-width:70ch}
 .admin-rail .brand img,.admin-bar .brand img{width:1.42em;height:auto}
+
+.admin-code{font-family:ui-monospace,monospace;letter-spacing:1px;user-select:all}
+.admin-invites ul{margin:8px 0 0;padding-left:18px}
+.admin-invites label{display:block;margin-top:8px}
+.admin-invites input{margin-left:8px;min-height:44px;width:min(260px,100%);padding:0 12px;border:1px solid var(--border,#5a5f6b);border-radius:8px;background:transparent;color:inherit;font-size:1rem}

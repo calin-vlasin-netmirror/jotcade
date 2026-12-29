@@ -1,6 +1,6 @@
 import {lazy,Suspense,type ReactNode} from 'react'
 import {ArrowRight} from 'lucide-react'
-import {hosted,hostedProduction} from '../deploymentTarget'
+import {commerceOpen,hosted} from '../deploymentTarget'
 import {Brand} from '../ui'
 import '../home.css'
 import './site.css'
@@ -8,12 +8,11 @@ import './site.css'
 const ExploreAccount=lazy(()=>import('../PlayerAccount').then(m=>({default:m.ExploreAccount})))
 export type Section='kits'|'market'|'campaigns'
 // Selling and contests run on the test deployment only.
-export const commerce=hosted&&!hostedProduction
 const links:[string,string,Section|undefined,boolean][]=[
   ['/','Create',undefined,true],
   ['/kits','Formats','kits',true],
-  ['/market','Market','market',commerce],
-  ['/campaigns','Contests','campaigns',commerce],
+  ['/market','Market','market',commerceOpen],
+  ['/campaigns','Contests','campaigns',hosted],
   ['/explore','Explore',undefined,true],
 ]
 export function SiteLinks({current}:{current?:Section}){

@@ -224,6 +224,27 @@ try {
     await button(dialog, 'Confirm').click()
     await dialog.waitFor({ state: 'hidden' })
   }
+  phase = 'invitations'
+  await nav('Users')
+  const invitations = page.locator('.admin-invites')
+  await field(invitations,'Who is it for?').fill('First studio')
+  await button(invitations,'Create code').click()
+  await confirm('Pilot invitation')
+  const invited = (await invitations.locator('.admin-code').textContent()).trim()
+  assert.match(invited,/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/)
+  await fits()
+  if (process.argv.includes('--screenshots')) await page.screenshot({path:'.tmp/admin-invites.png'})
+  // The code appears once. Reading the console again never returns it.
+  assert(!JSON.stringify(await readAdmin()).includes(invited))
+  await button(page,'Refresh dashboard').click()
+  await page.getByText('Dashboard updated.',{exact:true}).waitFor()
+  assert.equal(await invitations.locator('.admin-code').count(),0)
+  await invitations.getByText('1 invitation, 0 used').click()
+  await button(invitations,'Cancel').click()
+  await confirm('No longer needed')
+  assert.deepEqual((await readAdmin()).invites,[])
+  await nav('Overview')
+
   phase = 'budget changes, phone pause and tablet resume'
   const playerContext = await browser.newContext(protectedOptions)
   const playerAccount = { username:'only_player',password:randomUUID() }

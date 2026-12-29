@@ -6,4 +6,6 @@ export const frostveilDemo = '/play/frostveil'
 export const demoPath = hostedProduction ? '/play/rooftop-rush' : frostveilDemo
 export const hosted = hostedProduction || import.meta.env.MODE === 'staging'
 export const platformName = hostedProduction ? 'Production' : 'Staging'
-export const dailyAttempts = hostedProduction ? 200 : limits.stagingDailyAttempts
+export const dailyAttempts = hostedProduction ? 1000 : limits.stagingDailyAttempts
+/** Checkout, paid plans, sponsors and the public market. Closed in production until real payments start. */
+export const commerceOpen = hosted && !hostedProduction

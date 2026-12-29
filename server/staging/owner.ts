@@ -38,7 +38,7 @@ function open(value:string,key:Buffer,user:string) {
   decipher.setAAD(Buffer.from(user))
   return Buffer.concat([decipher.update(data.subarray(28)),decipher.final()]).toString('utf8')
 }
-function invitation(env:AdminEnv,input:unknown,now:number) {
+export function invitation(env:AdminEnv,input:unknown,now:number) {
   if(!env.ADMIN_BOOTSTRAP||typeof input!=='string'||!/^[\w-]{32}$/.test(input))return false
   try {
     const {digest,expiresAt}=JSON.parse(env.ADMIN_BOOTSTRAP)

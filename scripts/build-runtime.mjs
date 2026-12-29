@@ -27,5 +27,5 @@ for(const pkg of ['react','react-dom','scheduler','fflate','phaser','three','luc
 files['NOTICES.txt']=strToU8(licenses.join('\n\n'))
 const zip=zipSync(files,{level:4})
 if(!files['index.html']||zip.length>24000000)throw Error('Invalid player package')
-writeFileSync('dist-staging/portable-runtime.zip',zip)
+writeFileSync((process.argv[2]??'dist-staging')+'/portable-runtime.zip',zip)
 console.log('Portable player · '+Object.keys(files).length+' files · '+zip.length+' bytes')

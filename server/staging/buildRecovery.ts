@@ -1,5 +1,4 @@
 import type {SqlStorage} from '@cloudflare/workers-types'
-import {productionBuild} from '../deploymentTarget'
 import {readPlaytest} from '../../src/studioChat'
 import {isDeveloperBuild} from '../../src/development/plan'
 
@@ -11,7 +10,6 @@ const fits=(text:string)=>text.length<=recoveryKiB*1024 && new TextEncoder().enc
 // Called only on the private generator's successful, validated build result.
 // Keep metadata out of the buffer except for a sanitized playtest and Runner art.
 export function recoveryPayload({config,art,playtest}:Record<string,unknown>) {
-  if(productionBuild)return
   try{
     if(art!==undefined && art!==null && !(typeof art==='number' && Number.isInteger(art) && art>=0 && art<4))return
     const report=readPlaytest(playtest)
@@ -22,7 +20,6 @@ export function recoveryPayload({config,art,playtest}:Record<string,unknown>) {
 }
 
 export function initRecovery(db:SqlStorage) {
-  if(productionBuild)return
   try{
     db.exec(`CREATE TABLE IF NOT EXISTS studio_recovery(
       thread TEXT PRIMARY KEY REFERENCES studio_chats(id) ON UPDATE CASCADE ON DELETE CASCADE,
@@ -40,7 +37,7 @@ export function initRecovery(db:SqlStorage) {
 // This runs inside its settlement transaction. The private receipt is never a public input.
 export function saveRecovery(db:SqlStorage, owner:string, session:string, request:string, thread:string,
   position:number, version:number|undefined, value:unknown, now:number) {
-  if(productionBuild || !value || typeof value!=='object' || !('config' in value))return false
+  if(!value || typeof value!=='object' || !('config' in value))return false
   try{
     const payload=JSON.stringify(value)
     if(!fits(payload))return false
@@ -65,7 +62,6 @@ const current=` FROM studio_recovery r
   AND NOT EXISTS(SELECT 1 FROM studio_turns next WHERE next.thread=r.thread AND next.position>=r.position)`
 
 export function readRecovery(db:SqlStorage,owner:string,thread:string,position:number,version:number|undefined,now:number){
-  if(productionBuild)return
   try{
     if(position===0 && version===undefined){
       // A pending Developer step from a previous Worker version must not
@@ -86,7 +82,6 @@ export function readRecovery(db:SqlStorage,owner:string,thread:string,position:n
 }
 
 export function forgetRecovery(db:SqlStorage,owner:string,thread:string,position?:number){
-  if(productionBuild)return false
   try{
     return !!db.exec('DELETE FROM studio_recovery WHERE owner=? AND thread=?'+(position===undefined?'':' AND position=?'),
       owner,thread,...(position===undefined?[]:[position])).rowsWritten
@@ -94,7 +89,6 @@ export function forgetRecovery(db:SqlStorage,owner:string,thread:string,position
 }
 
 export function pruneChangedRecoveries(db:SqlStorage,owner:string) {
-  if(productionBuild)return
   try{
     db.exec(`DELETE FROM studio_recovery WHERE owner=? AND
       (version IS NOT (SELECT version FROM projects WHERE id=thread)
@@ -103,13 +97,11 @@ export function pruneChangedRecoveries(db:SqlStorage,owner:string) {
 }
 
 export function nextRecoveryExpiry(db:SqlStorage) {
-  if(productionBuild)return null
   try{return db.exec<{next:number|null}>('SELECT min(expires) AS next FROM studio_recovery').one().next}
   catch{return null}
 }
 
 export function purgeExpiredRecoveries(db:SqlStorage,now:number){
-  if(productionBuild)return
   try{db.exec('DELETE FROM studio_recovery WHERE expires<=?',now)}
   catch{ /* Expired entries are also filtered at read time. */ }
 }

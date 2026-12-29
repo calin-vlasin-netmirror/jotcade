@@ -474,10 +474,10 @@ export function MyGames({ username }: { username: string }) {
           })}</div>}
       </>}
       {collection&&<section className="creator-tools" aria-label="Creator tools">
-        <div><h2>Creator tools</h2><p>{hostedProduction?'Add a tip link to your games.':'Manage sales, payouts and your Studio plan.'}</p></div>
+        <div><h2>Creator tools</h2><p>{hostedProduction?'Add a tip link to your games and see your coins.':'Manage sales, payouts and your Studio plan.'}</p></div>
         <SupportSettings/>
         {!hostedProduction && <CreatorWallet username={username}/>}
-        {!hostedProduction && <CreatorPlans/>}
+        <CreatorPlans/>
         {!hostedProduction && <Exchange games={collection.games}/>}
       </section>}
       {request && <ActionDialog request={request} busy={busy} error={error}

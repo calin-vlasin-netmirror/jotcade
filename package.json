@@ -23,6 +23,7 @@
     "test:studio3d:roundtrip": "vitest run src/studio3d/blender server/staging/blenderCloud.test.ts server/staging/blenderField.test.ts && node src/studio3d/blender/capture-browser.mjs && node scripts/blender-field-check.mjs && node scripts/blender-read-check.mjs && node scripts/blender-browser.mjs",
     "test:launch": "node scripts/launch-check.mjs",
     "staging:director": "node scripts/director-live.mjs",
+    "build:production": "tsc --noEmit && node scripts/check-production.mjs --build && node scripts/qa-player-build.mjs",
     "check:production": "node scripts/check-production.mjs --build",
     "test:pilot-load": "node scripts/pilot-load.mjs",
     "test:stripe": "node --experimental-strip-types --test scripts/stripe-staging.test.mjs scripts/connect-fixture.test.mjs scripts/connect-reconcile.test.mjs",

@@ -31,7 +31,7 @@ import {beginGoogle,finishGoogle,type Providers} from './providers'
 import {deployment,type Deployment,type DeploymentEnv} from './deployment'
 export { StudioStore } from './accounts'
 
-import { canonicalOrigin as origin, websocketOrigin, studioStoreName, productionBuild } from '../deploymentTarget'
+import { canonicalOrigin as origin, websocketOrigin, studioStoreName, productionBuild, commerceOpen } from '../deploymentTarget'
 function describeEdit(before:WorldSpec,after:WorldSpec) {
   if(before.creative && after.creative && JSON.stringify(before.creative.environments)!==JSON.stringify(after.creative.environments) &&
      compatibilitySource(before)===compatibilitySource(after)){
@@ -97,7 +97,7 @@ import {payoutRoute} from './creatorPayouts'
 import {refundRoute} from './connectRefunds'
 import {checkout,planEvent,stagingCheckout,syncSponsor,type PlanEnv} from './planCheckout'
 import {blenderRoute} from './blender'
-import {publicStaging} from './openAccess'
+import {openSite} from './openAccess'
 import {sceneRequest} from '../sceneEdit'
 import {checkMapPatch,mapRequest,mapContext} from '../battlefieldEdit'
 import {editScene} from '../../src/studio3d/commands'
@@ -281,7 +281,7 @@ async function verifyTemporary(req: Request, encoded?: string) {
   return timingSafeEqual(new Uint8Array(actual), expected)
 }
 
-const embedRoute=productionBuild?/^\/embed\/[a-z0-9-]{1,64}$/:/^\/embed\/(?:c\/)?[a-z0-9-]{1,64}$/
+const embedRoute=/^\/embed\/(?:c\/)?[a-z0-9-]{1,64}$/
 // Public storefront and contests. Selling stays off in the production build.
 const marketPage=/^\/(?:campaigns|c\/[a-z0-9-]{1,64}|market(?:\/(?:by\/[a-z0-9_]{1,40}|[a-z0-9-]{1,64}))?)\/?$/
 function secure(response: Response, simulation=false,embed=false) {
@@ -324,7 +324,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
   }
   const staticFile = /^\/(?:assets\/[\w.-]+\.(?:css|js|woff2|png|webp|wav|aac)|brand\/[\w-]+\.webp|art\/[\w-]+\.(?:webp|svg)|jotcade\.svg)$/.test(path)
   const guestPage = /^\/(?:explore|dashboard|profile|library|verify-email|reset-password|kits(?:\/[a-z]{1,20})?|play\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32}))\/?$/.test(path)
-  if(read&&!productionBuild&&marketPage.test(path)){
+  if(read&&marketPage.test(path)&&(commerceOpen||!path.startsWith('/market'))){
     const page=await env.ASSETS.fetch(new Request(origin+'/index.html',{method:req.method}))
     return shareCard(req,page,at=>env.STUDIO.getByName(studioStoreName).fetch(new Request('https://studio.internal'+at)))
   }
@@ -335,7 +335,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
       .fetch(new Request('https://studio.internal'+at))):page
   }
   const guestApi = path === '/api/explore' || (req.method==='GET'&&!!collectionOwner(path)) ||
-    /^\/api\/play\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})$/.test(path) || (!productionBuild&&/^\/api\/(?:c\/[a-z0-9-]{1,64}|market(?:\/[a-f0-9-]{36})?)$/.test(path))
+    /^\/api\/play\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})$/.test(path) || /^\/api\/c\/[a-z0-9-]{1,64}$/.test(path) || (commerceOpen&&/^\/api\/market(?:\/[a-f0-9-]{36})?$/.test(path))
   const post = req.method === 'POST'
   const image=req.method==='GET' && !url.search && /^\/api\/artwork\/[a-f0-9-]{36}$/.test(path)
   let privateArt=false, tester=false
@@ -411,7 +411,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
     authenticated = access ? await verifyAccess(req, env) : await verifyTemporary(req, env.STAGING_LOGIN)
   } catch { /* Bad credentials and unavailable verification both deny access. */ }
   tester = authenticated
-  if (!access && publicStaging(env)) authenticated = true
+  if (!access && openSite(env)) authenticated = true
   if (image) {
     privateArt=authenticated
     return studio()
@@ -569,11 +569,11 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
   }
   if(req.method==='GET' && path==='/api/creator/google')return beginGoogle(req,env,true)
   let unlimited=env.STAGING_TEST_MODE==='open'
-  const testMode=!unlimited ? {} : publicStaging(env) ? {publicAccess:true} : {unlimited:true}
+  const testMode=!unlimited ? {} : openSite(env) ? {publicAccess:true} : {unlimited:true}
   if (!url.search && /^\/api\/studio-chat\/[a-f0-9-]{36}$/.test(path)) {
-    return req.method==='GET' || (post && !productionBuild) ? studio() : new Response(null,{status:405})
+    return req.method==='GET' || post ? studio() : new Response(null,{status:405})
   }
-  if(!productionBuild&&!url.search&&post&&(path==='/api/builds'||path==='/api/campaigns'))return studio()
+  if(!url.search&&post&&(path==='/api/builds'||path==='/api/campaigns'))return studio()
   if(!url.search&&/^\/api\/games\/[a-f0-9-]{36}\/(director|development)$/.test(path)&&(post||req.method==='GET'))return studio()
   const provider = async () => {
     try {
@@ -618,7 +618,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
   if (path === '/api/preview' && !url.search) {
     if (req.method !== 'GET' && req.method !== 'POST') return new Response(null, { status: 405 })
     // Without the gate only invited creators keep open test mode.
-    if(unlimited&&publicStaging(env))unlimited=(await (await studio('/internal/allowance')).json() as {unlimited?:boolean}).unlimited===true
+    if(unlimited&&openSite(env))unlimited=(await (await studio('/internal/allowance')).json() as {unlimited?:boolean}).unlimited===true
     // Older clients need a positive numeric balance to enable the controls.
     // The explicit server flag is authoritative for Studio clients.
     const preview=(body:object,status=200)=>Response.json(unlimited ?
@@ -676,7 +676,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
       const {remaining}=await provider()
       return preview({...reservation.local,version,remaining,personalRemaining:reservation.personalRemaining,coins:reservation.coins,local:true})
     }
-    if(!productionBuild && chat?.action==='build')keepBuildAlive?.()
+    if(chat?.action==='build')keepBuildAlive?.()
     // Only the service binding can report usage. Never forward account cookies,
     // staging credentials or user-provided billing amounts to either service.
     let success=false
@@ -724,11 +724,11 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
             reply=reply.slice(0,1000-summary.length)+summary
           }
           data={config:data.config,remaining:data.remaining,...(playtest?{playtest}:{})}
-          if(!productionBuild && !isDeveloperBuild(prompt))recovery=recoveryPayload(data)
+          if(!isDeveloperBuild(prompt))recovery=recoveryPayload(data)
         } else {
           if (!isRunnerConfig(data.config)) throw Error('Invalid game.')
           reply='Your updated runner is ready to preview. Review the changes before applying them.'
-          if(!productionBuild && isRunnerConfig(base?.config) && data.config.seed===base.config.seed && data.art!==undefined)
+          if(isRunnerConfig(base?.config) && data.config.seed===base.config.seed && data.art!==undefined)
             recovery=recoveryPayload(data)
           data={config:data.config,art:data.art,remaining:data.remaining}
         }
@@ -753,7 +753,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
   }
   if (!['GET', 'HEAD'].includes(req.method)) return new Response(null, { status: 405 })
   const frostveilPreview = !productionBuild && /^\/frostveil\/?$/.test(path)
-  const contestPage = !productionBuild && /^\/campaigns\/(?:mine|new|[a-f0-9-]{36})\/?$/.test(path)
+  const contestPage = /^\/campaigns\/(?:mine|new|[a-f0-9-]{36})\/?$/.test(path)
   if (!frostveilPreview && !contestPage && !/^\/(?:admin\/?|my-games\/?|try\/?|studio(?:\/(?:new|[a-f0-9-]{36}))?\/?)?$/.test(path)) {
     return new Response('Not found', { status: 404 })
   }

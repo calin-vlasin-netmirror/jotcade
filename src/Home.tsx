@@ -1,4 +1,4 @@
-import { demoPath, hostedProduction } from './deploymentTarget'
+import { commerceOpen, demoPath, hostedProduction } from './deploymentTarget'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowRight, Dices, Menu, X, Save, Library, Sparkles, Box, Compass, CircleHelp,
   Undo2, WandSparkles, Layers, Share2, PencilLine, ChevronDown, Play, LayoutGrid, Store, Trophy } from 'lucide-react'
@@ -88,7 +88,7 @@ function Header({ open, owner, admin, logout, explore }: { explore:boolean; open
     <a href="/" aria-current={explore?undefined:'page'}><WandSparkles aria-hidden/>Create</a>
     <a href="/explore" aria-current={explore?'page':undefined}><Compass aria-hidden/>Explore</a>
     <a href="/kits"><LayoutGrid aria-hidden/>Formats</a>
-    {hosted&&!hostedProduction&&<><a href="/market"><Store aria-hidden/>Market</a><a href="/campaigns"><Trophy aria-hidden/>Contests</a></>}
+    {commerceOpen&&<a href="/market"><Store aria-hidden/>Market</a>}{hosted&&<a href="/campaigns"><Trophy aria-hidden/>Contests</a>}
     {hosted && <a href="/studio"><Layers aria-hidden/>Studio</a>}
     {owner && <a href="/dashboard">Dashboard</a>}
     {admin && owner && <a href="/admin">Super Admin</a>}
