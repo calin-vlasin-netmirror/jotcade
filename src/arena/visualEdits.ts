@@ -1,7 +1,7 @@
 import type {ArenaSpec} from './types'
 type Style=NonNullable<ArenaSpec['visualEdits']>[string]
 export const natural:Style={r:[0,0,0],s:[1,1,1],height:0,color:'#ffffff'}
-const rigid=/^(core-[01]|tower-[01]-[012])$/
+const rigid=/^(core-[01]|tower-[01]-[012](-[12])?)$/
 const terrain=/^(shop|camp|rock|tree)-\d{1,4}(?:\.\d+)?-\d{1,4}(?:\.\d+)?$/
 const between=(n:unknown,max:number,min=-max)=>typeof n==='number'&&n>=min&&n<=max
 const vec=(v:unknown,max:number,min=-max)=>Array.isArray(v)&&v.length===3&&v.every(n=>between(n,max,min))

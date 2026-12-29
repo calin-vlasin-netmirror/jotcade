@@ -36,7 +36,7 @@ function arena(t:string){
     if(+count<1||+count>3)return false
   for(const [,minutes] of t.matchAll(/\b(\d+)[ -]*(?:de )?(?:min|minutes?|minut)\b/g))
     if(+minutes<5||+minutes>45)return false
-  return !/\b(?:knockback|push(?:es)? (?:back )?enemies|imping\w* inamic\w*|capture the flag|deathmatch)\b/.test(t)
+  return !/\b(?:capture the flag|deathmatch)\b/.test(t)
 }
 
 function fps(t:string){

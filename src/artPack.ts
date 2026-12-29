@@ -1,11 +1,11 @@
 import type { Project } from './projects'
-import {isModelSlot, type ArtSlot, type Artwork} from './artwork'
+import {isModelSlot, isPortraitSlot, type ArtSlot, type Artwork} from './artwork'
 import {motionStates,type MotionState} from './modelSpec'
 
 // A private, reusable recipe. The immutable artwork IDs in a revision remain
 // the only source of truth for previews, releases and rollbacks.
 export type ArtPack={project:string;name:string;direction:string;artwork:Artwork;revision:number}
-export const singleImages=['background','texture','enemy','pickup','platform','decoration'] as const
+export const singleImages=['background','texture','enemy','pickup','platform','decoration','portrait'] as const
 export type SingleImage=typeof singleImages[number]
 export const isSingleImage=(slot:unknown):slot is SingleImage=>typeof slot==='string'&&singleImages.some(s=>s===slot)
 export const lookExamples=[
@@ -23,7 +23,7 @@ export function validPack(value:unknown):value is ArtPack{
   return typeof p.project==='string'&&uuid.test(p.project)&&
     Number.isSafeInteger(p.revision)&&p.revision>=0&&clean(p.name,60)&&!!p.name.trim()&&clean(p.direction,240)&&
     !!p.artwork&&typeof p.artwork==='object'&&!Array.isArray(p.artwork)&&
-    Object.entries(p.artwork).every(([key,id])=>(isModelSlot(key)||key==='hero'||isSingleImage(key))&&
+    Object.entries(p.artwork).every(([key,id])=>(isModelSlot(key)||key==='hero'||isPortraitSlot(key)||key!=='portrait'&&isSingleImage(key))&&
       typeof id==='string'&&uuid.test(id))
 }
 

@@ -43,11 +43,28 @@ function validPortrait(p:unknown){
     &&(!('angle' in p)||int(p.angle,-60,60))&&(!('light' in p)||lights.some(v=>v===p.light))
     &&(!('backdrop' in p)||color(p.backdrop))&&(!('frame' in p)||frames.some(v=>v===p.frame))
 }
+const lasting='stun frost poison haste shield',strong='frost haste poison',helping='mend haste shield'
+export const abilityLimits={seconds:[.2,15],strength:[5,150]} as const
+const top=(kind:string)=>kind==='frost'?90:150
+/** Drop or limit the extras that an ability of this kind cannot have. */
+export function fitAbility(a:Ability):Ability{
+  const next={...a},fit=(n:number,[min,max]:readonly [number,number])=>Math.max(min,Math.min(max,n))
+  if(next.seconds!==undefined)if(one(a.kind,lasting))next.seconds=Math.round(fit(next.seconds,abilityLimits.seconds)*10)/10
+  else delete next.seconds
+  if(next.strength!==undefined)if(one(a.kind,strong))next.strength=Math.round(fit(next.strength,[5,top(a.kind)]))
+  else delete next.strength
+  if(next.also){
+    const {kind,amount}=next.also,limits=extraLimits[kind]
+    if(!limits||one(a.kind,helping)&&!one(kind,'heal shield haste'))delete next.also
+    else next.also={kind,amount:limits[0]>=10?Math.round(fit(amount,limits)):Math.round(fit(amount,limits)*10)/10}
+  }
+  return next
+}
 function ability(a:unknown):a is Ability{
   if(!fields(a,'name description kind target range radius power mana cooldown seconds strength also'))return false
-  if('seconds' in a&&!(one(a.kind,'stun frost poison haste shield')&&num(a.seconds,.2,15)))return false
-  if('strength' in a&&!(one(a.kind,'frost haste poison')&&int(a.strength,5,a.kind==='frost'?90:150)))return false
-  if('also' in a&&!validExtra(a.also,one(a.kind,'mend haste shield')))return false
+  if('seconds' in a&&!(one(a.kind,lasting)&&num(a.seconds,.2,15)))return false
+  if('strength' in a&&!(one(a.kind,strong)&&int(a.strength,5,top(String(a.kind)))))return false
+  if('also' in a&&!validExtra(a.also,one(a.kind,helping)))return false
   const target=one(a.kind,'blink dash frost meteor')?'point':one(a.kind,'bolt stun poison drain')?'enemy':'self'
   return text(a.name)&&text(a.description,160)&&one(a.kind,'blink dash frost meteor bolt stun poison drain nova shield haste mend')
     &&a.target===target&&int(a.range,target==='self'?0:20,220)&&int(a.radius,0,160)

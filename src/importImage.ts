@@ -5,7 +5,7 @@ export function imagePlacement(slot:SingleImage,width:number,height:number,mirro
   const tiled=slot==='texture'&&mirror
   const wide=slot==='background'
   const frameWidth=wide?1536:tiled?512:1024,frameHeight=tiled?512:1024
-  const factor=(wide||slot==='texture'?Math.max:Math.min)(frameWidth/width,frameHeight/height)
+  const factor=(wide||slot==='texture'||slot==='portrait'?Math.max:Math.min)(frameWidth/width,frameHeight/height)
   return {tiled,x:(frameWidth-width*factor)/2,y:(frameHeight-height*factor)/2,w:width*factor,h:height*factor}
 }
 

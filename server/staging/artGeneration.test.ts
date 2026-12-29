@@ -1,5 +1,6 @@
 import {expect,test} from 'vitest'
-import {artSlots,artStyles} from '../../src/artwork'
+import {artSlots,artStyles,retainedArtwork} from '../../src/artwork'
+import {arenaWorld} from '../../src/arena/project'
 import {imagePayload,parseArtRequest,requestImage} from './artGeneration'
 import {decodeArtwork,validArtwork} from './artwork'
 import {baseConfig} from '../../src/game/engine'
@@ -30,6 +31,21 @@ test('image types have distinct layouts and privacy boundaries',()=>{
   expect(validArtwork({hero:'https://example.org/image'},baseConfig)).toBe(false)
   expect(validArtwork({background:id},spaceSample)).toBe(true)
   expect(decodeArtwork(btoa('<svg>'),false)).toBeUndefined()
+})
+
+test('a lane battle keeps one picture for each hero of its roster',()=>{
+  const game=arenaWorld(),[first,second]=game.arena.heroes,id=crypto.randomUUID(),other=crypto.randomUUID()
+  // Every hero has a slot. All their pictures share one shelf in the library.
+  expect(artSlots(game)).toContain('portrait-'+first)
+  expect(validArtwork({['portrait-'+first]:id,['portrait-'+second]:other},game)).toBe(true)
+  expect(validArtwork({'portrait-nobody':id},game)).toBe(false)
+  expect(validArtwork({['portrait-'+first]:'https://example.org/image'},game)).toBe(false)
+  expect(validArtwork({['portrait-'+first]:id},baseConfig)).toBe(false)
+  expect(parseArtRequest({...hero,slot:'portrait'})).toBeTruthy()
+  expect(parseArtRequest({...hero,slot:'portrait-'+first})).toBeNull()
+  expect(imagePayload({...hero,slot:'portrait'})).toMatchObject({background:'opaque',size:'1024x1024'})
+  const smaller=arenaWorld({...game.arena,heroes:[first]})
+  expect(retainedArtwork(smaller,{['portrait-'+first]:id,['portrait-'+second]:other})).toEqual({['portrait-'+first]:id})
 })
 
 test('provider errors are private and never trigger an automatic retry',async()=>{

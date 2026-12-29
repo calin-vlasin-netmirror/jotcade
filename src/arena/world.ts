@@ -140,6 +140,11 @@ export function towerPosition(spec:ArenaSpec,path:Point[],team:Team,lane:number,
   return outer
 }
 export const towersPerLane=(spec:ArenaSpec)=>rule(spec,'towersPerLane')
+/** Zero for an outer tower. Heroes come first in a match, then the core and the towers of each side. */
+export function towerStep(spec:ArenaSpec,tower:Unit){
+  const each=towersPerLane(spec),side=1+spec.lanes*each
+  return each===1?0:(tower.id-spec.teamSize*2-(tower.team===1?side:0)-1)%each
+}
 /** An inner tower cannot be hurt while the one in front of it stands. */
 export function guardedTower(s:ArenaState,t:Unit){
   return t.kind==='tower'&&towersPerLane(s.spec)>1

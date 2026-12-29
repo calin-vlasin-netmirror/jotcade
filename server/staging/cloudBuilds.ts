@@ -10,6 +10,7 @@ import {MAX_CLOUD_BRIEF,isDesignMemory, isGameDesign, type DesignMemory,type Gam
 import {buildQuality,type BuildRecord,type RecentBuild,type BuildDiagnosis} from '../../src/director/jobs'
 import type {StudioUsage} from '../../src/admin-types'
 import type {Draft} from '../../src/projects'
+import {isPortraitSlot} from '../../src/artwork'
 import {requiredProofs} from '../../src/director/requirements'
 import {editViolation} from '../../src/director/editScope'
 import {isVerificationStep} from '../director/planAudit'
@@ -1015,7 +1016,8 @@ export async function advanceBuild(storage:DurableObjectStorage,env:CloudEnv,sch
         if(!ownsArtwork(storage.sql,ticket.owner,art))throw Error()
         const files:Record<string,string>={}
         let total=0
-        for(const id of new Set(Object.values(art))){
+        // Hero pictures stay out: the page draws the costume instead, and thirty of them would not fit.
+        for(const id of new Set(Object.entries(art).flatMap(([slot,id])=>id&&!isPortraitSlot(slot)?[id]:[]))){
           const file=await fetchArtwork(storage.sql,ticket.owner,id,env.ART_BUCKET)
           if(!file.ok)throw Error()
           const data=new Uint8Array(await file.arrayBuffer())

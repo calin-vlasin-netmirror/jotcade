@@ -1,6 +1,6 @@
 import {contestOpen} from './campaigns'
 import type { SqlStorage, R2Bucket, DurableObjectState } from '@cloudflare/workers-types'
-import { artSlots,isModelSlot,type ArtAsset,type Artwork } from '../../src/artwork'
+import { artSlots,isModelSlot,shelf,type ArtAsset,type ArtSlot,type Artwork } from '../../src/artwork'
 import {isModelSpec,modelByteLimit,importByteLimit} from '../../src/modelSpec'
 import {modelOperation} from './modelGeneration'
 import type { GameConfig } from '../../src/catalog'
@@ -48,7 +48,7 @@ export function validArtwork(value:unknown,config:GameConfig):value is Artwork|u
 export function ownsArtwork(db:SqlStorage,username:string,artwork?:Artwork) {
   return Object.entries(artwork??{}).every(([slot,id])=>db.exec(
     `SELECT 1 FROM art_assets WHERE id=? AND owner=? AND slot=?
-      AND NOT EXISTS(SELECT 1 FROM lab_art_license l WHERE l.asset=art_assets.id AND l.ended=1)`,id,username,slot).toArray().length===1)
+      AND NOT EXISTS(SELECT 1 FROM lab_art_license l WHERE l.asset=art_assets.id AND l.ended=1)`,id,username,shelf(slot as ArtSlot)).toArray().length===1)
 }
 
 export function artLibrary(db:SqlStorage,username:string,req:Request,body:unknown,now:number,unlimited:boolean) {
@@ -62,7 +62,7 @@ export function artLibrary(db:SqlStorage,username:string,req:Request,body:unknow
     const packs=db.exec<Omit<ArtPack,'artwork'>&{artwork:string}>(`SELECT a.* FROM studio_art_packs a
       JOIN projects p ON p.id=a.project LEFT JOIN project_lifecycle l ON l.project=p.id
       WHERE p.owner=? AND l.trashed_at IS NULL ORDER BY p.updated DESC`,username).toArray()
-      .map(p=>({...p,artwork:Object.fromEntries(Object.entries(JSON.parse(p.artwork) as Artwork).filter(([,id])=>available.has(id)))}))
+      .map(p=>({...p,artwork:Object.fromEntries(Object.entries(JSON.parse(p.artwork) as Artwork).filter(([,id])=>!!id&&available.has(id)))}))
     return Response.json({packs,assets})
   }
   if(body&&typeof body==='object'&&'savePack' in body){

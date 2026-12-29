@@ -2,6 +2,7 @@ import * as T from 'three'
 import {HZ,type ArenaSpec,type ArenaState,type Point} from '../types'
 import {climate, elevation, presets, type Quality} from './climate'
 import {biomes} from './biomes'
+import {unitMapId} from './models'
 
 import {createFilm} from '../../graphics/film'
 
@@ -73,7 +74,7 @@ export function lighting(renderer:T.WebGLRenderer,scene:T.Scene,quality:Quality)
     for(const u of state.units){
       if(u.hp<=0||u.kind!=='tower'&&u.kind!=='core')continue
       const core=u.kind==='core'
-      const id=core?'core-'+u.team:'tower-'+u.team+'-'+u.lane
+      const id=unitMapId(u,state.spec)!
       const style=state.spec.visualEdits?.[id]
       emit(u.x,u.y,(style?.height??0)*20+(core?38:33)*(style?.s[1]??1),core?440:230,u.team?0xff5a34:0x40f6ff)
     }

@@ -7,16 +7,16 @@ const cache=new WeakMap<Hero,HTMLCanvasElement>()
 function paint(canvas:HTMLCanvasElement,hero:Hero,large:boolean){
   const ctx=canvas.getContext('2d')
   if(!ctx)return
-  const n=canvas.width
+  const n=canvas.width,{backdrop:shade=hero.color,frame='none'}=hero.portrait??{}
   const face=portraitMesh(hero,n,large)
   ctx.putImageData(new ImageData(face,n),0,0)
   ctx.globalCompositeOperation='destination-over'
   const glow=ctx.createRadialGradient(.42*n,.39*n,.12*n,.55*n,.41*n,.75*n)
-  glow.addColorStop(0,hero.color)
-  glow.addColorStop(.72,hero.color+'4a')
+  glow.addColorStop(0,shade)
+  glow.addColorStop(.72,shade+'4a')
   glow.addColorStop(1,'#08152200')
   if(large){
-    ctx.strokeStyle='#fff1bc7d'
+    ctx.strokeStyle=frame==='none'?'#fff1bc7d':metals[frame][1]+'9c'
     for(const r of [.37,.38,.44]){
       ctx.beginPath()
       ctx.lineWidth=r===.38?1.5:3
@@ -33,6 +33,31 @@ function paint(canvas:HTMLCanvasElement,hero:Hero,large:boolean){
   dusk.addColorStop(1,'#03091990')
   ctx.fillStyle=dusk
   ctx.fillRect(0,0,n,n)
+  if(!large&&frame!=='none')border(ctx,n,metals[frame])
+}
+
+const metals={
+  gold:['#6d4514','#ffd98a','#a8701f','#fff3c4'],silver:['#46566b','#e8f3ff','#77889d','#ffffff'],
+  arcane:['#38207a','#b79bff','#5c3bd0','#8ff4ff'],
+} as const
+// A bevelled edge with a stone in each corner, drawn over the picture.
+function border(ctx:CanvasRenderingContext2D,n:number,[dim,bright,mid,stone]:readonly [string,string,string,string]){
+  const w=n*.052,metal=ctx.createLinearGradient(0,0,n,n)
+  for(const [at,color] of [[0,bright],[.3,mid],[.5,bright],[.72,dim],[1,mid]] as const)metal.addColorStop(at,color)
+  ctx.lineWidth=w
+  ctx.strokeStyle=metal
+  ctx.strokeRect(w/2,w/2,n-w,n-w)
+  ctx.lineWidth=n*.008
+  ctx.strokeStyle='#050812b0'
+  ctx.strokeRect(w,w,n-2*w,n-2*w)
+  for(const x of [w*.9,n-w*.9])for(const y of [w*.9,n-w*.9]){
+    for(const [r,color] of [[1.12,dim],[.86,stone]] as const){
+      ctx.fillStyle=color
+      ctx.beginPath()
+      ctx.moveTo(x,y-w*r);ctx.lineTo(x+w*r,y);ctx.lineTo(x,y+w*r);ctx.lineTo(x-w*r,y)
+      ctx.fill()
+    }
+  }
 }
 
 export const HeroPortrait=memo(function HeroPortrait({hero,large=false}:{hero:Hero;large?:boolean}){

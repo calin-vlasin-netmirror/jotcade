@@ -1,4 +1,4 @@
-import {useState,type ReactNode} from 'react'
+import {useContext,useState,type ReactNode} from 'react'
 import {Heart,Diamond,Shield,Swords,Wind,Crosshair,Leaf,WandSparkles,Droplet,Zap,X,Coins,Check,Maximize,Minimize,MousePointer2,Castle,Map,ScrollText} from 'lucide-react'
 import {type Item,type Hero,type Ability,type ArenaSpec,HZ,rule} from '../types'
 import {arenaItems,getHero,getItem} from '../catalog'
@@ -6,6 +6,8 @@ import {inShop,towersPerLane} from '../world'
 import {itemPrice,ultimateLevel} from '../units'
 import {bossName} from '../boss'
 import {abilityFacts,itemFacts,ownItem} from '../facts'
+import {HeroPictures} from '../pictures'
+import {artUrl,portraitSlot} from '../../artwork'
 import {type Round,hotkeys,colors} from './round'
 import {HeroPortrait} from './HeroPortrait'
 import {isFrostHero} from './appearance'
@@ -26,7 +28,13 @@ export function Brand({title='Frostveil'}:{title?:string}){
     </svg><span title={title}>{title}</span></div>
 }
 export function Portrait({hero,large}:{hero:Hero;large?:boolean}){
-  if(!isFrostHero(hero))return <HeroPortrait hero={hero} large={large}/>
+  const id=useContext(HeroPictures)?.[portraitSlot(hero.id)]
+  const [broken,skip]=useState('')
+  if(id&&id!==broken)return <span aria-hidden className={'fv-portrait own'+(large?' large':'')} data-hero={hero.id}
+    style={{background:hero.portrait?.backdrop??hero.color+'55'}}>
+    <img src={artUrl(id)} alt="" decoding="async" draggable={false} onError={()=>skip(id)}/>
+  </span>
+  if(hero.portrait||!isFrostHero(hero))return <HeroPortrait hero={hero} large={large}/>
   const i=frostSpec.heroes.indexOf(hero.id)
   return <span aria-hidden className="fv-portrait" style={{backgroundPosition:(i%5*25)+'% '+Math.floor(i/5)*100+'%'}}/>
 }

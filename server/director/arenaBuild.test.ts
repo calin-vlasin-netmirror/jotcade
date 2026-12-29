@@ -105,7 +105,7 @@ test('MOBA rejects no-op patches and identifies invalid modules for a bounded re
 })
 test('an answer that passes its limits by a little is brought back instead of being paid for twice',async()=>{
   const long='Lancea aurorei care străpunge gheața veche și cheamă furtuna'
-  const kit=[{kind:'bolt',name:long,power:900,cooldown:0,range:400,radius:null,mana:200},'dash','nova','meteor']
+  const kit=[{kind:'bolt',name:long,power:900,cooldown:0,range:400,radius:null,mana:200,seconds:null,strength:null,also:null},'dash','nova','meteor']
   const game=await service({...patch,teamSize:9,minutes:60,roster:['aurora','nobody','aurora'],
     heroes:[{id:'aurora',role:'mage',name:'Aurora <Regina>',hp:4000,abilities:kit}],
     items:[{...gear,amount:600},{...gear,id:'crown',cost:300,recipe:['polar']},{...gear,id:'orb',cost:1200,recipe:['missing']},{...gear,id:'halo',cost:1500,recipe:['polar']}]}).run(input)

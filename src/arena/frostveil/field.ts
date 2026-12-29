@@ -251,7 +251,7 @@ export function mountField(game:Round|OnlineRound,canvas:HTMLCanvasElement,overl
     for(const u of visible){
       if(!u.hp&&(u.kind!=='hero'||!actors.has(u.id)||actors.get(u.id)?.expired()))continue
       const {visualEdits,meshEdits}=game.state.spec
-      const id=(visualEdits||meshEdits)&&unitMapId(u)
+      const id=(visualEdits||meshEdits)&&unitMapId(u,game.state.spec)
       const padding=id&&(visualEdits?.[id]||meshEdits?.[id])?380:0
       if(Math.abs(u.x-cx)>span/2+55+padding||Math.abs(u.y-cy)>H/2+90+padding)continue
       seen.add(u.id)

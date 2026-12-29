@@ -1,8 +1,9 @@
 import {Color} from 'three'
-import type {Hero} from '../types'
+import type {Hero,Portrait} from '../types'
 import {arm,body,head,wardrobe} from './modelHeroes'
 import {Sculpture,sides,white,tint} from './modelGeometry'
 import {wing} from './specialists'
+import {standing} from './characterRig'
 
 // Edge functions over the pixels of one projected triangle, front faces only.
 // `visit` receives the pixel index and the weights of the second and third corner.
@@ -22,35 +23,50 @@ const step=(a:number,b:number,x:number)=>{
   return t*t*(3-2*t)
 }
 
+type Light={key:[number,number,number];warm:[number,number,number];cool:[number,number,number];rim:number}
+const lights:Record<NonNullable<Portrait['light']>,Light>={
+  studio:{key:[-.5,.62,.6],warm:[1.06,.99,.9],cool:[.78,.9,1.12],rim:1},
+  sunset:{key:[-.8,.3,.52],warm:[1.42,.9,.56],cool:[.66,.54,.86],rim:1.2},
+  moon:{key:[.58,.72,.38],warm:[.68,.9,1.32],cool:[.42,.56,.98],rim:1.35},
+  magic:{key:[.24,-.42,.87],warm:[1.2,.8,1.32],cool:[.5,.6,1.1],rim:1.7},
+}
+// Everything wider than a face shows hands and weapon, so it uses the whole costume.
+// How many units of the model fit in the picture, and the height of its centre.
+const crops={face:{small:14.5,wide:21,at:27.3},bust:{small:27,wide:34,at:23.8},full:{small:41,wide:46,at:16.4}} as const
+
 // Reuse the actual costume for the picker and HUD. A small CPU renderer avoids
 // creating WebGL contexts for the draft or relying on remote images. It lights
 // each pixel with a shadowed key, a cool fill and a rim in the hero's colour.
 export function portraitMesh(hero:Hero,size:number,large=false){
   const c=wardrobe(hero,tint(hero.color,white,.6))
-  const g=new Sculpture(false,true,true)
-  body(g,c)
-  g.attach(-1)
-  head(g,c)
-  for(const s of sides){
-    g.attach(-1,[s*(c.heavy?7.15:5.7),20.8,0])
-    arm(g,c,s)
-    if(c.form==='dragon'){
-      g.attach(-1,[0,21,-2.6])
-      wing(g,c,s)
+  const {framing,angle,light='studio'}=hero.portrait??{},look=lights[light],crop=framing&&crops[framing]
+  function upper(){
+    const g=new Sculpture(false,true,true)
+    body(g,c)
+    g.attach(-1)
+    head(g,c)
+    for(const s of sides){
+      g.attach(-1,[s*(c.heavy?7.15:5.7),20.8,0])
+      arm(g,c,s)
+      if(c.form==='dragon'){
+        g.attach(-1,[0,21,-2.6])
+        wing(g,c,s)
+      }
     }
+    return g.finish()
   }
-  const geometry=g.finish(),{position,normal,color,glaze,inlay}=geometry.attributes
+  const geometry=framing==='face'||!framing&&!large?upper():standing(c),{position,normal,color,glaze,inlay}=geometry.attributes
   const faces=geometry.index!,count=position.count
   // Small tiles are drawn at twice their size and averaged, which removes the
   // stairs along blades, hair and shoulders.
   const fine=large?1:2,side=size*fine
-  const yaw=large?.38:(c.pattern&1?.25:-.25)
+  const yaw=angle!==undefined?angle*Math.PI/180:large?.38:(c.pattern&1?.25:-.25)
   const cs=Math.cos(yaw),sn=Math.sin(yaw)
-  const scale=side/(large?34:c.heavy||c.form==='dragon'?23:20)
-  const focus=large?23.8:c.heavy?27:26.7
+  const scale=side/(crop?crop[large?'wide':'small']*(c.form==='dragon'?1.12:1):large?34:c.heavy||c.form==='dragon'?23:20)
+  const focus=crop?crop.at:large?23.8:c.heavy?27:26.7
   const view=new Float32Array(count*3),shade=new Float32Array(count*3),points=new Float32Array(count*3),lamp=new Float32Array(count*3)
   // Key light from the upper left. `kx,ky,kz` points towards it in view space.
-  const [kx,ky,kz]=[-.5,.62,.6].map(v=>v/Math.hypot(.5,.62,.6))
+  const [kx,ky,kz]=look.key.map(v=>v/Math.hypot(...look.key))
   const across=1/Math.hypot(kz,kx),rx=kz*across,rz=-kx*across
   const ux=ky*rz,uy=kz*rx-kx*rz,uz=-ky*rx
   const map=512,reach=map/62
@@ -121,11 +137,11 @@ export function portraitMesh(hero:Hero,size:number,large=false){
     const bounce=2*nz*ny,sky=step(-.2,.65,bounce)*.55+(1-step(.02,.2,Math.abs(bounce-.16)))*.5
     const glow=Math.max(0,Math.max(...albedo)-1.02)
     for(let k=0;k<3;k++){
-      const warm=[1.06,.99,.9][k],cool=[.78,.9,1.12][k],edge=[rim.r,rim.g,rim.b][k]
+      const warm=look.warm[k],cool=look.cool[k],edge=[rim.r,rim.g,rim.b][k]
       const base=albedo[k]*(1-.42*metal)
       let value=base*(key*warm+fill*cool)*(.42+.58*open)
       value+=(metal*(.28+albedo[k]*.95)*sky*cool*.6+gloss*(.16+1.5*metal*(.35+albedo[k])+(rough<.2?.9:0)))*(.35+.65*open)
-      value+=back*(edge*.62+.07)*open+albedo[k]*glow*.55
+      value+=back*look.rim*(edge*.62+.07)*open+albedo[k]*glow*.55
       n[k]=value
     }
     // Filmic shoulder keeps bright armour from clipping to white.

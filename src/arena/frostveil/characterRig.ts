@@ -73,6 +73,8 @@ function bonesOf(c:Wardrobe){
   return {list,ids,bones,rest}
 }
 export type Rig=ReturnType<typeof bonesOf>
+/** The complete costume in its resting pose, for a full-length picture. */
+export const standing=(c:Wardrobe)=>sculpt(c,bonesOf(c))
 
 function sculpt(c:Wardrobe,{ids,rest}:Rig){
   const g=new Sculpture(c.lowDetail,c.highMaterials,c.highMaterials)

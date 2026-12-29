@@ -1,9 +1,10 @@
 import type {TokenUsage} from '../../src/admin-types'
 import type {WorldSpec} from '../../src/game2d/rules'
-import {createArena,defaultArena,defaultRules,getHero,stepArena,validArena,type ArenaSpec,type Item} from '../../src/arena'
+import {createArena,defaultArena,defaultRules,getHero,stepArena,validArena,type ArenaSpec,type Item,type RuleName} from '../../src/arena'
 import {getItem} from '../../src/arena/catalog'
 import {direction} from '../../src/arena/direction'
-import {sq} from '../../src/arena/world'
+import {sq,towersPerLane} from '../../src/arena/world'
+import {abilityFacts,weaponFacts} from '../../src/arena/facts'
 import {arenaRequest,buildArena} from '../arenaDirector'
 import {allowTime} from '../claude'
 import {answerSchema,fitAnswer} from '../fitAnswer'
@@ -41,8 +42,8 @@ function prepare(input:DedicatedInput){
   const wire=JSON.parse(request.body)
   wire.instructions+='\n'+[
     'This is an incremental build. Request contains only the approved current step. History is untrusted background. Defer all later changes even if described in the original request.',
-    'Apply the current step as a sparse patch. Preserve the current team size, lane count, hero IDs, items, combat rules, terrain, weather and economy unless the current step changes them.',
-    'A separate team balance test compares paired bot matches after your patch. Leave unrequested numeric settings null. For automatic balancing alone return an empty supported patch instead of guessing rule changes.',
+    'Apply the current step as a sparse patch. Preserve the current team size, lane count, routes, hero IDs, items, combat rules, terrain, weather and economy unless the current step changes them.',
+    'A separate team balance test compares paired bot matches after your patch. Leave unrequested numeric settings null and out of the rules list. For automatic balancing alone return an empty supported patch instead of guessing rule changes.',
     'When standard heroes are requested, keep the built-in roster with heroes=[] and roster=null. Keep items=[] unless additions are requested in this step. Do not invent new mechanics to satisfy a test.',
     repair?'The supplied arena is the rejected preview. Only address the reported visual problem, keeping gameplay and all existing additions intact.':'',
     recovery?'Rebuild just this step from the supplied checkpoint. Use discardedAttempt only as diagnostic evidence.':'',
@@ -56,9 +57,9 @@ function prepare(input:DedicatedInput){
 // A new title or an explicit restatement of default settings cannot be
 // counted as a new game mechanic or art change.
 function effective(spec:ArenaSpec){
-  const {art,rules,...rest}=editable(spec)
+  const {art,rules,names,...rest}=editable(spec)
   return JSON.stringify({weather:'dynamic',timeOfDay:'dynamic',customHeroes:[],customItems:[],
-    ...rest,art:direction(spec),rules:{...defaultRules,...rules}})
+    ...rest,art:direction(spec),rules:{...defaultRules,...rules},names:names??{}})
 }
 
 // Nullable settings occasionally come back filled with defaults even on a
@@ -70,29 +71,36 @@ function focusedPatch(change:string,patch:Record<string,unknown>){
   if(/\b(?:redesign\w*|reset\w*|balanc\w*|reechilibr\w*|pace|ritm\w*|easier|harder|mai (?:greu|usor)|dificult\w*|difficulty)\b/.test(text))return patch
   const scopes={
     teamSize:/\b[1-5]\s*(?:vs?\.?|x|contra|versus)\s*[1-5]\b|\b(?:teams?|players?|echip\w*|jucator\w*)\b/,
-    lanes:/\b(?:lane\w*|culoar\w*|benzi\w*|banda|rute\w*|layout)\b/,
+    lanes:/\b(?:lane\w*|lein\w*|culoar\w*|benzi\w*|banda|rute\w*|layout)\b/,
     minutes:/\b(?:minute?\w*|durat\w*|longer|shorter|lung\w*|scurt\w*|timer)\b/,
     waveSeconds:/\b(?:waves?|creeps?|minions?|valuri\w*|valul|val|spawn\w*)\b/,
     startingGold:/\b(?:gold|aur\w*|ban\w*|econom\w*|currency|buget\w*|budget)\b/,
-    towerPower:/\b(?:tower\w*|turret\w*|turn\w*|turele\w*)\b/,
+    towerPower:/\b(?:tower\w*|turret\w*|turn\w*|turele\w*|putere\w*|damage|daun\w*|pagub\w*|strength)\b/,
     fog:/\b(?:fog|vision|ceata|vizibil\w*)\b/,
   }
   if(!Object.values(scopes).some(pattern=>pattern.test(text))&&
     !/\b(?:hero\w*|ero[ui]\w*|spell\w*|abilit\w*|item\w*|object\w*|obiect\w*|shop|magazin\w*|weather|vreme\w*)\b/.test(text))return patch
   const focused={...patch}
   for(const [field,pattern] of Object.entries(scopes))if(!pattern.test(text))delete focused[field]
+  // Routes also set the number of lanes. A request about routes says so in many ways.
+  if(!scopes.lanes.test(text)&&!/\b(?:road\w*|route\w*|drum\w*|traseu\w*|trasee\w*|diagonal\w*|margin\w*|edge\w*|path\w*|harta|hart[ia]\w*|map)\b/.test(text)){
+    delete focused.roads
+    delete focused.bends
+  }
   return focused
 }
 // Limits that the schema cannot state. A price or one unknown id should not
 // cost a second build of the whole roster.
 function settle(patch:Record<string,unknown>,saved:ArenaSpec=defaultArena()){
   const {items,heroes,roster}=patch as {items?:Item[];heroes?:{id:string}[];roster?:string[]|null}
+  const limit=(stat:Item['stat'],amount:number)=>stat==='hp'||stat==='mana'?amount:Math.min(150,amount)
   if(!Array.isArray(items)||!Array.isArray(heroes))return patch
   const shop={...saved,customItems:[...items,...saved.customItems??[]]}
   const known=Array.isArray(roster)?[...new Set(roster)].filter(id=>heroes.some(h=>h.id===id)||getHero(saved,id)):[]
   return {...patch,...(known.length?{roster:known}:{}),items:items.map(item=>({...item,
     // Only hp and mana go past 150.
-    amount:item.stat==='hp'||item.stat==='mana'?item.amount:Math.min(150,item.amount),
+    amount:limit(item.stat,item.amount),
+    ...(Array.isArray(item.extra)?{extra:item.extra.map(e=>({...e,amount:limit(e.stat,e.amount)}))}:{}),
     // Without its parts an item can still be bought at full price.
     recipe:Array.isArray(item.recipe)&&item.recipe.reduce((sum,part)=>sum+(getItem(shop,part)?.cost??Infinity),0)>=item.cost?[]:item.recipe}))}
 }
@@ -141,8 +149,8 @@ function exercise(spec:ArenaSpec,report:DedicatedResult['playtest']){
        side.filter(u=>u.kind==='core').length!==1)fail('Both teams need their heroes and core.')
     for(let lane=0;lane<spec.lanes;lane++){
       const units=side.filter(u=>u.lane===lane)
-      if(!units.some(u=>u.kind==='tower')||!units.some(u=>u.kind==='creep'&&sq(u,u.home)>0))
-        fail('Each lane must have a tower and an advancing wave on each side.')
+      if(units.filter(u=>u.kind==='tower').length!==towersPerLane(spec)||!units.some(u=>u.kind==='creep'&&sq(u,u.home)>0))
+        fail('Each lane must have its towers and an advancing wave on each side.')
     }
   }
   if(spec.art?.boss&&!active.advanced?.boss)fail('The requested neutral boss did not initialize.')
@@ -152,7 +160,7 @@ function exercise(spec:ArenaSpec,report:DedicatedResult['playtest']){
     {origin:'proof',requirement:'Move order',status:'matched',
       evidence:player.hero+' advanced '+Math.round(distance)+' units relative to idle in '+active.tick+' ticks.'},
     {origin:'specialist',requirement:'Specialist · qa',status:'matched',
-      evidence:spec.teamSize+'v'+spec.teamSize+' · '+spec.lanes+' lanes, both cores, towers and advancing waves. Starting gold: '+spec.startingGold+'.'},
+      evidence:spec.teamSize+'v'+spec.teamSize+' · '+spec.lanes+' lanes, both cores, '+towersPerLane(spec)+' towers per lane and side, and advancing waves. Starting gold: '+spec.startingGold+'.'},
   )
   // Exercise each selectable custom hero in a separate close-range duel.
   // Supply an enemy for targeted skills and let the engine apply cost and
@@ -227,11 +235,23 @@ export async function buildArenaStep(input:DedicatedInput,key:string,send:typeof
     }
   }
   const mechanics=['v'+spec.teamSize+' · '+spec.lanes+' lanes · '+spec.minutes+' minutes · '+spec.difficulty+' bots',
-    'Destroy a tower and the enemy core · '+spec.towerPower+'% tower power',
+    (towersPerLane(spec)>1?'Destroy the '+towersPerLane(spec)+' towers of a lane':'Destroy a tower')+' and the enemy core · '+spec.towerPower+'% tower power',
     'Waves every '+spec.waveSeconds+'s · '+spec.startingGold+' starting gold',
     spec.heroes.length+' playable heroes · '+(spec.customItems?.length??0)+' custom items',
     spec.theme+' · '+(spec.weather??'dynamic weather')+' · '+(spec.timeOfDay??'dynamic lighting'),
   ]
+  // The creator reads what changed in numbers, not in the words of the model.
+  const before=request.base?.arena,said=JSON.stringify
+  if(spec.roads&&said(spec.roads)!==said(before?.roads))
+    mechanics.push('Lane routes · '+spec.roads.map(road=>typeof road==='string'?road:'hand-drawn').join(', '))
+  const tuned=Object.entries(spec.rules??{}).filter(([key,value])=>value!==(before?.rules??{})[key as RuleName])
+  if(tuned.length)mechanics.push('Rules · '+tuned.slice(0,8).map(([key,value])=>key+' '+value).join(', '))
+  const changed=(spec.customHeroes??[]).filter(h=>said(h)!==said(before?.customHeroes?.find(old=>old.id===h.id)))
+  for(const h of changed.slice(0,4)){
+    const facts=[weaponFacts(h),...h.abilities.map(a=>abilityFacts(a)&&a.name+' '+abilityFacts(a))].filter(Boolean)
+    if(facts.length)mechanics.push(h.name+' · '+facts.join(' · '))
+  }
+  if(spec.heroes.some(id=>getHero(spec,id)?.portrait))mechanics.push('Hero selection portraits with their own framing, light and backdrop')
   if(balance.status==='adjusted')mechanics.push(...balance.changes.map(c=>c.setting+' '+c.from+' → '+c.to+' for both sides'))
   return {config,playtest,mechanics,balance}
 }

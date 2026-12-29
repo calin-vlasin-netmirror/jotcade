@@ -5,7 +5,8 @@ import {coreOpen,guardedTower,laneNames,roadBends,roadCrossing,sortRoads,sq,team
 import {buyItem,gainXP,recalculate,sellItem,spawnWave,ultimateLevel,useItem} from './units'
 import {attack,cast,poisonTick} from './combat'
 import {bossName} from './boss'
-import {mapObjects,editMap} from './mapEdit'
+import {mapObjects,editMap,fitMap,withRoads} from './mapEdit'
+import {unitMapId} from './frostveil/models'
 import {abilityFacts,itemFacts,weaponFacts} from './facts'
 
 const base=heroes.find(h=>h.id==='flint')!
@@ -233,6 +234,33 @@ describe('Heroes, weapons and items a creator can shape',()=>{
     for(const bad of [{extra:[{stat:'luck',amount:4}]},{extra:Array(4).fill({stat:'hp',amount:4})},{power:5000},{active:undefined,power:40}])
       expect(validItem({...sigil,...bad}),JSON.stringify(bad)).toBe(false)
     expect(itemFacts(sigil)).toBe('+20 attack · +30 armor · +200 health · Shield 700')
+  })
+  it('names each tower of a match like the object on the map',()=>{
+    for(const towers of [1,2,3])for(const lanes of [1,2,3] as const){
+      const spec:ArenaSpec={...defaultArena(),lanes,teamSize:2,rules:{towersPerLane:towers}}
+      const objects=new Map(mapObjects(spec).map(o=>[o.id,o]))
+      const forts=createArena(spec,4).units.filter(u=>u.kind==='tower'||u.kind==='core')
+      expect(forts).toHaveLength(2+2*lanes*towers)
+      for(const u of forts){
+        const place=objects.get(unitMapId(u,spec)!)
+        expect(sq(place!,u)).toBeLessThan(1)
+      }
+    }
+  })
+  it('changes routes and lanes without leaving stale positions behind',()=>{
+    const spec:ArenaSpec={...defaultArena(),roads:['top','diagonal','bottom'],
+      mapEdits:{'core-1':{x:890,y:110},'waypoint-0-1':{x:120,y:300}}}
+    expect(validArena(spec)).toBe(true)
+    const next=withRoads(spec,['bottom','upper'])
+    expect(next).toMatchObject({lanes:2,roads:['upper','bottom'],mapEdits:{'core-1':{x:890,y:110}}})
+    expect(Object.keys(next.mapEdits!)).toEqual(['core-1'])
+    expect(validArena(next)).toBe(true)
+    expect(withRoads(spec)).not.toHaveProperty('roads')
+    const fewer=fitMap({...spec,lanes:1,mapEdits:{'waypoint-2-1':{x:700,y:880}}})
+    expect(fewer).not.toHaveProperty('roads');expect(fewer).not.toHaveProperty('mapEdits')
+    expect(validArena(fewer)).toBe(true)
+    // Nothing to forget: the same settings come back.
+    expect(fitMap(spec)).toEqual(spec)
   })
   it('describes the numbers that differ from the ordinary ability',()=>{
     expect(abilityFacts(spell({}))).toBe('')

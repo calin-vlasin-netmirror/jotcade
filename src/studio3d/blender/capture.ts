@@ -165,7 +165,7 @@ export async function captureArena(arena:ArenaSpec):Promise<FieldCapture>{
     collect(scene)
     for(const unit of state.units){
       if(unit.kind==='hero'||unit.kind==='creep')continue
-      const id=unitMapId(unit)
+      const id=unitMapId(unit,spec)
       const actor=makeUnitVisual(unit,spec)
       actors.push(actor)
       actor.root.position.set(unit.x,elevation(unit.x,unit.y,spec),unit.y)

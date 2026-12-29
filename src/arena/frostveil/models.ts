@@ -1,6 +1,7 @@
 import {Group,Mesh,type BufferGeometry} from 'three'
 import type {ArenaSpec,Unit} from '../types'
 import {getHero} from '../catalog'
+import {towerStep} from '../world'
 import {Sculpture,enamel} from './modelGeometry'
 import {wardrobe} from './modelHeroes'
 import {appearanceOf,isFrostHero} from './appearance'
@@ -27,8 +28,9 @@ let material:ReturnType<typeof enamel>|undefined
 let detailed:ReturnType<typeof enamel>|undefined
 type Pose=UnitVisual['pose']
 
-export function unitMapId(unit:Unit){
-  return unit.kind==='core'?'core-'+unit.team:unit.kind==='tower'?'tower-'+unit.team+'-'+unit.lane:
+export function unitMapId(unit:Unit,spec:ArenaSpec){
+  const step=unit.kind==='tower'?towerStep(spec,unit):0
+  return unit.kind==='core'?'core-'+unit.team:unit.kind==='tower'?'tower-'+unit.team+'-'+unit.lane+(step?'-'+step:''):
     unit.kind==='neutral'&&!unit.boss?'camp-'+unit.home.x+'-'+unit.home.y:undefined
 }
 
@@ -42,7 +44,7 @@ export function makeUnitVisual(unit:Unit,spec:ArenaSpec,lowDetail=false,highMate
     if(imported)return imported
   }
   const fort=unit.kind==='tower'||unit.kind==='core'
-  const id=unitMapId(unit)
+  const id=unitMapId(unit,spec)
   const edits=id&&fort?spec.meshEdits?.[id]:undefined
   const style=id?spec.visualEdits?.[id]:undefined
   const local:BufferGeometry[]=[]

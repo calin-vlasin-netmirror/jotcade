@@ -54,7 +54,9 @@
   padding:clamp(10px,1.8cqw,24px);border:1px solid color-mix(in srgb,var(--r-accent) 38%,#1a243d);
   border-radius:16px;display:flex;flex-direction:column;gap:12px;
 }
-.rf .rf-hero canvas{width:30%;max-width:135px;aspect-ratio:1}
+.rf .rf-tile{display:block;flex:none;aspect-ratio:1;overflow:hidden;border-radius:10px}
+.rf .rf-tile canvas,.rf .rf-tile .fv-portrait,.rf .rf-tile img{display:block;width:100%;height:100%}
+.rf .rf-hero .rf-tile{width:30%;max-width:135px}
 .rf .rf-skills{display:grid;gap:clamp(7px,1.2cqw,14px);border-top:1px solid var(--r-line);padding-top:12px}
 .rf .rf-skills span{display:grid;place-items:center;background:color-mix(in srgb,var(--r-accent) 15%,#0e1b32);
   color:var(--r-accent);border-radius:10px;width:36px;height:36px;flex:none}
@@ -71,8 +73,8 @@
 }
 .rf .rf-roster button:hover,.rf .rf-roster button[aria-pressed=true]{border-color:var(--r-accent);box-shadow:inset 0 0 12px color-mix(in srgb,var(--r-accent) 35%,transparent)}
 .rf .rf-roster button[aria-pressed=true]{outline:2px solid var(--r-accent);outline-offset:0}
-.rf .rf-roster canvas{width:77%;max-width:78px;aspect-ratio:1}
-.rf .rf-roster span{max-width:95%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:clamp(11px,1.57cqw,15px);font-weight:650}
+.rf .rf-roster .rf-tile{width:82%;max-width:88px;margin:4px 0 3px}
+.rf .rf-roster button>span:last-child{max-width:95%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:clamp(11px,1.57cqw,15px);font-weight:650}
 .rf .rf-actions,.rf .rf-join{padding-top:14px;border-top:1px solid var(--r-line)}
 .rf .rf-actions .rf-btn{flex:1;white-space:nowrap}
 .rf .rf-actions p{flex:1.3}
@@ -168,7 +170,7 @@
   .rf .rf-join{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .rf .rf-join input{grid-column:span 3}
   .rf .rf-join button{padding-inline:3px}
-  .rf .rf-hero canvas{max-width:74px}
+  .rf .rf-hero .rf-tile{max-width:74px}
   .rf .rf-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   .rf .rf-actions .rf-btn{padding:6px;font-size:13px;white-space:normal}
   .rf .rf-head .rf-btn,.rf .rf-top .rf-btn,.rf .rf-tools .rf-btn{min-width:36px;min-height:38px;padding:7px}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { artUrl,getModel,isModelSlot,type Artwork,type ArtSlot,type ImageSlot,type ModelSlot } from './artwork'
+import { artUrl,getModel,isModelSlot,isPortraitSlot,type Artwork,type ArtSlot,type ImageSlot,type ModelSlot } from './artwork'
 import type {ModelSpec} from './modelSpec'
 
 export type LoadedArtwork = Partial<Record<ImageSlot, HTMLImageElement> & Record<ModelSlot,ModelSpec>>
@@ -31,7 +31,8 @@ export function loadArtwork(artwork?:Artwork):Promise<LoadedArtwork>{
   const result:LoadedArtwork={}
   const task=Promise.all((Object.keys(artwork) as ArtSlot[]).map(async slot=>{
     const id=artwork[slot]
-    if(!id)return
+    // Hero pictures load where they are shown.
+    if(!id||isPortraitSlot(slot))return
     if (isModelSlot(slot)) {
       try { result[slot]=await getModel(id) } catch { /* Fall back to built-in geometry. */ }
       return

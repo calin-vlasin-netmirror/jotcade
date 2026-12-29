@@ -1,6 +1,6 @@
 import {crossings} from './bridges'
-import type {ArenaSpec,Point,Terrain} from './types'
-import {arenaBases,arenaMap,laneDistanceSq,laneNames,point,sq,towerPosition,towersPerLane} from './world'
+import type {ArenaSpec,Point,Road,Terrain} from './types'
+import {arenaBases,arenaMap,laneDistanceSq,laneNames,point,sortRoads,sq,towerPosition,towersPerLane} from './world'
 
 export type MapObject=Point & {id:string;kind:Terrain['kind']|'tower'|'core'|'waypoint';label:string}
 export type MapChange=
@@ -33,6 +33,32 @@ export function mapObjects(spec:ArenaSpec):MapObject[]{
   const count={tree:0,rock:0,camp:0,shop:0}
   for(const t of terrain)result.push({...t,id:terrainId(t),label:t.kind[0].toUpperCase()+t.kind.slice(1)+' '+(++count[t.kind])})
   return result
+}
+
+/** Forget routes and positions that a changed number of lanes or towers no longer has. */
+export function fitMap(spec:ArenaSpec):ArenaSpec{
+  const next={...spec}
+  if(next.roads&&next.roads.length!==next.lanes)delete next.roads
+  if(next.mapEdits){
+    const {mapEdits,...plain}=next,ids=new Set(mapObjects(plain).map(o=>o.id))
+    const kept=Object.entries(mapEdits).filter(([id])=>ids.has(id))
+    if(kept.length)next.mapEdits=Object.fromEntries(kept)
+    else delete next.mapEdits
+  }
+  return next
+}
+/** Choose the route of every lane, or none to follow the landscape. Bends and towers
+ * that were moved by hand belong to the old route. The cores stay where they are. */
+export function withRoads(spec:ArenaSpec,roads?:Road[]):ArenaSpec{
+  const next={...spec}
+  if(roads){next.roads=sortRoads(roads);next.lanes=roads.length as ArenaSpec['lanes']}
+  else delete next.roads
+  if(next.mapEdits){
+    const cores=Object.entries(next.mapEdits).filter(([id])=>id.startsWith('core-'))
+    if(cores.length)next.mapEdits=Object.fromEntries(cores)
+    else delete next.mapEdits
+  }
+  return next
 }
 
 // Called by validArena on untrusted game saves after validating all other map fields.

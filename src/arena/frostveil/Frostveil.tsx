@@ -101,7 +101,7 @@ export default function Frostveil({spec=frostSpec,artwork,title=supportsFrost(sp
       <div className={'fv-home'+(!classic?' fv-custom':id==='vaeli'?'':' alternate')} data-theme={spec.theme}
         style={{'--sky':sky,'--horizon':horizon,'--light':light} as React.CSSProperties}>
         <div className="fv-cover"/>
-        {(!classic||id!=='vaeli')&&<div className="fv-art" key={`portrait-${id}`}><Portrait hero={hero} large/></div>}
+        {(!classic||id!=='vaeli'||!!hero.portrait)&&<div className="fv-art" key={`portrait-${id}`}><Portrait hero={hero} large/></div>}
         <div className="fv-snow" aria-hidden>{snow}</div>
         <div className="fv-top">
           <Brand title={title}/>

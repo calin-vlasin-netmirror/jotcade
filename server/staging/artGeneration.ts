@@ -10,6 +10,7 @@ const layouts:Record<ImageSlot,string>={
   enemy:'One full-body enemy sprite facing left, readable silhouette, centered, comfortably inside the frame.',
   pickup:'One centered collectible icon with a bold silhouette, luminous highlights, easy to read at 24 pixels.',
   platform:'One side-view platform surface with an even flat top, cohesive edges and a detailed underside. Fill the width. Designed to scale to a wide, shallow ledge.',
+  portrait:'A hero portrait for a character selection screen. Head, shoulders and upper chest of one single character, face turned three quarters to the viewer, eyes in the upper third, dramatic rim light, richly detailed armor and fabric, a softly blurred backdrop in the colors of the character. The face must stay readable at 64 pixels. Full bleed square. No frame, border, weapon crossing the face or second character.',
   decoration:'One isolated decorative scenery prop. Fully visible, centered, grounded along the bottom edge. No landscape.',
 }
 
@@ -24,7 +25,7 @@ export function parseArtRequest(value:unknown):ArtRequest|null {
 
 export function imagePayload({slot,style,prompt}:ArtRequest) {
   if (isModelSlot(slot)) throw new Error('Choose an image slot.')
-  const opaque=slot==='background'||slot==='texture'
+  const opaque=slot==='background'||slot==='texture'||slot==='portrait'
   return {model:imageModel,n:1,size:slot==='background'?'1536x1024':'1024x1024',quality:'medium',
     output_format:'webp',output_compression:90,background:opaque?'opaque':'transparent',
     prompt:[

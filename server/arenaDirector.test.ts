@@ -6,7 +6,8 @@ import {checkWorld,isWorldSpec} from '../src/game2d/rules'
 import {modulesFor,parseModules} from '../src/arena/studio/modules'
 import {suggestStudioEngine,turnBody} from '../src/studioChat'
 import {getHero} from '../src/arena/catalog'
-import {arenaMap} from '../src/arena/world'
+import {arenaMap,towersPerLane} from '../src/arena/world'
+import {validArena} from '../src/arena/spec'
 import {appearances} from '../src/arena/types'
 
 const fresh=arenaRequest('Un MOBA original',undefined,[])
@@ -107,6 +108,79 @@ describe('Arena director',()=>{
     expect(compatibilitySource(config)).toEqual(compatibilitySource(next.config))
     expect(compatibilitySource(config)).not.toEqual(compatibilitySource(arenaWorld()))
     expect(()=>buildArena(req,result)).toThrow(/No change/)
+  })
+  it('gives each lane the requested route and keeps the game playable',()=>{
+    const {config}=buildArena(fresh,{...result,rules:[],lanes:3,roads:['bottom','diagonal','top'],bends:[]})
+    expect(config.arena.roads).toEqual(['top','diagonal','bottom'])
+    expect(checkWorld(config).ok).toBe(true)
+    // An existing game with moved bends and towers, as in the Studio.
+    const moved=structuredClone(config)
+    moved.arena.mapEdits={'core-0':{x:110,y:890},'waypoint-0-1':{x:120,y:300}}
+    expect(validArena(moved.arena)).toBe(true)
+    const req=arenaRequest('un singur lane șerpuit',moved,[])
+    const {config:next}=buildArena(req,{supported:true,heroes:[],items:[],terrain:[],roads:['winding'],bends:[]})
+    expect(next.arena).toMatchObject({lanes:1,roads:['winding'],mapEdits:{'core-0':{x:110,y:890}}})
+    expect(Object.keys(next.arena.mapEdits!)).toHaveLength(1)
+    // A lane drawn by hand replaces just that lane.
+    const {config:drawn}=buildArena(arenaRequest('x',config,[]),{supported:true,heroes:[],items:[],terrain:[],roads:null,
+      bends:[{lane:1,points:[{x:150,y:420},{x:240,y:240},{x:420,y:150}]}]})
+    expect(drawn.arena.roads).toEqual([[{x:150,y:420},{x:240,y:240},{x:420,y:150}],'diagonal','bottom'])
+    // Fewer lanes without a route follow the landscape again.
+    const {config:fewer}=buildArena(arenaRequest('x',config,[]),{supported:true,heroes:[],items:[],terrain:[],lanes:2,roads:null,bends:[]})
+    expect(fewer.arena.roads).toBeUndefined()
+    expect(fewer.arena.lanes).toBe(2)
+    // Two routes through the middle of the map cannot stand together.
+    expect(buildArena(fresh,{...result,rules:[],roads:['diagonal','winding'],bends:[]}).config.arena).toMatchObject({lanes:1,roads:['diagonal']})
+  })
+  it('moves scenery out of the way of a new route or an extra tower',()=>{
+    const {config}=buildArena(fresh,{...result,rules:[],lanes:2,terrain:[{kind:'rock',x:480,y:560},{kind:'shop',x:330,y:640}]})
+    const {config:next,playtest}=buildArena(arenaRequest('x',config,[]),{supported:true,heroes:[],items:[],terrain:[],
+      roads:['top','diagonal','bottom'],rules:[{name:'towersPerLane',value:3}]})
+    expect(next.arena.terrain).toHaveLength(2)
+    expect(playtest.repaired).toBe(true)
+    expect(towersPerLane(next.arena)).toBe(3)
+    expect(validArena(next.arena)).toBe(true)
+  })
+  it('compiles every match rule by name and holds it inside its limits',()=>{
+    const {config}=buildArena(fresh,{...result,rules:[{name:'towerArmor',value:900},{name:'critPower',value:210},{name:'maxLevel',value:20},
+      {name:'godMode',value:1},{name:'creepHp',value:Number.NaN}],names:[{which:'blue',name:' Lupii '},{which:'boss',name:'Zmeul'}]})
+    expect(config.arena.rules).toEqual({towerArmor:90,critPower:210,maxLevel:20})
+    expect(config.arena.names).toEqual({blue:'Lupii',boss:'Zmeul'})
+    const {config:next}=buildArena(arenaRequest('x',config,[]),{supported:true,heroes:[],items:[],terrain:[],
+      rules:[{name:'towerArmor',value:20}],names:[{which:'red',name:'Corbii'}]})
+    expect(next.arena.rules).toEqual({towerArmor:20,critPower:210,maxLevel:20})
+    expect(next.arena.names).toEqual({blue:'Lupii',red:'Corbii',boss:'Zmeul'})
+  })
+  it('changes weapons, growth, portraits, spell effects and gear without touching the rest',()=>{
+    const portrait={framing:'bust',light:'magic',frame:'gold',backdrop:'#203050',angle:-20}
+    const {config}=buildArena(fresh,{...result,rules:[],heroes:[{...hero,portrait,attackEffect:'stun',
+      tuning:[{name:'crit',value:25},{name:'effectChance',value:15},{name:'growthDamage',value:9},{name:'regenMana',value:99},{name:'wings',value:2}],
+      abilities:[{kind:'stun',seconds:2.4,strength:50,also:{kind:'push',amount:80}},'blink',
+        {kind:'shield',seconds:9,also:{kind:'stun',amount:1}},{kind:'meteor',also:{kind:'slow',amount:99}}]}],
+      items:[{...item,power:900,extra:[{stat:'hp',amount:200},{stat:'crit',amount:10}]}]})
+    const cove=getHero(config.arena,'cove')!
+    expect(cove).toMatchObject({portrait,attack:{crit:25,effect:'stun',chance:15},growth:{damage:9},regen:{mana:40}})
+    expect(cove.abilities[0]).toMatchObject({seconds:2.4,also:{kind:'push',amount:80}})
+    expect(cove.abilities[0]).not.toHaveProperty('strength')
+    expect(cove.abilities[2]).not.toHaveProperty('also')
+    expect(cove.abilities[3].also).toEqual({kind:'slow',amount:10})
+    expect(config.arena.customItems![0]).toMatchObject({power:900,extra:[{stat:'hp',amount:200},{stat:'crit',amount:10}],
+      description:'+22 armor · +200 health · +10% critical chance · Shield 900'})
+    const {config:next}=buildArena(arenaRequest('fără amețire',config,[]),{supported:true,items:[],terrain:[],
+      heroes:[{id:'cove',attackEffect:'none',tuning:[{name:'pierce',value:30}],abilities:[{kind:'stun',also:{kind:'none',amount:1}},'blink','shield','meteor']}]})
+    const edited=getHero(next.arena,'cove')!
+    expect(edited.attack).toEqual({crit:25,pierce:30})
+    expect(edited).toMatchObject({portrait,growth:{damage:9},regen:{mana:40}})
+    expect(edited.abilities[0]).toMatchObject({seconds:2.4})
+    expect(edited.abilities[0]).not.toHaveProperty('also')
+    expect(edited.abilities.slice(1)).toEqual(cove.abilities.slice(1))
+  })
+  it('tells the model every rule and its limits, in a schema that both providers accept',()=>{
+    const data=JSON.parse(fresh.body),{properties,required}=data.text.format.schema
+    expect(required).toEqual(Object.keys(properties))
+    expect(properties.rules.items.properties.name.enum).toContain('towerRange')
+    expect(properties.roads.anyOf[0].items.enum).toEqual(['top','upper','diagonal','winding','lower','bottom'])
+    for(const text of ['roads ["top","diagonal","bottom"]','towerHp 1400 (500–5000)','portrait','splash'])expect(data.instructions).toContain(text)
   })
   it('relocates a blocked feature to a walkable map without moving an existing one',()=>{
     const {config,playtest}=buildArena(fresh,{...result,terrain:[{kind:'tree',x:500,y:500}]})

@@ -5,6 +5,7 @@ import {ArrowLeft,Check,ChevronRight,Copy,DoorOpen,Eye,Gamepad2,Play,Radio,Rotat
 import {arenaHeroes,getHero} from '../catalog'
 import {teamNames} from '../world'
 import {abilityFacts} from '../facts'
+import {HeroPictures} from '../pictures'
 import {api} from '../../projects'
 import {useArenaNet} from '../net/client'
 import type {ArenaSpec,Hero} from '../types'
@@ -30,6 +31,17 @@ function Portrait({hero}:{hero:Hero}){
     mask(c,hero,signature(hero))
   },[hero])
   return <canvas ref={canvas} aria-hidden="true" width={120} height={120}/>
+}
+// The same portraits as in the 3D battle. The quick drawing stays until they are
+// ready, and each one waits a turn so a long roster never blocks the page.
+function HeroTile({hero,turn=0}:{hero:Hero;turn?:number}){
+  const [ready,set]=useState(false)
+  useEffect(()=>{
+    const timer=setTimeout(()=>set(true),60+turn*45)
+    return ()=>clearTimeout(timer)
+  },[turn])
+  const sketch=<Portrait hero={hero}/>
+  return <span className="rf-tile">{ready?<Suspense fallback={sketch}><HeroFace hero={hero}/></Suspense>:sketch}</span>
 }
 
 function Roster({net,spec,mode}:{net:Net;spec:ArenaSpec;mode:ConnectMode}){
@@ -98,7 +110,10 @@ function Rankings({net,close}:{net:Net;close:()=>void}){
     {net.error?<p role="alert">{net.error}</p>:!rankings.length&&<p>No rankings to display yet.</p>}
   </div>
 }
-export default function ArenaPlayer({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Props){
+export default function ArenaPlayer(props:Props){
+  return <HeroPictures.Provider value={props.artwork}><Arena {...props}/></HeroPictures.Provider>
+}
+function Arena({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Props){
   const net=useArenaNet(release)
   const roster=arenaHeroes(spec)
   const [heroId,select]=useState(spec.heroes[0])
@@ -174,7 +189,7 @@ export default function ArenaPlayer({spec,artwork,release,releaseNumber,title,on
       <div className="rf-columns">
         <div className="rf-profile" style={tint(selected.color)}>
           <div className="rf-hero">
-            <Portrait hero={selected}/>
+            <HeroTile hero={selected}/>
             <div><small>{selected.role}</small><h3>{selected.name}</h3>
               <p>{selected.hp} HP · {selected.damage} ATK · {selected.range} range</p></div>
           </div>
@@ -193,9 +208,9 @@ export default function ArenaPlayer({spec,artwork,release,releaseNumber,title,on
         </div>
         <div>
           <div className="rf-roster" aria-label="Available heroes">
-            {roster.map(h=><button key={h.id} style={tint(h.color)} title={h.name+' · '+h.role} aria-label={h.name}
+            {roster.map((h,i)=><button key={h.id} style={tint(h.color)} title={h.name+' · '+h.role} aria-label={h.name}
               aria-pressed={h.id===selected.id} onClick={()=>select(h.id)}>
-              <Portrait hero={h}/><span>{h.name}</span>
+              <HeroTile hero={h} turn={i+1}/><span>{h.name}</span>
             </button>)}
           </div>
           <p>Push with your wave, destroy a tower and break the enemy core. Tap to move or attack.</p>

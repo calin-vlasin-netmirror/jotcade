@@ -47,6 +47,8 @@
 .fv-snow b:nth-child(even){width:2px;height:2px;filter:blur(1px)}
 @keyframes fv-flake{from{transform:translate(40px,-10vh)}to{transform:translate(-120px,105vh)}}
 .fv-portrait,.fv-tile{display:block;width:100%;height:100%;background:url('./art/portraits.webp') no-repeat;background-size:500% 200%;flex-shrink:0}
+.fv-portrait.own{overflow:hidden}
+.fv-portrait.own img{display:block;width:100%;height:100%;object-fit:cover}
 .fv-art{
   width:min(65vw,105vh);height:auto;aspect-ratio:1;left:-6vw;top:-1vh;
   mask-image:radial-gradient(ellipse 49% 55% at 50% 43%,#000 50%,transparent 100%);animation:fv-reveal .42s ease both

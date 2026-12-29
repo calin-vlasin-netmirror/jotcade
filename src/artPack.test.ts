@@ -37,5 +37,6 @@ it('offers actions for the actors each renderer controls',()=>{
 it('fits transparent cutouts and center-crops landscapes and mirrored tiles',()=>{
   expect(imagePlacement('enemy',200,100)).toMatchObject({x:0,y:256,w:1024,h:512})
   expect(imagePlacement('background',100,100)).toMatchObject({x:0,y:-256,w:1536,h:1536})
+  expect(imagePlacement('portrait',200,100)).toMatchObject({x:-512,y:0,w:2048,h:1024})
   expect(imagePlacement('texture',200,100,true)).toEqual({x:-256,y:0,w:1024,h:512,tiled:true})
 })
