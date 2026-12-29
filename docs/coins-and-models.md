@@ -95,7 +95,9 @@ The costs of Claude builds are estimates until real builds are measured. Compare
 
 ## Release and way back
 
-Since 29 December 2026 staging runs v0.1.252 (AI service) and v0.1.253 (site), with the [action base](action-base.md) and the choice of a complex game. The versions before them are `54c8fb27-55da-4dee-8b03-ee20434d1d5e` (AI service, v0.1.250) and `ea8bc067-54d4-4c00-a3e1-7e96833ea29b` (site, v0.1.251). Use them in the commands below to undo only this release. To undo the coins and open staging too, use the older versions:
+Since 29 December 2026 staging runs v0.1.254 (AI service, `4034a009-4fd6-4c76-aa6f-6a746de4e205`) and v0.1.255 (site, `2f4148ba-3fa8-4df0-9337-e70bf118a015`), with the rules in [When the review objects](#when-the-review-objects). To undo only those rules, go back to `6a0d7f7d-386b-4e8d-959c-fbcdd5689fd9` (AI service, v0.1.252) and `10321ca7-f17e-4554-a165-b98225f2cca1` (site, v0.1.253).
+
+v0.1.252 and v0.1.253 brought the [action base](action-base.md) and the choice of a complex game. The versions before them are `54c8fb27-55da-4dee-8b03-ee20434d1d5e` (AI service, v0.1.250) and `ea8bc067-54d4-4c00-a3e1-7e96833ea29b` (site, v0.1.251). Use them in the commands below to undo that release too. To undo the coins and open staging too, use the older versions:
 
 Coins went to staging on 28 December 2026 as v0.1.250 (AI service) and v0.1.251 (site). The same site release opened staging without the shared login.
 
