@@ -1087,3 +1087,23 @@ test('AI-authored geometry alone is a visible edit and uses the existing single 
   expect(fetcher).toHaveBeenCalledTimes(2)
   expect(JSON.parse(res.headers.get('X-Jotcade-Metering')!)).toEqual(reviewed)
 })
+
+test('a new 3D game survives scenery that does not fit its only map',async()=>{
+  const prompt='Conduc o navă 3D prin trei porți aliniate, pe ploaie și ceață deasă.'
+  const design={maps:[1],theme:'ice',lighting:'sunset',material:'stone',vegetation:'pines',density:2,weather:'rain',intensity:2,mist:2,decor:['torches','torches'],accent:'#ffaa55'}
+  for(const [environments,expected] of [
+    [[design,{...design,weather:'fog'}],'rain'],
+    [[{...design,theme:'medieval',weather:'storm',lighting:'dusk'}],'clear'],
+    [[],undefined],
+  ] as const){
+    const {queue,send,body}=setup()
+    queue({...moduleRace,environments})
+    queue(approval)
+    const response=await send({...auto,prompt,format:'3d'})
+    expect(response.status).toBe(200)
+    expect(body(0).text.format.schema.required).toContain('environments')
+    const {creative}=(await response.json()).config
+    expect(creative.environments?.[0].environment.weather).toBe(expected)
+    if(expected)expect(creative.environments[0].environment.decor).toEqual(['torches'])
+  }
+})

@@ -7,7 +7,7 @@ import {changeFile,importProject} from '../src/creative/source'
 import {isWorldSpec} from '../src/game2d/rules'
 import {mazeAdventure,moonlitAdventure} from '../src/game3d/adventure'
 import {spatialFor,type SpatialEnvironment} from '../src/game3d/spatialEnvironment'
-import {applySpatial,applySpatialResponse,prepareSpatial,resetSpatial,spatialOnly,spatialSelection} from './spatial'
+import {applySpatial,applySpatialResponse,prepareSpatial,resetSpatial,spatialOnly,spatialSelection,tidySpatial} from './spatial'
 import {applyMaze,prepareMaze} from './maze'
 import {prepareCreative,prepareCreativeChat} from './creative'
 import {prepareDiscussion} from './openaiChat'
@@ -189,4 +189,23 @@ it('keeps visuals through Creative file edits, reimport, project renaming and ge
   expect(compatibilitySource(c)).toBe(compatibilitySource(road))
   expect(resetSpatial(c,'Environment [3D world]: '+reset)).toEqual(road)
   expect(JSON.parse(prepareCreativeChat('discuss','Describe the weather.',c,[])).input).toContain('sparks')
+})
+
+it('never loses a new game because of its scenery',()=>{
+  const lost=(environments:unknown)=>()=>applySpatial(road,[1],environments)
+  const kept=(environments:unknown)=>spatialFor(applySpatial(road,[1],tidySpatial(environments,[1])).creative)
+  // A 3D game has one map, so a second design used to reject the whole game.
+  const twice=[{...plan,maps:[1]},{...plan,maps:[1],weather:'fog'}]
+  expect(lost(twice)).toThrow('Check the selected map environments.')
+  expect(kept(twice)).toEqual(env)
+  expect(kept([{...plan,maps:[2]}])).toEqual(env)
+  expect(kept([{...plan,weather:'rain'},{...plan,maps:[1]}])).toEqual(env)
+  expect(kept([{...plan,decor:['pipes','pipes','castle','cables','lights']}])).toEqual(env)
+  expect(kept([{...plan,theme:'medieval',accent:'purple'}])).toEqual({...env,theme:'orbital',accent:'#36DDFF'})
+  expect(kept(Array.from({length:9},()=>plan))).toEqual(env)
+  // Nothing usable: the caller keeps the game without scenery.
+  for(const empty of [undefined,null,[],'rain',[null],[{maps:[1],theme:'medieval'}]])expect(tidySpatial(empty,[1])).toBeUndefined()
+  const maps=blackout.scenes.map((_,i)=>i+1)
+  expect(applySpatial(fps,maps,tidySpatial([{...plan,maps:[2]},{...plan,theme:'ice'}],maps)).creative?.environments?.map(e=>e.environment.theme))
+    .toEqual(maps.map(n=>n===2?'neon':'ice'))
 })

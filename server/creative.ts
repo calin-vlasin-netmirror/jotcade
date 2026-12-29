@@ -22,7 +22,7 @@ import { checkProject, creativeWorld, fromBunker } from '../src/creative/project
 import { scriptGuide } from '../src/creative/vm'
 import { modelGuide } from '../src/creative/recipes'
 import { effectiveRequest, requestedChange } from './artDirection'
-import {applySpatial,projectScenery,spatialChatGuide,spatialGuide,spatialSchema,spatialSelection} from './spatial'
+import {applySpatial,projectScenery,tidySpatial,spatialChatGuide,spatialGuide,spatialSchema,spatialSelection} from './spatial'
 import {creativeLanguageHint} from './creativeLanguage'
 import { applyCreative, compactProject, creativeSchema, defaultProps } from './creativeFiles'
 import {authorChecks} from '../src/creative/authorChecks'
@@ -445,7 +445,14 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     if(request.scenery){
       const {environments,...files}=response
       const game=creativeWorld(applyFiles(files))
-      result=applySpatial(game,spatialSelection(game,request.intent),environments).creative!
+      const maps=spatialSelection(game,request.intent),plan=tidySpatial(environments,maps)
+      // A new game is complete without scenery. An edit that asked for it is not.
+      if(request.project||plan)try{result=applySpatial(game,maps,plan).creative!}catch(error){
+        // With tidy scenery only the game's own files can be at fault: name that, so it gets repaired.
+        const [reason]=request.project?[]:checkProject(game.creative)
+        throw reason?new PreviewError(422,reason,'rules'):error
+      }
+      else result=game.creative!
     }else result=applyFiles(response)
     const baseline=motionBase??editable
     if(editing&&baseline){

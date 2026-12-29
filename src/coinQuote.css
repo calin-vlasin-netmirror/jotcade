@@ -6,10 +6,11 @@
 @media (pointer: coarse) { .coin-quote button { padding: .5rem 0 } }
 .size-choice { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; min-width: 0; margin: .6rem 0; padding: 0; border: 0; text-align: start }
 .size-choice legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-.size-choice label { position: relative; display: flex; min-width: 0; margin: 0; cursor: pointer }
+/* The fieldset wins over the label rules of the build window. */
+fieldset.size-choice label { position: relative; display: flex; min-width: 0; margin: 0; cursor: pointer }
 .size-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
 .size-choice span { flex: 1; min-width: 0; padding: .5rem .7rem; border: 1px solid #3a4152; border-radius: 10px; background: #151a26; color: #c9cdd8; font-size: .8rem; line-height: 1.35 }
-.size-choice span b, .size-choice span small, .size-choice span em { display: block; margin-inline: 0; text-align: start }
+.size-choice span b, .size-choice span small, .size-choice span em { display: block; text-transform: none; margin-inline: 0; text-align: start }
 .size-choice b { color: #eceef4; font-size: .88rem; font-weight: 640 }
 .size-choice small { font-size: .76rem; color: #aab1c0 }
 .size-choice span em { margin-top: .15rem; font-style: normal; font-variant-numeric: tabular-nums; color: #dfe3ec }

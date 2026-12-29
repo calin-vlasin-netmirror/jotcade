@@ -141,6 +141,29 @@ export function resetSpatial(base:WorldSpec,prompt:string){
   if(!spatialHeader.test(prompt) || prompt.replace(spatialHeader,'')!==reset)return
   return write(base,new Map(spatialSelection(base,prompt).map(n=>[n,undefined])))
 }
+/**
+ * Scenery that comes along with a whole game. A repeated map, a double detail or
+ * an unknown value must never cost the creator the game itself.
+ */
+export function tidySpatial(plans:unknown,selected:number[]){
+  const keys=Object.keys(properties),out:Record<string,unknown>[]=[]
+  const entries=(Array.isArray(plans)?plans:[]).filter((entry):entry is Record<string,unknown>=>!!entry&&typeof entry==='object'&&!Array.isArray(entry)).map(entry=>{
+    const fields=Object.fromEntries(keys.map(key=>{
+      const value=entry[key]
+      if(key==='decor')return [key,Array.isArray(value)?[...new Set(value)].filter(item=>(spatialDecor as readonly unknown[]).includes(item)).slice(0,4):null]
+      if(key==='accent')return [key,typeof value==='string'&&/^#[a-f0-9]{6}$/i.test(value)?value:null]
+      return [key,(spatialChoices[key as keyof typeof spatialChoices] as readonly unknown[]).includes(value)?value:null]
+    }))
+    return {maps:Array.isArray(entry.maps)?entry.maps:[],fields}
+  }).filter(({fields})=>Object.values(fields).some(value=>value!==null))
+  if(!entries.length)return
+  for(const n of selected){
+    // The design of this map, then the general one, then whatever came first.
+    const own=entries.find(({maps})=>maps.includes(n))??entries.find(({maps})=>!maps.length)??entries[0]
+    out.push({maps:[n],...own.fields})
+  }
+  return out.length<=8?out:undefined
+}
 export function applySpatial(base:WorldSpec,selected:number[],plans:unknown):WorldSpec{
   if(!Array.isArray(plans)||!plans.length||plans.length>8)invalid()
   const maps=spatialMaps(base)
