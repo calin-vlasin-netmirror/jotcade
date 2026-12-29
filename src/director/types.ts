@@ -30,7 +30,7 @@ export type Architecture={
   conflicts:{problem:string;resolution:string}[]
 }
 /** Tested foundations that a design can use. The result is still an editable Creative program. */
-export const testedBases=['waveAction','puzzleBoard','buildDefend','raceTrack','platformWorld','aimShot'] as const
+export const testedBases=['waveAction','puzzleBoard','buildDefend','raceTrack','platformWorld','aimShot','storyWorld'] as const
 export type TestedBase=typeof testedBases[number]
 export type Assembly='lanePursuit'|TestedBase
 /** Foundations that only draw in 2D. */

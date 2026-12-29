@@ -7,6 +7,7 @@ import {compileBuild} from './buildBoard'
 import {buildSamples} from './buildSamples'
 import {compilePuzzle} from './puzzleBoard'
 import {puzzleSamples} from './puzzleSamples'
+import {ownFailure} from '../creativeRepair'
 import {checkProject} from '../../src/creative/project'
 import type {CreativeProject} from '../../src/creative/types'
 import {isGameDesign} from '../../src/director/types'
@@ -61,6 +62,25 @@ test('a broken file is refused with a reason that helps the next answer',()=>{
   expect(failing(a=>{a.code.step.push('hurtAll(999);')},game)).toMatch(/won without playing/)
   expect(failing(a=>{a.result='unsupported'},game)).toMatch(/custom mechanics/)
   expect(failing(a=>{a.helpers=Array(130).fill('// '+'x'.repeat(200))},game)).toMatch(/too long/)
+})
+test('the next attempt learns what failed and writes one small system',()=>{
+  const before=games.build(),step={title:'Seva',prompt:'Seva, furtuna și roiul.',acceptance:'Furtuna trece pe hartă',roles:['gameplay' as const,'qa' as const]}
+  const answer=structuredClone(ownSamples.build) as Record<string,any>
+  answer.code.step=['t.fill=;']
+  let fault:unknown
+  try{compileSystems(answer,before)}catch(error){fault=error}
+  expect(ownFailure(fault)).toMatch(/^The code for step has an error\./)
+  const small=JSON.parse(systemsRequest(orchard.prompt,before,step,{diagnostic:ownFailure(fault)},true))
+  expect(small.text.format.schema.properties.systems).toMatchObject({minItems:1,maxItems:1})
+  expect(small.instructions).toContain('exactly ONE system')
+  expect(small).toMatchObject({compact:true})
+  expect(JSON.parse(systemsRequest(orchard.prompt,before,step))).not.toHaveProperty('compact')
+  expect(JSON.parse(systemsRequest(orchard.prompt,before,step,{diagnostic:'x',rejected:answer}))).toMatchObject({compact:true})
+})
+test('a first line that is already written does not break the answer',()=>{
+  const answer=structuredClone(ownSamples.build) as Record<string,any>
+  answer.code.step.unshift('let t = s.tw;')
+  expect(own(compileSystems(answer,games.build()))).toBe(own(compileSystems(ownSamples.build,games.build())))
 })
 test('the answer becomes a full project for the usual checks',()=>{
   const before=games.puzzle(),wire=systemsResponse(ownSamples.puzzle,before)

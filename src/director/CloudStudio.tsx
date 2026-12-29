@@ -15,7 +15,7 @@ import type {Balance} from '../studioChat'
 import {Blueprint,ArchitectureFields} from './Blueprint'
 import {requiredProofs} from './requirements'
 import {planningHints} from './architecture'
-import {buildLabel,confirmedSteps,diagnosisLabel,keptDraft,noModelCharge,openBuild,playDuringBuild,useBuildStatus} from './BuildNotice'
+import {buildLabel,confirmedSteps,diagnosisLabel,keptDraft,leftOut,noModelCharge,openBuild,playDuringBuild,useBuildStatus} from './BuildNotice'
 
 const route='/api/builds'
 const status={ready:'Awaiting approval',stopped:'Paused',complete:'Draft ready',running:'In progress',cancelled:'Stopped'}
@@ -137,7 +137,7 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
       <span aria-hidden="true">{m&&!m.unverified?<Check/>:i+1}</span>
       <details className="cb-step" open={current&&record.status==='ready'}>
         <summary>{step.title}
-          {m?.unverified&&<small><em>Kept unverified · v{m.version}</em></small>}
+          {m?.unverified&&<small><em>{m.left?'Left out · No coins used':'Kept unverified · v'+m.version}</em></small>}
           {m&&!m.unverified&&<small>Tested v{m.version}{m.verificationOnly?' · Checked without changes':m.repaired?' · Repaired':''}
             {m.balance&&' · '+balanceLabels[m.balance.status]}
             {manual>0&&<em> · {manual} to check manually</em>}</small>}
@@ -148,7 +148,8 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
           {proofs.map((proof,p)=><p key={p}>{proof.label} · {proof.effect==='manual'?'Creator review':proof.control+' → '+proof.effect+
             (proof.minimum&&(proof.effect==='score'||proof.effect==='stage')?' ≥ '+proof.minimum:'')}</p>)}
         </details>}
-        {m?.unverified&&<p>It ran without a measured problem. You kept it. Not confirmed · {m.summary}</p>}
+        {m?.left?<p>This part did not work out, so Studio finished the game without it. Ask for it in the chat to try again. · {m.summary}</p>:
+          m?.unverified&&<p>It ran without a measured problem. You kept it. Not confirmed · {m.summary}</p>}
         {m&&!m.unverified&&<>
           <small>{m.runs} simulations · {m.frames} {m.browser?'browser frames':record.engine?'layout frames':'frames'}</small>
           <BrowserCheck step={m} engine={record.engine}/>
@@ -398,7 +399,7 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
   const quickTooLong=prompt.length>quickLimit
   const current=record&&design?.steps[record.index]
   const stale=record?.currentVersion!==undefined&&record.version!==record.currentVersion
-  const checked=record?.milestones.at(-1)
+  const checked=record?.milestones.filter(step=>!step.left).at(-1)
   const finished=record?.status==='complete'&&!stale&&record.projectId&&record.version&&record.verifiedVersion===record.version
   const playable=finished?{version:record.version,href:'/studio/'+record.projectId+'#preview',tested:true}:record&&playDuringBuild(record)
   const ready=record?.status==='ready'&&!stale
@@ -408,6 +409,7 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
   const unproven=stopped?record.unproven:undefined
   const kept=record&&keptDraft(record)
   const confirmed=record?confirmedSteps(record):0
+  const missing=record?leftOut(record).length:0
   const verifying=record?.verificationOnly&&!stale&&record.phase!=='repair'&&record.status!=='cancelled'&&!(canGuide&&guidance.trim())
   return <Modal title="AI Game Developer" close={close} busy={busy}>
     <div className="cloud-build" ref={container}>
@@ -475,7 +477,7 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
         <section className="cb-head" data-status={record.status}>
           <div role="status">{running?<LoaderCircle aria-hidden="true" className="cb-spin"/>:record.status==='complete'?<Check aria-hidden="true"/>:<CircleDot aria-hidden="true"/>}
             {buildLabel(record)}{design&&' · '+confirmed+' of '+design.steps.length+(record.progress?.strategy==='split'?' steps verified':' verified')}
-            {!!record.index&&confirmed<record.index&&' · '+(record.index-confirmed)+' kept unverified'}</div>
+            {!!record.index&&confirmed+missing<record.index&&' · '+(record.index-confirmed-missing)+' kept unverified'}{!!missing&&' · '+missing+' left out'}</div>
           <h3>{design?.title||record.prompt.slice(0,120)}</h3>
           {design&&<progress value={record.index} max={design.steps.length} aria-label={confirmed<record.index?'Finished steps':'Verified steps'}/>}
           {current&&!stale&&record.status!=='cancelled'&&<>

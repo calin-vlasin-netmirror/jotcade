@@ -62,7 +62,8 @@ export function complexityOf(prompt:string,sourceBytes=0):Tier{
   if(small.test(text))score--
   // A tested base already has the waves, levels, driving or physics that a
   // short request names, so writing its data is not the work of a big model.
-  if(!editing&&score===2&&text.length<=160&&basesFor(text).length)score--
+  // The people, clues and dialogues of an adventure are, so it keeps its model.
+  if(!editing&&score===2&&text.length<=160&&basesFor(text).some(name=>name!=='storyWorld'))score--
   if(editing){
     if(score<=1&&parts<=2&&text.length<=160&&tweak.test(text))return 'simple'
     // A change has to fit into the code that is already there.

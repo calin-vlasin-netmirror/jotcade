@@ -10,9 +10,9 @@ import {generateCreative,prepareCreative} from '../creative'
 import {carryDraft,markSimulationSignal,simulationSignal} from '../creativeSignals'
 import {interactionFailure} from '../interactionFailure'
 import {repairAdvice} from '../creativeBindings'
-import {missingItems,rememberFailure} from '../creativeRepair'
+import {missingItems,ownFailure,rememberFailure} from '../creativeRepair'
 import {playToTheEnd} from '../testPlayer'
-import {freePlayCheck,type FreePlay} from '../freePlayer'
+import {freePlayCheck,winningTape,type FreePlay} from '../freePlayer'
 import {boards} from './boards'
 import {kitFor,playBase,systemsRequest,systemsResponse} from './ownSystems'
 import {PreviewError,type ChatHistory} from '../openai'
@@ -228,7 +228,7 @@ function prepareStage(input:StageInput){
   const victoryBrief=(automatic?[prompt,input.directorBrief]:[prompt,intent,input.directorBrief,JSON.stringify(handoff.approvedDesign)]).filter(Boolean).join('\n')
   // A full rebuild can still use ordinary Creative files if the requested
   // combination turns out to require custom systems. All gates stay pinned.
-  const build=(diagnostic?:object)=>start?systemsRequest(prompt,start,step,diagnostic??(repair||recovery?{diagnostic:repair??recovery}:undefined)):course?
+  const build=(diagnostic?:object)=>start?systemsRequest(prompt,start,step,diagnostic??(repair||recovery?{diagnostic:repair??recovery}:undefined),!!recovery):course?
     board.request(prompt,design,diagnostic??(recovery?{diagnostic:recovery}:undefined)):enrich(prepared.build(diagnostic))
   return {...prepared,ownSystems:!!start,onBase:!!start||course&&assembly!=='lanePursuit',creatorChecks:checks.tests,creatorScope:scope,components:input.components,
     verificationOnly:input.verificationOnly,checkBoost,checkAnimation,animationRepair,focusedRetry:input.editing&&!!input.recovery,
@@ -325,7 +325,8 @@ async function runStage(input:StageInput,key:string,send:typeof fetch,record:(u:
       }
       const mechanics=request.creatorScope?.mechanics
       if(final&&mechanics?.length){
-        const decision=await adjudicateMechanics(game,report,request.creatorScope!,experiments,review,endings)
+        const decision=await adjudicateMechanics(game,report,request.creatorScope!,experiments,review,endings,
+          async()=>winningTape(await player()))
         const {failures}=decision
         experiments=decision.experiments
         if(failures.length){
@@ -458,6 +459,8 @@ async function runStage(input:StageInput,key:string,send:typeof fetch,record:(u:
     }
     const replay=interactionFailure(error.message,'Your last saved draft is unchanged. Review the controls or retry this step.',true)
     if(replay)throw failed(replay.error)
+    const own=ownFailure(error)
+    if(own)throw failed('The systems that only this game has did not work yet. '+own.slice(0,260))
     // Only return fixed, public hints. A raw validation error can contain private script data.
     const hint=repairAdvice(error.message,input.design.format)
     const advice=error.message.startsWith('Playtest behavior mismatch')?

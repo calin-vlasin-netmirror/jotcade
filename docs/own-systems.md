@@ -6,7 +6,7 @@ This page describes the change that followed.
 
 ## Two steps
 
-1. **The base.** The planner chooses one of the six tested bases (action, puzzle, building, racing, platform or aiming) when the core of the request is what that base does. [baseWords.ts](../src/director/baseWords.ts) decides from the words which ones it is offered, and [boards.ts](../server/director/boards.ts) holds the request and the compiler of each. The first step is the whole game on it, as for a smaller order.
+1. **The base.** The planner chooses one of the seven tested bases (action, puzzle, building, racing, platform, aiming or adventure) when the core of the request is what that base does. [baseWords.ts](../src/director/baseWords.ts) decides from the words which ones it is offered, and [boards.ts](../server/director/boards.ts) holds the request and the compiler of each. The first step is the whole game on it, as for a smaller order.
 2. **Own systems.** The model gets the rules of that finished game, about 16 to 27 KB, and writes one file with two or three systems that feed each other and the game. It cannot change any other file.
 
 `richBase` and `ownStep` in [design.ts](../server/director/design.ts) shape the plan. [ownSystems.ts](../server/director/ownSystems.ts) holds the request, the compiler and the checks. Every base leaves the file `twist` open and calls it at fixed moments, such as a defeated enemy, a right move or a new building.
@@ -21,7 +21,15 @@ The first step is told what the second one brings ([baseStep.ts](../server/direc
 - A player who does nothing does not win.
 - The browser shows the game before it counts as finished.
 
-An answer that fails gets one correction with the exact reason inside the same step (`onBase` in [creative.ts](../server/creative.ts)). After that the build queue decides, as for every step. The finished first step is never lost.
+An answer that fails gets one correction with the exact reason inside the same step (`onBase` in [creative.ts](../server/creative.ts)). The correction thinks less than the first answer, because it has the answer and the fault in front of it.
+
+## A large game is always finished
+
+1. When the correction fails too, the queue asks once more, for **one small system** instead of three. It learns what went wrong: `rememberOwn` in [creativeRepair.ts](../server/creativeRepair.ts) keeps the sentence that Studio wrote about the open file.
+2. When that fails as well, the game is finished with the last version that passed (`finishWithout` in [cloudBuilds.ts](../server/staging/cloudBuilds.ts)). The Studio names the part that was left out, and the coins of that part are returned. The creator can ask for it again in the chat.
+3. A large game that runs, but where one measurement is missing, goes on after a look in the browser (`carryOn`). The version stays marked as unverified and its step costs nothing. A rule that no short replay can reach is first looked for in the recorded victory of the test player ([mechanicProof.ts](../server/director/mechanicProof.ts)), before anybody pays for a second opinion.
+
+A draft with a measured fault still waits for the creator, who keeps it or goes back. A service that does not answer stops the build with a retry, because nothing is wrong with the game.
 
 No AI reviews whether every wish of the order is in the game. In the measured batch those paid reviews used a third of the money and improved 3 of 76 games.
 

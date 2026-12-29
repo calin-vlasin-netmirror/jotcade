@@ -8,6 +8,7 @@ import {applyBuildDials,buildDials} from '../../bases/build/quick'
 import {applyPlatformDials,platformDials} from '../../bases/platform/quick'
 import {applyPuzzleDials,puzzleDials} from '../../bases/puzzle/quick'
 import {applyRaceDials,raceDials} from '../../bases/race/quick'
+import {applyStoryDials,storyDials} from '../../bases/story/quick'
 import {coreScripts,maxModules,moduleId,sourceBudget,sourceSize} from './modules'
 
 export type Dial={key:string;label:string;value:number;min:number;max:number;step:number;unit:string;inferred?:true}
@@ -260,7 +261,7 @@ function slots(project:CreativeProject):Slot[]{
 }
 
 // Games of a tested base have their own dials, by name.
-const boards=[[actionDials,applyActionDials],[puzzleDials,applyPuzzleDials],[buildDials,applyBuildDials],[raceDials,applyRaceDials],[platformDials,applyPlatformDials],[aimDials,applyAimDials]] as const
+const boards=[[actionDials,applyActionDials],[puzzleDials,applyPuzzleDials],[buildDials,applyBuildDials],[raceDials,applyRaceDials],[platformDials,applyPlatformDials],[aimDials,applyAimDials],[storyDials,applyStoryDials]] as const
 export function readDials(project:CreativeProject):Dial[]{
   try{
     for(const [read] of boards){const dials=read(project);if(dials)return dials}

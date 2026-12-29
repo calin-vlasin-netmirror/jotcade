@@ -3,6 +3,8 @@ import type {PlaytestReport} from '../../src/creative/playtest'
 import type {CreativeProject} from '../../src/creative/types'
 import type {Mechanic} from '../../src/director/mechanics'
 import type {GameDesign} from '../../src/director/types'
+import {packFree} from '../../src/creative/free/game'
+import {playFree,winningTape} from '../freePlayer'
 import {adjudicateMechanics} from './adjudicate'
 import {automaticRoute,checkProofs,settleEndings} from './proofs'
 import {buildStage,designGame} from '.'
@@ -54,6 +56,27 @@ test('the automatic player never answers for a threshold or for another rule',as
   expect(wrong.failures).toHaveLength(1);expect(wrong.failures[0]).toContain('Mechanic 1 · increase')
   const unseen=await adjudicateMechanics(game,report(),{prompt,mechanics:[right,won]},rows,undefined,async()=>undefined)
   expect(unseen.failures).toHaveLength(1)
+})
+
+test('a counter that lies beyond every recipe is shown by the recorded victory',async()=>{
+  // The second floor starts after 25 seconds on the way, and the win after 33.
+  const tower={...game,scripts:[{id:'init',source:'s.x=0;s.floor=1;s.air=1050;'},{id:'update',source:'if(i.right)s.x+=1;if(s.x>=750)s.floor=2;s.air-=1;if(s.air<=0)lose();if(s.x>=1000)win();'},game.scripts[2]]}
+  const climb:Mechanic={quote:'the next floor',rule:'Climb',control:'any',effect:'increase',field:'s.floor'}
+  const probes=[{id:1,actions:'right 400',comparison:'wait 400'}],tape=Array<number>(1000).fill(packFree(2)),review=vi.fn(),measured=report()
+  const result=await adjudicateMechanics(tower,measured,{prompt,mechanics:[climb]},probes,review,undefined,async()=>tape)
+  expect(result.failures).toEqual([]);expect(review).not.toHaveBeenCalled()
+  expect(measured.checks[0]).toMatchObject({requirement:'Mechanic 1 · increase',status:'matched',evidence:expect.stringContaining('s.floor 1 → 2 at tick 750')})
+  // No recording, a counter that also moves alone, and one that never moves prove nothing.
+  expect((await adjudicateMechanics(tower,report(),{prompt,mechanics:[climb]},probes,undefined,undefined,async()=>undefined)).failures).toHaveLength(1)
+  const alone={...tower,scripts:[tower.scripts[0],{id:'update',source:'if(i.right)s.x+=1;if(tick>=700)s.floor=2;if(s.x>=1000)win();'},game.scripts[2]]}
+  expect((await adjudicateMechanics(alone,report(),{prompt,mechanics:[climb]},probes,undefined,undefined,async()=>tape)).failures).toHaveLength(1)
+  expect((await adjudicateMechanics(tower,report(),{prompt,mechanics:[{...climb,effect:'decrease'}]},probes,undefined,undefined,async()=>tape)).failures).toHaveLength(1)
+})
+test('the automatic player keeps the presses of its victory out of the report',()=>{
+  const near={...game,scripts:[{id:'init',source:'s.x=700;s.air=1050;'},...game.scripts.slice(1)]}
+  const seen=playFree(near),tape=winningTape(seen)
+  expect(seen.won).toBeTruthy();expect(tape).toHaveLength(seen.won!.tick)
+  expect(JSON.stringify(seen).length).toBeLessThan(400)
 })
 
 function service(...replies:unknown[]){

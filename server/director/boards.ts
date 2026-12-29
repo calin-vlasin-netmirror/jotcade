@@ -5,6 +5,7 @@ import {platformContract,platformRequest,platformResponse} from './platformBoard
 import {compilePursuit,pursuitContract,pursuitRequest} from './pursuit'
 import {puzzleContract,puzzleRequest,puzzleResponse} from './puzzleBoard'
 import {raceContract,raceRequest,raceResponse} from './raceBoard'
+import {storyContract,storyRequest,storyResponse} from './storyBoard'
 import {actionContract,actionRequest,actionResponse} from './waveAction'
 
 type Data=Record<string,unknown>
@@ -18,4 +19,5 @@ export const boards:Record<Assembly,Board>={
   raceTrack:{contract:raceContract,request:raceRequest,response:raceResponse},
   platformWorld:{contract:platformContract,request:platformRequest,response:platformResponse},
   aimShot:{contract:aimContract,request:aimRequest,response:aimResponse},
+  storyWorld:{contract:storyContract,request:storyRequest,response:storyResponse},
 }

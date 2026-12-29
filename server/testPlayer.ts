@@ -2,7 +2,7 @@ import {controlGuide} from '../src/creative/free/controlGuide'
 import {createFree,packFree,type FreeSnapshot} from '../src/creative/free/game'
 import {usesTyping} from '../src/creative/free/typing'
 import type {CreativeProject} from '../src/creative/types'
-import {calls,crashed,losesCarelessly,numbers,playFree,winsAlone,wonAlone,type FreePlay} from './freePlayer'
+import {calls,crashed,keepTape,losesCarelessly,numbers,playFree,winsAlone,wonAlone,type FreePlay} from './freePlayer'
 import {structuredBody} from './openai'
 import {PreviewError} from './providerErrors'
 
@@ -146,7 +146,7 @@ export async function playToTheEnd(game:CreativeProject,ask?:Ask,{tries=2,quickW
         const {status,tick,score}=replay(game,run.inputs)
         report.runs++;report.ticks+=tick
         if(status!==run.status||tick!==run.tick)continue
-        if(status==='won'&&!report.won&&run.inputs.some(bits=>bits&255))report.won={tick,score}
+        if(status==='won'&&!report.won&&run.inputs.some(bits=>bits&255)){report.won={tick,score};keepTape(report,run.inputs)}
         if(status==='lost')report.lost??={tick}
       }
     }

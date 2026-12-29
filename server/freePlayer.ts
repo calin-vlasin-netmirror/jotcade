@@ -34,6 +34,10 @@ export type FreePlay={
   /** Played by the test player of the tested base that the game was made with. */
   base?:true
 }
+// The presses of the winning run. They stay in this process: a report travels, a recording does not.
+const tapes=new WeakMap<FreePlay,number[]>()
+export const winningTape=(report:FreePlay)=>report.won&&!report.flaw&&!report.issue?tapes.get(report):undefined
+export const keepTape=(report:FreePlay,tape:number[])=>{tapes.set(report,tape)}
 const seconds=(tick:number)=>(tick/HZ).toFixed(tick<300?1:0)+' s'
 /** One line for the creator, with only what was seen. */
 export function freePlayCheck({won,lost,endless,best,safe,flaw}:FreePlay){
@@ -136,10 +140,11 @@ export function playFree(game:CreativeProject,budget=24_000):FreePlay{
     if(report.ticks+report.runs*40>budget||work>60_000_000)throw spent
   }
   // Tap and pulse release the control between presses, like a finger does.
-  function run(sim:Sim,{bits,pulse,ticks,x,y}:Move){
+  function run(sim:Sim,{bits,pulse,ticks,x,y}:Move,tape?:number[]){
     for(let n=0;n<ticks&&sim.state.status==='running';n++){
-      const held=pulse&&n%6>2?bits&~(press|128):bits
-      spend(sim.step(packFree(held,x,y)),1)
+      const input=packFree(pulse&&n%6>2?bits&~(press|128):bits,x,y)
+      tape?.push(input)
+      spend(sim.step(input),1)
     }
   }
   const start=(snapshot?:FreeSnapshot)=>{
@@ -157,10 +162,11 @@ export function playFree(game:CreativeProject,budget=24_000):FreePlay{
     if(status==='lost'&&tick<18_000)report.lost??={tick}
     if(status==='won'&&!report.won&&path.some(m=>m.bits)){
       // Confirm from the start, in one run, exactly as a person would play it.
-      const again=start()
-      for(const move of path)run(again,move)
+      const again=start(),tape:number[]=[]
+      for(const move of path)run(again,move,tape)
       if(again.state.status==='won'&&again.state.tick===tick){
         report.won={tick,score:again.state.score}
+        keepTape(report,tape)
         if(path.length===1&&tick<45)report.flaw=(controls[path[0].bits]??'One press')+' alone wins the game after '+seconds(tick)+
           '. The victory needs the steps, dangers and distances that the request describes.'
       }

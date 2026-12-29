@@ -23,6 +23,16 @@ export function rememberReview(error:PreviewError,topic:string,items:string[]){
 export function repairDiagnostic(error:unknown){
   return error instanceof Error?diagnostics.get(error):undefined
 }
+const ownTag='[own] '
+/** Studio wrote this sentence about the open file of a tested base. It names only what is in that file, so the next attempt may read it. */
+export function rememberOwn(error:PreviewError){
+  diagnostics.set(error,(ownTag+error.message.replace(/[\u0000-\u001f\u007f<>]/g,' ').replace(/\s+/g,' ').trim()).slice(0,480))
+  return error
+}
+export const ownFailure=(error:unknown)=>{
+  const text=repairDiagnostic(error)
+  return text?.startsWith(ownTag)?text.slice(ownTag.length):undefined
+}
 export function rememberFailure(error:PreviewError,source:PreviewError,format:unknown){
   diagnostics.set(error,repairDiagnostic(source)??(source.issue==='no_change'?
     '[unchanged] The proposed edit only repeated the existing program. Change the required playable behavior.':

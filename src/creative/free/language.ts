@@ -567,7 +567,7 @@ export function compile(phase:Phase|'module',source:string,env:Scope,shared:Shar
   const run=stmt(ast)
   for(const [name,helper] of functions[0])helper.run=routine(shared.get(name)!)
   if(phase==='update'&&(!hasInput||!hasGoal))fail('Update needs player input and a score, win or loss condition, or emitEvent("sandbox",s.progress) for open-ended play')
-  if(slots>512)fail('Too many variables')
+  if(slots>1024)fail('Too many variables')
   const budget=phase==='init'?100000:phase==='draw'?65000:40000
   return ()=>{
     vars.fill(undefined)

@@ -37,6 +37,11 @@ export function aimingFits(t:string,rich=false){
   return /\b(?:angry birds|sling|slingshots?|prasti\w*|catapult\w*|trebuchet\w*|cannons?|tun(?:ul|uri|urile)?|archer\w*|arcas\w*|arc|arcul|arcuri\w*|crossbow\w*|arbalet\w*|bow|arrows?|sage(?:ata|ti|tile|tilor)|darts?|golf|mini.?golf|putt(?:s|ing)?|basket(?:ball)?|baschet\w*|hoops?|free throws?|bowling|popic\w*|billiards?|biliard\w*|snooker|pool|curling|shuffleboard|skee.?ball|(?:shooting|target) (?:gallery|range|practice)|targets|target (?:practice|board)|(?:at|hit|hits|hitting) (?:a|the) target|tint(?:a|e|ele|esc|esti|este|it|ire)|aim(?:s|ing)?|throw\w*|arunc\w*|toss\w*|trajector\w*|traiector\w*|knock(?:ing)? (?:down|over)|topple|daram\w*|tiro con arco|fleches?|bogenschie\w*|kegeln|canastas?)\b/.test(t)&&
     !(rich?elsewhere:/\b(?:first.person|persoana (?:intai|1)|fps|moba|dota|league of legends|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|platform\w*|waves?|val(?:uri|urile)|horde?\w*|swarm\w*|zombi\w*|tower.defen[cs]e|sudoku|quiz|trivia|chess|sah|cards? game|joc de carti|deck|turn.based|pe ture|tycoon|visual novel|dialog\w*|dungeon\w*|rogue\w*|football|fotbal|soccer|tennis|tenis|hockey|hochei|volley\w*|volei|baseball|racing|race|open.world|minecraft|voxel\w*|sandbox|craft\w*|inventar\w*|inventory|farm\w*|ferma)\b/).test(t)
 }
+/** Offer the adventure base when the words suggest people to talk to, quests or clues, and nothing asks for another kind. */
+export function storyFits(t:string,rich=false){
+  return /\b(?:adventur\w*|aventur\w*|abenteuer\w*|quests?|side.?quests?|misiun\w*|mission(?:s|es)?|rpg|j?rpgs?|role.?play\w*|detecti?v\w*|myster\w*|mister\w*|clues?|indici\w*|suspects?|suspect\w*|investig\w*|interog\w*|interrogat\w*|thief|hot(?:ul|ului|ii|i)|criminal\w*|dialog\w*|conversa\w*|npcs?|talk(?:s|ing)? (?:to|with)|speak(?:s|ing)? (?:to|with)|vorb(?:esc|este|esti|im|este)|discut\w*|villagers?|sateni\w*|explor\w*|inventar\w*|inventory|backpack|rucsac\w*|craft\w*|zelda|pokemon|point.and.click|(?:interactive|short|little|sad|funny|love) story|story (?:game|about|of|with|where|in)|story.?driven|narrativ\w*|povest(?:e|ea|i|ile|ii|ioara)|histoire|geschichte|historia|legend(?:a|ary)? of|lost (?:temple|city|island|village|treasure)|treasure hunt|vanato(?:a|r)\w* de comori|comoar\w*|rescue (?:the|my|a) (?:princess|friend|brother|sister|king|dragon)|help(?:s|ing)? (?:the|a|his|her|their)? ?(?:people|villagers|neighbou?rs|townsfolk)|ajut\w* (?:oamen|saten|vecin|locuitor)\w*)\b/.test(t)&&
+    !(rich?elsewhere:/\b(?:first.person|persoana (?:intai|1)|fps|moba|dota|league of legends|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|platform\w*|side.?scroll\w*|metroidvania|rogue\w*|visual novel|sudoku|quiz|trivia|chess|sah|cards? game|joc de carti|deck|turn.based|pe ture|tower.defen[cs]e|tycoon|simulator|farm\w*|ferma|racing|race|karts?|football|fotbal|soccer|minecraft|voxel\w*|sandbox|waves?|horde?\w*|swarm\w*|endless|runner|match.?3|physics|fizica|flying|zbor\w*)\b/).test(t)
+}
 
 const choices:{name:TestedBase;fits:(t:string,rich?:boolean)=>boolean}[]=[
   {name:'waveAction',fits:actionFits},
@@ -45,6 +50,7 @@ const choices:{name:TestedBase;fits:(t:string,rich?:boolean)=>boolean}[]=[
   {name:'raceTrack',fits:racingFits},
   {name:'platformWorld',fits:jumpingFits},
   {name:'aimShot',fits:aimingFits},
+  {name:'storyWorld',fits:storyFits},
 ]
 /** The bases that the words of a request could mean. */
 export const basesFor=(t:string,format?:'2d'|'3d',rich=false)=>

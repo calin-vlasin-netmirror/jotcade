@@ -1908,9 +1908,9 @@ test.each(['keys','art','mapping'])('rechecks scoped edits at the commit boundar
 // The service returns the game of a failed attempt when it ran without a measured problem.
 const unsure:Candidate={...candidate('#88aaff'),playtest:{status:'partial',runs:3,ticks:400,checks:[],repaired:false,won:false}}
 const undecided={error:'Step 2. No check confirmed the finish.',diagnosis:'unverified',draft:unsure}
-async function secondStep(mode='autonomous'){
+async function secondStep(mode='autonomous',more={}){
   const f=fixture()
-  const {id}=await f.job('start',{...start,mode})
+  const {id}=await f.job('start',{...start,mode,...more})
   await f.advance({design:twoSteps})
   if(mode==='professional')await f.job('run',{id,seq:(await f.job('status',{id})).seq})
   await f.advance({candidate:original})
@@ -1942,6 +1942,48 @@ test('a step that no check confirms is saved as an unverified draft that the cre
   await call('game',publish)
   // Only confirmed steps count in the history.
   expect((await call<{quality:{checkpoints:number}}>('history')).quality.checkpoints).toBe(1)
+})
+
+test('a large game goes on from a step that runs but cannot be measured, after a look in the browser',async()=>{
+  const {id,job,call,advance}=await secondStep('autonomous',{size:'complex'})
+  await advance(undecided)
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'review',index:1,version:2,playableVersion:2,unproven:{version:2,base:1}})
+  expect((await advance(passed,undefined,'free')).task).toMatchObject({kind:'review',browserOnly:true,index:1,base:unsure.config})
+  const done=await job('status',{id})
+  expect(done).toMatchObject({status:'complete',index:2,version:2,verifiedVersion:1,milestones:[{version:1},{version:2,unverified:true,issues:[undecided.error]}]})
+  for(const field of ['unproven','error','diagnosis','playableVersion'])expect(done).not.toHaveProperty(field)
+  await call('game',{id:done.projectId,method:'POST',path:'/publish',data:{version:2,visibility:'unlisted'}})
+})
+test('a large game still stops when the browser does not confirm the draft or when a check contradicts it',async()=>{
+  const blank=await secondStep('autonomous',{size:'complex'})
+  await blank.advance(undecided)
+  await blank.advance({visual:{...passed.visual,status:'unverified',reason:'capture',summary:'Nothing was drawn.'}})
+  expect(await blank.job('status',{id:blank.id})).toMatchObject({status:'stopped',version:2,unproven:{version:2,base:1,reason:undecided.error}})
+  const wrong=await secondStep('autonomous',{size:'complex'})
+  await wrong.advance({...undecided,diagnosis:'gameplay'})
+  expect(await wrong.job('status',{id:wrong.id})).toMatchObject({status:'stopped',unproven:{version:2}})
+})
+
+test('a large game is finished without a later part that fails for good, and says so',async()=>{
+  const broken={error:'Step 2. The systems that only this game has did not work yet. The code for step has an error.',rebuild:true,diagnosis:'implementation'}
+  const {id,job,advance}=await secondStep('autonomous',{size:'complex'})
+  await advance({...broken,diagnostic:'[own] The code for step has an error.'})
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'build',index:1,recovery:{attempt:1}})
+  // The same fault again: no other automatic try, and no stop with an open question.
+  await advance({...broken,diagnostic:'[own] The code for step has an error.'})
+  const done=await job('status',{id})
+  expect(done).toMatchObject({status:'complete',index:2,version:1,verifiedVersion:1,
+    milestones:[{version:1},{version:1,left:true,unverified:true,summary:broken.error}]})
+  for(const field of ['unproven','error','recovery','playableVersion'])expect(done).not.toHaveProperty(field)
+})
+test('a smaller game still stops at a part that fails, and a paused large game too',async()=>{
+  const broken={error:'Step 2. The new rules did not pass validation.',rebuild:true,diagnosis:'implementation'}
+  const small=await secondStep()
+  await small.advance(broken);await small.advance(broken)
+  expect(await small.job('status',{id:small.id})).toMatchObject({status:'stopped',index:1,version:1})
+  const outage=await secondStep('autonomous',{size:'complex'})
+  await outage.advance({error:'The AI service could not finish this step.',diagnosis:'service'})
+  expect(await outage.job('status',{id:outage.id})).toMatchObject({status:'stopped',index:1,version:1})
 })
 
 test('going back restores the files and the verified state from before the step, then a retry starts there',async()=>{

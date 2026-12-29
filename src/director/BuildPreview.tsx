@@ -52,7 +52,7 @@ export function BuildPreviewStatus({job,game,editor,open,load}:{
 }){
   const verified=game.version===(job?.verifiedVersion??game.verifiedVersion)
   const choice=job?.unproven?.version===game.version?'Not confirmed · Your decision':
-    job?.milestones.some(step=>step.unverified&&step.version===game.version)?'Kept unverified':undefined
+    job?.milestones.some(step=>step.unverified&&!step.left&&step.version===game.version)?'Kept unverified':undefined
   const newer=previewTarget(job)
   const waiting=newer&&newer.version>game.version
   const paused=job?.status==='stopped'||job?.status==='ready'

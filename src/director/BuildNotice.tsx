@@ -29,8 +29,10 @@ export function noModelCharge(job:BuildRecord){
 /** The creator kept the current version although no check confirmed its last step. */
 export function keptDraft(job:BuildRecord){
   const last=job.milestones.at(-1)
-  return !!last?.unverified&&last.version===job.version
+  return !!last?.unverified&&!last.left&&last.version===job.version
 }
+/** Parts of a large game that did not work out. The game was finished without them. */
+export const leftOut=(job:BuildRecord)=>job.status==='complete'?job.milestones.filter(step=>step.left).map(step=>step.title):[]
 export const confirmedSteps=(job:BuildRecord)=>job.index-job.milestones.filter(step=>step.unverified).length
 
 /** Keep a request in the current chat while the server prepares its first save.
@@ -42,7 +44,7 @@ export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:(
   const preview=playableDraft(job)
   const stopped=job.status==='stopped'
   const reported=job.directionFix
-  const choice=stopped&&!!job.unproven,kept=keptDraft(job)
+  const choice=stopped&&!!job.unproven,kept=keptDraft(job),left=leftOut(job)
   const action=ready?'Tested v'+job.version:
     choice?'Unverified draft v'+job.version:
     preview?'Private preview v'+preview.version:
@@ -52,6 +54,7 @@ export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:(
     preview&&kept?(job.status==='complete'?'You kept this version. No check confirmed its last step.':
       job.status==='running'?'Play now while Studio works on the next step.':'You kept this step. Open details to continue.'):
     stopped&&job.restored===job.version?'Your earlier version is back. Open details to try the step again.':
+    ready&&left.length?'Your private game is ready to play. Left out: '+left.join(', ')+'. Ask for it here to try again.'+(job.coinCap===undefined?'':' It used no coins.'):
     ready?(direction?'Left and right now follow the on-screen direction.':'Your private game is ready to play.'):
     preview?(stopped?'You can play this version. Some checks are still open.':
       'Play now while checks continue in the background.'):

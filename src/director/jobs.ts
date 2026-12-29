@@ -21,6 +21,8 @@ export type Milestone = {
   browser?:BrowserEvidence;balance?:import('./balance').BalanceReport
   /** No check confirmed this step. The creator tried the draft and kept it. */
   unverified?:boolean
+  /** This part of a large game did not work out. The game was finished without it, and it used no coins. */
+  left?:boolean
   title:string; version:number; repaired:boolean; frames:number; summary:string
   ticks:number; runs:number; won:boolean; elapsedMs:number; issues:string[];issueCount?:number;rebuilds?:number
   intermediateVersion?:number

@@ -181,6 +181,33 @@ function leaveUnproven(db:SqlStorage,job:Job,reason:string){
   if(job.projectId&&job.draft&&job.playableVersion===job.version)
     job.unproven={version:job.version,base:job.stepBase??0,step:job.index,reason:reason.slice(0,400)}
 }
+/** The step runs, nothing contradicts it, and only a measurement is missing. In a large
+ * game the interesting part is often minutes away, out of reach of a short replay. Its
+ * build does not wait for an answer then: the browser looks at the draft, and it goes on. The version stays marked as unverified, and its step costs nothing. */
+function carryOn(job:Job){
+  if(!job.rich||job.mode!=='autonomous'||job.engine||job.editing||job.pauseRequested||job.unknown||!job.unproven||!job.draft||
+    job.draft.autoplay?.verdict==='defect'||job.draft.playtest.checks.some(c=>c.evidence.startsWith('The automatic player found a problem')))return false
+  job.draft={...job.draft,provisional:undefined,needsChallengeRepair:undefined}
+  job.browserOnly=true;job.phase='review'
+  job.review='The game runs. One check could not be measured, so the browser takes a last look.'
+  clearRecovery(job)
+  delete job.pendingMechanics;delete job.retryFeedback;delete job.runtimeRepair;delete job.resampled;delete job.fault
+  return true
+}
+/** A large game keeps what works. When a later part fails for good, the game is finished
+ * with the last version that passed, and it says which parts are missing. They cost nothing. */
+function finishWithout(job:Job,reason:string,now:number){
+  const steps=job.design?.steps
+  if(!job.rich||job.mode!=='autonomous'||job.editing||job.pauseRequested||job.unknown||job.unproven||!steps||
+    !job.index||job.index>=steps.length||!job.version||job.playableVersion===job.version)return false
+  for(const {title} of steps.slice(job.index))job.milestones.push({title,version:job.version,left:true,unverified:true,repaired:false,frames:0,
+    summary:reason.slice(0,300),ticks:0,runs:0,won:false,elapsedMs:now-(job.stepStarted??now),issues:[],issueCount:0})
+  recordCheck(job,'implementation',reason)
+  finishStep(job)
+  job.index=steps.length;job.status='complete'
+  delete job.pendingMechanics;delete job.browserOnly;delete job.fault;delete job.review
+  return true
+}
 function finishStep(job:Job){
   job.index++
   delete job.editSourceVersion;delete job.playableVersion;delete job.stepPaid;delete job.stepBase
@@ -492,6 +519,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     const reason='This game reached its AI cost limit. Your saved versions are safe. Retry only if this step is worth more work.'
     saveDraft(db,owner,job,job.spare,base)
     leaveUnproven(db,job,reason)
+    if(carryOn(job)||finishWithout(job,reason,now)){save(db,owner,job,now);return}
     return stop(db,owner,job,now,reason,'budget')
   }
   const before=job.directionFix?.baseVersion??job.editSourceVersion
@@ -514,6 +542,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     if(expensive){
       saveDraft(db,owner,job,job.spare,base)
       leaveUnproven(db,job,expensive)
+      if(carryOn(job)||finishWithout(job,expensive,now)){save(db,owner,job,now);return}
       return stop(db,owner,job,now,expensive,'budget')
     }
   }
@@ -689,7 +718,14 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
   const reject=(reason:string,diagnosis?:BuildDiagnosis)=>{
     const own=job.fragment?undefined:output.draft??(diagnosis==='unverified'?output.candidate:undefined)
     saveDraft(db,owner,job,own??job.spare,current)
-    leaveUnproven(db,job,diagnosis===output.diagnosis&&output.checkDetail||reason)
+    // A draft that already went on without its measurement waits for the creator now.
+    const tried=!!job.unproven
+    leaveUnproven(db,job,job.unproven?.reason??(diagnosis===output.diagnosis&&output.checkDetail||reason))
+    if(!tried&&(diagnosis==='unverified'||diagnosis==='evaluator')&&carryOn(job)){
+      recordCheck(job,'unverified',reason)
+      return save(db,owner,job,now)
+    }
+    if(diagnosis&&diagnosis!=='service'&&finishWithout(job,reason,now))return save(db,owner,job,now)
     return giveBack(reason,diagnosis)
   }
   if(output.error){
@@ -940,6 +976,12 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       recordCheck(job,runtime?'gameplay':'presentation',visual.summary)
       delete job.browserOnly
       job.phase='repair'
+    }else if(visual.status==='passed'&&job.unproven){
+      const summary=job.unproven.reason
+      keepDraft(db,job,now)
+      job.milestones.at(-1)!.frames=visual.frames
+      job.review=summary
+      if(job.index<design.steps.length)job.status='running'
     }else if(visual.status==='passed'){
       const {playtest,memory}=draft
       const checking=(verificationStep(job)||draft.replayedBase)&&job.version

@@ -58,6 +58,10 @@ export function workingDesign(job:State) {
   return {...design,steps:[...steps.slice(0,index),fragment,...steps.slice(index)].slice(0,MAX_BUILD_STEPS)}
 }
 
+/** The second step of a large game on a tested base: one file with the systems that only this game has. */
+export const ownSystemsStep=({design,index,rich}:Pick<BuildRecord,'design'|'index'|'rich'>)=>
+  !!rich&&index===1&&!!design?.assembly&&design.assembly!=='lanePursuit'&&design.steps.length===2
+
 const labels={
   targeted:'Fixing the failed check',
   split:'Testing a smaller change',
@@ -116,7 +120,9 @@ export function scheduleRecovery(job:State,reason:string,diagnostic?:string,outp
   // neither a more precise diagnosis nor an independent test is available.
   // When every measured test passed and only the reviewer objects, a second
   // rewrite mostly trades one objection for another. The draft is playable.
-  const limit=job.recovery?.limit??(fragment?(outputLimit?2:3):diagnostic&&!(job.playableVersion&&reviewOpinion(diagnostic))?2:1)
+  // The systems of a base game get one more try, with a single small system.
+  const own=ownSystemsStep(job)
+  const limit=job.recovery?.limit??(own?1:fragment?(outputLimit?2:3):diagnostic&&!(job.playableVersion&&reviewOpinion(diagnostic))?2:1)
   if(attempt>limit||attempt>3)return false
   const failures=job.failures??[]
   const key=noChange?'no-playable-change':outputLimit?'output-limit':failureKey(diagnostic||reason)
@@ -141,7 +147,7 @@ export function scheduleRecovery(job:State,reason:string,diagnostic?:string,outp
   job.recovery={attempt,limit,reason}
   if(strategy==='split')job.fragment=fragment
   else delete job.fragment
-  job.progress={strategy,label:labels[strategy],part:1,parts:strategy==='split'?2:1}
+  job.progress={strategy,label:own?'Adding one smaller system':labels[strategy],part:1,parts:strategy==='split'?2:1}
   // Rebuild from the last saved revision. A rejected response is not a new base.
   job.phase='build'
   delete job.draft

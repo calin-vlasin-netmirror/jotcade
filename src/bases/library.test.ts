@@ -9,15 +9,18 @@ import {buildAim} from './aim'
 import {buildBuild} from './build'
 import {buildPlatform} from './platform'
 import {buildRace} from './race'
+import {buildStory} from './story'
 import {mendAction} from '../../server/director/waveAction'
 import {mendAim} from '../../server/director/aimBoard'
 import {mendBuild} from '../../server/director/buildBoard'
 import {mendPlatform} from '../../server/director/platformBoard'
 import {mendRace} from '../../server/director/raceBoard'
+import {mendStory} from '../../server/director/storyBoard'
 import {aimSamples} from '../../server/director/aimSamples'
 import {buildSamples} from '../../server/director/buildSamples'
 import {platformSamples} from '../../server/director/platformSamples'
 import {raceSamples} from '../../server/director/raceSamples'
+import {storySamples} from '../../server/director/storySamples'
 import {waveSamples} from '../../server/director/waveSamples'
 
 type Raw=Record<string,unknown>
@@ -34,6 +37,8 @@ const bases={
     return buildAim(mendAim({...a,hero:person(a.hero,'barbarian'),world:{...a.world as Raw,decor:['windmill','spruce','boulder']}},title,view))},
   build:(view:'2d'|'3d')=>{const {title,answer}=buildSamples[0],a=answer as Raw
     return buildBuild(mendBuild({...a,buildings:cast(a.buildings,'catapult','well','market'),foes:cast(a.foes,'skeleton'),map:{...a.map as Raw,decor:['spruce','boulder']}},title,view))},
+  story:(view:'2d'|'3d')=>{const {title,answer}=storySamples[1],a=answer as Raw
+    return buildStory(mendStory({...a,hero:person(a.hero,'ranger'),people:cast(a.people,'mage','barbarian'),places:(a.places as Raw[]).map(place=>({...place,decor:['house','spruce','rocks']}))},title,view))},
 }
 test('every library name has a drawing for a flat game',()=>{
   for(const kind of libraryKinds)expect([...figureNames,...spriteKinds]).toContain(flatName(kind))

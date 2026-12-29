@@ -8,7 +8,7 @@ import {sameInputs} from '../creativeTestRepair'
 import {markSimulationSignal,simulationSignal} from '../creativeSignals'
 import {structuredBody} from '../openai'
 import type {CreatorScope,MechanicExperiment} from './acceptance'
-import {verifyMechanics} from './mechanicProof'
+import {provenOnTheWay,verifyMechanics} from './mechanicProof'
 
 // The caller owns the build's remaining calls, time, bytes and token receipt.
 export type MechanicReview=(body:string)=>Promise<Record<string,unknown>|undefined>
@@ -79,7 +79,7 @@ function replacements(answer:Record<string,unknown>|undefined,ids:number[]){
  * the game and all original contracts stay outside the reviewer's output.
  * Retain evidence from a single complete replay, counting all simulation. */
 export async function adjudicateMechanics(game:CreativeProject,report:PlaytestReport,scope:CreatorScope,
-  experiments:MechanicExperiment[],review?:MechanicReview,endings?:()=>Promise<string|undefined>){
+  experiments:MechanicExperiment[],review?:MechanicReview,endings?:()=>Promise<string|undefined>,journey?:()=>Promise<number[]|undefined>){
   const mechanics=scope.mechanics??[],budget={ticks:0,work:0}
   // A plain victory or defeat can lie far beyond a short recipe. The player
   // that watches the screen may show it instead. Its rule has no other terms.
@@ -123,6 +123,14 @@ export async function adjudicateMechanics(game:CreativeProject,report:PlaytestRe
       for(const id of long)proven.set(id,evidence)
       replay=run(replay.rows)
     }
+  }
+  if(replay.disputed&&simulationSignal(replay.failures)==='unverified'&&journey){
+    const tape=await journey()
+    for(const id of tape?replay.failedIds:[]){
+      const evidence=provenOnTheWay(game,mechanics[id-1],tape!,report)
+      if(evidence)proven.set(id,evidence)
+    }
+    if(replay.failedIds.some(id=>proven.has(id)))replay=run(replay.rows)
   }
   if(replay.disputed&&review){
     const {rows,failedIds,comparisonOnly,failures,measured}=replay

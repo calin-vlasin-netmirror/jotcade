@@ -6,10 +6,12 @@ import {boards} from './boards'
 import {kitFor,playBase,playChanged,systemsResponse} from './ownSystems'
 import {platformSamples} from './platformSamples'
 import {raceSamples} from './raceSamples'
-import {aimingFits,basesFor,jumpingFits,racingFits} from '../../src/director/baseWords'
+import {storySamples} from './storySamples'
+import {aimingFits,basesFor,jumpingFits,racingFits,storyFits} from '../../src/director/baseWords'
 import {readAim} from '../../src/bases/aim'
 import {readPlatform} from '../../src/bases/platform'
 import {readRace} from '../../src/bases/race'
+import {readStory} from '../../src/bases/story'
 import {applyDials,readDials} from '../../src/creative/free/tuning'
 import type {CreativeProject} from '../../src/creative/types'
 import {isGameDesign,testedBases,type GameDesign} from '../../src/director/types'
@@ -35,6 +37,13 @@ test.each([
   ['Bowling cu dovleci',true],['Biliard într-un conac',true],['Curling cu pinguini',true],['Throw darts at balloons',true],['Praștie care dărâmă castele',true],['Catapult against a fortress',true],['Popice cu dinozauri',true],
   ['Tennis with robots',false],['Un joc de fotbal cu șuturi la țintă',false],['Aim and shoot waves of zombies',false],['First person archery',false],['Darts for two players',false],['Un joc cu pisici care prind pește',false],['Ghicește cuvântul',false],
 ] as const)('aiming · %s: %s',(text,fits)=>{expect(aimingFits(plain(text))).toBe(fits)})
+test.each([
+  ['A 2D detective game in a night train: search cabins, collect clues, question passengers and name the thief.',true],['Un RPG mic pe o insulă, în 3D: vorbesc cu trei personaje, primesc misiuni, adun resurse, fac unelte și înving un golem în peșteră.',true],
+  ['An adventure about a lost puppy',true],['O aventură cu un dragon care și-a pierdut focul',true],['Un joc cu povești în care ajut oamenii din sat',true],['A mystery in a haunted house',true],['Vânătoare de comori pe o insulă',true],
+  ['Help the villagers and find the lost city',true],['Ein Abenteuer im Wald',true],['Une aventure sous la mer',true],['Una aventura en el desierto',true],['Explorez o stație spațială părăsită',true],
+  ['Visual novel despre liceu',false],['A co-op adventure',false],['Platform adventure with a fox',false],['Turn-based RPG with cards',false],['Farming RPG with seasons',false],['Tower defense',false],['Un joc cu pisici care prind pește',false],
+  ['Quiz about history',false],['A racing game',false],
+] as const)('adventure · %s: %s',(text,fits)=>{expect(storyFits(plain(text))).toBe(fits)})
 test('a flat base is never offered for 3D, and every base has a guide that names it',()=>{
   expect(basesFor('sudoku with numbers','2d')).toEqual(['puzzleBoard'])
   expect(basesFor('sudoku with numbers','3d')).toEqual([])
@@ -46,7 +55,7 @@ test('a flat base is never offered for 3D, and every base has a guide that names
   }
   expect(basesGuide([])).toBe('')
   expect(basesGuide([...testedBases])).toContain('Several tested bases are offered')
-  expect(new TextEncoder().encode(basesGuide([...testedBases])).length).toBeLessThan(10_500)
+  expect(new TextEncoder().encode(basesGuide([...testedBases])).length).toBeLessThan(13_000)
 })
 
 const roles=['director','design','gameplay','qa'].map(role=>({role,brief:'Build and test the game'}))
@@ -70,9 +79,11 @@ const cases=[
     moments:['init','step','jump','prize','kill','hit','check','draw'],code:{init:['t.luck=0;'],prize:['t.luck++;','if(t.luck%5===0)note("Noroc!");'],step:['t.fill=t.luck%5/5;'],draw:['ring(s.p.x,s.p.y-0.6,1+t.fill,s.look.good);']}},
   {assembly:'aimShot',prompt:'Un joc gen Angry Birds cu gremlini.',wire:'jotcade_aim_board_v1',sample:aimSamples[0],read:readAim,
     moments:['init','step','shot','score','miss','level','draw'],code:{init:['t.heat=0;'],shot:['t.heat++;','if(t.heat%4===0){moreShots(1);note("Bonus!");}'],step:['t.fill=t.heat%4/4;'],draw:['ring(s.ball.x,s.ball.y,0.6+t.fill*0.4,s.look.good);']}},
+  {assembly:'storyWorld',prompt:'Un RPG mic pe o insulă, în 3D: vorbesc cu oamenii și primesc misiuni.',wire:'jotcade_story_board_v1',sample:storySamples[1],read:readStory,
+    moments:['init','step','talk','item','kill','hit','quest','place','make','draw'],code:{init:['t.trust=0;'],talk:['t.trust++;','if(t.trust%4===0)note("Trust!");'],step:['t.fill=t.trust%4/4;'],draw:['ring(s.p.x,s.p.y,0.8+t.fill*0.4,s.look.good);']}},
 ] as const
 describe.each(cases)('$assembly',({assembly,prompt,wire,sample,read,moments,code})=>{
-  const format=/3d/.test(String((sample.answer as Record<string,unknown>).view??(sample.answer as Record<string,unknown>).camera))?'3d' as const:'2d' as const
+  const format=/3d/.test(String((sample as {view?:string}).view??(sample.answer as Record<string,unknown>).view??(sample.answer as Record<string,unknown>).camera))?'3d' as const:'2d' as const
   const plan={...design,assembly,format,title:sample.title}
   const made=async()=>{
     const {send,record,bodies}=mock(plan,sample.answer),ready=await designGame({prompt,autoRoute:true},'test',send,record)

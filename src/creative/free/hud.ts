@@ -1,7 +1,7 @@
 import {height,width,type DrawCommand} from './api'
 import {settleReadouts,type HUDLabel,type Readout} from './hudRows'
 
-type Region={left:number;right:number;center:number;half:number;text?:string}
+type Region={left:number;right:number;center:number;half:number;text?:string;order?:number}
 type Piece=Region&{label:HUDLabel}
 export const gameFont=(size:number)=>'700 '+size+'px "DM Sans Variable", "Outfit", system-ui, sans-serif'
 
@@ -11,17 +11,23 @@ export const gameFont=(size:number)=>'700 '+size+'px "DM Sans Variable", "Outfit
  * Only consider small HUD groups. Large label grids keep their authored layout.
  */
 export function layoutHUD(ctx:CanvasRenderingContext2D,commands:DrawCommand[],displayWidth:number){
-  const boxes:Region[]=[]
+  const boxes:Region[]=[],cards:Region[]=[]
+  let order=0
   const labels=new Map<DrawCommand,HUDLabel>()
   const readouts:Readout[]=[]
   const rows=new Map<number,Piece[]>()
   const minimum=displayWidth>0?Math.round(10*width/displayWidth):0
   for(const item of commands){
     const {op,args}=item
-    if(op==='rect'&&boxes.length<40){
+    if(op==='rect'){
       const [x,y,w,h]=args as number[]
-      if(w>=30&&h>=14&&h<=110&&(y<96||y+h>height-96))
-        boxes.push({left:x,right:x+w,center:y+h/2,half:h/2})
+      order++
+      if(h>110&&w>=300&&w<width*.98&&cards.length<8)cards.push({left:x,right:x+w,center:y+h/2,half:h/2,order})
+      if(w>=30&&h>=14&&h<=110&&(y<96||y+h>height-96)){
+        // Readouts are drawn last. A floor of tiles below them must not use up the room.
+        if(boxes.length===40)boxes.shift()
+        boxes.push({left:x,right:x+w,center:y+h/2,half:h/2,order})
+      }
     }
   }
   const panelCount=boxes.length
@@ -45,6 +51,8 @@ export function layoutHUD(ctx:CanvasRenderingContext2D,commands:DrawCommand[],di
     }
     if(labels.size>=32){labels.clear();return labels}
     const panel=boxes.findLast(box=>!box.text&&x>=box.left&&x<=box.right&&Math.abs(y-box.center)<=box.half&&box.half*2>=f*.8)
+    // A dialog hides the tiles below it. Its lines stay where the author put them.
+    if(panel&&cards.some(card=>card.order!>panel.order!&&x>=card.left&&x<=card.right&&Math.abs(y-card.center)<=card.half))continue
     let size=Math.max(f,Math.min(minimum,Math.floor(f*1.48)))
     const room=panel?Math.max(0,Math.min(
       anchor===0?Infinity:(x-panel.left-5)/anchor,

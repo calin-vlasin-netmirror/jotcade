@@ -204,6 +204,28 @@ function experiment(m:Mechanic,probe:MechanicExperiment,play:ReturnType<typeof s
     ', observed '+(a.values[last]??'missing')+' vs '+(b.values[last]??'missing')+' at tick '+last+'.','unverified')
 }
 
+/** A counter such as the floor of a tower can lie minutes away, out of reach of a short recipe.
+ * The recorded victory of the automatic player passes it. Waiting as long must not. */
+export function provenOnTheWay(game:CreativeProject,m:Mechanic,tape:number[],report:PlaytestReport){
+  const {control,effect,field,condition}=m
+  if(control!=='any'||effect==='blocked'||effect==='cycle'||effect==='lost'||tape.length>7200)return
+  const budget={ticks:0,work:0},play=simulator(game,report,budget)
+  try{
+    const run=play(tape,field,condition?.field)
+    if(effect==='won')return run.status==='won'&&condition&&run.ending!==undefined&&compare(run.ending,condition.op,condition.value)?
+      'The automatic player won from the start at tick '+run.tick+' with '+condition.field+' = '+run.ending+'.':undefined
+    const before=run.values[0],first=tape.findIndex(bits=>bits&255)
+    if(before===undefined||first<0||condition)return
+    const moved=(value:number|undefined)=>value!==undefined&&(effect==='increase'?value>before:effect==='decrease'?value<before:value!==before)
+    const tick=run.values.findIndex((value,k)=>k>first&&moved(value))
+    if(tick<0||run.values.slice(0,first+1).some(moved)||play(Array<number>(tick).fill(wait),field).values.some(moved))return
+    return field+' '+before+' → '+run.values[tick]+' at tick '+tick+' of the run in which the automatic player won. Waiting as long did not move it.'
+  }catch(error){
+    if(error instanceof Rejection)return
+    throw error
+  }
+}
+
 /** Every frozen rule needs its own fresh, measured replay on this candidate.
  * Review labels, builder assertions and previous wins never supply evidence. */
 export function verifyMechanics(game:CreativeProject,report:PlaytestReport,mechanics:Mechanic[],experiments:MechanicExperiment[],
