@@ -1,6 +1,7 @@
 import type {CreativeProject} from '../../creative/types'
 import {blend,changeSpec,choice,compact,composition,contrast,folded,hex,marker,readSpec,record,rows,visible,whole,words,quote,type Raw} from '../common'
 import {cast,decorFigures,flatDecor,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,round,runState,tidy} from '../kit'
+import {everyone,teamState} from '../crew'
 import {flatName,sceneryRole} from '../action/figures'
 import {platformCatalog,platformNames} from '../platform/shapes'
 import {flowModule,foesModule,heroModule,questModule,worldModule} from './engine'
@@ -98,7 +99,7 @@ export function conflict(spec:StorySpec):string|undefined{
   if(items.some((_,k)=>loops(k,[])))return 'A thing cannot be made of itself'
 }
 
-function initFile(spec:StorySpec){
+function initFile(spec:StorySpec,crew:number){
   const {places,level,look,people,items,foes,boss,quests,recipes,hero,pal,tune}=spec,flat=spec.view==='2d',w=wordsFor(spec),{toward}=plan(spec),laid=sites(spec)
   const colors=palette(blend(places[0].ground,'#1a2030',.35),look,flat)
   const bodies=cast(spec.figures,[platformCatalog],flat),faces=flat?bodies:cast(spec.figures,[platformCatalog],true),icon=(name:string)=>faces.form(flatName(name))
@@ -123,11 +124,12 @@ function initFile(spec:StorySpec){
       c:contrast(blend(place.border,'#ffffff',.2),place.border)>1.3?blend(place.border,'#ffffff',.2):blend(place.border,'#ffffff',.4),l:blend(place.ground,place.pattern,.45),m:materials[place.floor],rim:rim(k),
       gates,walls,props:site.props.map(([kind,...rest])=>[bodies.form(String(kind)),...rest]),folk:site.folk,things:site.things.map(item=>[...item,0]),wells:site.wells.map(item=>[...item,0,3,0]),dens:site.dens.map(item=>[...item,0,0])}
   })
+  const body=`{x:0,y:0,vx:0,vy:0,ang:1.57,face:1,walk:0,hp:${spec.hearts},max:${spec.hearts},safe:0,guard:0,fast:0,cool:0,swing:0,might:0}`
   const how=w.move.length+Math.max(w.act.length,hero.act.length)+w.bag.length+w.own.length+30
   return `${marker}${JSON.stringify(spec).replace(/[\u2028\u2029]/g,' ')}
 // Balance. Change these numbers freely.
 s.speed=0.135;s.lives=${spec.lives};s.toil=${Math.max(1,Math.round(2*tune.work/100))};s.force=${round(tune.power/100)};
-s.pace=${round({easy:.8,normal:1,hard:1.15}[level]*(1+(tune.foes/100-1)*.4),3)};s.foeHp=${Math.max(1,round({easy:2,normal:3,hard:4}[level]*tune.foes/100,1))};s.bossHp=${Math.max(3,Math.round({easy:9,normal:13,hard:18}[level]*tune.foes/100))};
+s.pace=${round({easy:.8,normal:1,hard:1.15}[level]*(1+(tune.foes/100-1)*.4),3)};s.foeHp=${Math.max(1,round({easy:2,normal:3,hard:4}[level]*tune.foes/100*(crew?.8+crew*.2:1),1))};s.bossHp=${Math.max(3,Math.round({easy:9,normal:13,hard:18}[level]*tune.foes/100*(crew?.5+crew*.5:1)))};
 // Words and colours.
 s.title=${quote(spec.title)};
 s.goalLine=${compact(folded(spec.objective))};
@@ -163,16 +165,21 @@ ${siteRows.map(item=>compact(item)).join(',\n')}
 s.way=${compact(places.map((_,from)=>places.map((_,to)=>toward(from,to))))};
 // The run.
 ${runState}
-s.p={x:0,y:0,vx:0,vy:0,ang:1.57,face:1,walk:0,hp:${spec.hearts},max:${spec.hearts},safe:0,guard:0,fast:0,cool:0,swing:0,might:0};
+s.p=${body};
 s.pal=${pal?'{x:0,y:0,face:1}':'null'};s.goal={on:0,make:-1,want:-1,place:0,x:0,y:0,ax:0,ay:0,text:''};
 s.q=${compact(quests.map(()=>0))};s.qn=${compact(quests.map(()=>0))};s.bag=${compact(items.map(()=>0))};s.know=${compact(items.map(()=>0))};s.read=${compact(items.map(()=>0))};s.met=${compact(people.map(()=>0))};
 ${flat?'':'s.yaw=0;'}s.done=0;s.falls=0;s.wrong=0;s.path=0;s.ticks=0;s.gate=0;s.to=0;s.toGate=0;s.slow=0;s.pull=0;s.fleet=1;s.talk=null;s.menu=null;s.here=0;s.did=${noEvents(events)};
-enter(0,-1);
-ownInit();`.replace('@forms@',()=>`s.forms=${compact(bodies.forms())};${flat?'':`\ns.icons=${compact(faces.forms())};`}`)
+${crew?teamState(crew,body,['s.hero.a','s.hero.b'],{menu:'null',cx:'0',cy:'0',by:'-1',shake:'0',push:'0',did:noEvents(events),tw:'null'})+'\n':''}enter(0,-1);
+${crew?everyone('ownInit();'):'ownInit();'}`.replace('@forms@',()=>`s.forms=${compact(bodies.forms())};${flat?'':`\ns.icons=${compact(faces.forms())};`}`)
 }
 const start=(id:string)=>'function step_'+id+'(){\n'
-export function buildStory(input:StorySpec):CreativeProject{
+/** `crew` builds the version for the players of a room. It is never saved. */
+export function buildStory(input:StorySpec,crew=0):CreativeProject{
   const spec=cleanStory(input)
+  const own=`${crew?'if(s.menu||s.p.out)continue;\n  ':''}let d=s.did;
+  ${ownCalls(events)}
+  ownStep();
+  s.push=0;`
   const systems=[
     {id:'play',label:'Places, people, quests and the bag',dependsOn:[],code:`s.clock++;
 fade();
@@ -180,21 +187,18 @@ if(s.phase===0)opening();
 else if(s.phase===1)playing();
 else ending();
 watch();`},
-    {id:'own',label:spec.twist.name.replace(/[<>]/g,''),dependsOn:['play'],code:`if(s.phase===1&&s.gate<=0&&!s.talk&&!s.menu){
-  let d=s.did;
-  ${ownCalls(events)}
-  ownStep();
-  s.push=0;
+    {id:'own',label:spec.twist.name.replace(/[<>]/g,''),dependsOn:['play'],code:`if(s.phase===1&&s.gate<=0&&!s.talk${crew?'':'&&!s.menu'}){
+  ${crew?everyone(own):own}
 }`},
   ]
   return {version:1,format:spec.view,title:spec.title,objective:spec.objective,
     memory:`Made from the story base: ${spec.places.length} places, ${spec.people.length} people, ${spec.quests.length} quests. Own mechanic: ${spec.twist.name}. ${spec.twist.hint}`,
-    scenes:[],scripts:[{id:'init',source:initFile(spec)},
+    scenes:[],scripts:[{id:'init',source:initFile(spec,crew)},
       {id:'update',source:[composition(systems,[{actions:'a;wait 6',field:'s.phase',op:'gt',value:0}]),...systems.map(item=>'step_'+item.id+'();')].join('\n')},
       {id:'draw',source:'// Back to front: the ground, everything on it, the readouts.\nground();\nscene();\npanel();'},
       ...tidy([...systems.map(item=>({id:item.id,source:start(item.id)+item.code+'\n}'})),
         {id:'twist',source:twistModule(spec)},
-        {id:'world',source:worldModule(spec)},{id:'hero',source:heroModule(spec)},...spec.foes.length||spec.boss?[{id:'enemies',source:foesModule(spec)}]:[{id:'enemies',source:calm}],{id:'story',source:questModule(spec)},{id:'flow',source:flowModule(spec)},...viewModules(spec)])]}
+        {id:'world',source:worldModule(spec,crew)},{id:'hero',source:heroModule(spec,crew)},...spec.foes.length||spec.boss?[{id:'enemies',source:foesModule(spec,crew)}]:[{id:'enemies',source:calm}],{id:'story',source:questModule(spec,crew)},{id:'flow',source:flowModule(spec,crew)},...viewModules(spec,crew)])]}
 }
 /** A story without enemies keeps the names that its own code may call. */
 const calm=`// Nobody fights in this story.

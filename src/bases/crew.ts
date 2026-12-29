@@ -19,9 +19,10 @@ seat(0);`
  * The tools of a room. `resting` counts the time of a hero who is out: a friend
  * within `reach` brings the hero back sooner, and one whose player left sleeps.
  * `back` is what happens on the return, `away` tells whether hero q is out, and
- * `idle` whether the hero with the turn only looks on.
+ * `idle` whether the hero with the turn only looks on. `lost` is what happens
+ * when nobody stands any more.
  */
-export const crewSource=({reach,back,away='q.out',idle='s.p.out'}:{reach:number;back:string;away?:string;idle?:string})=>`function seat(k){emitEvent('seat',k);}
+export const crewSource=({reach,back,away='q.out',idle='s.p.out',lost='finish(0)'}:{reach:number;back:string;away?:string;idle?:string;lost?:string})=>`function seat(k){emitEvent('seat',k);}
 // The standing hero nearest to a place has the turn now.
 function nearest(x,y){
   let far=1000000000,best=s.team[0];
@@ -41,7 +42,7 @@ function knocked(){
   let p=s.p;
   if(p.out)return;
   p.out=300;
-  if(!standing())finish(0);else note('P'+(p.id+1)+'  ♥ 0',s.look.danger);
+  if(!standing())${lost};else note('P'+(p.id+1)+'  ♥ 0',s.look.danger);
 }
 function resting(){
   let p=s.p,quick=1;

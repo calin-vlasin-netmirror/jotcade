@@ -1,5 +1,6 @@
 import {flatFigure} from '../action/views'
 import {quote} from '../common'
+import {matesSource} from '../crew'
 import {bodySource,cardSource} from '../kit'
 import {armed,fights} from './engine'
 import {floors,type StorySpec} from './types'
@@ -134,7 +135,7 @@ function rim(y,rear){
 }`
 }
 
-function sceneModule(spec:StorySpec){
+function sceneModule(spec:StorySpec,crew:number){
   const flat=spec.view==='2d',fight=fights(spec),{weapon}=spec.hero
   return `// Everything in the place, back to front.
 function scene(){
@@ -149,7 +150,7 @@ function scene(){
   for(let t of q.folk)if(seen(t[1],t[2],1))live.push({y:t[2],t:0,q:t});
   for(let t of q.wells)if(t[4]>0&&seen(t[1],t[2],1))live.push({y:t[2],t:1,q:t});${when(fight,`
   for(let f of s.foes)if(seen(f.x,f.y,1))live.push({y:f.y,t:2,q:f});`)}
-  live.push({y:p.y,t:3,q:p});${when(spec.pal,`
+  ${crew?'for(let v of s.team)if(v.gone<90)live.push({y:v.y,t:3,q:v});':'live.push({y:p.y,t:3,q:p});'}${when(spec.pal,`
   live.push({y:s.pal.y,t:4,q:s.pal});`)}
   for(let a=1;a<live.length;a++){
     let v=live[a],b=a-1;
@@ -180,12 +181,15 @@ function one(v){
     if(q.n>=0&&w.kind===3&&q.act<=0)for(let k=-1;k<2;k++)beam(q.x,q.y,q.x+cos(q.a+k*0.5)*3.4,q.y+sin(q.a+k*0.5)*3.4,l.danger${flat?"+'44'":''},${flat?'10':'2'});`)}
     put(w.form,q.x,q.y,q.r*1.12,w.a,w.b,q.face,q.a,q.flash>2?1:0,14,q.act===1&&q.n<0?0.1:0);
     if(q.hp<q.max&&q.n>=0){beam(q.x-0.45,q.y-1.15,q.x+0.45,q.y-1.15,l.deep,6);beam(q.x-0.45,q.y-1.15,q.x-0.45+0.9*max(0,q.hp/q.max),q.y-1.15,l.danger,4);}`)}
-  }else if(v.t===3){
+  }else if(v.t===3){${when(crew,`
+    let p=q;
+    if(p.id!==s.p.id)tag('P'+(p.id+1),p.x,p.y-${flat?'1.6':'0.1'},15,s.hues[p.id]);
+    if(p.out){ring(p.x,p.y,1.1+0.08*sin(time*6),s.hues[p.id]);tag(ceil(p.out/30)+'',p.x,p.y${flat?'-0.9':'-0.9'},22,l.danger);put(s.hero.form,p.x,p.y,0.6,l.dark,l.soft,p.face,p.ang,0,8,0);return;}`)}
     if(p.guard>0)ring(p.x,p.y-${flat?'0.3':'0'},0.95+0.06*sin(time*8),l.accent);
     if(p.might>0)ring(p.x,p.y,0.7,l.danger);
     if(p.safe>0&&s.clock%8<3)return;
     let step=hypot(p.vx,p.vy)>0.03?abs(sin(p.walk*0.32))*0.1:0;
-    put(s.hero.form,p.x,p.y,0.66,s.hero.a,s.hero.b,p.face,p.ang,0,14,step);
+    put(s.hero.form,p.x,p.y,0.66,${crew?'p.a9,p.b9':'s.hero.a,s.hero.b'},p.face,p.ang,0,14,step);
     if(p.swing>0){let a=p.ang+(p.swing-4.5)*0.24;beam(p.x+cos(a)*0.55,p.y-${flat?'0.35':'0'}+sin(a)*0.55,p.x+cos(a)*1.5,p.y-${flat?'0.35':'0'}+sin(a)*1.5,l.pale,7);}
   }else put(s.palBody.form,q.x,q.y,0.46,s.palBody.a,s.palBody.b,q.face,q.face>0?0:PI,0,10,abs(sin(time*6))*0.08);
 }
@@ -213,7 +217,7 @@ function names(){
 }
 
 const fit=(length:number,room:number,most:number)=>Math.min(most,Math.floor(room/Math.max(1,length)/.56))
-function panelModule(spec:StorySpec){
+function panelModule(spec:StorySpec,crew:number){
   const {twist,boss,hero}=spec,button=twist.rule.on==='button'||!!twist.code?.step.some(line=>line.includes('s.push'))
   const how=`'← ↑ ↓ → '+s.w.move+' · Space '+${armed(spec)?quote(hero.act):'s.w.act'}+' · E '+s.w.bag${button?"+' · '+s.w.own":''}`
   return `// Readouts, conversations, the bag, the title and the end.
@@ -235,10 +239,10 @@ function panel(){
   text('E',782,41,18,l.soft);rect(796,24,34,34,l.accent,9);rect(804,18,18,10,l.accent,5);rect(800,38,26,4,l.deep,2);
   text(floor(s.points)+'',932,42,24,l.ink,'right');${when(boss,`
   for(let f of s.foes)if(f.n<0&&!s.talk&&!s.menu){text(s.chief.n,480,496,18,l.ink);rect(300,510,360,14,l.panel,7);rect(303,513,max(6,354*max(0,f.hp/f.max)),8,l.danger,4);}`)}
-  if(!s.talk&&!s.menu)toast(108);
+  if(!s.talk&&!s.menu)${crew?'{toast(108);mates();}':'toast(108);'}
   if(s.gate>0){let a=s.gate>9?(18-s.gate)/9:s.gate/9;rect(0,0,960,540*a*0.52,l.deep);rect(0,540-540*a*0.52,960,540*a*0.52,l.deep);}
   if(s.talk&&s.phase===1)speech();
-  if(s.menu&&s.phase===1)bag();
+  if(s.menu&&s.phase===1${when(crew,'&&!s.talk')})bag();
   if(s.phase===2)endCard(s.won?s.ending:s.quests[max(0,c)].n);
 }
 function speech(){
@@ -280,10 +284,10 @@ function bag(){
   }
   text('E ✕',866,112,18,l.soft,'right');
 }
-${cardSource(spec,how).replace('text(more,480,270,22,l.ink)','text(more,480,270,min(22,420/(more.length*0.55)),l.ink)')}`
+${cardSource(spec,how).replace('text(more,480,270,22,l.ink)','text(more,480,270,min(22,420/(more.length*0.55)),l.ink)')}${when(crew,'\n'+matesSource("'♥'+q.hp",4))}`
 }
 export const nameSize=(name:string)=>fit(name.length,460,20)
-export const viewModules=(spec:StorySpec)=>[
+export const viewModules=(spec:StorySpec,crew=0)=>[
   {id:'places',source:placesModule(spec)},{id:'ground',source:groundModule(spec)},
-  {id:'scene',source:sceneModule(spec)},{id:'panel',source:panelModule(spec)}]
+  {id:'scene',source:sceneModule(spec,crew)},{id:'panel',source:panelModule(spec,crew)}]
 export {materials}

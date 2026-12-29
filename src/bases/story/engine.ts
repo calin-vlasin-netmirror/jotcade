@@ -1,3 +1,4 @@
+import {crewSource,everyone} from '../crew'
 import {toolSource} from '../kit'
 import type {StorySpec} from './types'
 
@@ -6,10 +7,28 @@ export const fights=(spec:StorySpec)=>spec.foes.length>0||!!spec.boss
 export const armed=(spec:StorySpec)=>spec.hero.weapon!=='none'
 
 /** Places, gates, and everything that lies or grows there. */
-export function worldModule(spec:StorySpec){
+export function worldModule(spec:StorySpec,crew=0){
   const fight=fights(spec)
   return `${toolSource}
-// Goes to place n. g is the gate one comes through, -1 starts in the middle.
+${crew?`${crewSource({reach:2.2,lost:'again()',back:"p.hp=max(1,ceil(p.max/2));p.safe=90;spark(1,p.x,p.y,1.6,s.look.good,18);sound('heal');"})}
+// Everybody is out: the team wakes up at the last gate, as long as there are chances left.
+function again(){
+  s.falls++;
+  if(s.falls>s.lives){finish(0);return;}
+  for(let q of s.team){q.out=0;q.hp=q.max;q.safe=90;}
+  enter(s.here,s.door);note(s.w.fell,s.look.danger);sound('alarm');
+}
+// The team goes to place n together. g is the gate it comes through, -1 starts in the middle.
+function enter(n,g){
+  let q=s.sites[n],b=g>=0?q.gates[g]:null,across=!b||b[5]%2;
+  s.here=n;s.at=q;s.foes=[];s.shots=[];s.darts=[];s.loose=[];s.door=g;s.calm=70;
+  ${everyone(`let p=s.p,off=(k9%2?1:-1)*ceil(k9/2)*0.95;
+  p.x=clamp((b?b[0]:q.w/2)+(across?off:0),1.4,q.w-1.4);p.y=clamp((b?b[1]:q.h/2)+(across?0:off),1.4,q.h-1.4);p.vx=0;p.vy=0;
+  bump(p,0.38);
+  s.by=-1;s.cx=viewX();s.cy=viewY();`)}
+  if(s.pal){s.pal.x=s.team[0].x-0.6;s.pal.y=s.team[0].y+0.4;}${when(fight,'\n  for(let d of q.dens)d[4]=0;\n  muster(1);')}
+  guide();
+}`:`// Goes to place n. g is the gate one comes through, -1 starts in the middle.
 function enter(n,g){
   let q=s.sites[n],p=s.p;
   s.here=n;s.at=q;s.foes=[];s.shots=[];s.darts=[];s.loose=[];s.by=-1;
@@ -19,7 +38,7 @@ function enter(n,g){
   if(s.pal){s.pal.x=p.x-0.6;s.pal.y=p.y+0.4;}
   s.cx=viewX();s.cy=viewY();${when(fight,'\n  for(let d of q.dens)d[4]=0;\n  muster(1);')}
   guide();
-}
+}`}
 ${spec.view==='2d'?`function viewX(){let q=s.at;return clamp(s.p.x,9.2,q.w-9.2);}
 function viewY(){let q=s.at;return q.h<9.6?q.h/2-0.35:clamp(s.p.y,4.4,q.h-4.7);}`:`function viewX(){let q=s.at;return q.w<=24?q.w/2:clamp(s.p.x,11,q.w-11);}
 function viewY(){let q=s.at;return q.h<=13.5?q.h/2+(s.p.y-q.h/2)*0.35:clamp(s.p.y,5.2,q.h-4.6);}`}
@@ -54,20 +73,20 @@ function gates(){
 }
 function travel(){
   s.gate--;
-  if(s.gate===9){enter(s.to,s.toGate);s.did.place++;note(s.at.n);}
+  if(s.gate===9){enter(s.to,s.toGate);${crew?"together('place');":'s.did.place++;'}note(s.at.n);}
 }
 // Things to pick up, and what grows back.
 function things(){
   let p=s.p,pull=s.pull>0?3.4:0;
   if(s.pull>0)s.pull--;
   for(let q of s.at.things){
-    if(q[3]!==0){if(q[3]>0&&s.clock>=q[3])q[3]=0;continue;}
+    if(q[3]!==0){if(q[3]>0&&s.clock>=q[3])q[3]=0;continue;}${when(crew,'\n    p=nearest(q[1],q[2]);')}
     let d=hypot(p.x-q[1],p.y-q[2]);
     if(d<0.85||pull&&d<pull||s.pal&&hypot(s.pal.x-q[1],s.pal.y-q[2])<0.6){q[3]=s.items[q[0]].many?s.clock+1100:-1;pick(q[0],q[1],q[2]);}
   }
   for(let q of s.at.wells)if(q[4]<=0&&s.clock>=q[5])q[4]=3;
   for(let k=s.loose.length-1;k>=0;k--){
-    let q=s.loose[k],d=hypot(p.x-q.x,p.y-q.y);
+    let q=s.loose[k]${crew?';p=nearest(q.x,q.y);let ':','}d=hypot(p.x-q.x,p.y-q.y);
     if(d<0.95||d<4&&q.t>30){pick(q.i,q.x,q.y);s.loose.splice(k,1);}else q.t++;
   }
 }
@@ -89,7 +108,7 @@ function work(q){
 }`
 }
 
-export function heroModule(spec:StorySpec){
+export function heroModule(spec:StorySpec,crew=0){
   const {hero:{weapon},pal}=spec,fight=fights(spec)
   return `// The hero: walking, the tool on Space, getting hurt.
 function hero(){
@@ -129,7 +148,7 @@ function strike(){
   }`)}${when(fight&&(weapon==='bow'||weapon==='magic'),`
   let f=closest(p.x,p.y,${weapon==='bow'?9:7.5});
   if(f){p.ang=atan2(f.y-p.y,f.x-p.x);p.face=f.x>p.x?1:-1;}
-  if(s.shots.length<12)s.shots.push({x:p.x+cos(p.ang)*0.6,y:p.y+sin(p.ang)*0.6,vx:cos(p.ang)*${weapon==='bow'?.42:.3},vy:sin(p.ang)*${weapon==='bow'?.42:.3},t:0});`)}
+  if(s.shots.length<12)s.shots.push({x:p.x+cos(p.ang)*0.6,y:p.y+sin(p.ang)*0.6,vx:cos(p.ang)*${weapon==='bow'?.42:.3},vy:sin(p.ang)*${weapon==='bow'?.42:.3},t:0${crew?',by:p.id':''}});`)}
 }
 function heal(n){
   let p=s.p;
@@ -139,18 +158,19 @@ function heal(n){
 }
 function harm(n){
   let p=s.p;
-  if(p.safe>0||p.guard>0||s.calm>0||s.phase!==1)return false;
+  if(p.safe>0||p.guard>0||s.calm>0||s.phase!==1${when(crew,'||p.out||s.menu')})return false;
   p.hp-=n;p.safe=45;s.shake=9;s.did.hit++;sound('hit');spark(0,p.x,p.y,1.2,s.look.danger,18);
   return true;
 }
-// Out of hearts: the hero wakes up at the last gate, as long as there are chances left.
+${crew?`// Out of hearts: the hero lies down for a while, and a friend close by helps.
+function wake(){if(s.p.hp<=0&&!s.p.out){s.p.hp=0;knocked();}}`:`// Out of hearts: the hero wakes up at the last gate, as long as there are chances left.
 function wake(){
   let p=s.p;
   if(p.hp>0)return;
   s.falls++;
   if(s.falls>s.lives){p.hp=0;finish(0);return;}
   p.hp=p.max;enter(s.here,s.door);p.safe=90;note(s.w.fell,s.look.danger);sound('alarm');
-}
+}`}
 function shield(ticks){s.p.guard=max(s.p.guard,ticks);}
 function rush(ticks){s.p.fast=max(s.p.fast,ticks);}
 function might(ticks){s.p.might=max(s.p.might,ticks);}
@@ -158,7 +178,7 @@ function magnet(ticks){s.pull=max(s.pull,ticks);}
 function slowFoes(ticks){s.slow=max(s.slow,ticks);}${when(pal,`
 // The companion runs after the hero and fetches what lies near.
 function friend(){
-  let q=s.pal,p=s.p,x=p.x-p.face*0.9,y=p.y+0.5,best=3.2;
+  let q=s.pal,p=${crew?'nearest(q.x,q.y)':'s.p'},x=p.x-p.face*0.9,y=p.y+0.5,best=3.2;
   for(let t of s.at.things)if(t[3]===0){let d=hypot(t[1]-p.x,t[2]-p.y);if(d<best){best=d;x=t[1];y=t[2];}}
   let dx=x-q.x,dy=y-q.y,d=hypot(dx,dy);
   if(d>0.25){let v=min(d*0.12,0.17);q.x+=dx/d*v;q.y+=dy/d*v;if(abs(dx)>0.1)q.face=dx>0?1:-1;}
@@ -166,14 +186,14 @@ function friend(){
 }
 
 /** Enemies, the boss and everything that flies. */
-export function foesModule(spec:StorySpec){
+export function foesModule(spec:StorySpec,crew=0){
   const {foes,boss,hero:{weapon}}=spec,has=(kind:string)=>foes.some(item=>item.kind===kind)
   return `// Enemies live at their den and come back after a while.
 function muster(all){
   let q=s.at,p=s.p;
   for(let k=0;k<q.dens.length;k++){
     let d=q.dens[k];
-    if(d[3]>s.clock||d[4])continue;
+    if(d[3]>s.clock||d[4])continue;${when(crew,'\n    p=nearest(d[1],d[2]);')}
     let big=d[0]<0;
     if(big?!hunted(-1):!all&&hypot(d[1]-p.x,d[2]-p.y)<(asked(d[0])?4.5:9))continue;
     let hp=big?s.bossHp:s.foeHp;
@@ -201,7 +221,7 @@ function closest(x,y,range){
 function wound(f,n,push){
   if(f.hp<=0||f.born>0)return;
   let p=s.p;
-  f.hp-=n*s.force*(p.might>0?2:1);f.flash=5;sound('hit');
+  f.hp-=n*s.force*(p.might>0?2:1);${when(crew,'f.by=p.id;')}f.flash=5;sound('hit');
   if(push&&f.n>=0){let a=atan2(f.y-p.y,f.x-p.x);f.kx+=cos(a)*push;f.ky+=sin(a)*push;}
   spark(0,f.x,f.y,0.6,f.n<0?s.chief.a:s.kinds[f.n].a,9);
 }
@@ -212,7 +232,7 @@ function pulse(range){
 }
 function dart(x,y,a,v){if(s.darts.length<40)s.darts.push({x:x,y:y,vx:cos(a)*v,vy:sin(a)*v,t:0});}
 function fell(f){
-  let big=f.n<0,d=s.at.dens[f.den];
+  let big=f.n<0,d=s.at.dens[f.den];${when(crew,'\n  seat(f.by||0);')}
   if(!f.late){d[3]=big?999999:s.clock+(asked(f.n)?240:1000);d[4]=0;}
   gain(big?300:20,f.x,f.y-0.8);sound(big?'boom':'glass');s.did.kill++;
   spark(0,f.x,f.y,big?3:1.3,big?s.chief.a:s.kinds[f.n].a,big?30:20);
@@ -227,7 +247,7 @@ function foes(){
     let f=s.foes[k];
     if(f.hp<=0){fell(f);s.foes.splice(k,1);continue;}
     f.t++;if(f.flash>0)f.flash--;
-    if(f.born>0){f.born--;continue;}
+    if(f.born>0){f.born--;continue;}${when(crew,'\n    p=nearest(f.x,f.y);')}
     let dx=p.x-f.x,dy=p.y-f.y,d=max(0.01,hypot(dx,dy)),v=0,a=f.a,home=hypot(f.x0-f.x,f.y0-f.y);${when(boss,`
     if(f.n<0){lord(f,dx,dy,d,rate);}
     else{`)}
@@ -259,14 +279,14 @@ function foes(){
 function flying(){
   let p=s.p,q=s.at;${when(weapon==='bow'||weapon==='magic',`
   for(let k=s.shots.length-1;k>=0;k--){
-    let b=s.shots[k],off=0;
+    let b=s.shots[k],off=0;${when(crew,'\n    seat(b.by);')}
     b.x+=b.vx;b.y+=b.vy;b.t++;
     for(let f of s.foes)if(!off&&hypot(f.x-b.x,f.y-b.y)<f.r+0.3){off=1;${weapon==='bow'?'wound(f,1,0.2);':'spark(1,b.x,b.y,1.7,s.look.accent,14);for(let g of s.foes)if(hypot(g.x-b.x,g.y-b.y)<1.6+g.r)wound(g,1.6,0.25);'}}
     if(off||b.t>${weapon==='bow'?26:30}||b.x<0||b.y<0||b.x>q.w||b.y>q.h)s.shots.splice(k,1);
   }`)}
   for(let k=s.darts.length-1;k>=0;k--){
     let b=s.darts[k];
-    b.x+=b.vx;b.y+=b.vy;b.t++;
+    b.x+=b.vx;b.y+=b.vy;b.t++;${when(crew,'\n    p=nearest(b.x,b.y);')}
     let hit=hypot(p.x-b.x,p.y-b.y)<0.5;
     if(hit)harm(1);
     if(hit||b.t>80||b.x<0||b.y<0||b.x>q.w||b.y>q.h)s.darts.splice(k,1);
@@ -289,7 +309,7 @@ function lord(f,dx,dy,d,rate){
 }
 
 /** Conversations, quests, the bag and what can be made. */
-export function questModule(spec:StorySpec){
+export function questModule(spec:StorySpec,crew=0){
   const {recipes}=spec
   return `// A page is a list of lines. then: 0 nothing, 1 the next quest may follow.
 function say(who,pages,ask,then){
@@ -330,13 +350,12 @@ function startQuest(k){
 function finishQuest(k,w,first){
   let q=s.quests[k],p=s.p,pages=[];
   if(q.task===0)give(q.to,-q.need);
-  s.q[k]=2;s.did.quest++;
+  s.q[k]=2;${crew?"together('quest');seat(p.id);":'s.did.quest++;'}
   if(first)pages.push(first);
   for(let page of q.done)pages.push(page);
   if(q.main)s.done++;
   gain(q.main?200:120,p.x,p.y-1);sound('win');spark(1,p.x,p.y,2.4,s.look.good,24);
-  p.hp=p.max;
-  if(q.gift===1){p.max++;p.hp=p.max;}
+  ${crew?'for(let v of s.team){if(q.gift===1)v.max++;v.hp=v.max;if(v.gone<90)v.out=0;}':'p.hp=p.max;\n  if(q.gift===1){p.max++;p.hp=p.max;}'}
   if(q.gift===2)s.force*=1.35;
   if(q.gift===3)s.fleet+=0.12;
   if(q.gift===4){give(q.item,1);note(s.w.got+' '+s.items[q.item].n,s.look.good);}
@@ -346,8 +365,7 @@ function finishQuest(k,w,first){
 // The open conversation. Space or a tap goes on, arrows choose an answer.
 function chat(){
   let t=s.talk,last=t.at>=t.pages.length-1,go=i.pressA||i.pressB,n=0;
-  t.age++;
-  if(t.ask>=0&&last){
+${when(!crew,'  t.age++;\n')}  if(t.ask>=0&&last){
     n=s.quests[t.ask].opts.length;
     if(i.pressUp||i.pressLeft){t.opt=(t.opt+n-1)%n;sound('click');}
     if(i.pressDown||i.pressRight){t.opt=(t.opt+1)%n;sound('click');}
@@ -362,7 +380,7 @@ function chat(){
     else{s.wrong++;s.points=max(0,s.points-30);sound('alarm');say(q.who,[o.reply],-1);note(s.w.wrong,s.look.danger);}
     return;
   }
-  s.talk=null;s.p.cool=8;sound('click');
+  s.talk=null;${crew?'for(let v of s.team)v.cool=8;':'s.p.cool=8;'}sound('click');
   if(t.then){
     let c=current();
     if(c<0){finish(1);return;}
@@ -469,12 +487,36 @@ function lead(){
 }`
 }
 
-export function flowModule(spec:StorySpec){
+export function flowModule(spec:StorySpec,crew=0){
   const fight=fights(spec),shoots=spec.hero.weapon==='bow'||spec.hero.weapon==='magic'||spec.foes.some(item=>item.kind==='shoot')||!!spec.boss&&spec.boss.act!=='charge'
   return `function opening(){
-  if(s.clock>8&&(i.pressA||i.tap)){s.phase=1;s.clock=1;s.p.cool=10;sound('click');music('${spec.look.music}',0.4);note(s.at.n);guide();}
+  if(s.clock>8&&(i.pressA||i.tap)){s.phase=1;s.clock=1;${crew?'for(let v of s.team){v.cool=10;v.gone=0;}':'s.p.cool=10;'}sound('click');music('${spec.look.music}',0.4);note(s.at.n);guide();}
 }
+${crew?`// Everybody plays at the same time. A conversation belongs to all, a bag only to the one who opened it.
 function playing(){
+  if(s.talk){s.talk.age++;${everyone('if(s.talk)chat();')}return;}
+  if(s.gate>0){travel();return;}
+  s.ticks++;
+  if(s.calm>0)s.calm--;
+  ${everyone(`if(s.shake>0)s.shake--;
+  if(s.talk||resting())continue;
+  if(s.menu){bagStep();continue;}
+  if(i.pressB||i.tap&&i.y<84&&i.x>770){openBag();continue;}
+  if(i.pressC||i.tap&&i.y>60&&i.y<130&&i.x<250)s.push=1;
+  hero();`)}${when(spec.pal,'\n  friend();')}
+  if(s.talk||s.phase!==1)return;
+  things();${when(fight,`
+  foes();`)}${when(fight&&shoots,`
+  flying();`)}
+  ${everyone('if(s.phase===1)wake();')}
+  if(s.phase!==1)return;
+  ${everyone('if(!s.p.out&&!s.menu&&s.gate<=0)gates();')}
+  if(s.clock%12===0){nearest(s.goal.ax,s.goal.ay);guide();}
+  lead();
+}
+function watch(){
+  if(s.phase===0){${everyone('s.cx=viewX();s.cy=viewY();')}}
+}`:`function playing(){
   if(s.talk){chat();return;}
   if(s.menu){bagStep();return;}
   if(s.gate>0){travel();return;}
@@ -495,5 +537,5 @@ function playing(){
 }
 function watch(){
   if(s.phase===0){s.cx=viewX();s.cy=viewY();}
-}`
+}`}`
 }
