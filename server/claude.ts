@@ -31,6 +31,11 @@ const density=1.3
 const scaleLimits=(text:string,scale:number)=>text.replace(/\b(Stay (?:below|under)|Target) (\d{3,5})( output)? tokens/g,
   (_,lead,n,kind='')=>lead+' '+Math.floor(Number(n)*scale)+kind+' tokens')
 const haikuLong=100_000
+// Bytes of a prompt for each token, on the safe side. The exact number is only
+// known after the bill.
+const promptDensity=2.5
+/** The most this job may still cost, in micros, and the price list. */
+export type CostLimit={micros:number;cost:(models:ModelUsage[])=>number|undefined}
 
 type Body={instructions:string;input:unknown;max_output_tokens:number;model:string
   text:{format:{schema:Record<string,unknown>}}
@@ -51,7 +56,7 @@ export const claudeRoute=(send:typeof fetch)=>connected.get(send)
 export const allowTime=(send:typeof fetch,ms:number)=>Math.round(ms*(connected.get(send)?.patience??1))
 
 /** Wrap a transport. Every structured request made with it goes to the tier's model. */
-export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boolean):typeof fetch{
+export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boolean,limit?:CostLimit):typeof fetch{
   const route=routes[tier][background?'background':'live']
   const scale=density*(route.room??1)
   const spent=new Map<string,ModelUsage>()
@@ -60,6 +65,18 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
     const total=spent.get(model)??{model,inputTokens:0,cachedTokens:0,cacheWriteTokens:0,outputTokens:0}
     spent.set(model,{model,inputTokens:total.inputTokens+inputTokens,cachedTokens:total.cachedTokens+cachedTokens,
       cacheWriteTokens:total.cacheWriteTokens+cacheWriteTokens,outputTokens:total.outputTokens+outputTokens})
+  }
+  // Check before each request, because a sent request is always billed. An answer
+  // may be shorter than planned. With less than a third it would only be cut off.
+  function affordable(model:string,source:string,wanted:number,cached=false){
+    if(!limit)return wanted
+    const inputTokens=Math.ceil(new TextEncoder().encode(source).length/promptDensity)
+    const price=(outputTokens:number)=>limit.cost([{model,inputTokens,cachedTokens:0,cacheWriteTokens:cached?inputTokens:0,outputTokens}])
+    const input=price(0),long=price(100_000),used=limit.cost([...spent.values()])
+    if(input===undefined||long===undefined||used===undefined)return wanted
+    const tokens=Math.floor((limit.micros-used-input)*100_000/(long-input))
+    if(tokens<wanted/3)throw new PreviewError(422,'This game reached its AI cost limit.','budget')
+    return Math.min(tokens,wanted)
   }
   const client=new Anthropic({apiKey:key,fetch:(url,init)=>send(url as string,init),
     // The build queue owns retries. A hidden second attempt could be billed twice.
@@ -70,13 +87,14 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
     const body=JSON.parse(source) as Body
     if(!available||typeof body.input!=='string')return
     const shared=body.cache
+    const answerLimit=affordable(route.model,source,Math.ceil(body.max_output_tokens*scale)+route.thinking,!!shared)
     const signal=AbortSignal.timeout(Math.max(1,timeout))
     let started=false
     let message:Anthropic.Beta.BetaMessage
     try{
       const stream=client.beta.messages.stream({
         model:route.model,
-        max_tokens:Math.ceil(body.max_output_tokens*scale)+route.thinking,
+        max_tokens:answerLimit,
         // Writing to the cache costs more than plain input, so only the text
         // that a second pass will certainly read again is marked.
         system:shared?[{type:'text',text:scaleLimits(body.instructions.slice(0,shared.at),scale),cache_control:{type:'ephemeral'}},
@@ -130,7 +148,8 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
   }
   connected.set(transport,{patience:route.patience,ask,usage:()=>[...spent.values()],
     other:(body,onUsage)=>{
-      const {model}=JSON.parse(body) as Body
+      const {model,max_output_tokens}=JSON.parse(body) as Body
+      affordable(model,body,max_output_tokens)
       return usage=>{add({...usage,model,cacheWriteTokens:0});onUsage?.(usage)}
     }})
   return transport

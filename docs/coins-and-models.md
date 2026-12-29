@@ -8,6 +8,7 @@ A coin sells for about one US cent and pays for USD 0.002 of AI (`coinMicros` in
 
 - The price of a request is its real AI cost in coins, rounded up, at least one coin. The highest price is held first and the rest goes back when the request ends.
 - A failed request, an answer that Studio cannot use and an answer with an unknown cost use no coins.
+- A step that ends without a confirmation uses no coins either. The coins of all its attempts go back. The plan stays paid.
 - Reviews, first checks, automatic repairs and automatic rebuilds are part of the price of the build.
 - Ready-made formats, the visual editor, publishing and playing need no coins. Players do not pay to talk to characters.
 - Coins pay for AI on Jotcade. They cannot be paid out and are separate from the test coins in the market.
@@ -76,9 +77,27 @@ After the simulator, a separate AI review reads each step. Its opinion and a mea
 
 - A measured failure, such as a key that changes nothing, blocks the step. Up to two rebuilds follow, or three when the step can be split.
 - On a step that is not the last one, a doubt of the reviewer becomes a note under "Check manually". A gap that the reviewer claims gets a repair inside the same request. If all measured tests pass and the reviewer still objects, the step is saved with a note and the next step receives it.
-- On the last step the review must agree. If only the reviewer objects, one rebuild follows. Then the build pauses, names the requirement and keeps the playable draft.
+- On the last step the review must agree. If only the reviewer objects, one rebuild follows. Then the build pauses, names the requirement and keeps the playable draft, as described in [Unverified drafts](#unverified-drafts).
 
-A rebuild is told which requirement the review did not find. Repairs and rebuilds that Studio starts by itself never add more than the full price of a game of that size: USD 0.08, 0.50 or 1.20. This also holds for invited testers, who have no coin limit. Only the first repair of a build can pass it, because its cost is not known in advance. A retry that the creator asks for is not limited.
+A rebuild is told which requirement the review did not find. Repairs and rebuilds that Studio starts by itself never add more than the full price of a game of that size: USD 0.08, 0.50 or 1.20. This also holds for invited testers, who have no coin limit. Only the first repair of a build can pass it, because its cost is not known in advance.
+
+### Unverified drafts
+
+A step can end without a confirmation: the reviewer objects, a check returns no evidence, the time runs out or the cost limit is reached. If a game ran in the simulator and broke no measured rule, the AI service returns it with the error (`carryDraft` in [server/creativeSignals.ts](../server/creativeSignals.ts)) and the queue saves it as a private version. A measured failure is never saved this way. The build then stops and names the reason, and the creator decides:
+
+- **Keep draft** ends the step with the label "Kept unverified". The build continues with the next step, or ends. Later steps do not have to prove the kept step again. The version can be published like any draft that the creator made, but it never counts as tested.
+- **Go back to v3** saves the files from before the step as a new version. It is not offered for the first version of a game.
+- **Retry** builds the step again from the version before it. The first step of an automatic plan is checked again on the same files, which uses no coins.
+
+The coins of the step go back when the build stops, whatever the creator chooses.
+
+### The most a game can cost
+
+One game can use at most USD 0.25, 1.00 or 2.40 of AI for a small, medium or large size (`costCeiling` in [src/coins.ts](../src/coins.ts)). Everything counts: failed attempts, repairs, rebuilds and checks, also for invited testers. The queue checks the limit before each request and tells the AI service what is left. The service shortens the longest allowed answer to fit and does not start a request that could pass the limit. USD 0.03 stays reserved for the browser review of the current step.
+
+The limit is higher than the AI value of the coins, because repairs are free for the creator. It stays below what the coins sell for, also at the lowest price of USD 0.0073 for a coin. In the paid test of 29 December 2026, medium games with two steps cost up to USD 0.89 and large games up to USD 1.90.
+
+A retry that the creator asks for can raise the limit by the share of one step: USD 0.09, 0.40 or 1.00. A new plan raises it by the share of a plan.
 
 ## Setting it up
 

@@ -506,8 +506,11 @@ test('a win and matching model text cannot substitute for the independent losing
     {origin:'proof',status:'matched',requirement:'Mechanic 1 · won',evidence:'Delivery'},
     {status:'matched',requirement:'Mechanic 2 · lost',evidence:'Claimed by review'}]
   await advance({candidate:{...original,playtest:{...original.playtest,checks}}})
-  expect((await job('status',{id})).error).toContain('missing independent mechanic')
-  expect((await stats()).projects).toHaveLength(0)
+  const stopped=await job('status',{id})
+  expect(stopped.error).toContain('missing independent mechanic')
+  expect(stopped).toMatchObject({status:'stopped',index:0,milestones:[],unproven:{version:1,base:0,step:0}})
+  expect(stopped).not.toHaveProperty('verifiedVersion')
+  expect((await stats()).projects).toHaveLength(1)
 })
 
 test.each(['Repeatable victory','Visual response','Prompt coverage'])('autonomous completion requires a measured %s receipt',async name=>{
@@ -515,8 +518,11 @@ test.each(['Repeatable victory','Visual response','Prompt coverage'])('autonomou
   const {id}=await job('start',start)
   await advance({design})
   await advance({candidate:{...original,playtest:{...original.playtest,checks:original.playtest.checks.filter(c=>c.requirement!==name)}}})
-  expect((await job('status',{id})).error).toContain('missing evidence')
-  expect((await stats()).projects).toHaveLength(0)
+  const stopped=await job('status',{id})
+  expect(stopped.error).toContain('missing evidence')
+  expect(stopped).toMatchObject({status:'stopped',index:0,milestones:[],unproven:{version:1,base:0,step:0}})
+  expect(stopped).not.toHaveProperty('verifiedVersion')
+  expect((await stats()).projects).toHaveLength(1)
 })
 test.each([undefined,{tick:4,pixels:0},{tick:3,pixels:32}])('never promotes a mismatched pixel result %j',async response=>{
   const {job,advance}=fixture()
@@ -1167,8 +1173,9 @@ test('subtask approval never substitutes for a missing parent proof, even on a w
   await advance({candidate:{...repaired,witnesses:changes}})
   await advance(passed)
   await advance({candidate:{...candidate('#33ff99'),witnesses:changes}})
-  expect(await job('status',{id})).toMatchObject({status:'stopped',index:1,verifiedVersion:2,version:2})
-  expect((await stats()).revisions).toHaveLength(2)
+  expect(await job('status',{id})).toMatchObject({status:'stopped',index:1,verifiedVersion:2,version:3,
+    unproven:{version:3,base:2,step:1}})
+  expect((await stats()).revisions).toHaveLength(3)
   expect((await advance()).calls).toBe(0)
 })
 
@@ -1670,7 +1677,7 @@ test('the queue requires replay evidence before review and never exposes witness
   const stopped=await job('status',{id})
   expect(stopped.status).toBe('stopped')
   expect(stopped.error).toContain('replay evidence')
-  expect((await stats()).projects).toEqual([])
+  expect(stopped).toMatchObject({unproven:{version:1,base:0},milestones:[]})
   await job('retry',{id,seq:stopped.seq})
   const witnesses=[{step:0,proof:0,actions:'a'}]
   const checked={...original,responseProbe:undefined,witnesses,playtest:{...original.playtest,
@@ -1789,4 +1796,124 @@ test.each(['keys','art','mapping'])('rechecks scoped edits at the commit boundar
   await advance({candidate:bad})
   expect(await job('status',{id:edit.id})).toMatchObject({projectId,version:1,status:'stopped'})
   expect((await stats()).revisions).toHaveLength(1)
+})
+
+// The service returns the game of a failed attempt when it ran without a measured problem.
+const unsure:Candidate={...candidate('#88aaff'),playtest:{status:'partial',runs:3,ticks:400,checks:[],repaired:false,won:false}}
+const undecided={error:'Step 2. No check confirmed the finish.',diagnosis:'unverified',draft:unsure}
+async function secondStep(mode='autonomous'){
+  const f=fixture()
+  const {id}=await f.job('start',{...start,mode})
+  await f.advance({design:twoSteps})
+  if(mode==='professional')await f.job('run',{id,seq:(await f.job('status',{id})).seq})
+  await f.advance({candidate:original})
+  await f.advance(passed)
+  if(mode==='professional')await f.job('run',{id,seq:(await f.job('status',{id})).seq})
+  return {...f,id}
+}
+
+test('a step that no check confirms is saved as an unverified draft that the creator can keep and publish',async()=>{
+  const {id,job,call,advance,stats}=await secondStep()
+  await advance(undecided)
+  const stopped=await job('status',{id})
+  expect(stopped).toMatchObject({status:'stopped',phase:'build',index:1,version:2,playableVersion:2,verifiedVersion:1,
+    unproven:{version:2,base:1,step:1,reason:undecided.error}})
+  expect(stopped.milestones).toHaveLength(1)
+  for(const field of ['draft','spare','stepPaid','stepBase','costCap'])expect(stopped).not.toHaveProperty(field)
+  const game={id:stopped.projectId}
+  const publish={...game,method:'POST',path:'/publish',data:{version:2,visibility:'unlisted'}}
+  expect(await call('game',game)).toMatchObject({game:{version:2,reviewPending:true,config:unsure.config}})
+  await call('game',publish,409)
+  await call('keep',{id,seq:stopped.seq-1},409)
+  const kept=await job('keep',{id,seq:stopped.seq})
+  expect(kept).toMatchObject({status:'complete',index:2,version:2,verifiedVersion:1,milestones:[{version:1},{version:2,unverified:true}]})
+  for(const field of ['unproven','error','diagnosis','playableVersion'])expect(kept).not.toHaveProperty(field)
+  expect((await stats()).revisions).toHaveLength(2)
+  expect((await advance()).calls).toBe(0)
+  expect(await call('game',game)).toMatchObject({game:{version:2,verifiedVersion:1}})
+  expect((await call<{game:object}>('game',game)).game).not.toMatchObject({reviewPending:true})
+  await call('game',publish)
+  // Only confirmed steps count in the history.
+  expect((await call<{quality:{checkpoints:number}}>('history')).quality.checkpoints).toBe(1)
+})
+
+test('going back restores the files and the verified state from before the step, then a retry starts there',async()=>{
+  const {id,job,call,advance}=await secondStep()
+  await advance(undecided)
+  const stopped=await job('status',{id})
+  const back=await job('discard',{id,seq:stopped.seq})
+  expect(back).toMatchObject({status:'stopped',phase:'build',index:1,version:3,verifiedVersion:3,restored:3,milestones:[{version:3}]})
+  for(const field of ['unproven','error','playableVersion'])expect(back).not.toHaveProperty(field)
+  const saved=await call<{game:object}>('game',{id:stopped.projectId})
+  expect(saved).toMatchObject({game:{version:3,verifiedVersion:3,config:original.config}})
+  expect(saved.game).not.toMatchObject({reviewPending:true})
+  await call('discard',{id,seq:back.seq},409)
+  await job('retry',{id,seq:back.seq})
+  expect((await advance({candidate:repaired})).task).toMatchObject({kind:'build',index:1,base:original.config})
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'complete',version:4,verifiedVersion:4})
+})
+
+test('a retry of an unverified step builds it again from the version before it',async()=>{
+  const {id,job,advance}=await secondStep()
+  await advance(undecided)
+  const {seq}=await job('status',{id})
+  const running=await job('retry',{id,seq,guidance:'Show the finish line.'})
+  expect(running).toMatchObject({status:'running',version:3,verifiedVersion:3})
+  expect(running).not.toHaveProperty('unproven')
+  expect((await advance(undecided)).task).toMatchObject({base:original.config,recovery:expect.stringContaining('Show the finish line.')})
+  expect(await job('status',{id})).toMatchObject({version:4,unproven:{version:4,base:3}})
+})
+
+test('an unverified first version stays playable, has nothing to go back to and can be checked again',async()=>{
+  const {job,call,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({...undecided,error:'No check confirmed the delivery.'})
+  const stopped=await job('status',{id})
+  expect(stopped).toMatchObject({status:'stopped',phase:'verify',version:1,playableVersion:1,unproven:{version:1,base:0,step:0}})
+  await call('discard',{id,seq:stopped.seq},409)
+  await job('retry',{id,seq:stopped.seq})
+  const checking=await advance({candidate:{...original,config:unsure.config}})
+  expect(checking.task).toMatchObject({kind:'verify',base:unsure.config})
+  await advance(passed)
+  expect(await job('status',{id})).toMatchObject({status:'complete',version:1,verifiedVersion:1})
+  expect((await stats()).revisions).toHaveLength(1)
+})
+
+test('later steps do not ask for the proof that a kept step never had',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',{...start,mode:'professional'})
+  await advance({design:twoSteps})
+  await job('run',{id,seq:(await job('status',{id})).seq})
+  await advance({...undecided,error:'No check confirmed the delivery.'})
+  const {seq}=await job('status',{id})
+  const kept=await job('keep',{id,seq})
+  expect(kept).toMatchObject({status:'ready',index:1,version:1,design:twoSteps,milestones:[{unverified:true}]})
+  await job('run',{id,seq:kept.seq})
+  const {task}=await advance({candidate:repaired})
+  expect(task).toMatchObject({index:1,base:unsure.config})
+  expect(task!.design!.steps[0]).toMatchObject({check:'play',proofs:[{effect:'manual'}]})
+  expect(task!.design!.steps[1]).toEqual(twoSteps.steps[1])
+})
+
+test('the running game of an earlier attempt is kept when the last attempt returns nothing',async()=>{
+  const {id,job,advance,stats}=await secondStep()
+  await advance({error:'The review did not find the finish.',diagnosis:'implementation',rebuild:true,diagnostic:'Finish missing.',draft:unsure})
+  expect(await job('status',{id})).toMatchObject({status:'running',version:1,recovery:{attempt:1}})
+  expect((await stats()).revisions).toHaveLength(1)
+  await advance({error:'The service stopped.',diagnosis:'service'})
+  expect(await job('status',{id})).toMatchObject({status:'stopped',version:2,unproven:{version:2,base:1,reason:'The service stopped.'}})
+})
+
+test('a step without a running game saves nothing and an unchanged game is not a draft',async()=>{
+  for(const output of [{error:'No code.',diagnosis:'service'},{...undecided,draft:{...unsure,config:original.config}},
+    {...undecided,draft:{...unsure,playtest:{...unsure.playtest,runs:0}}}]){
+    const {id,job,advance,stats}=await secondStep()
+    await advance(output)
+    const stopped=await job('status',{id})
+    expect(stopped).toMatchObject({status:'stopped',version:1,verifiedVersion:1})
+    expect(stopped).not.toHaveProperty('unproven')
+    expect((await stats()).revisions).toHaveLength(1)
+  }
 })

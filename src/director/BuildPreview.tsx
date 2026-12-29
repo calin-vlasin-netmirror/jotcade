@@ -10,7 +10,7 @@ export function previewTarget(job?:BuildRecord){
   if(!job?.projectId||job.mode!=='autonomous'||!job.version||
     job.currentVersion!==undefined&&job.currentVersion!==job.version)return
   const verified=job.version===job.verifiedVersion
-  if(verified?(!job.index&&!job.progress&&!job.recovery):!playableDraft(job))return
+  if(job.restored!==job.version&&(verified?(!job.index&&!job.progress&&!job.recovery):!playableDraft(job)))return
   return {id:job.projectId,version:job.version,verified}
 }
 
@@ -51,13 +51,15 @@ export function BuildPreviewStatus({job,game,editor,open,load}:{
   job?:BuildRecord;game:Project;editor:boolean;open:()=>void;load?:()=>void
 }){
   const verified=game.version===(job?.verifiedVersion??game.verifiedVersion)
+  const choice=job?.unproven?.version===game.version?'Not confirmed · Your decision':
+    job?.milestones.some(step=>step.unverified&&step.version===game.version)?'Kept unverified':undefined
   const newer=previewTarget(job)
   const waiting=newer&&newer.version>game.version
   const paused=job?.status==='stopped'||job?.status==='ready'
   const message=waiting?'v'+newer.version+' ready when you finish':
-    verified?paused?'Verified · Build paused':'Verified':
+    choice??(verified?paused?'Verified · Build paused':'Verified':
     paused?'Checks paused':job?.status==='cancelled'?'Checks incomplete':
-    job?.phase==='repair'?'Repairing':'Checks pending'
+    job?.phase==='repair'?'Repairing':'Checks pending')
   const Icon=verified?ShieldCheck:Cloud
   return <div className="build-preview-status" data-verified={verified}>
     <button onClick={open} aria-haspopup="dialog" title="View build details">

@@ -1,7 +1,8 @@
 import {buildSync} from 'esbuild'
 import {convertV4MiniflareOptions,Miniflare} from 'miniflare'
 import {afterAll,beforeAll,expect,test} from 'vitest'
-import {buildCeiling,ceilings,coinMicros,gameCeiling,gameStart,gifts,giftTotal,planCeiling} from '../../src/coins'
+import {offers} from '../../src/studioOffers'
+import {buildCeiling,ceilings,coinMicros,costCeiling,extraCost,gameCeiling,gameStart,gifts,giftTotal,planCeiling} from '../../src/coins'
 import type {PlanStatus} from '../../src/studioOffers'
 import type {BuildRecord} from '../../src/director/jobs'
 import type {ModelUsage,UsageSummary} from '../../src/admin-types'
@@ -430,4 +431,58 @@ test('smaller requests use their own prices',()=>{
   expect(Math.max(...Object.values(ceilings))).toBeLessThan(gameStart('medium'))
   expect(gifts.welcome.coins).toBeGreaterThanOrEqual(gameCeiling('medium'))
   expect(gifts.welcome.coins).toBeGreaterThanOrEqual(gameStart('complex'))
+})
+
+test('a step that no check confirms gives back all its coins, also those of earlier attempts, but not the plan',async()=>{
+  const {join,cloud,step,budget,give,wallet}=fixture()
+  await budget()
+  const cookie=await join('undecided')
+  await give('undecided','test',1000)
+  const {build}=await cloud(cookie,{action:'start',mode:'autonomous',format:'2d',prompt:medium})
+  await step({design},meter(20))
+  const draft={...candidate('#336699'),playtest:{status:'partial',runs:3,ticks:400,checks:[],repaired:false,won:false}}
+  await step({candidate:candidate()},meter(70))
+  expect((await wallet(cookie)).balance).toBe(910)
+  // The browser review objects, the repair costs nothing and still does not convince it.
+  const objection={visual:{status:'repair',reason:'visual',summary:'The parcel is too small.',issues:['Size'],frames:3}}
+  await step(objection,meter(1))
+  await step({error:'No check confirmed the parcel.',diagnosis:'unverified',draft},meter(30),422)
+  const stopped=(await cloud(cookie,{action:'status',id:build.id})).build
+  expect(stopped).toMatchObject({status:'stopped',coins:20,unproven:{version:1,base:0,step:0}})
+  expect((await wallet(cookie)).balance).toBe(980)
+  const kept=await cloud(cookie,{action:'keep',id:build.id,seq:stopped.seq})
+  expect(kept.build).toMatchObject({status:'complete',coins:20,milestones:[{unverified:true}]})
+  expect((await wallet(cookie)).balance).toBe(980)
+})
+
+test('the AI cost of one game stops at its limit, and only the creator can raise it',async()=>{
+  const {join,cloud,step,budget,give,wallet,sql}=fixture()
+  await budget()
+  const cookie=await join('capped')
+  await give('capped','test',1000)
+  const {build}=await cloud(cookie,{action:'start',mode:'autonomous',format:'2d',prompt:medium})
+  const first=await step({design},meter(20))
+  expect(first.body?.budget).toBeGreaterThan(900_000)
+  expect(first.body?.budget).toBeLessThan(costCeiling('medium'))
+  // One browser review always stays affordable, so the limit for the rest is lower.
+  await sql("UPDATE cloud_builds SET data=json_set(data,'$.costMicros',?) WHERE id=?",costCeiling('medium')-10_000,build.id)
+  expect((await step({candidate:candidate()},meter(70))).calls).toBeUndefined()
+  const stopped=(await cloud(cookie,{action:'status',id:build.id})).build
+  expect(stopped).toMatchObject({status:'stopped',diagnosis:'budget',coins:20})
+  expect(stopped.error).toContain('reached its AI cost limit')
+  expect(stopped).not.toHaveProperty('costCap')
+  await cloud(cookie,{action:'retry',id:build.id,seq:stopped.seq})
+  const again=await step({candidate:candidate()},meter(70))
+  expect(again.body?.kind).toBe('build')
+  expect(again.body?.budget).toBeGreaterThan(300_000)
+  expect(again.body?.budget).toBeLessThanOrEqual(extraCost('medium','build'))
+  expect((await wallet(cookie)).balance).toBe(910)
+})
+
+test('bought coins always bring in more than the most a game can cost',()=>{
+  const cheapestCoin=Math.min(...Object.values(offers).map(offer=>offer.amount*10_000/offer.coins))
+  for(const tier of ['simple','medium','complex'] as const){
+    expect(costCeiling(tier)).toBeGreaterThan(gameCeiling(tier)*coinMicros)
+    expect(costCeiling(tier)).toBeLessThan(gameCeiling(tier)*cheapestCoin)
+  }
 })

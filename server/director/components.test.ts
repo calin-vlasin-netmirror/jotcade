@@ -5,6 +5,8 @@ import {componentPlan,outputLeft,repairPlan} from '../creativeComponents'
 import {prepareCreative} from '../creative'
 import {isolateRepair} from '../creativeRepair'
 import {buildStage} from '.'
+import {carriedDraft} from '../creativeSignals'
+import type {Candidate} from '../staging/cloudTasks'
 
 const prompt='Jump the obstacle to reach the goal.'
 const design:GameDesign={
@@ -337,4 +339,20 @@ test('a scoped simulation patch locks draw and metadata and a visual fix locks g
   const art=repairPlan(body,isolateRepair(game,'Playtest prompt mismatch. appearance',true)!,game)
   expect(art.merge(view)).toEqual(game)
   expect(()=>art.merge({...view,init:[]})).toThrow()
+})
+
+test('a game that runs travels with the error when its checks stop, and a measured failure never does',async()=>{
+  const caught=async(...replies:unknown[])=>{
+    try{await generate(service(...replies))}catch(error){return error}
+    throw Error('Expected the step to stop')
+  }
+  const draft=carriedDraft<Candidate>(await caught(garden(true),view,'unknown'))
+  expect(draft).toMatchObject({playtest:{status:'partial',checks:[]},memory:{title:'Garden',format:'2d',verified:[]}})
+  expect(draft!.config).toMatchObject({creative:{title:'Garden',format:'2d'}})
+  expect(draft!.playtest.runs).toBeGreaterThan(0)
+  // Nothing was generated, so there is nothing to keep.
+  expect(carriedDraft(await caught('unknown'))).toBeUndefined()
+  // The trap loses to the goal in a measured replay. The later reply never comes.
+  const broken=await caught(garden(false),view,audit,'unknown')
+  expect(carriedDraft(broken)).toBeUndefined()
 })

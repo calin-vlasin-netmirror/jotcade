@@ -25,6 +25,13 @@ export function noModelCharge(job:BuildRecord){
   return !!job.directionFix&&job.costMicros===0&&job.unknown===0
 }
 
+/** The creator kept the current version although no check confirmed its last step. */
+export function keptDraft(job:BuildRecord){
+  const last=job.milestones.at(-1)
+  return !!last?.unverified&&last.version===job.version
+}
+export const confirmedSteps=(job:BuildRecord)=>job.index-job.milestones.filter(step=>step.unverified).length
+
 /** Keep a request in the current chat while the server prepares its first save.
  * The persisted build turn takes over once the new project revision arrives. */
 export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:()=>void}){
@@ -34,11 +41,17 @@ export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:(
   const preview=playableDraft(job)
   const stopped=job.status==='stopped'
   const reported=job.directionFix
+  const choice=stopped&&!!job.unproven,kept=keptDraft(job)
   const action=ready?'Tested v'+job.version:
+    choice?'Unverified draft v'+job.version:
     preview?'Private preview v'+preview.version:
     stopped?'Update paused':buildLabel(job)
   const direction=reported&&job.version>reported.baseVersion
-  const message=ready?(direction?'Left and right now follow the on-screen direction.':'Your private game is ready to play.'):
+  const message=choice?'Studio could not confirm this step. Play it, then keep it or go back.'+(job.coinCap===undefined?'':' It used no coins.'):
+    preview&&kept?(job.status==='complete'?'You kept this version. No check confirmed its last step.':
+      job.status==='running'?'Play now while Studio works on the next step.':'You kept this step. Open details to continue.'):
+    stopped&&job.restored===job.version?'Your earlier version is back. Open details to try the step again.':
+    ready?(direction?'Left and right now follow the on-screen direction.':'Your private game is ready to play.'):
     preview?(stopped?'You can play this version. Some checks are still open.':
       'Play now while checks continue in the background.'):
     stopped?(job.diagnosis?diagnosisLabel[job.diagnosis]+'. ':'')+'Open details to see what happened.':
@@ -144,7 +157,7 @@ export function useBuildNotices(owner:string|undefined,thread:string,projectId:s
 // The preview URL always opens the project's latest version, never an
 // arbitrary revision. Do not label somebody's later edit as this simulation.
 export function playableDraft(job:BuildRecord){
-  const version=job.playableVersion
+  const version=job.playableVersion??(keptDraft(job)?job.version:undefined)
   if(!job.projectId||!version||version!==job.version||version!==(job.currentVersion??job.version)||
     version===job.verifiedVersion)return
   return {version,href:'/studio/'+job.projectId+'#preview'}
@@ -158,7 +171,7 @@ export function playDuringBuild(job:BuildRecord){
   if(job.status!=='running'&&job.status!=='stopped')return
   // Starting an edit can inherit a verified version from another build.
   // It is still available via Open draft, not a new result of this build.
-  if(!job.index&&!job.progress&&!job.recovery)return
+  if(!job.index&&!job.progress&&!job.recovery&&job.restored!==job.version)return
   if(!job.projectId||!job.version||job.version!==job.verifiedVersion||
     (job.currentVersion!==undefined&&job.currentVersion!==job.version))return
   return {version:job.version,href:'/studio/'+job.projectId+'#preview',tested:true}
@@ -166,6 +179,7 @@ export function playDuringBuild(job:BuildRecord){
 
 export function buildLabel(job:BuildRecord){
   if(job.currentVersion!==undefined&&job.currentVersion!==job.version)return 'Draft changed'
+  if(job.status==='stopped'&&job.unproven)return 'Your decision needed'
   if(playableDraft(job)&&job.phase!=='design'&&job.phase!=='build'){
     if(job.status==='stopped')return job.phase==='repair'?'Repair paused':job.phase==='review'?'Review paused':'Checks paused'
     if(job.status==='running')return job.phase==='repair'?'Repairing in background':'Testing in background'
@@ -237,7 +251,7 @@ export function BuildNotice({job,change,open,dismiss,showing,preview}:Props){
   const playable=playDuringBuild(job)
   const stale=job.currentVersion!==undefined&&job.version!==job.currentVersion
   const label=!stale&&job.status==='running'&&job.pauseRequested?'Pausing after this step':buildLabel(job)
-  const count=job.design&&job.index+'/'+job.design.steps.length+' verified'
+  const count=job.design&&confirmedSteps(job)+'/'+job.design.steps.length+' verified'
   function play(event:MouseEvent<HTMLAnchorElement>){
     if(!preview||event.button!==0||event.metaKey||event.altKey||event.ctrlKey||event.shiftKey)return openBuild(event)
     event.preventDefault()

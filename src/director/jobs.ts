@@ -19,6 +19,8 @@ export type Milestone = {
   /** A regression check confirmed the existing revision, without changing files. */
   verificationOnly?:boolean
   browser?:BrowserEvidence;balance?:import('./balance').BalanceReport
+  /** No check confirmed this step. The creator tried the draft and kept it. */
+  unverified?:boolean
   title:string; version:number; repaired:boolean; frames:number; summary:string
   ticks:number; runs:number; won:boolean; elapsedMs:number; issues:string[];issueCount?:number;rebuilds?:number
   intermediateVersion?:number
@@ -40,6 +42,11 @@ export type BuildRecord = {
   firstPlayable?:{version:number;elapsedMs:number;repairs:number;costMicros:number;early:boolean}
   verificationCalls?:number
   /** Private simulation checkpoint. Only browser-approved steps advance index and verifiedVersion. */
+  /** The build stopped on a step that runs but that no check confirmed. It used no coins.
+   * The creator keeps this version or goes back to `base`, which is 0 for a new game. */
+  unproven?:{version:number;base:number;step:number;reason:string}
+  /** The version with the files from before a step that the creator did not keep. */
+  restored?:number
   playableVersion?:number; verifiedVersion?:number; currentVersion?:number; pauseRequested?:boolean
   recovery?:{attempt:number;limit:number;reason:string}
   progress?:{strategy:'targeted'|'split'|'alternative';part:number;parts:number;label:string}
@@ -70,7 +77,7 @@ export function buildQuality(jobs:BuildRecord[]):QualityStats{
     completed:jobs.filter(job=>job.status==='complete').length,
     stopped:jobs.filter(job=>job.status==='stopped').length,
     cancelled:jobs.filter(job=>job.status==='cancelled').length,
-    checkpoints:saved.length,
+    checkpoints:saved.filter(step=>!step.unverified).length,
     wins:saved.filter(step=>step.won).length,
     issues:saved.filter(step=>step.issues.length>0).length,
     frames:saved.reduce((n,step)=>n+step.frames,0),

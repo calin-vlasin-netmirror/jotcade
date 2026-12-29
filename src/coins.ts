@@ -30,6 +30,12 @@ export const planCeiling=(tier:Tier)=>sized[tier].plan
 export const buildCeiling=(tier:Tier)=>sized[tier].build
 /** The most a whole automatic game can cost, including every later step. */
 export const gameCeiling=(tier:Tier)=>sized[tier].game
+// The most AI money one game may use, repairs and checks included. Bought coins
+// bring in more than this for every size, also at the lowest price for a coin.
+const costs:Record<Tier,number>={simple:250_000,medium:1_000_000,complex:2_400_000}
+export const costCeiling=(tier:Tier)=>costs[tier]
+/** What a retry or a new plan that the creator asks for may add to that limit. */
+export const extraCost=(tier:Tier,part:'plan'|'build')=>Math.round(costs[tier]*sized[tier][part]/sized[tier].game)
 /** Enough for the plan and the first playable step. */
 export const gameStart=(tier:Tier)=>sized[tier].plan+sized[tier].build
 

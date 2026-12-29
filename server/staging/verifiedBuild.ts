@@ -45,6 +45,11 @@ export function requireReview(db:SqlStorage,project:string,version:number) {
   db.exec('INSERT OR IGNORE INTO pending_reviews(project,version) VALUES(?,?)',project,version)
 }
 
+/** The creator played this version and keeps it. That ends the review, but it is not a verified version. */
+export function acceptUnverified(db:SqlStorage,project:string,version:number) {
+  db.exec('DELETE FROM pending_reviews WHERE project=? AND version=?',project,version)
+}
+
 /** Internal only. Run inside the same transaction that commits the tested game. */
 export function markVerified(db:SqlStorage,project:string,version:number) {
   const write=db.exec(`INSERT INTO verified_builds(project,version)

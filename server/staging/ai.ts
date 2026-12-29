@@ -1,10 +1,11 @@
 import { quotaName, productionBuild } from '../deploymentTarget'
 import {plannerModel} from './cloudPolicy'
+import {modelCost} from './modelRates'
 import {claudeRoute,withClaude} from '../claude'
 import {isTier} from '../../src/modelTiers'
 import { generateEdit, generatePreview, isEditBase, prepareRunnerEdit, PreviewError, ProviderResponseError, OutputLimitError } from '../openai'
 import { InvalidPlaytest } from '../creativeReview'
-import {simulationSignal} from '../creativeSignals'
+import {carriedDraft,simulationSignal} from '../creativeSignals'
 import {arenaPrompt} from '../../src/arena/project'
 import {effectiveRequest} from '../artDirection'
 import {arenaChat,arenaRequest,buildArena} from '../arenaDirector'
@@ -70,9 +71,10 @@ interface Env extends DeploymentEnv,QuotaEnv {
 
 // The ledger sends the size of the job. Only this Worker holds the keys, so it
 // alone decides which provider can serve it and reports what was used.
-function builder(env:Env,tier:unknown,background:boolean):typeof fetch{
+function builder(env:Env,tier:unknown,background:boolean,budget?:number):typeof fetch{
   const key=productionBuild?undefined:env.ANTHROPIC_API_KEY?.trim()
-  return key&&isTier(tier)?withClaude(fetch,key,tier,background):fetch
+  return key&&isTier(tier)?withClaude(fetch,key,tier,background,
+    typeof budget==='number'?{micros:budget,cost:modelCost}:undefined):fetch
 }
 function receipt(usage:TokenUsage,send:typeof fetch){
   const models=claudeRoute(send)?.usage()
@@ -234,7 +236,7 @@ export default {
         const {status,remaining}=await quota(env,id)
         if(status!==201)return failure(status,'Cloud build request unavailable.',remaining)
         let meter='unknown'
-        const send=builder(env,task.tier,true)
+        const send=builder(env,task.tier,true,task.budget)
         const record=(usage:TokenUsage)=>{meter=receipt(usage,send)}
         const result=(output:TaskOutput,code=200)=>{
           const response=json(output,code)
@@ -295,6 +297,13 @@ export default {
               allowFinalReplay:kind==='build'&&task.allowFinalReplay,
               witnesses,openItems:task.openItems,retryAssembly:task.retryAssembly,components:true},key,send,record)})
         }catch(error){
+          const draft=task.kind==='build'||task.kind==='repair'||task.kind==='verify'?carriedDraft<TaskOutput['draft']>(error):undefined
+          const failed=(output:TaskOutput,code:number)=>result(draft?{...output,draft}:output,code)
+          if(error instanceof PreviewError&&error.issue==='budget'){
+            // Stopped before the first request. Nothing was sent or billed.
+            if(meter==='unknown'&&!claudeRoute(send)?.usage().length)record({inputTokens:0,outputTokens:0,cachedTokens:0})
+            return failed({error:error.message+' Your saved versions are safe.',diagnosis:'budget'},422)
+          }
           // A fully metered but unusable AI output can use the existing
           // bounded recovery policy. The queue rechecks billing, version,
           // mode and attempt count. Never retry unknown delivery or refusals.
@@ -311,23 +320,23 @@ export default {
             const checkDetail=error instanceof PreviewError&&error.issue==='playtest'&&/^Step \d+\. /.test(error.message)
               ?error.message.split(' Your last saved draft')[0].slice(0,450)
               :error instanceof OutputLimitError?'The reviewer reached the response limit while checking the saved game.':undefined
-            return result({error:message+' Your last saved version is safe.',checkDetail,
+            return failed({error:message+' Your last saved version is safe.',checkDetail,
               diagnosis:uncertain?'unverified':'evaluator'},422)
           }
           if(error instanceof OutputLimitError){
             const reason='The generated response reached its output limit.'
             const recover=(task.kind==='build'||task.kind==='repair'||task.kind==='verify')&&!task.engine&&meter!=='unknown'
-            return result({error:reason+' Your last saved version is safe.',diagnosis:'implementation',
+            return failed({error:reason+' Your last saved version is safe.',diagnosis:'implementation',
               ...(recover?{rebuild:true,outputLimit:true}:{})},recover?422:502)
           }
           if(error instanceof PreviewError && (error.status===422||error.status===400||error.status===413))
-            return result({error:error.message.slice(0,320),
+            return failed({error:error.message.slice(0,320),
               diagnosis:signal??(task.kind==='contract'?'evaluator':'implementation'),
               // Other provider failures and unsupported requests are terminal.
               ...((task.kind==='build'||task.kind==='repair'||task.kind==='verify')&&error.status===422&&
                 (error.issue==='playtest'||error.issue==='no_change'||error.issue==='rules')?
                 {rebuild:true,diagnostic:repairDiagnostic(error)}:{})},error.status)
-          return result({diagnosis:'service',error:error instanceof PreviewError&&error.issue==='format'?
+          return failed({diagnosis:'service',error:error instanceof PreviewError&&error.issue==='format'?
             'The AI response had an invalid format. Your last saved version is safe.':
             error instanceof PreviewError&&error.issue==='incomplete'?'The AI response was incomplete. Your last saved version is safe.':
             error instanceof Error&&(/timeout|abort/i.test(error.name)||error instanceof PreviewError&&error.issue==='timeout')?

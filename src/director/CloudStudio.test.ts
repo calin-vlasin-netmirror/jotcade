@@ -3,6 +3,7 @@ import {renderToStaticMarkup} from 'react-dom/server'
 import {expect,test} from 'vitest'
 import CloudStudio from './CloudStudio'
 import type {BuildRecord,Milestone} from './jobs'
+import {previewTarget} from './BuildPreview'
 import type {BalanceReport} from './balance'
 
 const frame={width:960,height:540,input:'Click to move',ticks:[5,20,45],renderer:'WebGL2'}
@@ -270,4 +271,35 @@ test('only a fresh Auto build offers automatic routing with an explicit Creative
   expect(auto).toContain('up to 3 automatic rebuilds per step')
   expect(picker(false)).not.toContain('Match my idea')
   expect(picker(true,'runner')).not.toContain('Match my idea')
+})
+
+const unverified:Partial<BuildRecord>={...reviewing,phase:'build',status:'stopped',mode:'autonomous',version:3,verifiedVersion:2,playableVersion:3,
+  diagnosis:'unverified',error:'No check confirmed the finish.',unproven:{version:3,base:2,step:0,reason:'No check confirmed the finish.'}}
+test('an unverified step asks the creator to keep it, go back or try again, and shows that it was free',()=>{
+  const html=render({},undefined,{...unverified,coins:20,coinCap:250,tier:'medium'})
+  for(const text of ['Your decision needed','Unverified draft v3 saved','This step used no coins.','Keep draft','Go back to v2','Retry step',
+    'A retry starts again from v2.','No check confirmed the finish.','Play draft'])expect(html).toContain(text)
+  expect(html).not.toContain('Tested v3')
+  // Testers create without coins. The first version of a game has nothing before it.
+  const first=render({},undefined,{...unverified,version:1,playableVersion:1,verifiedVersion:undefined,
+    unproven:{version:1,base:0,step:0,reason:'Unclear.'}})
+  expect(first).toContain('Keep draft')
+  expect(first).not.toContain('Go back to')
+  expect(first).not.toContain('used no coins')
+})
+test('a kept step stays marked as unverified in the finished build',()=>{
+  const kept={title:'Opening',version:3,unverified:true,repaired:false,frames:0,summary:'No check confirmed the finish.',
+    ticks:400,runs:3,won:false,elapsedMs:10,issues:['No check confirmed the finish.'],issueCount:1}
+  const job:Partial<BuildRecord>={projectId:'first-game',mode:'autonomous',index:1,status:'complete',version:3,verifiedVersion:2,milestones:[kept]}
+  const html=render({},undefined,job)
+  for(const text of ['0 of 1 verified','1 kept unverified','Kept unverified · v3','You kept this version. No check confirmed its last step.',
+    'href="/studio/first-game#preview"','aria-label="Finished steps"'])expect(html).toContain(text)
+  expect(html).not.toContain('Tested v3')
+  expect(html).not.toContain('Checked on v3')
+})
+test('the preview follows the version that a decision leaves, tested or not',()=>{
+  const job={...unverified,id:'a',projectId:'first-game',milestones:[]} as unknown as BuildRecord
+  expect(previewTarget(job)).toMatchObject({version:3,verified:false})
+  expect(previewTarget({...job,unproven:undefined,playableVersion:undefined,version:4,verifiedVersion:4,restored:4})).toMatchObject({version:4,verified:true})
+  expect(previewTarget({...job,unproven:undefined,playableVersion:undefined,version:4,verifiedVersion:4})).toBeUndefined()
 })

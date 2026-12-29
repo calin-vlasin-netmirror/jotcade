@@ -2,6 +2,7 @@ import {expect,it,vi} from 'vitest'
 import {transformJSONSchema} from '@anthropic-ai/sdk/lib/transform-json-schema'
 import {allowTime,claudeRoute,withClaude} from './claude'
 import {requestStructured,structuredBody} from './openai'
+import {modelCost} from './staging/modelRates'
 import {prepareCreative} from './creative'
 import {componentPlan} from './creativeComponents'
 import {designGame} from './director/design'
@@ -176,4 +177,23 @@ it('keeps the cache hint away from OpenAI',async()=>{
   await requestStructured(componentPlan(prepareCreative('A calm game of pong',undefined,[],'2d').body)!.rules.body,1000,'k',send)
   expect(calls[0].body).not.toHaveProperty('cache')
   expect(calls[0].body.text.format.schema.properties).toHaveProperty('composition')
+})
+it('never starts a request that could pass the cost limit of the game',async()=>{
+  const answer=()=>stream('{"title":"Pong","lives":3}')
+  // A complex request may write 12,080 tokens. At $20 for a million that is about $0.24.
+  const {send,calls}=network(answer,answer,answer)
+  await requestStructured(body,60_000,'k',withClaude(send,'fixture-key','complex',true,{micros:1_000_000,cost:modelCost}))
+  expect(calls[0].body.max_tokens).toBe(12_080)
+  const tight=withClaude(send,'fixture-key','complex',true,{micros:120_000,cost:modelCost})
+  await requestStructured(body,60_000,'k',tight)
+  const limit=calls[1].body.max_tokens
+  expect(limit).toBeGreaterThan(5_000)
+  expect(limit*20).toBeLessThan(120_000)
+  // The first answer is on the bill, so the second request has less.
+  await requestStructured(body,60_000,'k',tight)
+  expect(calls[2].body.max_tokens).toBeLessThan(limit)
+  const empty=withClaude(send,'fixture-key','complex',true,{micros:50_000,cost:modelCost})
+  await expect(requestStructured(body,60_000,'k',empty)).rejects.toMatchObject({issue:'budget'})
+  expect(calls).toHaveLength(3)
+  expect(claudeRoute(empty)!.usage()).toEqual([])
 })

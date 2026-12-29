@@ -304,6 +304,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[],review?:MechanicReview)=>string[]|Promise<string[]>,
   compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>,
   checkpoint?:{preview?:boolean;previewEdit?:boolean;resume?:CreativeProject;allowFinalReplay?:boolean;measure?:(project:CreativeProject)=>import('./director/boostEvidence').BehaviorEvidence
+    /** Reports the current game once it runs without a measured failure, and nothing once one is found. */
+    runs?:(game?:CreativeProject,report?:PlaytestReport)=>void
     /** The automatic player. It uses no AI, so it may try every version. */
     play?:(project:CreativeProject)=>FreePlay}){
   const started=Date.now()
@@ -350,6 +352,10 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         if(![u.inputTokens,u.outputTokens,u.cachedTokens].every(n=>Number.isSafeInteger(n)&&n>=0)||
           u.cachedTokens>u.inputTokens)complete=false
       })
+    }catch(error){
+      // Stopped by the cost limit before anything was sent, so nothing is unknown.
+      if(error instanceof PreviewError&&error.issue==='budget')measured=true
+      throw error
     }finally{
       if(!measured)complete=false
     }
@@ -546,6 +552,12 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     const attempts=new Set<RepairReason|'replay'>()
     if(compactRetry){reason='validation';attempts.add('replay')}
     const seen=new Set<string>()
+    let sound:CreativeProject|undefined
+    const measuredFailure=(problem:PreviewError,project?:CreativeProject)=>{
+      if(!sound||sound!==project||simulationSignal(problem)!=='gameplay')return
+      sound=undefined
+      checkpoint?.runs?.()
+    }
     for(;;){
       let project:CreativeProject|undefined
       let problem:PreviewError|undefined
@@ -732,6 +744,9 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           findings=[trialFailure(missedGoal)+' at 30 ticks/second. Correct the gameplay to meet the explicit target from spawn.']
           problem=markSimulationSignal(new PreviewError(422,'Playtest behavior mismatch. deadline','rules'),'gameplay')
         }else{
+          sound=project
+          checkpoint?.runs?.(project,{status:'partial',ticks:probe.ticks,runs:probe.runs,won:probe.won,repaired:attempts.size>0,
+            ...(attempts.size>1?{repairCount:attempts.size}:{}),checks:[]})
           const reruns=playScenarios(project,failed)
           const evidence=previous.concat(traces,reruns.map(t=>'Replay '+t.test.name+': '+t.outcome))
           const conflict=programmable&&pinned?conflictingPrediction(pinned,interactions):undefined
@@ -1028,10 +1043,14 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           }
           // playScenarios can check four pinned cases per batch. Never let
           // a second assessment push an earlier failure out of that batch.
-          if(failed.length>4)throw problem
+          if(failed.length>4){
+            measuredFailure(problem,project)
+            throw problem
+          }
         }
       }
       if(!problem)throw Error('Missing playtest result')
+      measuredFailure(problem,project)
       // A changed keyboard game may resolve one finding and expose a
       // second under the same review category. Never reroll identical code.
       const followUp=request.notes?.press&&project&&rejected&&repairReason==='prompt'&&attempts.has('prompt')&&

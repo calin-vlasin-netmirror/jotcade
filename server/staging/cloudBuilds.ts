@@ -21,13 +21,13 @@ import {editSnapshot,games} from './games'
 import {jobWindow,policy,refund,reserve,settle,type SizedJob} from './usage'
 import {balance} from './coins'
 import {coinMode} from './studioCredits'
-import {affordable,buildCeiling,coins,gameCeiling,gameStart,planCeiling} from '../../src/coins'
+import {affordable,buildCeiling,coins,costCeiling,extraCost,gameCeiling,gameStart,planCeiling} from '../../src/coins'
 import {asksComplex,complexityOf,higher,nextTier,planComplexity,sourceSize} from '../../src/modelTiers'
 import {userLimit} from './admin'
 import {pruneChangedRecoveries} from './buildRecovery'
 import {checkBuildChat,commitBuildChat,initBuildThreads,linkBuildChat,ownsBuildThread} from './buildThreads'
 import {checkChatSave} from './chat'
-import {markVerified,requireReview,verifiedVersion} from './verifiedBuild'
+import {acceptUnverified,markVerified,requireReview,verifiedVersion} from './verifiedBuild'
 
 import {clearRecovery,expensiveRecovery,finishFragment,noPlayableChange,rebuildNote,repeatedReview,scheduleRecovery,workingDesign,type RecoveryState} from './stepRecovery'
 
@@ -40,6 +40,14 @@ type Job=BuildRecord & RecoveryState & {
   pendingMechanics?:TaskOutput['pendingMechanics']
   autoRoute?:boolean; manualRun?:boolean; inferredPlan?:boolean
   witnesses?:Witness[]; directorBrief?:string; guidance?:string
+  /** A running game from an attempt that was rebuilt. Saved only if no later attempt does better. */
+  spare?:Candidate
+  /** Coins charged for the current step, returned when no check confirms it. */
+  stepPaid?:{request:string;coins:number}[]
+  /** Version before the current step, 0 for a new game. */
+  stepBase?:number
+  /** Raised only by a retry or a new plan that the creator asks for. */
+  costCap?:number
   draft?:Candidate; revision?:string; retryFeedback?:string; stepStarted?:number; fault?:string;resampled?:boolean;runtimeRepair?:boolean;browserOnly?:boolean
 }
 type Row={owner:string; data:string; request:string|null}
@@ -94,7 +102,7 @@ function canReplayFinal(job:Job){
 }
 function present(job:Job){
   const {editing,editSourceVersion,priorRequests,pendingMechanics,draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,browserOnly,witnesses,directorBrief,guidance,manualRun,autoRoute,
-    inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,...build}=job
+    inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,spare,stepPaid,stepBase,costCap,...build}=job
   delete build.chatThread
   if(verificationStep(job)&&!job.fragment&&job.phase!=='repair'&&!job.guidance&&
     (!job.recovery||noPlayableChange(job.recovery.reason)))build.verificationOnly=true
@@ -123,6 +131,89 @@ function stop(db:SqlStorage,owner:string,job:Job,now:number,reason:string,diagno
   job.error=reason;job.status='stopped';delete job.pauseRequested
   save(db,owner,job,now)
   return undefined
+}
+// The browser review costs a cent or two and decides whether a paid step
+// counts, so the other requests always leave that much of the limit.
+const reviewShare=30_000
+const costLimit=(job:Job)=>job.tier&&(job.costCap??costCeiling(job.tier))
+function costLeft(job:Job){
+  const limit=costLimit(job)
+  return limit===undefined?undefined:limit-reviewShare-job.costMicros
+}
+type Saved=Exclude<ReturnType<typeof getBase>,Response>
+/** Save a game that runs but whose step no check confirmed. It stays private until the creator decides. */
+function saveDraft(db:SqlStorage,owner:string,job:Job,draft:Candidate|undefined,current:Saved){
+  const {design}=job
+  if(!draft?.config||!design||job.engine||job.playableVersion||verificationStep(job)||
+    !('creative' in draft.config)||draft.config.creative?.format!==design.format||draft.config.creative.studio||
+    !isDesignMemory(draft.memory)||draft.memory.format!==design.format||!(draft.playtest?.runs>0&&draft.playtest.ticks>0))return
+  const {creative}=draft.config
+  const prior=current&&'creative' in current.config?current.config.creative:undefined
+  if(prior&&(JSON.stringify(prior.scripts)===JSON.stringify(creative.scripts)||job.editing&&(
+    prior.keyboard?.horizontal!==creative.keyboard?.horizontal||prior.keyboard?.vertical!==creative.keyboard?.vertical||
+    editViolation(job.prompt,prior,creative))))return
+  const source=job.version
+  const project=checkpoint(db,owner,job,draft)
+  if(!project)return
+  requireReview(db,project,job.version)
+  job.playableVersion=job.version
+  // The first step of an automatic plan can be checked again on these exact
+  // files. A later step has no such check, so a retry builds it again.
+  const again=!job.index&&!!job.inferredPlan
+  job.draft={...draft,provisional:again||undefined}
+  if(again&&job.editing)job.editSourceVersion=source
+  job.phase=again?job.pendingMechanics?'contract':'verify':'build'
+}
+/** A creator pays for steps that Studio confirmed. Return the rest and let the creator decide about the draft. */
+function leaveUnproven(db:SqlStorage,job:Job,reason:string){
+  for(const {request,coins} of job.stepPaid??[]){
+    refund(db,request)
+    job.coins=Math.max(0,(job.coins??0)-coins)
+  }
+  delete job.stepPaid
+  delete job.spare
+  if(job.projectId&&job.draft&&job.playableVersion===job.version)
+    job.unproven={version:job.version,base:job.stepBase??0,step:job.index,reason:reason.slice(0,400)}
+}
+function finishStep(job:Job){
+  job.index++
+  delete job.editSourceVersion;delete job.playableVersion;delete job.stepPaid;delete job.stepBase
+  delete job.draft;delete job.retryFeedback;delete job.stepStarted;delete job.runtimeRepair;delete job.resampled;clearRecovery(job);delete job.guidance
+  job.phase='build'
+}
+/** Continue from the draft as it is. It never becomes a verified version. */
+function keepDraft(db:SqlStorage,job:Job,now:number){
+  const {memory,playtest}=job.draft!,{version,reason}=job.unproven!
+  acceptUnverified(db,job.projectId!,version)
+  job.memory=memory
+  db.exec('INSERT OR REPLACE INTO design_memory(project,version,data) VALUES(?,?,?)',job.projectId!,version,JSON.stringify(memory))
+  job.milestones.push({title:job.design!.steps[job.index].title,version,unverified:true,repaired:false,frames:0,summary:reason,
+    ticks:playtest.ticks,runs:playtest.runs,won:playtest.won,elapsedMs:now-(job.stepStarted??now),issues:[reason.slice(0,300)],issueCount:1})
+  finishStep(job)
+  delete job.unproven;delete job.pendingMechanics;delete job.browserOnly;delete job.fault;delete job.review
+  job.status=job.index===job.design!.steps.length?'complete':'ready'
+}
+/** Bring back the version from before the unverified step, as a new version with the same files. */
+function dropDraft(db:SqlStorage,owner:string,job:Job){
+  const project=job.projectId!,{base}=job.unproven!
+  const draft=revisionDraft(db,job,base)
+  const verified=verifiedVersion(db,project)===base
+  const waiting=db.exec('SELECT 1 FROM pending_reviews WHERE project=? AND version=?',project,base).toArray().length>0
+  if(!draft||!games(db,'POST','/api/games/'+project,{version:job.version,draft},owner).ok)return false
+  job.version++
+  if(verified){
+    markVerified(db,project,job.version)
+    db.exec('UPDATE design_memory SET version=? WHERE project=? AND version=?',job.version,project,base)
+  }else if(waiting)requireReview(db,project,job.version)
+  else acceptUnverified(db,project,job.version)
+  const last=job.milestones.at(-1)
+  if(last?.version===base)last.version=job.version
+  job.verifiedVersion=verifiedVersion(db,project)
+  job.restored=job.version
+  delete job.unproven;delete job.playableVersion;delete job.draft;delete job.stepBase;delete job.editSourceVersion;delete job.directionFix
+  delete job.retryFeedback;delete job.runtimeRepair;delete job.resampled;delete job.browserOnly;delete job.fault;delete job.review
+  job.phase='build'
+  return true
 }
 function active(db:SqlStorage,owner:string){
   return db.exec("SELECT 1 FROM cloud_builds WHERE owner=? AND status='running'",owner).toArray().length>0
@@ -231,7 +322,7 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
   if(job.seq!==body.seq && action!=='cancel')return fail('This build changed. Reopen it before continuing.',409)
   if(job.status==='cancelled'||job.status==='complete')return fail('This build has ended.',409)
   if(action==='cancel'){
-    job.status='cancelled'; delete job.draft;delete job.pauseRequested;delete job.guidance
+    job.status='cancelled'; delete job.draft;delete job.unproven;delete job.spare;delete job.pauseRequested;delete job.guidance
     save(db,owner,job,now)
     return present(job)
   }
@@ -244,12 +335,24 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     const conflict=checkChatSave(db,owner,thread)
     if(conflict)return conflict
   }
+  if(action==='keep'||action==='discard'){
+    if(job.status!=='stopped'||job.unproven?.version!==job.version||!job.design||!job.draft||!job.projectId)
+      return fail('There is no unverified draft to decide about.',409)
+    const {base}=job.unproven
+    if(action==='keep')keepDraft(db,job,now)
+    else if(!base)return fail('This is the first version of the game. You can move the game to Trash in My Games.',409)
+    else if(!dropDraft(db,owner,job))return fail('Could not bring back v'+base+'. Your draft is unchanged.',409)
+    delete job.error;delete job.diagnosis
+    save(db,owner,job,now)
+    return present(job)
+  }
   if(action==='revise'&&job.design&&!job.index&&text(body.revision,900)){
     delete job.directionFix;delete job.editSourceVersion
-    delete job.pendingMechanics
+    delete job.pendingMechanics;delete job.unproven;delete job.spare
     job.phase='design';job.revision=body.revision.trim();job.mode='professional'
     // A new plan is extra work. It must not use up the price of the build.
     if(job.coinCap!==undefined&&job.tier)job.coinCap+=planCeiling(job.tier)
+    if(job.tier)job.costCap=(job.costCap??costCeiling(job.tier))+extraCost(job.tier,'plan')
     delete job.draft;delete job.retryFeedback;delete job.review;delete job.fault;delete job.runtimeRepair
     clearRecovery(job);delete job.guidance;delete job.stepStarted;delete job.resampled;delete job.autoRoute;delete job.inferredPlan
   }else if(action==='edit'&&job.design&&!job.index&&job.status==='ready'){
@@ -276,6 +379,19 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     // The first price covers the work that Studio plans itself. A retry that
     // the creator asks for can add one more step to it.
     if(job.coinCap!==undefined&&job.tier)job.coinCap=Math.max(job.coinCap,(job.coins??0)+buildCeiling(job.tier))
+    if(job.tier)job.costCap=Math.max(job.costCap??costCeiling(job.tier),job.costMicros+extraCost(job.tier,'build'))
+    // A step without a check of its own starts again from the version before it.
+    // The first version of a game has nothing before it, so its files stay the base.
+    if(job.unproven&&job.phase==='build'){
+      if(job.unproven.base){
+        if(!dropDraft(db,owner,job))return fail('Could not bring back v'+job.unproven.base+'. Your draft is unchanged.',409)
+      }else{
+        delete job.playableVersion;delete job.draft
+        if(body.guidance===undefined)job.guidance=job.unproven.reason
+      }
+      clearRecovery(job);delete job.stepStarted
+    }
+    delete job.unproven
     // Old versions treated regression checks as new implementation work.
     // Resume from the approved version, never a redundant split or failed patch.
     if(job.phase==='build'&&verificationStep(job)&&!body.guidance&&!job.playableVersion&&
@@ -327,7 +443,9 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
   if(row.request){
     settle(db,row.request,false,null,now)
     job.unknown++
-    return stop(db,owner,job,now,'The service did not confirm this request. Check usage before retrying.')
+    const reason='The service did not confirm this request. Check usage before retrying.'
+    leaveUnproven(db,job,reason)
+    return stop(db,owner,job,now,reason)
   }
   const base=getBase(db,owner,job.projectId,job.version)
   if(base instanceof Response||job.chatThread&&!ownsBuildThread(db,owner,job.chatThread,job.id))
@@ -354,6 +472,13 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     }
   }
   const kind=job.phase
+  const left=costLeft(job)
+  if(kind!=='review'&&left!==undefined&&left<=0){
+    const reason='This game reached its AI cost limit. Your saved versions are safe. Retry only if this step is worth more work.'
+    saveDraft(db,owner,job,job.spare,base)
+    leaveUnproven(db,job,reason)
+    return stop(db,owner,job,now,reason,'budget')
+  }
   const before=job.directionFix?.baseVersion??job.editSourceVersion
   const source=before&&((kind==='review'&&job.directionFix)||kind==='verify')?revisionDraft(db,job,before)?.config:undefined
   const original=source&&'kind' in source&&source.creative?.format?source:undefined
@@ -371,7 +496,11 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     if(job.pauseRequested)return stop(db,owner,job,now,'Paused before further automatic work.')
     if(job.unknown)return stop(db,owner,job,now,'Check pending usage before retrying.')
     const expensive=expensiveRecovery(job)
-    if(expensive)return stop(db,owner,job,now,expensive,'budget')
+    if(expensive){
+      saveDraft(db,owner,job,job.spare,base)
+      leaveUnproven(db,job,expensive)
+      return stop(db,owner,job,now,expensive,'budget')
+    }
   }
   // The first verification belongs to the saved preview, even if its
   // contract had to be retried. Repeating a dispatched verification can
@@ -395,7 +524,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     db.exec('UPDATE cloud_builds SET due=? WHERE id=? AND owner=?',now+5000,job.id,owner)
     return
   }
-  const task:CloudTask={kind,tier:kind==='review'?undefined:tier,rich:job.rich,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
+  const task:CloudTask={kind,budget:kind==='review'?undefined:left,tier:kind==='review'?undefined:tier,rich:job.rich,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
     directionPrior:job.directionFix?original?.creative:undefined,
     editBase:kind==='verify'&&job.editSourceVersion?original:undefined,
     previewEdit:kind==='build'&&!!job.editing&&job.mode==='autonomous'&&!!job.inferredPlan&&!job.engine&&
@@ -485,6 +614,7 @@ function checkpoint(db:SqlStorage,owner:string,job:Job,draft:Candidate) {
   const result=games(db,'POST',job.projectId?'/api/games/'+project:'/api/games',
     {version:job.version,draft:snapshot},owner,false,project)
   if(!result.ok)return
+  if(!job.playableVersion)job.stepBase=job.version
   job.version++
   recordDirection(db,project,job.version,job.prompt)
   job.projectId=project
@@ -504,7 +634,10 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
   const job=JSON.parse(row.data) as Job
   if(billed){
     job.costMicros+=billed.costMicros
-    if(billed.coins)job.coins=(job.coins??0)+billed.coins
+    if(billed.coins){
+      job.coins=(job.coins??0)+billed.coins
+      if(task.kind!=='design')job.stepPaid=[...job.stepPaid??[],{request,coins:billed.coins}]
+    }
     if(billed.models&&task.kind!=='review')
       job.models=[...new Set([...job.models??[],...billed.models.map(m=>m.model.replace(':long',''))])].slice(-6)
     if(ticket.automatic)job.automaticCostMicros=(job.automaticCostMicros??0)+billed.costMicros
@@ -514,18 +647,28 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
   else job.unknown++
   if(job.status==='cancelled')return save(db,owner,job,now)
   if(row.request!==request||job.status!=='running')return
-  const reject=(reason:string,diagnosis?:BuildDiagnosis)=>{
-    if(billed?.coins){
+  const giveBack=(reason:string,diagnosis?:BuildDiagnosis)=>{
+    // The coins of a whole step can already be back.
+    if(billed?.coins&&(task.kind==='design'||job.stepPaid?.some(paid=>paid.request===request))){
       refund(db,request)
       job.coins!-=billed.coins
+      job.stepPaid=job.stepPaid?.filter(paid=>paid.request!==request)
     }
     return stop(db,owner,job,now,reason,diagnosis,diagnosis===output.diagnosis?output.checkDetail:undefined)
   }
-  if(!billed&&!output.error)return reject('The provider did not confirm usage. Check usage before retrying.')
-  if(!available(db,owner)||policy(db).paused)return reject('Cloud builds are paused.')
+  if(!billed&&!output.error)return giveBack('The provider did not confirm usage. Check usage before retrying.')
+  if(!available(db,owner)||policy(db).paused)return giveBack('Cloud builds are paused.')
   const current=getBase(db,owner,job.projectId,job.version)
   if(current instanceof Response)
-    return reject('Your draft changed while building. Open the latest version. No changes were overwritten.')
+    return giveBack('Your draft changed while building. Open the latest version. No changes were overwritten.')
+  // Nothing after this point is the creator's doing. A step that ends here was
+  // not confirmed, so it is free and its running game is kept for the creator.
+  const reject=(reason:string,diagnosis?:BuildDiagnosis)=>{
+    const own=job.fragment?undefined:output.draft??(diagnosis==='unverified'?output.candidate:undefined)
+    saveDraft(db,owner,job,own??job.spare,current)
+    leaveUnproven(db,job,diagnosis===output.diagnosis&&output.checkDetail||reason)
+    return giveBack(reason,diagnosis)
+  }
   if(output.error){
     const reason=output.error.slice(0,400)
     // A failed measurement is never a reason to replace the playable
@@ -534,6 +677,8 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       return reject(reason,output.diagnosis)
     if(!task.verificationOnly&&!job.directionFix&&(task.kind==='build'||task.kind==='repair'||task.kind==='verify')&&output.rebuild===true&&billed){
       const phase=job.phase
+      // A later attempt can end with nothing. Remember that this one runs.
+      if(output.draft&&!job.playableVersion&&!job.fragment)job.spare=output.draft
       if(scheduleRecovery(job,reason,output.diagnostic,output.outputLimit)){
         recordCheck(job,output.diagnosis??'implementation',reason,phase)
         return save(db,owner,job,now)
@@ -755,7 +900,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       if(!project)return reject('Could not save the validated draft. Check project capacity and version.')
       job.memory=memory;job.witnesses=draft.witnesses
       markVerified(db,project,job.version)
-      delete job.playableVersion
+      delete job.playableVersion;delete job.stepPaid;delete job.stepBase
       job.verifiedVersion=job.version
       db.exec('INSERT OR REPLACE INTO design_memory(project,version,data) VALUES(?,?,?)',project,job.version,JSON.stringify(memory))
       if(job.fragment){
@@ -787,10 +932,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         frames:visual.frames,summary:visual.summary,ticks:playtest.ticks,runs:playtest.runs,won:playtest.won,
         issueCount:issues.length,issues:issues.slice(0,12),
         elapsedMs:now-(job.stepStarted??now)})
-      job.index++
-      delete job.editSourceVersion
-      delete job.draft;delete job.retryFeedback;delete job.stepStarted;delete job.runtimeRepair;delete job.resampled;clearRecovery(job);delete job.guidance
-      job.phase='build'
+      finishStep(job)
       if(job.index===design.steps.length)job.status='complete'
       else if(job.mode==='professional'||job.pauseRequested)job.status='ready'
       delete job.pauseRequested
@@ -854,7 +996,8 @@ export async function advanceBuild(storage:DurableObjectStorage,env:CloudEnv,sch
     if(response.ok&&data)output={...data,rebuild:false}
     else if(typeof data?.error==='string')output={error:data.error,rebuild:response.status===422&&data.rebuild===true,
       diagnosis:data.diagnosis===undefined?undefined:
-        ['gameplay','implementation','presentation','unverified','evaluator','service'].includes(data.diagnosis)?data.diagnosis:'service',
+        ['gameplay','implementation','presentation','unverified','evaluator','service','budget'].includes(data.diagnosis)?data.diagnosis:'service',
+      draft:response.status>=422?data.draft:undefined,
       diagnostic:text(data.diagnostic,480)?data.diagnostic:undefined,outputLimit:data.outputLimit===true,
       checkDetail:text(data.checkDetail,450)?data.checkDetail:undefined}
   }catch{/* Do not blindly replay an interrupted provider call. */}

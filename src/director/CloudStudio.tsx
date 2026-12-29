@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react'
-import {ArrowRight, Check, CircleDot, Cloud, Eye, Layers, LoaderCircle, MonitorPlay, Pause, Pencil, Play, RefreshCw, Scale, ShieldCheck, Sparkles} from 'lucide-react'
+import {ArrowRight, Check, CircleDot, Cloud, Eye, Layers, LoaderCircle, MonitorPlay, Pause, Pencil, Play, RefreshCw, Scale, ShieldCheck, Sparkles, Undo2} from 'lucide-react'
 import {api, type Project} from '../projects'
 import {Modal} from '../ui'
 import {nativeDimension,nativeNames,nativeSuggestion,type DedicatedEngine} from './engines'
@@ -15,7 +15,7 @@ import type {Balance} from '../studioChat'
 import {Blueprint,ArchitectureFields} from './Blueprint'
 import {requiredProofs} from './requirements'
 import {planningHints} from './architecture'
-import {buildLabel,diagnosisLabel,noModelCharge,openBuild,playDuringBuild,useBuildStatus} from './BuildNotice'
+import {buildLabel,confirmedSteps,diagnosisLabel,keptDraft,noModelCharge,openBuild,playDuringBuild,useBuildStatus} from './BuildNotice'
 
 const route='/api/builds'
 const status={ready:'Awaiting approval',stopped:'Paused',complete:'Draft ready',running:'In progress',cancelled:'Stopped'}
@@ -109,7 +109,7 @@ function CheckResult({step}:{step:Milestone}){
     step.won&&!step.balance&&'Victory observed',
     !!step.browser?.response?.pixels&&'Input changed the screen',
   ].filter(Boolean)
-  if(!boost&&!findings&&!measured.length&&!step.verificationOnly)return null
+  if(step.unverified||!boost&&!findings&&!measured.length&&!step.verificationOnly)return null
   return <details className="cb-result" aria-label={'Check results for v'+step.version}>
     <summary>Checked on v{step.version}
       {findings>0&&<span data-attention="true"> · {findings===1?'1 item needs':findings+' items need'} manual review</span>}
@@ -133,11 +133,12 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
   return <ol aria-label="Build steps">{design.steps.map((step,i)=>{
     const m=record.milestones[i],proofs=requiredProofs(step),current=i===record.index
     const manual=m&&(m.issueCount??m.issues.length)
-    return <li key={i} data-current={current} data-saved={!!m} aria-current={current?'step':undefined}>
-      <span aria-hidden="true">{m?<Check/>:i+1}</span>
+    return <li key={i} data-current={current} data-saved={!!m&&!m.unverified} aria-current={current?'step':undefined}>
+      <span aria-hidden="true">{m&&!m.unverified?<Check/>:i+1}</span>
       <details className="cb-step" open={current&&record.status==='ready'}>
         <summary>{step.title}
-          {m&&<small>Tested v{m.version}{m.verificationOnly?' · Checked without changes':m.repaired?' · Repaired':''}
+          {m?.unverified&&<small><em>Kept unverified · v{m.version}</em></small>}
+          {m&&!m.unverified&&<small>Tested v{m.version}{m.verificationOnly?' · Checked without changes':m.repaired?' · Repaired':''}
             {m.balance&&' · '+balanceLabels[m.balance.status]}
             {manual>0&&<em> · {manual} to check manually</em>}</small>}
         </summary>
@@ -147,7 +148,8 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
           {proofs.map((proof,p)=><p key={p}>{proof.label} · {proof.effect==='manual'?'Creator review':proof.control+' → '+proof.effect+
             (proof.minimum&&(proof.effect==='score'||proof.effect==='stage')?' ≥ '+proof.minimum:'')}</p>)}
         </details>}
-        {m&&<>
+        {m?.unverified&&<p>It ran without a measured problem. You kept it. Not confirmed · {m.summary}</p>}
+        {m&&!m.unverified&&<>
           <small>{m.runs} simulations · {m.frames} {m.browser?'browser frames':record.engine?'layout frames':'frames'}</small>
           <BrowserCheck step={m} engine={record.engine}/>
           {m.balance&&<MatchBalance report={m.balance}/>}
@@ -186,7 +188,7 @@ function BuildUsage({record}:{record:BuildRecord}){
     <summary>{noModelCharge(record)?'No coins used':<>{coins(record.coins??0)} used of up to {record.coinCap}</>} · Details</summary>
     {models&&<small>Built by {models}</small>}
     <small>{record.calls} cloud {record.calls===1?'operation':'operations'} · {record.repairs} {record.repairs===1?'repair':'repairs'} across this build</small>
-    <small>Failed attempts, automatic repairs and checks use no coins.</small>
+    <small>You pay for the plan and for steps that Studio confirms. Failed attempts, unverified drafts, repairs and checks use no coins.</small>
     {record.recovery&&<div className="cb-recovery"><strong>Automatic rebuild {record.recovery.attempt} of {record.recovery.limit}</strong>
       {record.status!=='stopped'&&record.recovery.reason!==record.error&&<p>{record.recovery.reason}</p>}</div>}
     {record.phase==='repair'&&record.review&&record.review!==record.error&&<p>{record.review}</p>}
@@ -403,6 +405,9 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
   const stopped=record?.status==='stopped'&&!stale
   const canPause=running&&record.mode==='autonomous'&&(!design||record.index+1<design.steps.length)
   const canGuide=stopped&&record.phase==='build'
+  const unproven=stopped?record.unproven:undefined
+  const kept=record&&keptDraft(record)
+  const confirmed=record?confirmedSteps(record):0
   const verifying=record?.verificationOnly&&!stale&&record.phase!=='repair'&&record.status!=='cancelled'&&!(canGuide&&guidance.trim())
   return <Modal title="AI Game Developer" close={close} busy={busy}>
     <div className="cloud-build" ref={container}>
@@ -469,9 +474,10 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
         <button className="cb-link" onClick={()=>void recent()}>← Build modes & history</button>
         <section className="cb-head" data-status={record.status}>
           <div role="status">{running?<LoaderCircle aria-hidden="true" className="cb-spin"/>:record.status==='complete'?<Check aria-hidden="true"/>:<CircleDot aria-hidden="true"/>}
-            {buildLabel(record)}{design&&' · '+record.index+' of '+design.steps.length+(record.progress?.strategy==='split'?' steps verified':' verified')}</div>
+            {buildLabel(record)}{design&&' · '+confirmed+' of '+design.steps.length+(record.progress?.strategy==='split'?' steps verified':' verified')}
+            {!!record.index&&confirmed<record.index&&' · '+(record.index-confirmed)+' kept unverified'}</div>
           <h3>{design?.title||record.prompt.slice(0,120)}</h3>
-          {design&&<progress value={record.index} max={design.steps.length} aria-label="Verified steps"/>}
+          {design&&<progress value={record.index} max={design.steps.length} aria-label={confirmed<record.index?'Finished steps':'Verified steps'}/>}
           {current&&!stale&&record.status!=='cancelled'&&<>
             <p><strong>Step {record.index+1} · {current.title}</strong></p>
             {verifying&&<p className="cb-progress">Verification only · Studio checks v{record.version} first. A failed check may require a repair.</p>}
@@ -481,8 +487,10 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
           {playable&&<div className="cb-playable">
             <div>{playable.tested?<><strong><ShieldCheck aria-hidden="true"/> Tested v{playable.version}</strong>
               <small>{finished?'Your private draft is ready to play.':running?'Play while Studio continues in the background.':'You can play this draft while the build is paused.'}</small></>:
-              <><strong>Private draft v{playable.version} saved</strong>
-              <small>{running?'Play while checks continue in the background.':
+              <><strong>{unproven?'Unverified draft':'Private draft'} v{playable.version} saved</strong>
+              <small>{unproven?'This version runs, but no check confirmed the step. Play it, then keep it or go back.'+(left===undefined?'':' This step used no coins.'):
+                kept?record.status==='complete'?'You kept this version. No check confirmed its last step.':'You kept this step without a check.':
+                running?'Play while checks continue in the background.':
                 record.phase==='review'?'Browser review is incomplete. You can still play.':'Checks are incomplete. You can still play.'}</small></>}
             </div>
             <a className="play-build" onClick={openBuild} href={playable.href}><Play aria-hidden="true"/>Play draft</a>
@@ -506,7 +514,8 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
           <p>{record.wantedTier&&record.wantedTier!==record.tier?'':'The plan is ready. '}This price covers all remaining steps. Repairs and checks are included.</p></>:
           quote&&<CoinQuote quote={{...quote,wanted:record.tier}}/>)}
         {stopped&&<>
-          <p>No automatic retries are running. {left===undefined?'Retrying resumes unfinished work and may use more paid requests.':
+          <p>{record.restored===record.version&&'Your earlier version is back as v'+record.version+'. '}{unproven?.base&&record.phase==='build'?'A retry starts again from v'+unproven.base+'. ':
+            'No automatic retries are running. '}{left===undefined?'Retrying resumes unfinished work and may use more paid requests.':
             retryPrice===undefined?'Retrying the check uses no coins.':'Retrying uses up to '+coins(retryPrice)+', and none if it fails.'}
             {getCoins&&record.error?.includes('Get coins')&&<> <button className="cb-link" onClick={getCoins}>Get coins</button></>}</p>
           {canGuide&&<details><summary>Add a hint for this step (optional)</summary>
@@ -519,6 +528,10 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
           {ready&&!design?.architecture?.conflicts.length&&<>
             {design&&record.index+1<design.steps.length&&<button className="outline" onClick={()=>void act('run',{all:true})}>Run remaining</button>}
             <button className="primary" onClick={()=>void act('run')}><Sparkles aria-hidden="true"/>{verifying?'Check step ':'Build step '}{record.index+1}</button></>}
+          {unproven&&<>
+            {unproven.base>0&&<button className="outline" onClick={()=>void act('discard')}><Undo2 aria-hidden="true"/>Go back to v{unproven.base}</button>}
+            <button className="outline" onClick={()=>void act('keep')}><Check aria-hidden="true"/>Keep draft</button>
+          </>}
           {stopped&&<button className="primary" onClick={()=>void act('retry',canGuide&&guidance.trim()?{guidance:guidance.trim()}:{})}>
             <RefreshCw aria-hidden="true"/>{record.phase==='design'?'Retry planning':record.phase==='review'?'Retry review':
               verifying||record.phase==='verify'||record.phase==='contract'?'Retry checks':'Retry step'}

@@ -3,8 +3,11 @@ import type {WorldSpec} from '../../src/game2d/rules'
 import {creativeLimits} from '../../src/creative/limits'
 import {isGameDesign,type DesignMemory,type GameDesign,type Witness} from '../../src/director/types'
 import {requiredProofs} from '../../src/director/requirements'
+import {creativeWorld} from '../../src/creative/project'
+import type {CreativeProject} from '../../src/creative/types'
+import type {PlaytestReport} from '../../src/creative/playtest'
 import {generateCreative,prepareCreative} from '../creative'
-import {markSimulationSignal,simulationSignal} from '../creativeSignals'
+import {carryDraft,markSimulationSignal,simulationSignal} from '../creativeSignals'
 import {interactionFailure} from '../interactionFailure'
 import {repairAdvice} from '../creativeBindings'
 import {missingItems,rememberFailure} from '../creativeRepair'
@@ -241,7 +244,23 @@ function reviewSubject(message:string){
   return ['sound','feedback','geometry','trigger','points','appearance','input','ending','partition','goal classification','prompt coverage','equipment motion'].includes(topic)?' ('+topic+')':''
 }
 
+type Running={game:CreativeProject;report:PlaytestReport}
+/** Build and check one step. When a game runs but the step cannot be confirmed, the error carries that game. */
 export async function buildStage(input:StageInput,key:string,send:typeof fetch,record:(u:TokenUsage)=>void){
+  let running:Running|undefined
+  try{return await runStage(input,key,send,record,(game,report)=>{running=game&&report?{game,report}:undefined})}
+  catch(error){
+    const scripts=input.base?.creative?.scripts
+    if(running&&JSON.stringify(running.game.scripts)!==JSON.stringify(scripts))try{
+      const {report}=running
+      const game={...running.game,title:input.base?.creative?.title??input.design.title.trim()}
+      carryDraft(error,{config:creativeWorld(game),repaired:report.repaired,playtest:report,
+        memory:checkpointMemory(game,input.design,input.index,input.memory,report,[],input.inferredPlan)})
+    }catch{/* The reason of the stop matters more than the draft. */}
+    throw error
+  }
+}
+async function runStage(input:StageInput,key:string,send:typeof fetch,record:(u:TokenUsage)=>void,runs:(game?:CreativeProject,report?:PlaytestReport)=>void){
   const request=prepareLocally(()=>{
     const edit=!!(input.editing&&input.base?.creative?.format&&!input.base.creative.studio)
     if((input.preview||input.previewEdit||input.resume)&&(!input.components||!input.inferredPlan||input.index||
@@ -368,7 +387,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
       needsChallengeRepair=outcome.needsChallengeRepair
       witnesses=outcome.witnesses
       return []
-    },request.compileBuild,{preview:input.preview,previewEdit:input.previewEdit,resume:input.resume,allowFinalReplay:input.allowFinalReplay,
+    },request.compileBuild,{preview:input.preview,previewEdit:input.previewEdit,resume:input.resume,allowFinalReplay:input.allowFinalReplay,runs,
       play:input.preview||input.previewEdit?game=>playAction(game)??playFree(game):undefined,
       measure:request.checkBoost||request.checkAnimation?game=>{
         speed=request.checkBoost?boostEvidence(game,input.prompt):undefined

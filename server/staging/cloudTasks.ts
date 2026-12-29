@@ -7,6 +7,8 @@ import type { VisualReview } from '../vision'
 export type CloudTask = {
   /** Chosen by the ledger from the request and the plan. Never accepted from the client. */
   tier?:import('../../src/modelTiers').Tier
+  /** What this request may still cost, in micros. The worker stops before it would pass it. */
+  budget?:number
   /** The creator paid for a complex game. Plan more, and write more code for it. */
   rich?:boolean
   /** Server-loaded immutable prior revision. Never accepted from the client. */
@@ -30,4 +32,6 @@ export type CloudTask = {
   retryAssembly?:boolean; runtimeRepair?:boolean; sampleAgain?:boolean; index:number; base?:GameConfig; engine?:DedicatedEngine; art?:number|null; repair?:string; recovery?:string
 }
 export type Candidate={autoplay?:Pick<import('../freePlayer').FreePlay,'verdict'>;replayedBase?:boolean;provisional?:boolean;responseProbe?:ResponseProbe;needsChallengeRepair?:boolean;balance?:import('../../src/director/balance').BalanceReport;witnesses?:Witness[];config:GameConfig;art?:number|null;playtest:PlaytestReport;memory:DesignMemory;repaired:boolean}
-export type TaskOutput = {pendingMechanics?:import('../director/design').PendingMechanics;design?:GameDesign;candidate?:Candidate;visual?:VisualReview;error?:string;rebuild?:boolean;outputLimit?:boolean;diagnostic?:string;diagnosis?:BuildDiagnosis;checkDetail?:string}
+export type TaskOutput = {
+  /** A game that ran without a measured failure, although its step ended with an error. */
+  draft?:Candidate;pendingMechanics?:import('../director/design').PendingMechanics;design?:GameDesign;candidate?:Candidate;visual?:VisualReview;error?:string;rebuild?:boolean;outputLimit?:boolean;diagnostic?:string;diagnosis?:BuildDiagnosis;checkDetail?:string}

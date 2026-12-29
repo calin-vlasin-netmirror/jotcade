@@ -15,6 +15,7 @@ export type RecoveryState={
   fragment?:DesignStep
 }
 type State=BuildRecord & RecoveryState & {
+  spare?:unknown
   editing?:boolean
   pendingMechanics?:string; draft?:unknown; retryFeedback?:string; runtimeRepair?:boolean; resampled?:boolean; fault?:string; inferredPlan?:boolean
 }
@@ -44,10 +45,16 @@ function firstPart(job:State):DesignStep|undefined {
 
 export function workingDesign(job:State) {
   const {design,fragment,index}=job
-  if(!design||!fragment)return design
+  if(!design)return
+  if(!fragment&&!job.milestones.some(m=>m.unverified))return design
+  // No check could prove a step that the creator kept as it is. Asking for the
+  // same proof again would also stop every later step.
+  const steps=design.steps.map((step,i)=>i<index&&job.milestones[i]?.unverified?
+    {...step,check:'play' as const,proofs:[{control:'any' as const,effect:'manual' as const,label:step.title}]}:step)
+  if(!fragment)return {...design,steps}
   // Displace the original for exactly one transaction at a time. All previous
   // proof indices stay fixed. The next build receives the original, verbatim.
-  return {...design,steps:[...design.steps.slice(0,index),fragment,...design.steps.slice(index)].slice(0,MAX_BUILD_STEPS)}
+  return {...design,steps:[...steps.slice(0,index),fragment,...steps.slice(index)].slice(0,MAX_BUILD_STEPS)}
 }
 
 const labels={
@@ -150,6 +157,7 @@ export function finishFragment(job:State){
   delete job.fragment
   delete job.diagnostic
   delete job.failures
+  delete job.spare
 }
 export function clearRecovery(job:State){
   delete job.recoveryCost
@@ -159,6 +167,7 @@ export function clearRecovery(job:State){
   delete job.failures
   delete job.fragment
   delete job.recovery
+  delete job.spare
 }
 
 export function rebuildNote(job:State & {guidance?:string}){
