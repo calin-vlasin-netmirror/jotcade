@@ -7,6 +7,8 @@ test.each([
   ['Build a 3D game. Space picks up one parcel. Right moves to the dock. E ships it.', 'English'],
   ['Creează un joc 3D. Apasă simultan Stânga și Dreapta. Stil vizual polar night.', 'Romanian'],
   ['Vreau un joc 2D cu avion. Q pregateste motorul. Sus decoleaza.', 'Romanian'],
+  ['A 3D sled dog race across a frozen lake at sunset.','English'],
+  ['Un arcaș trage la țintă pe deal.','Romanian'],
   ['Crée un jeu de course en français.','the original creator’s language'],
   ['2D arcade demo.','the original creator’s language'],
 ])('fresh and repair instructions default to the brief language for %s',(prompt,language)=>{

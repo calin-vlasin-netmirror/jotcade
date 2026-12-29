@@ -22,7 +22,7 @@ A request for a tower defense, a town, a farm, a colony or a factory can start f
 
 **Wrong choices are named or mended.** `conflict` in [index.ts](../src/bases/build/index.ts) finds what cannot work, such as a good that nothing makes or flying enemies that no building can hit. [buildBoard.ts](../server/director/buildBoard.ts) mends small slips without another request.
 
-**When the base is used.** `buildingFits` in [baseChoice.ts](../server/director/baseChoice.ts) offers it for a new game whose words name such a game. The planner can refuse it, for example for a hero who walks and fights, armies to command, or belts and streets to draw. A complex game uses it for its first step, see [own systems](own-systems.md).
+**When the base is used.** `buildingFits` in [baseWords.ts](../src/director/baseWords.ts) offers it for a new game whose words name such a game. The planner can refuse it, for example for a hero who walks and fights, armies to command, or belts and streets to draw. A complex game uses it for its first step, see [own systems](own-systems.md).
 
 ## Changes without AI
 

@@ -1,6 +1,6 @@
 import {contentGuide,cleanPuzzle,effects,figureNames,finishes,fitting,hookLimits,levels,limits,locales,pieceRoles,puzzles,readPuzzle,ruleHint,scenes,siftContent,spriteKinds,
   triggers,twistApi,wordKeys,type Entry,type Puzzle,type PuzzleSpec} from '../../src/bases/puzzle'
-import {readPart} from '../../src/bases/action/figures'
+import {drawings} from './figures'
 import {balancePuzzle,flyPuzzle,type PuzzleResult} from '../../src/bases/puzzle/pilot'
 import {backdropKinds} from '../../src/creative/free/api'
 import type {CreativeProject} from '../../src/creative/types'
@@ -41,7 +41,7 @@ const guide=[
   'limit for each puzzle: '+puzzles.map(name=>name+' '+fitting[name].join(' or ')).join(', ')+'. Use none for calm games. daily is true unless the request rules it out.',
   'content for each puzzle: '+puzzles.filter(name=>contentGuide[name]!=='empty').map(name=>name+': '+contentGuide[name]).join('. ')+'. For all others content is []. Facts must be correct and spelled correctly. Every word must really exist in the creator language and fit the theme. Give more entries than the smallest number, so that the game stays new. Never repeat an entry.',
   'pieces: '+puzzles.filter(name=>pieceRoles[name].least).map(name=>name+' needs '+pieceRoles[name].least+(pieceRoles[name].most>pieceRoles[name].least?' to '+pieceRoles[name].most:'')+', '+pieceRoles[name].roles).join('. ')+'. pairs with pictures needs 6 to 10 pieces and empty content. All others take one mascot or none. Different pieces must differ in shape and colour at a glance.',
-  'figure is one of the built-in names or the id of one of your own figures. Built-in: '+figureNames.join(', ')+'. Simple sprites: '+spriteKinds.join(', ')+'. Draw your own figures for subjects that have no exact built-in match. A figure is 4 to 8 bold parts painted back to front in a box from -1 to 1, up is negative y. Lines: "circle x y radius ink", "rect x y width height corner ink", "triangle x1 y1 x2 y2 x3 y3 ink", "line x1 y1 x2 y2 width ink". ink is body, trim, dark, light or #rrggbb. Append bob, flap, spin, pulse or step for motion.',
+  'figure is one of the built-in names or the id of one of your own figures. Built-in: '+figureNames.join(', ')+'. Simple sprites: '+spriteKinds.join(', ')+'. Draw your own figures for subjects that have no exact built-in match. A figure is 4 to 8 bold parts painted back to front in a box from -1 to 1, up is negative y. Fill the whole box. Lines: "circle x y radius ink", "rect cx cy width height corner ink" with its middle at cx cy, "triangle x1 y1 x2 y2 x3 y3 ink", "line x1 y1 x2 y2 width ink". ink is body, trim, dark, light or #rrggbb. Append bob, flap, spin, pulse or step for motion.',
   'Look: scene is a calm pattern or a named place. top and bottom colour the background, tile is the ground of letters and cards, ink is readable on tile. good and bad differ clearly. Use a palette of the actual theme, light or dark, not always dark blue.',
   'twist is a small mechanic only this game has. rule is a cause and an effect that always works. Set code to null when the rule says everything. Otherwise code implements the full idea with plain JavaScript statements, one per line, for these moments: init (start), step (30 times per second), good (a right move), miss (a mistake), move (every move), round (a new round), draw.',
   twistApi,
@@ -65,10 +65,7 @@ const sizes:Partial<Record<Puzzle,[number,number]>>={quiz:[120,40],cross:[80,24]
 export function mendPuzzle(raw:Raw,title:string):PuzzleSpec{
   const puzzle=puzzles.find(name=>name===raw.puzzle)
   if(!puzzle)throw Error('Choose a puzzle: '+puzzles.join(', '))
-  const drawn=array(raw.figures).flatMap(item=>{
-    const {id,parts}=object(item),good=array(parts).filter(part=>{try{readPart(String(part));return true}catch{return false}})
-    return typeof id==='string'&&good.length>1?[{id:id.toLowerCase(),turn:false,parts:good.slice(0,14)}]:[]
-  }).filter((item,k,all)=>all.findIndex(other=>other.id===item.id)===k&&!figureNames.includes(item.id)&&!spriteKinds.includes(item.id))
+  const drawn=drawings(raw.figures,{names:figureNames,turns:false})
   const known=new Set([...drawn.map(item=>item.id),...figureNames,...spriteKinds]),twist=object(raw.twist)
   const [nameSize,itemSize]=sizes[puzzle]??[32,24]
   // An entry that is too long would lose its meaning, so it goes instead of being cut.

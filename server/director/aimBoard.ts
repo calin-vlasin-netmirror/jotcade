@@ -41,7 +41,7 @@ export const aimRequest=boardRequest({name:'jotcade_aim_board_v1',schema,guide,m
 
 const spare={topple:['slinger','rock','pig'],hoop:['athlete','ball','hoop9'],targets:['archer','arrow','bullseye'],golf:['golfer','ball','flagpole'],slide:['explorer','puck','orb9'],pins:['explorer','bowl9','pin'],pocket:['explorer','ball','ball']}
 export function mendAim(raw:Raw,title:string,view:'2d'|'3d'):AimSpec{
-  const {named,common}=mendCommon(raw,title,names,spriteFigures,wordKeys),world=object(raw.world),goal=goals.find(name=>name===raw.goal)??'targets',[thrower,ball,mark]=spare[goal]
+  const {named,common}=mendCommon(raw,title,names,spriteFigures,wordKeys,true),world=object(raw.world),goal=goals.find(name=>name===raw.goal)??'targets',[thrower,ball,mark]=spare[goal]
   const count=goal==='golf'?1:within(raw.count,1,mostCount[goal],3),rival=raw.rival&&goal==='slide'?named(raw.rival,'Rival','puck'):null
   // Enough throws for a person who misses now and then.
   const least={topple:2,hoop:count+Math.ceil(count/3),targets:count+Math.ceil(count/3),golf:3,slide:Math.ceil(count/2),pins:Math.ceil(count/4),pocket:count+1}[goal]

@@ -19,7 +19,7 @@ A request for a race, a time trial or a chase on a road can start from a finishe
 
 **Every game is played before the creator sees it.** [pilot.ts](../src/bases/race/pilot.ts) drives with the same buttons as a person. When it loses, the base makes the game a little easier and tries again. A player who does nothing never wins.
 
-**When the base is used.** `racingFits` in [baseChoice.ts](../server/director/baseChoice.ts) offers it for a new game whose words name driving or a race. The planner can refuse it, for example for parking, towing, an open city or two players. A complex game uses it for its first step, see [own systems](own-systems.md).
+**When the base is used.** `racingFits` in [baseWords.ts](../src/director/baseWords.ts) offers it for a new game whose words name driving or a race. The planner can refuse it, for example for parking, towing, an open city or two players. A complex game uses it for its first step, see [own systems](own-systems.md).
 
 ## Changes without AI
 

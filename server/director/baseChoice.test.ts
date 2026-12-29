@@ -1,11 +1,12 @@
 import {describe,expect,test,vi} from 'vitest'
 import {buildStage,designGame} from '.'
-import {aimingFits,basesFor,basesGuide,jumpingFits,racingFits} from './baseChoice'
+import {basesGuide} from './baseChoice'
 import {aimSamples} from './aimSamples'
 import {boards} from './boards'
 import {kitFor,playBase,playChanged,systemsResponse} from './ownSystems'
 import {platformSamples} from './platformSamples'
 import {raceSamples} from './raceSamples'
+import {aimingFits,basesFor,jumpingFits,racingFits} from '../../src/director/baseWords'
 import {readAim} from '../../src/bases/aim'
 import {readPlatform} from '../../src/bases/platform'
 import {readRace} from '../../src/bases/race'
@@ -18,7 +19,7 @@ const plain=(text:string)=>text.normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
 
 test.each([
   ['Vreau un joc de curse cu mașini',true],['A kart racing game with penguins',true],['Cursă de bărci pe un râu',true],['Drive a taxi and avoid traffic',true],['Conduc o motocicletă prin deșert',true],
-  ['Horse race in the mountains',true],['Sanie cu câini pe gheață',true],['Formula 1 pe Marte',true],['Un joc de drift noaptea în oraș',true],['Rennspiel mit Schnecken',true],
+  ['Horse race in the mountains',true],['Sanie cu câini pe gheață',true],['Formula 1 pe Marte',true],['Un joc de drift noaptea în oraș',true],['Barcă cu motor pe un râu plin de crocodili, trebuie să scap de pirați.',true],['O albină duce polenul cât mai mult și schimbă florile',false],['Rennspiel mit Schnecken',true],
   ['Parchez o rulotă într-un camping',false],['First person racing',false],['Racing for two players',false],['A platform game with cars',false],['Un puzzle cu mașini',false],
   ['Un joc cu pisici care prind pește',false],['Tower defense cu tancuri',false],['Fotbal cu mașini',false],
 ] as const)('racing · %s: %s',(text,fits)=>{expect(racingFits(plain(text))).toBe(fits)})
@@ -29,7 +30,7 @@ test.each([
   ['Șah cu dinozauri',false],['Un joc cu pisici care prind pește',false],['Un joc cu o trambulină',false],
 ] as const)('jumping · %s: %s',(text,fits)=>{expect(jumpingFits(plain(text))).toBe(fits)})
 test.each([
-  ['Un joc gen Angry Birds cu vulpi',true],['Minigolf pe Marte',true],['Mini golf in a garden',true],['A basketball free throw game',true],['Aruncă mingea la coș',true],['Tras cu arcul la ținte',true],
+  ['Un joc gen Angry Birds cu vulpi',true],['Minigolf pe Marte',true],['Mini golf in a garden',true],['A basketball free throw game',true],['Aruncă mingea la coș',true],['Tras cu arcul la ținte',true],['Trag cu arcul la mere puse pe sperietori, cu vânt.',true],
   ['Bowling cu dovleci',true],['Biliard într-un conac',true],['Curling cu pinguini',true],['Throw darts at balloons',true],['Praștie care dărâmă castele',true],['Catapult against a fortress',true],['Popice cu dinozauri',true],
   ['Tennis with robots',false],['Un joc de fotbal cu șuturi la țintă',false],['Aim and shoot waves of zombies',false],['First person archery',false],['Darts for two players',false],['Un joc cu pisici care prind pește',false],['Ghicește cuvântul',false],
 ] as const)('aiming · %s: %s',(text,fits)=>{expect(aimingFits(plain(text))).toBe(fits)})

@@ -18,7 +18,7 @@ import {reviewOpinion} from '../creativeSignals'
 import {actionAnimation} from '../vision/animation'
 import {projectRequests,recordDirection} from './projectDirection'
 import type {CloudTask,Candidate,TaskOutput} from './cloudTasks'
-import {editSnapshot,games} from './games'
+import {editSnapshot,games,projectCount,projectLimit} from './games'
 import {jobWindow,policy,refund,reserve,settle,type SizedJob} from './usage'
 import {balance} from './coins'
 import {coinMode} from './studioCredits'
@@ -269,6 +269,9 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     const dimension=engine?nativeDimension(engine):undefined
     if(dimension&&format!=='auto'&&dimension!==format)return fail('Check the dimension for the selected engine.')
     if(active(db,owner))return fail('You already have a cloud build running. Open it in Recent builds.',409)
+    // A finished game without a place to save it would cost money for nothing.
+    if(!project&&projectCount(db,owner)>=projectLimit)
+      return fail('Your account is full: it keeps up to 50 games. Move one to the trash in My Games, then start again.',409)
     const chatThread=checkBuildChat(db,owner,body)
     if(chatThread instanceof Response)return chatThread
     if(body.size!==undefined&&!asksComplex(body.size))return fail('Choose Auto or a complex build.')

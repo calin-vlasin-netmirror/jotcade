@@ -37,3 +37,9 @@ it('names models for people',()=>{
   expect(modelName('claude-opus-5-6')).toBe('Claude Opus 5.6')
   expect(modelName('claude-haiku-5-5+gpt-5.4-mini')).toBe('Claude Haiku 5.5 + GPT-5.4 mini')
 })
+
+it('a short request that a tested base covers does not need a bigger model',()=>{
+  for(const prompt of ['Zombie waves in a shopping mall.','Joc cu platforme, cu niveluri și inamici','A 3D race with driving in the snow'])expect([prompt,complexityOf(prompt)]).toEqual([prompt,'simple'])
+  for(const prompt of ['A quest with waves of ghosts, a boss and an inventory.','Un joc de simulare cu magazin și misiuni','An RPG with zombie waves'])expect([prompt,complexityOf(prompt)]).not.toEqual([prompt,'simple'])
+  expect(complexityOf('Joc cu platforme, cu niveluri și inamici',20_000)).not.toBe('simple')
+})

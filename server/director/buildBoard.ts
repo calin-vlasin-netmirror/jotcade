@@ -1,6 +1,7 @@
 import {armed,bossActs,cleanBuild,effects,figureNames,finishes,floors,foeKinds,goals,hookLimits,levels,locales,readBuild,roles,ruleHint,shapes,trades,triggers,twistApi,
   wordKeys,type BuildSpec} from '../../src/bases/build'
-import {readPart,sceneryFigures,spriteFigures} from '../../src/bases/action/figures'
+import {sceneryFigures,spriteFigures} from '../../src/bases/action/figures'
+import {drawings} from './figures'
 import {balanceBuild,flyBuild,type BuildResult} from '../../src/bases/build/pilot'
 import {backdropKinds,spriteKinds} from '../../src/creative/free/api'
 import type {CreativeProject} from '../../src/creative/types'
@@ -47,7 +48,7 @@ const guide=[
   'goods: the first is always the money. Others are things that buildings make. makes and needs are places in goods, -1 for nothing. A chain is for example maker makes 1, works needs 1 and makes 2, home needs 2. Every good besides the money must be made by some building.',
   'Roles: gun fast shots, cannon hits a group on the ground, frost slows, beam grows stronger on one target, sniper far and strong, chain jumps between enemies, poison hurts over time, trap stands ON the way and hits what walks over it, booster helps its neighbours, maker makes a good from nothing and twice as much on rich ground, works turns a needed good into another, home brings residents that pay. Only maker, works and home have makes or needs. near is the place in buildings of the one beside which it works faster, -1 for none. price 1 cheap and light, 3 dear and strong. The first building is cheap and starts the game: a gun with enemies, a maker without.',
   'Choose 5 to 7 buildings that work differently. Tower defense needs 4 or more that shoot, also at flyers. Enemy kinds: walker, runner fast, brute slow and tough, swarm many small ones, shield against light shots, healer, flyer crosses the map in the air, splitter, ghost fades away at times. Boss acts: charge, summon, shield, mend, jam stops buildings nearby.',
-  'figure is one of the built-in names or the id of one of your own figures. Built-in: '+figureNames.join(', ')+'. Simple sprites: '+spriteFigures.join(', ')+'. turn figures are seen from above and point at their target. Draw your own figures for subjects that have no exact built-in match, above all the ones that make this world special. A figure is 4 to 8 bold parts painted back to front in a box from -1 to 1, up is negative y. Lines: "circle x y radius ink", "rect x y width height corner ink", "triangle x1 y1 x2 y2 x3 y3 ink", "line x1 y1 x2 y2 width ink". ink is body, trim, dark, light or #rrggbb. Append bob, flap, spin, pulse or step for motion. turn true only for a body seen from above with its front at y -1. Different buildings must differ in shape and colour at a glance.',
+  'figure is one of the built-in names or the id of one of your own figures. Built-in: '+figureNames.join(', ')+'. Simple sprites: '+spriteFigures.join(', ')+'. turn figures are seen from above and point at their target. Draw your own figures for subjects that have no exact built-in match, above all the ones that make this world special. A figure is 4 to 8 bold parts painted back to front in a box from -1 to 1, up is negative y. Fill the whole box. Lines: "circle x y radius ink", "rect cx cy width height corner ink" with its middle at cx cy, "triangle x1 y1 x2 y2 x3 y3 ink", "line x1 y1 x2 y2 width ink". ink is body, trim, dark, light or #rrggbb. Append bob, flap, spin, pulse or step for motion. turn true only for a body seen from above with its front at y -1. Different buildings must differ in shape and colour at a glance.',
   'Look: ground, path and pattern are the map, path differs clearly from ground, pattern is a quiet variation of ground. rich is the colour of the rich ground and richName its name. ink and accent are for dark panels. Use a palette of the actual theme, light or dark.',
   'twist is a small mechanic only this game has. rule is a cause and an effect that always works. Set code to null when the rule says everything. Otherwise code implements the full idea with plain JavaScript statements, one per line, for these moments: init (start), step (30 times per second), kill (an enemy fell), leak (the core was hit), build (a new building), wave (a wave starts), make (a delivery), draw.',
   ...twistApi,
@@ -69,10 +70,7 @@ const plain=(value:unknown,max:number,spare:string)=>{
 const spare={gun:'turret',cannon:'mortar',frost:'dish',beam:'obelisk',sniper:'scope',chain:'coil',poison:'cauldron',trap:'spikes',booster:'banner',maker:'field',works:'factory',home:'hut'} as const
 /** Small slips of the model are mended here for free. Only missing content costs another request. */
 export function mendBuild(raw:Raw,title:string,view:'2d'|'3d'):BuildSpec{
-  const drawn=array(raw.figures).flatMap(item=>{
-    const {id,parts,turn}=object(item),good=array(parts).filter(line=>{try{readPart(String(line));return true}catch{return false}})
-    return typeof id==='string'&&good.length>1?[{id:id.toLowerCase(),turn:turn===true,parts:good.slice(0,14)}]:[]
-  }).filter((item,k,all)=>all.findIndex(other=>other.id===item.id)===k&&!figureNames.includes(item.id)&&!spriteKinds.includes(item.id))
+  const drawn=drawings(raw.figures,{names:figureNames,stands:true})
   const known=new Set([...drawn.map(item=>item.id),...figureNames,...spriteFigures]),twist=object(raw.twist)
   const named=(item:unknown,name:string,other:string)=>{const one=object(item),id=String(one.figure).toLowerCase();return {...one,name:plain(one.name,20,name),figure:known.has(id)?id:other}}
   const goods=array(raw.goods).map((item,k)=>({...object(item),name:plain(object(item).name,14,'Good '+(k+1))}))

@@ -1,6 +1,6 @@
 import {expect,test,vi} from 'vitest'
 import {buildStage,designGame} from '.'
-import {actionFits,buildingFits,puzzleFits} from './baseChoice'
+import {actionFits,buildingFits,puzzleFits} from '../../src/director/baseWords'
 import {buildRequest,compileBuild,mendBuild,playBuild} from './buildBoard'
 import {buildSamples} from './buildSamples'
 import {puzzleSamples} from './puzzleSamples'

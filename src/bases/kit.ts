@@ -1,3 +1,4 @@
+import {amount} from './amounts'
 import {backdropKinds} from '../creative/free/api'
 import type {Dial} from '../creative/free/tuning'
 import type {CreativeProject} from '../creative/types'
@@ -288,7 +289,7 @@ function ownDraw(){}`
 /** One line that explains a rule. Causes and effects are lists in the order of the names. */
 export function ruleLine(twist:Twist,locale:Locale,triggers:readonly string[],effects:readonly string[],say:Record<string,[on:string,effect:string]>){
   const [on,effect]=(say[locale]??say.en).map(list=>list.split('|')),{rule}=twist
-  return on[triggers.indexOf(rule.on)].replace('#',String(rule.every))+': '+effect[effects.indexOf(rule.effect)]+'.'
+  return amount(on[triggers.indexOf(rule.on)],rule.every)+': '+effect[effects.indexOf(rule.effect)]+'.'
 }
 
 /** The Balance sliders of a base. They change a description, never a program. */

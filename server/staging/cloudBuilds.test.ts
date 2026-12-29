@@ -254,6 +254,15 @@ test('a stale quick tab cannot reuse an empty cursor during or after a cloud sav
   expect((await stats()).projects).toHaveLength(1)
 })
 
+test('a full account hears about it before anything is paid, and a change of a saved game still works',async()=>{
+  const {call,job,stats}=fixture(),draft={title:'Courier',description:'A small game',prompt:'A courier',config:original.config}
+  const saved=[]
+  for(let k=0;k<50;k++)saved.push(await call<{game:{id:string;version:number}}>('saveNew',{draft}))
+  expect(await call('start',start,409)).toMatchObject({error:expect.stringContaining('up to 50 games')})
+  expect((await stats()).ledger).toHaveLength(0)
+  const {id,version}=saved[0].game
+  expect(await job('start',{...start,projectId:id,version})).toMatchObject({status:'running'})
+})
 test('quick save links the first URL, blocks parallel commits and relinquishes the alias to that same project',async()=>{
   const {call,job,advance,stats}=fixture()
   const thread=crypto.randomUUID()

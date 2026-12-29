@@ -1,3 +1,4 @@
+import {amount} from '../amounts'
 import {quote} from '../common'
 import type {PuzzleSpec} from './types'
 import type {Kind} from './kinds'
@@ -277,5 +278,5 @@ const said={
 }
 export function ruleHint(locale:PuzzleSpec['locale'],{on,every,effect}:PuzzleSpec['twist']['rule']){
   const words=said[locale==='custom'?'en':locale]
-  return words.cause[on].replace('#',String(every))+': '+words.effect[effect]+'.'
+  return amount(words.cause[on],every)+': '+words.effect[effect]+'.'
 }

@@ -1,3 +1,4 @@
+import {amount} from '../amounts'
 import {quote} from '../common'
 import {fights} from './engine'
 import type {BuildSpec,Effect,Trigger} from './types'
@@ -56,5 +57,5 @@ const say:Record<string,{on:Record<Trigger,string>;effect:Record<Effect,string>}
 }
 export function ruleHint(spec:BuildSpec){
   const {locale,twist:{rule:{on,every,effect}}}=spec,text=say[locale]??say.en
-  return text.on[on].replace('#',String(every))+': '+text.effect[fair(spec,effect)]+'.'
+  return amount(text.on[on],every)+': '+text.effect[fair(spec,effect)]+'.'
 }

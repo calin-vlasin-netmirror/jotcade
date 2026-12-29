@@ -18,7 +18,7 @@ A request for a platform game, a climb or an endless run can start from a finish
 
 **A level can always be finished.** [levels.ts](../src/bases/platform/levels.ts) places every ledge within the reach of the chosen jump. [pilot.ts](../src/bases/platform/pilot.ts) then plays the whole game with the same buttons as a person. When it loses, the base makes the game a little easier and tries again. A player who does nothing always loses.
 
-**When the base is used.** `jumpingFits` in [baseChoice.ts](../server/director/baseChoice.ts) offers it for a new game whose words name running and jumping. The planner can refuse it, for example for rooms with keys, puzzles with switches, ropes or free movement in 3D. A complex game uses it for its first step, see [own systems](own-systems.md).
+**When the base is used.** `jumpingFits` in [baseWords.ts](../src/director/baseWords.ts) offers it for a new game whose words name running and jumping. The planner can refuse it, for example for rooms with keys, puzzles with switches, ropes or free movement in 3D. A complex game uses it for its first step, see [own systems](own-systems.md).
 
 ## Changes without AI
 

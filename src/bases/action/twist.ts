@@ -1,3 +1,4 @@
+import {amount} from '../amounts'
 import {flatCamera,type ActionSpec,type Hooks,type Rule} from './types'
 
 // The mechanic that belongs to one game only. The creator's idea arrives as
@@ -69,7 +70,7 @@ const said:Record<Exclude<ActionSpec['locale'],'custom'>,{cause:Record<Rule['on'
 }
 export function ruleHint(locale:ActionSpec['locale'],{on,every,effect}:Rule){
   const words=said[locale==='custom'?'en':locale]
-  return words.cause[on].replace('#',String(on==='still'?Math.min(3,every):every))+': '+words.effect[effect]+'.'
+  return amount(words.cause[on],on==='still'?Math.min(3,every):every)+': '+words.effect[effect]+'.'
 }
 const indent=(lines:string[])=>lines.map(line=>'  '+line).join('\n')
 export function twistModule({twist:{name,hint,rule,code}}:ActionSpec){

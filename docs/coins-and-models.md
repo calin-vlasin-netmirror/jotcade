@@ -53,6 +53,7 @@ Studio reads the request, and the current game for an edit, and gives it a size 
 | Medium | Several connected mechanics | Claude Sonnet 5.6 |
 | Large | Many systems working together, for example an online RPG | Claude Opus 5.6 |
 
+- A short request that a [tested base](own-systems.md) covers is small even with waves, levels or driving in it, because the base already has them.
 - The size, the model and the highest price appear next to the button before a build starts. The server refuses a build whose price is higher than the one shown.
 - When the balance is too small for the best model, Studio offers the strongest one it covers and says so.
 - In **Step by step**, the finished plan can move the build to a larger model. The creator sees the new price before approving it.

@@ -1,6 +1,6 @@
 import {acts,bossMoves,cameras,cardIds,cleanAction,effects,fields,figureNames,finishes,flatCamera,floors,goals,hookLimits,huds,levels,locales,moods,
   readAction,rhythms,sceneryFigures,skills,spriteFigures,triggers,twistApi,weapons,wordKeys,type ActionSpec} from '../../src/bases/action'
-import {readPart} from '../../src/bases/action/figures'
+import {drawings} from './figures'
 import {balanceAction,flyAction,type PilotResult} from '../../src/bases/action/pilot'
 import {ruleHint} from '../../src/bases/action/twist'
 import {backdropKinds} from '../../src/creative/free/api'
@@ -51,7 +51,7 @@ const guide=[
   'Return unsupported when an explicit rule, camera, control, count or subject of the request cannot be expressed here. Never drop or replace an explicit fact. Use the creator language for every visible string, objective and hint included, with its proper diacritics. language names it when it is known. locale is that language when listed: en for English, ro for Romanian, and words is then []. Use custom only for a language that is not listed, and give words as the translated labels a player reads, never these names, in this order: '+wordKeys.join(', ')+'.',
   'Make games differ from each other. Pick camera, goal, rhythm, field, weapon, skill and palette from what THIS idea suggests, never the first of a list out of habit. arena2d is seen from above, side2d has platforms and gravity, scroll2d and scroll3d fly forward, arena3d is a 3D field. goal: clear beats every wave, defend protects core (required, otherwise core is null), survive lasts seconds, harvest collects relics that enemies drop. rhythm: swarm is many weak enemies, duel few strong ones, ambush appear around the player, march arrive in formations.',
   'Colours: ground and pattern are close to each other and calm. Characters, accent and danger stand out clearly against ground. Use a palette of the actual place, light or dark, not always dark blue.',
-  'figure is one of the built-in names or the id of one of your own figures. Built-in: '+figureNames.join(', ')+'. Simple sprites: '+spriteFigures.join(', ')+'. Draw your own figures for every important subject that has no exact built-in match, most of all the hero and the boss. A figure is 5 to 12 parts painted back to front in a box from -1 to 1, up is negative y, facing right. turn true means drawn from above with its nose at y -1 and rotated towards its aim. Part formats: "circle x y radius color", "rect cx cy width height corner color", "triangle x1 y1 x2 y2 x3 y3 color", "line x1 y1 x2 y2 width color", each with an optional last word bob, flap, spin, pulse or step. color is body, trim, dark, light or #rrggbb. Give eyes, a readable silhouette and the object that makes the character recognizable.',
+  'figure is one of the built-in names or the id of one of your own figures. Built-in: '+figureNames.join(', ')+'. Simple sprites: '+spriteFigures.join(', ')+'. Draw your own figures for every important subject that has no exact built-in match, most of all the hero and the boss. A figure is 5 to 12 parts painted back to front in a box from -1 to 1, up is negative y, facing right. Fill the whole box. turn true means drawn from above with its nose at y -1 and rotated towards its aim. Part formats: "circle x y radius color", "rect cx cy width height corner color", "triangle x1 y1 x2 y2 x3 y3 color", "line x1 y1 x2 y2 width color", each with an optional last word bob, flap, spin, pulse or step. color is body, trim, dark, light or #rrggbb. Give eyes, a readable silhouette and the object that makes the character recognizable.',
   'twist is the mechanic only this game has, and it must change decisions, not only numbers. rule is a simple version made of a cause and an effect that keeps the game complete when the code fails. code implements the full idea with plain JavaScript statements, one per line, for these moments: init (start), step (30 times per second), kill (f is the defeated enemy), hurt (player was hit), wave (a new round), draw. t is s.tw and p is s.p in every one. Allowed: let, if, else, for, arithmetic, arrays, objects, arrow functions inside array methods, min, max, abs, floor, round, sin, cos, atan2, hypot, clamp, PI. No functions, classes, while, spread, destructuring or recursion.',
   twistApi,
   'Keep the mechanic visible: draw what it does, set s.tw.fill for its meter, use note() when it fires. Limit lists to 20 items. Total code at most '+hookLimits.chars+' characters.',
@@ -73,12 +73,7 @@ const plain=(value:unknown,max:number,spare:string)=>{
 /** Small slips of the model are mended here for free. Only a missing idea costs another request. */
 export function mendAction(raw:Raw,title:string,format:'2d'|'3d'='2d'):ActionSpec{
   if(!views(format).some(camera=>camera===raw.camera))raw={...raw,camera:views(format)[0]}
-  const drawn=(Array.isArray(raw.figures)?raw.figures:[]).flatMap(item=>{
-    const {id,turn,parts}=object(item),good=(Array.isArray(parts)?parts:[]).filter(part=>{
-      try{readPart(String(part));return true}catch{return false}
-    })
-    return typeof id==='string'&&good.length>1?[{id:id.toLowerCase(),turn:turn===true,parts:good.slice(0,14)}]:[]
-  }).filter((item,k,all)=>all.findIndex(other=>other.id===item.id)===k&&!figureNames.includes(item.id)&&!spriteFigures.includes(item.id))
+  const drawn=drawings(raw.figures,{names:figureNames})
   const known=new Set([...drawn.map(item=>item.id),...figureNames,...spriteFigures])
   const body=(value:unknown,spare:string)=>typeof value==='string'&&known.has(value.toLowerCase())?value.toLowerCase():spare
   const hero=object(raw.hero),boss=raw.boss?object(raw.boss):null,core=object(raw.core),relic=object(raw.relic),twist=object(raw.twist)

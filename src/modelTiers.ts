@@ -1,4 +1,5 @@
 import type {GameDesign} from './director/types'
+import {basesFor} from './director/baseWords'
 import {saidIn} from './pin'
 
 // Jotcade picks the model from the size of the request. The Studio shows the
@@ -27,7 +28,7 @@ const systems:[RegExp,number][]=[
   [/\b(?:boss\w*|sefi?)\b/,1],
   [/\b(?:inventor\w*|crafting|loot|echipament\w*|equipment|items?|obiecte)\b/,1],
   [/\b(?:upgrade\w*|skill trees?|abilit\w*|level.?up|experien\w*|xp|imbunatatir\w*)\b/,1],
-  [/\b(?:shop\w*|magazin\w*|econom\w*|trad(?:e|ing)|comert|currency|resurse|resources)\b/,1],
+  [/\b(?:shops?|shopkeep\w*|magazin\w*|econom\w*|trad(?:e|ing)|comert|currency|resurse|resources)\b/,1],
   [/\b(?:quests?|misiun\w*|story\w*|poveste\w*|dialog\w*|npcs?|campaign|campanie)\b/,1],
   [/\b(?:levels|stages|waves|worlds|nivel\w*|stagii|etape|valuri|lumi)\b/,1],
   [/\b(?:enem(?:y|ies)|inamic\w*|dusman\w*|ai opponents?|pathfinding|patrol\w*|patrul\w*)\b/,1],
@@ -59,6 +60,9 @@ export function complexityOf(prompt:string,sourceBytes=0):Tier{
   if(text.length>1600)score++
   if(!editing&&classics.test(text))score--
   if(small.test(text))score--
+  // A tested base already has the waves, levels, driving or physics that a
+  // short request names, so writing its data is not the work of a big model.
+  if(!editing&&score===2&&text.length<=160&&basesFor(text).length)score--
   if(editing){
     if(score<=1&&parts<=2&&text.length<=160&&tweak.test(text))return 'simple'
     // A change has to fit into the code that is already there.

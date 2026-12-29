@@ -21,7 +21,7 @@ A request for a game about aiming can start from a finished engine with physics 
 
 **The test player throws in its head first.** [mirror.ts](../src/bases/aim/mirror.ts) has the same rules of movement as the game, and a test compares both. [pilot.ts](../src/bases/aim/pilot.ts) tries many throws there and then pulls back and lets go like a person. It plays twice: exactly, and with an unsteady hand. The base makes a game a little easier until both can win it. A player who does nothing always loses.
 
-**When the base is used.** `aimingFits` in [baseChoice.ts](../server/director/baseChoice.ts) offers it for a new game whose words name throwing or aiming. The planner can refuse it, for example for enemies who come closer, football, tennis or drawing ramps. A complex game uses it for its first step, see [own systems](own-systems.md).
+**When the base is used.** `aimingFits` in [baseWords.ts](../src/director/baseWords.ts) offers it for a new game whose words name throwing or aiming. The planner can refuse it, for example for enemies who come closer, football, tennis or drawing ramps. A complex game uses it for its first step, see [own systems](own-systems.md).
 
 ## Changes without AI
 
