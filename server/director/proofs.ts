@@ -5,6 +5,7 @@ import type {PlaytestReport} from '../../src/creative/playtest'
 import {createFree,packFree} from '../../src/creative/free/game'
 import {inputs} from '../../src/creative/interactions'
 import {HZ} from '../../src/creative/tape'
+import {replayWork} from './replayWork'
 
 const masks={any:255,left:1,right:2,up:4,down:8,a:16,b:32,c:64,tap:128}
 const sample:Record<Proof['control'],string>={
@@ -46,11 +47,10 @@ function requirements(design:GameDesign,index:number){
 }
 
 type Budget={work:number;pairs:number}
-const MAX_WORK=4_000_000
 const MAX_PAIRS=28
 function compare(game:CreativeProject,actions:string,control:Proof['control'],budget:Budget,report:PlaytestReport){
   const steps=inputs(actions),mask=masks[control]
-  if(!steps?.some(s=>s.bits&mask)||budget.work>=MAX_WORK||budget.pairs>=MAX_PAIRS)return
+  if(!steps?.some(s=>s.bits&mask)||budget.work>=replayWork||budget.pairs>=MAX_PAIRS)return
   const active=createFree(game),without=createFree(game)
   budget.pairs++
   report.runs+=2
@@ -68,7 +68,7 @@ function compare(game:CreativeProject,actions:string,control:Proof['control'],bu
         baseline.add(without.currentStage())
         report.ticks++
       }
-      if(budget.work>=MAX_WORK)return
+      if(budget.work>=replayWork)return
       // A held control can release before the end of a long route. Sample
       // its first applied tick as well as the final outcome. Never infer
       // score, survival, a stage or an ending from this transient change.
@@ -93,7 +93,7 @@ function compare(game:CreativeProject,actions:string,control:Proof['control'],bu
   if(effects.size)for(const sim of [active,without]){
     const frame=sim.frame()
     budget.work+=sim.drawCost()+frame.commands.length*12
-    if(budget.work>=MAX_WORK)return
+    if(budget.work>=replayWork)return
   }
   return {effects,tick:active.state.tick,score:active.state.score,stages:seen.size,
     active:active.state.status,baseline:without.state.status,baselineTick:without.state.tick}
@@ -184,7 +184,7 @@ export function checkProofs(game:CreativeProject,design:GameDesign,index:number,
         report.checks.push({origin:'proof',requirement,status:'unverified',evidence:'Awaiting a paired replay of the hazard.'})
         continue
       }
-      const reason=budget.work>=MAX_WORK||budget.pairs>=MAX_PAIRS?'Replay budget reached. Use shorter working routes.':
+      const reason=budget.work>=replayWork||budget.pairs>=MAX_PAIRS?'Replay budget reached. Use shorter working routes.':
         'No route demonstrated '+effect+(minimum?' (minimum '+minimum+')':'')+' with '+control+' compared with the same run without that input.'
       const guidance=effect==='survive'?' The active route must stay alive through a real defeat on the same route without the specified control. Replay through the hazard.':
         effect==='lost'?' The active route must lose because of the specified input. Waiting alone cannot prove this.':''

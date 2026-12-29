@@ -6,6 +6,7 @@ import type {CreativeProject} from '../../src/creative/types'
 import {isMechanics,MAX_MECHANICS,type Mechanic} from '../../src/director/mechanics'
 import {markSimulationSignal,type SimulationSignal} from '../creativeSignals'
 import type {MechanicExperiment} from './acceptance'
+import {replayWork} from './replayWork'
 
 const masks={any:255,idle:0,left:1,right:2,up:4,down:8,a:16,b:32,c:64,tap:128}
 const operators={lt:'<',lte:'≤',eq:'=',gte:'≥',gt:'>'}
@@ -34,7 +35,7 @@ function simulator(game:CreativeProject,report:PlaytestReport,budget:ReplayBudge
   const cost=sourceSize(game.scripts)
   function charge(amount:number){
     budget.work+=amount
-    if(budget.work>4_000_000||budget.ticks>21_600)reject('Simulation budget exceeded. Shorten the routes or simplify the game update.')
+    if(budget.work>replayWork||budget.ticks>21_600)reject('Simulation budget exceeded. Shorten the routes or simplify the game update.')
   }
   return (path:number[],field:string,endField?:string)=>{
     charge(cost)

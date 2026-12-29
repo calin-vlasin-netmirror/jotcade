@@ -87,8 +87,8 @@ test('never accepts a broken draw or leaks script data in the failure',()=>{
 
 test('a costly search stops at a deterministic budget without accepting partial evidence',()=>{
   const checks=report()
-  const project=game('if(i.up)s.x++;for(let n=0;n<600;n++){s.x++;}if(tick>600)win();')
-  expect(proveVictory(project,checks,['up 600','up 599'])).toMatchObject({ok:false,reason:'budget'})
+  const project=game('if(i.up)s.x++;for(let n=0;n<4000;n++){s.x++;}if(tick>600)win();')
+  expect(proveVictory(project,checks,['up 600','up 599','up 598','up 597','up 596'])).toMatchObject({ok:false,reason:'budget'})
   expect(checks.won).toBe(false)
-  expect(checks.ticks).toBeLessThanOrEqual(1200)
+  expect(checks.ticks).toBeLessThanOrEqual(3000)
 })

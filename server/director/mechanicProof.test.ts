@@ -3,6 +3,7 @@ import type {CreativeProject} from '../../src/creative/types'
 import type {PlaytestReport} from '../../src/creative/playtest'
 import type {Mechanic} from '../../src/director/mechanics'
 import {verifyMechanics} from './mechanicProof'
+import {replayWork} from './replayWork'
 
 const report=():PlaytestReport=>({status:'passed',won:false,repaired:false,checks:[],runs:0,ticks:0})
 const game=(update:string):CreativeProject=>({
@@ -178,8 +179,10 @@ test('simulation failures and work limits cannot yield partial evidence or leak 
   expect(failure[0]).toContain('drawing failed')
   expect(failure[0]).not.toContain('private.value')
   expect(result.checks).toEqual([])
-  const expensive=verify('if(i.right)s.x++;for(let n=0;n<600;n++){s.x++;}',move,'right 600','wait')
-  expect(expensive.failures[0]).toContain('budget')
+  const expensive=report()
+  const stopped=verifyMechanics(game('if(i.right)s.x++;for(let n=0;n<600;n++){s.x++;}'),expensive,[move],
+    [probe('right 600','wait')],{ticks:0,work:replayWork-4_000_000})
+  expect(stopped[0]).toContain('budget')
   expect(expensive.checks).toEqual([])
   expect(expensive.ticks).toBeLessThan(1200)
 })
@@ -193,4 +196,21 @@ test('the shared budget allows twelve independent 20-second field checks on a sm
   expect(verifyMechanics(project,result,rules,tests)).toEqual([])
   expect(result).toMatchObject({ticks:14400,runs:24})
   expect(result.checks).toHaveLength(12)
+})
+
+test('a large game has room to prove every rule, and a runaway replay still stops',()=>{
+  // About 2,000 units on each tick, like a battle with many units on screen.
+  const busy=(rounds:number)=>'for(let n=0;n<'+rounds+';n++)s.sum=(s.sum||0)+n%3;if(i.right)for(let n=0;n<5;n++)s.gates[n]=true;if(tick>590&&i.a)win();if(i.down)score(0);'
+  const large=(rounds:number)=>{
+    const project=game(busy(rounds))
+    project.scripts[0].source+='s.gates=[false,false,false,false,false];'
+    return project
+  }
+  const rules=[...Array.from({length:5},(_,i)=>rule('right','change','s.gates['+i+']')),rule('a','won')]
+  const tests=[...rules.slice(0,5).map((_,i)=>probe('right '+(560+i),'wait 580',i+1)),probe('wait 592;a','wait 600',6)]
+  const result=report(),budget={ticks:0,work:0}
+  expect(verifyMechanics(large(250),result,rules,tests,budget)).toEqual([])
+  expect(budget.work).toBeGreaterThan(4_000_000)
+  expect(result.won).toBe(true)
+  expect(verifyMechanics(large(250),report(),rules,tests,{ticks:0,work:replayWork-1000}).join(' ')).toContain('budget exceeded')
 })

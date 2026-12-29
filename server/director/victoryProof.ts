@@ -7,6 +7,7 @@ import type {PlaytestReport} from '../../src/creative/playtest'
 import {HZ} from '../../src/creative/tape'
 import type {CreativeProject} from '../../src/creative/types'
 import {readComposition} from '../creativeComposition'
+import {replayWork} from './replayWork'
 
 const diagnostics={
   missing:'The objective has no win condition. Trigger win() when the player completes the requested goal.',
@@ -85,7 +86,7 @@ export function proveVictory(game:CreativeProject,report:PlaytestReport,routes:r
   const budget=Symbol()
   function charge(amount:number){
     work+=amount
-    if(work>4_000_000||ticks>7200||runs>60)throw budget
+    if(work>replayWork||ticks>7200||runs>60)throw budget
   }
   function play(moves:Moves,draw=false){
     runs++
