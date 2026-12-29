@@ -1,4 +1,4 @@
-import site, { StudioStore, ArenaRoom, DuoRoom } from '../staging/site'
+import site, { StudioStore, ArenaRoom, DuoRoom, RecoveryDrill } from '../staging/site'
 import { type Bindings, productionBindings, unavailable } from './isolation'
 
 // Separate SQLite namespaces, even when using the same application logic.
@@ -14,6 +14,11 @@ export class ProductionArena extends ArenaRoom {
 }
 export class ProductionDuo extends DuoRoom {
   constructor(ctx:ConstructorParameters<typeof DuoRoom>[0],env:Bindings) {
+    super(ctx,productionBindings('site',env))
+  }
+}
+export class ProductionDrill extends RecoveryDrill {
+  constructor(ctx:ConstructorParameters<typeof RecoveryDrill>[0],env:Bindings) {
     super(ctx,productionBindings('site',env))
   }
 }

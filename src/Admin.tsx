@@ -516,6 +516,10 @@ export function Admin({ initial, lock }: { initial: AdminData; lock: () => void 
           <h2>Operations · last 24 hours</h2>
           <p>{data.signals.requests} AI requests · {data.signals.failures} failed · ${(data.signals.cost/1e6).toFixed(4)} estimated spend · {data.signals.published} releases</p>
           <p>{data.health?'Last check '+new Date(data.health.at).toLocaleString()+' · '+data.health.latencyMs+' ms · site '+(data.health.assets?'OK':'failed')+' · AI service '+(data.health.service?'OK':'failed')+' · recovery marker '+(data.health.checkpoint?'saved':'missing'):'No scheduled health record yet.'}</p>
+          <p>{data.backup?'Last copy of the data '+date(data.backup.at)+' · '+data.backup.rows.toLocaleString('en')+' rows · '+(data.backup.bytes/1048576).toFixed(1)+' MB · '+data.backup.images.toLocaleString('en')+' images'+
+            (data.backup.drill?' · restore rehearsal '+date(data.backup.drill.at)+' '+(data.backup.drill.ok?'passed':'failed'):' · restore not rehearsed yet'):'No copy of the data yet.'}</p>
+          {(!data.backup||data.updated-data.backup.at>31*3600000||data.backup.failed||!data.backup.drill?.ok||data.backup.waiting>0)&&
+            <p className="admin-alert">Check the daily copy{data.backup?.failed?': '+data.backup.failed.problem:data.backup?.drill?.problem?': '+data.backup.drill.problem:''}.</p>}
           {(!data.health||data.updated-data.health.at>7*3600000||!data.health.assets||!data.health.service||!data.health.checkpoint)&&
             <p className="admin-alert">Check the scheduled Worker and recovery markers before rollout.</p>}
           {(data.signals.stale>0||data.signals.requests>=5&&data.signals.failures/data.signals.requests>=.2)&&

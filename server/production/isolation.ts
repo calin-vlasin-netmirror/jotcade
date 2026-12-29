@@ -4,7 +4,7 @@ type Target = 'site' | 'ai'
 export type Bindings = Record<string,unknown>
 
 const required = {
-  site: ['ASSETS','GENERATOR','STUDIO','ARENA','DUO','ART_BUCKET'],
+  site: ['ASSETS','GENERATOR','STUDIO','ARENA','DUO','ART_BUCKET','BACKUP_BUCKET','DRILL'],
   ai: ['PREVIEW_QUOTA','BROWSER','QA_ASSETS'],
 }
 const optional = {

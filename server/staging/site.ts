@@ -30,6 +30,8 @@ import type {PlaytestReport} from '../../src/creative/playtest'
 import {beginGoogle,finishGoogle,type Providers} from './providers'
 import {deployment,type Deployment,type DeploymentEnv} from './deployment'
 export { StudioStore } from './accounts'
+export {RecoveryDrill} from './backup'
+import {backupRecord,dailyBackup} from './backup'
 
 import { canonicalOrigin as origin, websocketOrigin, studioStoreName, productionBuild, commerceOpen } from '../deploymentTarget'
 function describeEdit(before:WorldSpec,after:WorldSpec) {
@@ -107,6 +109,8 @@ type Env = Providers & DeploymentEnv & BillingEnv & PlanEnv & {
   BLENDER_URL?:string
   BLENDER_TOKEN?:string
   ART_BUCKET?:R2Bucket
+  BACKUP_BUCKET?:R2Bucket
+  DRILL?:{getByName(name:string):Binding}
   ARENA?: {getByName(name:string):Binding}
   DUO?: {getByName(name:string):Binding}
   ASSETS: Binding
@@ -597,7 +601,8 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
         if(Number.isSafeInteger(at)&&Number.isSafeInteger(latencyMs))health={at,assets:assets===true,service:service===true,checkpoint:checkpoint===true,latencyMs}
       }
     }catch{/* Retain access to incident controls even if storage is unavailable. */}
-    return Response.json({...await state.json() as object,health,provider:{...await provider(),...testMode}})
+    const backup=await backupRecord(env,studioStoreName).catch(()=>null)
+    return Response.json({...await state.json() as object,health,backup,provider:{...await provider(),...testMode}})
   }
   if (!url.search && /^\/api\/(?:signup|login|session|logout|account\/delete|games(?:\/manage|\/support|\/[a-f0-9-]{36}(?:\/(?:history|publish|unpublish|releases|rollback))?)?)$/.test(path)) {
     if (req.method !== 'GET' && !post) return new Response(null, { status: 405 })
@@ -762,9 +767,16 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
 
 export default {
   async scheduled(_event:unknown,env:Env){
-    const health=await checkServices(env,studioStoreName,origin)
-    if(health.budget==='warning'||health.budget==='full'||health.stale)console.warn('Jotcade usage review',health)
-    else console.info('Jotcade health',health)
+    // A failed check never stops the backup, and the other way round.
+    const [check,backup]=await Promise.allSettled([checkServices(env,studioStoreName,origin),dailyBackup(env,studioStoreName)])
+    if(check.status==='fulfilled'){
+      const health=check.value
+      if(health.budget==='warning'||health.budget==='full'||health.stale)console.warn('Jotcade usage review',health)
+      else console.info('Jotcade health',health)
+    }
+    if(backup.status==='fulfilled'&&backup.value)console.info('Jotcade backup',backup.value)
+    const failed=[check,backup].filter(r=>r.status==='rejected').map(r=>String(r.reason?.message))
+    if(failed.length)throw Error(failed.join(' · '))
   },
   async fetch(req: Request, env: Env, ctx?:Pick<ExecutionContext,'waitUntil'>) {
     try {

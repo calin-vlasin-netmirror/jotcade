@@ -19,12 +19,12 @@ const check = (config, target, name, bindings) => {
   assert.doesNotMatch(JSON.stringify(config),/staging|stripe|test_mode|secret|api_key/i)
   for(const key of Object.keys(config))assert(['$schema','main','name','compatibility_date','compatibility_flags',
     'version_metadata','workers_dev','preview_urls','routes','define','vars','durable_objects','migrations',
-    'assets',...(target==='site'?['services','r2_buckets','send_email','triggers','observability']:['limits','browser'])].includes(key),'Unexpected configuration field '+key)
+    'assets','limits',...(target==='site'?['services','r2_buckets','send_email','triggers','observability']:['browser'])].includes(key),'Unexpected configuration field '+key)
 }
-check(site,'site','jotcade-production',{STUDIO:'ProductionStudio',ARENA:'ProductionArena',DUO:'ProductionDuo'})
+check(site,'site','jotcade-production',{STUDIO:'ProductionStudio',ARENA:'ProductionArena',DUO:'ProductionDuo',DRILL:'ProductionDrill'})
 check(ai,'ai','jotcade-ai-production',{PREVIEW_QUOTA:'ProductionQuota'})
 assert.deepEqual(site.services,[{binding:'GENERATOR',service:ai.name}])
-assert.deepEqual(site.r2_buckets,[{binding:'ART_BUCKET',bucket_name:'jotcade-art-production'}])
+assert.deepEqual(site.r2_buckets,[{binding:'ART_BUCKET',bucket_name:'jotcade-art-production'},{binding:'BACKUP_BUCKET',bucket_name:'jotcade-backup-production'}])
 assert.deepEqual(site.assets,{directory:'./.tmp/dist-production',binding:'ASSETS',run_worker_first:true,html_handling:'none'})
 assert.deepEqual(site.vars,{JOTCADE_ENV:'production',AI_DAILY_MICROS:'10000000',AI_MONTHLY_MICROS:'40000000',AI_USER_DAILY_MICROS:'2500000',
   CREATOR_ACCESS:'invite',STUDIO_COINS:'on',PRODUCTION_EMAIL_FROM:'accounts@notify.jotcade.com'})
@@ -56,7 +56,7 @@ try {
   for(const [conf,code] of [[site,web],[ai,generator]]) {
     for(const b of conf.durable_objects.bindings)assert.equal(typeof code[b.class_name].prototype.fetch,'function')
   }
-  const env={...site.vars,ASSETS:{fetch:req=>new Response(req.url)},GENERATOR:{},ART_BUCKET:{},ARENA:{},DUO:{},
+  const env={...site.vars,ASSETS:{fetch:req=>new Response(req.url)},GENERATOR:{},ART_BUCKET:{},BACKUP_BUCKET:{},DRILL:{},ARENA:{},DUO:{},
     STUDIO:{getByName:name=>({fetch:req=>Response.json({name,path:new URL(req.url).pathname})})}}
   const kv=new Map()
   const aiEnv={...ai.vars,BROWSER:{},QA_ASSETS:{},PREVIEW_QUOTA:{getByName(name){assert.equal(name,'production-global');return quota}}}
@@ -102,7 +102,7 @@ try {
     assert.equal((await visit('/explore',invalid)).status,503)
     assert.equal((await preview(invalid)).status,503)
   }
-  for(const invalid of [{AI_DAILY_MICROS:'0'},{AI_USER_DAILY_MICROS:'10000001'},{CREATOR_ACCESS:'everyone'},{STUDIO_COINS:'off'},{AI_MONTHLY_MICROS:'1e9'},{ART_BUCKET:undefined}])
+  for(const invalid of [{AI_DAILY_MICROS:'0'},{AI_USER_DAILY_MICROS:'10000001'},{CREATOR_ACCESS:'everyone'},{STUDIO_COINS:'off'},{AI_MONTHLY_MICROS:'1e9'},{ART_BUCKET:undefined},{BACKUP_BUCKET:undefined}])
     assert.equal((await visit('/explore',invalid)).status,503)
   for(const invalid of [{AI_DAILY_REQUESTS:'1001'},{BROWSER:undefined},{AI_DAILY_REQUESTS:'1.5'},{JOTCADE_PAUSED:'false'}])
     assert.equal((await preview(invalid)).status,503)

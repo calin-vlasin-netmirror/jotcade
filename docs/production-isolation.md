@@ -17,9 +17,10 @@ Omit `--build` for the faster isolation check. It bundles both Worker entry poin
 | --- | --- | --- |
 | Site | `wrangler.production.jsonc` · `jotcade-production` | `jotcade-staging` |
 | AI service | `wrangler.ai.production.jsonc` · `jotcade-ai-production` | `jotcade-ai-staging` |
-| Durable Objects | ProductionStudio, ProductionArena, ProductionDuo, ProductionQuota | StudioStore, ArenaRoom, DuoRoom, StagingQuota |
+| Durable Objects | ProductionStudio, ProductionArena, ProductionDuo, ProductionDrill, ProductionQuota | StudioStore, ArenaRoom, DuoRoom, RecoveryDrill, StagingQuota |
 | Shared object IDs | jotcade-production-v1, production-global | jotcade-staging-v1, staging-global |
 | Private artwork bucket | jotcade-art-production | jotcade-art-staging |
+| Private backup bucket | jotcade-backup-production | jotcade-backup-staging |
 | Hosted assets | `hostedproduction` → `.tmp/dist-production` | `staging` → `dist-staging` |
 
 ## Review before provisioning

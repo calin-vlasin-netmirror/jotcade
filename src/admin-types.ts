@@ -36,6 +36,8 @@ export type AdminData = {
   contestFlags?:{id:string;slug:string;owner:string;name:string;reports:number;created:number;reason:string}[]
   commentFlags?:{id:string;author:string;body:string;created:number;release:number;reports:number}[]
   signals?:{cost:number;published:number;stale:number;requests:number;failures:number;safety:number;patterns:number}
+  backup?:{at:number;exact:boolean;rows:number;bytes:number;images:number;waiting:number;failed?:{at:number;problem:string}
+    drill?:{at:number;ok:boolean;rows:number;games:number;images:number;ms:number;problem?:string}}|null
   health?:{at:number;assets:boolean;service:boolean;checkpoint:boolean;latencyMs:number}|null
   username:string; policy:Policy; usage:UsageSummary; users:AdminUser[]; games:AdminGame[]; audit:Entry[]
   reviews:AdminReview[]; issues:GameIssueReport[]

@@ -7,8 +7,11 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   // Keep the private bucket bound across deployments. Earlier SQLite images remain readable.
-  "r2_buckets": [{ "binding": "ART_BUCKET", "bucket_name": "jotcade-art-staging" }],
+  "r2_buckets": [{ "binding": "ART_BUCKET", "bucket_name": "jotcade-art-staging" },
+    // Daily copies. No page or creator route reads this bucket.
+    { "binding": "BACKUP_BUCKET", "bucket_name": "jotcade-backup-staging" }],
   "preview_urls": false,
+  "limits": { "cpu_ms": 120000 },
   "triggers": { "crons": ["17 */6 * * *"] },
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // "public" opens the site without the staging login. Accounts made after that get the AI limits from Super Admin.
@@ -21,13 +24,15 @@
     "bindings": [
       { "name": "STUDIO", "class_name": "StudioStore" },
       { "name": "ARENA", "class_name": "ArenaRoom" },
-      { "name": "DUO", "class_name": "DuoRoom" }
+      { "name": "DUO", "class_name": "DuoRoom" },
+      { "name": "DRILL", "class_name": "RecoveryDrill" }
     ]
   },
   "migrations": [
     { "tag": "studio-v1", "new_sqlite_classes": ["StudioStore"] },
     { "tag": "arena-v1", "new_sqlite_classes": ["ArenaRoom"] },
-    { "tag": "duo-v1", "new_sqlite_classes": ["DuoRoom"] }
+    { "tag": "duo-v1", "new_sqlite_classes": ["DuoRoom"] },
+    { "tag": "drill-v1", "new_sqlite_classes": ["RecoveryDrill"] }
   ],
   "routes": [{ "pattern": "staging.jotcade.com", "zone_name": "jotcade.com", "custom_domain": true }],
   "assets": {

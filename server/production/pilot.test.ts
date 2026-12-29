@@ -26,11 +26,11 @@ beforeAll(async()=>{
       const url=new URL(req.url),store=env.STUDIO.getByName('jotcade-production-v1')
       if(url.pathname.startsWith('/test/'))return store.fetch(req)
       return site.fetch(new Request('https://jotcade.com'+url.pathname+url.search,req),{...env,
-        ASSETS:{fetch:async()=>new Response('page')},ARENA:{},DUO:{},ART_BUCKET:{},GENERATOR:{fetch:async()=>Response.json({enabled:true,remaining:900})}},ctx)
+        ASSETS:{fetch:async()=>new Response('page')},ARENA:{},DUO:{},ART_BUCKET:{},BACKUP_BUCKET:{},DRILL:{},GENERATOR:{fetch:async()=>Response.json({enabled:true,remaining:900})}},ctx)
     }}
   `}}).outputFiles[0].text
   const vars={JOTCADE_ENV:'production',AI_DAILY_MICROS:'10000000',AI_MONTHLY_MICROS:'40000000',AI_USER_DAILY_MICROS:'2500000',
-    CREATOR_ACCESS:'invite',STUDIO_COINS:'on',ASSETS:'x',GENERATOR:'x',ARENA:'x',DUO:'x',ART_BUCKET:'x',
+    CREATOR_ACCESS:'invite',STUDIO_COINS:'on',ASSETS:'x',GENERATOR:'x',ARENA:'x',DUO:'x',ART_BUCKET:'x',BACKUP_BUCKET:'x',DRILL:'x',
     PRODUCTION_ADMIN_BOOTSTRAP:JSON.stringify({digest:createHash('sha256').update(activation).digest('hex'),expiresAt:Date.now()+600000})}
   mf=new Miniflare(convertV4MiniflareOptions({cf:false,modules:true,script,compatibilityDate:'2026-03-01',compatibilityFlags:['nodejs_compat'],
     bindings:vars,durableObjects:{STUDIO:{className:'Store',useSQLite:true,unsafeUniqueKey:'pilot'}}}))

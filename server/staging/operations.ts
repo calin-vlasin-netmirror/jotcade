@@ -6,7 +6,8 @@ type Bindings={STUDIO:{getByName(name:string):Binding};GENERATOR:Binding;ASSETS:
 export const checkpointURL='https://studio.internal/internal/checkpoint'
 
 // Only a server-issued request from the scheduled handler reaches this branch.
-// Never copy SQL rows, prompts, session credentials or provider responses to R2.
+// Never copy SQL rows, prompts, session credentials or provider responses to this bucket.
+// Full copies go to a separate bucket that no route reads, see backup.ts.
 export async function checkpoint(state:DurableObjectState,now:number,open:boolean){
   const db=state.storage.sql
   const start=Math.floor(now/86400000)*86400000

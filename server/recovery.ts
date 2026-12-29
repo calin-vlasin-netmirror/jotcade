@@ -1,6 +1,7 @@
 // Intentionally outside both Worker entry graphs. For an offline operator build
 // only. Never bind this operation to a public request or an administrator form.
 import type {DurableObjectState,R2Bucket} from '@cloudflare/workers-types'
+import {loadBackup,readManifest} from './staging/backup'
 type RecordPoint={store:string;object:string;at:number;bookmark:string}
 type RecoveryBucket=Pick<R2Bucket,'get'|'put'>
 
@@ -30,4 +31,19 @@ export async function restoreOffline(state:DurableObjectState,bucket:RecoveryBuc
   // Persist the provider's exact undo bookmark before aborting the instance.
   await bucket.put(path.replace('.json','-undo.json'),JSON.stringify({object:checked.object,bookmark:undo,at:Date.now()}))
   state.abort('Offline recovery scheduled')
+}
+
+/**
+ * Replaces the whole store with a daily copy, when Cloudflare's own history
+ * cannot help. The marker written first undoes it. People sign in again.
+ */
+export async function restoreCopyOffline(state:DurableObjectState,bucket:RecoveryBucket,copies:R2Bucket,
+  store:string,stamp:string,confirm:string){
+  if(state.id.name!==store||confirm!=='REPLACE '+store+' WITH '+stamp)throw Error('Recovery authorization mismatch')
+  const manifest=await readManifest(copies,store,stamp)
+  const saved=await bucket.put('ops/'+store+'/before-'+stamp+'.json',JSON.stringify({object:String(state.id),store,
+    bookmark:await state.storage.getCurrentBookmark(),at:Date.now()}),{onlyIf:{etagDoesNotMatch:'*'}})
+  if(!saved)throw Error('Pre-restore bookmark already exists')
+  await state.storage.deleteAll()
+  return loadBackup(state.storage,copies,manifest)
 }

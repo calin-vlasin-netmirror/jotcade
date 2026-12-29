@@ -8,12 +8,12 @@ The pilot: everyone can play. About 20 invited people can create, with free coin
 
 1. Owner decisions: minimum age, who approves public games, the address for alerts, company data for the legal pages.
 2. The full test suite, then `npm run build:production`. It checks the types, the separation from staging and the finished files.
-3. A recent backup and a rehearsed restore, see the backup document once it exists.
+3. On staging, the Overview page shows a copy from last night and a passed rehearsal, see [backups](backups.md).
 
 ## Provision, in this order
 
 1. Check the target Cloudflare account.
-2. Create the bucket `jotcade-art-production`.
+2. Create the buckets `jotcade-art-production` and `jotcade-backup-production`.
 3. Deploy the AI Worker with `wrangler.ai.production.jsonc`. It starts paused.
 4. Owner sets on the AI Worker, with `wrangler secret put`: `PRODUCTION_OPENAI_API_KEY` and `PRODUCTION_ANTHROPIC_API_KEY`. Use new keys with their own spending limit at the provider, not the staging ones.
 5. Deploy the site with `wrangler.production.jsonc`. It has no route yet, so nobody can reach it.

@@ -1,3 +1,4 @@
+import {backupRequest,backupURL} from './backup'
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import {collectionOwner} from '../../src/creatorBrowse'
 import type { DurableObjectState, SqlStorage, R2Bucket } from '@cloudflare/workers-types'
@@ -171,6 +172,8 @@ export class StudioStore {
 
   async fetch(req: Request): Promise<Response> {
     if(req.method==='GET'&&req.url===checkpointURL)return checkpoint(this.state,Date.now(),this.env.STAGING_TEST_MODE==='open'&&!openSite(this.env))
+    // Only the scheduled handler builds this address. The site never forwards it from a visitor.
+    if(req.method==='GET'&&req.url.startsWith(backupURL))return backupRequest(this.sql,String(this.state.id),req.url)
     const path = new URL(req.url).pathname
     // Creative games can upload a full offline run at four ASCII bytes per tick.
     const replay=/^\/api\/(?:player\/progress\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})|reviews\/[a-z0-9-]{1,64}\/finish)$/.test(path)
