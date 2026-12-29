@@ -1,0 +1,24 @@
+{
+  "version": "2026-12-16.endive",
+  "webhook": "https://staging.jotcade.com/api/billing/coins-webhook",
+  "taxCodes": {
+    "pack": "txcd_10105001",
+    "creator": "txcd_10105001",
+    "pro": "txcd_10105001",
+    "studio": "txcd_10105002"
+  },
+  "events": [
+    "checkout.session.completed",
+    "checkout.session.async_payment_succeeded",
+    "checkout.session.expired",
+    "invoice.paid",
+    "customer.subscription.deleted",
+    "charge.refunded",
+    "refund.created",
+    "refund.updated",
+    "refund.failed",
+    "charge.dispute.created",
+    "charge.dispute.updated",
+    "charge.dispute.closed"
+  ]
+}

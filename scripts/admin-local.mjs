@@ -69,9 +69,20 @@ try {
       }
       async fetch(req) {
         const result = await super.fetch(req)
-        if (new URL(req.url).pathname === '/api/player/signup' && result.ok) {
+        // The store is asked twice: before and after the password is worked out.
+        if (new URL(req.url).pathname === '/api/player/signup' && result.ok &&
+            this.db.exec("SELECT 1 FROM accounts WHERE username='only_player'").toArray().length) {
           this.db.exec('INSERT OR IGNORE INTO review_eligibility(username,game,release) VALUES(?,?,?)',
             'only_player','builtin-rooftop-rush',1)
+          // Three coin sales, as Stripe reports them, for the tax table.
+          const at=Date.now()-3600000
+          for(const [i,country,sku,amount,tax,refunded,dispute,coins] of [[1,'RO','creator',1299,225,0,'',1500],[2,'DE','pack',499,80,250,'',249],[3,'BR','pack',499,0,0,'open',500]]){
+            const token='00000000-0000-4000-8000-00000000000'+i,receipt='cs_test_fixture'+i
+            this.db.exec("INSERT INTO studio_orders(token,owner,sku,mode,created,customer,closed,seller) VALUES(?,?,?,'test',?,?,1,'managed')",token,'test_creator',sku,at,'cus_'+i)
+            this.db.exec('INSERT INTO studio_grants VALUES(?,?,?,?,?,?,?,?)',receipt,token,amount,coins,at,at+86400000,dispute?1:0,'pi_'+i)
+            this.db.exec('INSERT INTO coin_sales VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',receipt,'pi_'+i,coins,amount,tax,country,refunded,dispute,at,
+              'eur',Math.round(amount*.9),Math.round((amount*.064+30+tax)*.9),Math.round(tax*.9))
+          }
         }
         return result
       }
@@ -582,11 +593,17 @@ try {
   await heading('Sales by payment mode').waitFor()
   await page.getByRole('combobox', { name: 'Period' }).selectOption('all')
   await page.getByText('-$0.001048', { exact: true }).waitFor()
-  assert.equal(await page.getByText('No cash', { exact: true }).count(), 2)
+  const coinSales = page.getByRole('region', { name: 'Coin sales and tax' })
+  await coinSales.getByRole('row', { name: 'Romania 1 $12.99 $2.25 $0.00 Stripe' }).waitFor()
+  await coinSales.getByRole('row', { name: 'Brazil 1 $4.99 $0.00 $0.00 You' }).waitFor()
+  await coinSales.getByText('Stripe does not file tax for Brazil.').waitFor()
+  assert.match(decodeURIComponent(await coinSales.getByRole('link', { name: 'Save as CSV' }).getAttribute('href')), /Germany,DE,1,4\.99,0\.80,2\.50,Stripe/)
+  if (process.argv.includes('--screenshots')) await coinSales.screenshot({ path: '.tmp/admin-coin-sales.png' })
   await page.setViewportSize({ width: 390, height: 844 })
   await button(page, 'By game').click()
   await page.getByText('No game activity linked to this period.').waitFor()
   await fits()
+  if (process.argv.includes('--screenshots')) await coinSales.screenshot({ path: '.tmp/admin-coin-sales-phone.png' })
   await page.setViewportSize({ width: 1440, height: 900 })
 
   phase = 'lock and replay rejection'

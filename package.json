@@ -26,7 +26,7 @@
     "build:production": "tsc --noEmit && node scripts/check-production.mjs --build && node scripts/qa-player-build.mjs",
     "check:production": "node scripts/check-production.mjs --build",
     "test:pilot-load": "node scripts/pilot-load.mjs",
-    "test:stripe": "node --experimental-strip-types --test scripts/stripe-staging.test.mjs scripts/connect-fixture.test.mjs scripts/connect-reconcile.test.mjs",
+    "test:stripe": "node --experimental-strip-types --test scripts/stripe-staging.test.mjs scripts/stripe-coins.test.mjs scripts/connect-fixture.test.mjs scripts/connect-reconcile.test.mjs",
     "test:wallet": "node scripts/wallet-ui.mjs",
     "staging:smoke:pilot": "node scripts/studio-pilot-smoke.mjs",
     "staging:account": "node scripts/staging-deploy.mjs check",

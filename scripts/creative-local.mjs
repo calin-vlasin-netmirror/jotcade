@@ -1,5 +1,6 @@
 // Two real staging Workers, ephemeral SQLite and a local OpenAI fixture.
 // `claude` answers the builds that go to Anthropic. `store` extends StudioStore.
+// `outbound` answers what the site itself asks other services.
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -54,7 +55,7 @@ export async function creativeLocal(fixture,issues,deployments={}) {
       assets:{directory:deployments.assetDirectory??'dist-staging',binding:'ASSETS',run_worker_first:true,
         routerConfig:{has_user_worker:true,invoke_user_worker_ahead_of_assets:true},assetConfig:{html_handling:'none'}},
       durableObjects:{DUO:{className:'DuoRoom',useSQLite:true,unsafeUniqueKey:'creative-duo'},ARENA:{className:'ArenaRoom',useSQLite:true,unsafeUniqueKey:'creative-arena'},STUDIO:{className:deployments.store?'LocalStore':'StudioStore',useSQLite:true,unsafeUniqueKey:'creative'}},
-      serviceBindings:{GENERATOR:'ai'},outboundService:()=>{issues.push('Unexpected outbound request');return new Response(null,{status:403})},
+      serviceBindings:{GENERATOR:'ai'},outboundService:deployments.outbound??(()=>{issues.push('Unexpected outbound request');return new Response(null,{status:403})}),
     },{
       ...common,name:'ai',compatibilityFlags:['nodejs_compat'], scriptPath:deployments.aiBundle??'.tmp/worker-ai/ai.js',bindings:{...deployments.ai,STAGING_TEST_MODE:'open',OPENAI_API_KEY:'fixture',...(deployments.claude?{ANTHROPIC_API_KEY:'claude-fixture'}:{})},
       durableObjects:{PREVIEW_QUOTA:{className:'StagingQuota',useSQLite:true,unsafeUniqueKey:'creative-quota'}},outboundService:fake,

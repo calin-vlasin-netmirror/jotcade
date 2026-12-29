@@ -31,6 +31,25 @@ export type MarketFinance = {
   reversals: number
 }
 
+/** The comparison of coin sales with Stripe, once a day. */
+export type CoinCheck = {
+  started: number
+  done?: number
+  /** `fixed` was repaired by the comparison. `unmatched` was paid but has no coins, `missing` has coins but no payment. */
+  result?: { sales: number; fixed: number; unmatched: number; missing: number; complete: boolean }
+  failed?: number
+  problem?: string
+}
+export type CoinFinance = {
+  countries: { country: string; sales: number; grossCents: number; taxCents: number; refundedCents: number }[]
+  settled: { currency: string; sales: number; amount: number; fees: number; withheld: number; net: number }[]
+  waiting: number
+  open: number
+  lost: number
+  won: number
+  check?: CoinCheck
+}
+
 export type Allocation = {
   account: string | null
   title: string | null
@@ -56,6 +75,7 @@ export type FinanceReport = {
   updated: number
   sales: Record<'preview' | 'test' | 'live', SalesLedger>
   marketplace?: MarketFinance
+  coinSales?: CoinFinance
   unclassified: number
   usage: {
     attempts: number

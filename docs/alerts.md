@@ -17,10 +17,9 @@ Each problem is mailed at most once a day until it ends. A new problem is mailed
 | AI budget | 80% and 100% of the daily or monthly budget |
 | Refunds | A refund is still pending after an hour |
 | Copy of the data | No copy, a copy older than 31 hours, or a failed restore rehearsal. Staging stays silent until its second bucket exists |
+| Coin payments | The daily comparison with Stripe did not finish for 31 hours, a payment got no coins, coins have no payment, or a payment is disputed. See [coin-payments.md](coin-payments.md) |
 | Waiting games | A game waits for approval |
 | Reports | A safety or fraud report is open |
-
-Payments that arrive at Stripe but not here need Stripe's own list to notice. That comparison belongs to the real payments package.
 
 Failed requests are stored for seven days as a page type, an error type and a count. Names, addresses, ids and game names are cut out before anything is stored. The list is on the same page.
 

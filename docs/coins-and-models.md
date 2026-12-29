@@ -43,6 +43,8 @@ One mailbox gets the welcome coins once. Dots and `+tags` in Gmail addresses cou
 
 Coins that expire are used first, then free coins, then packs. A credit bought before coins existed is worth 50 coins. Stripe products, names and amounts did not change.
 
+[Paying for coins](coin-payments.md) explains who sells them, tax, refunds and the steps before real money.
+
 ## Which model builds the game
 
 Studio reads the request, and the current game for an edit, and gives it a size ([src/modelTiers.ts](../src/modelTiers.ts)). The rules work in English and Romanian and cost nothing. The server makes the final choice.

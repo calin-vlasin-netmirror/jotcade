@@ -8,6 +8,9 @@ export function initCredits(db:SqlStorage){
     token TEXT PRIMARY KEY, owner TEXT, sku TEXT NOT NULL, mode TEXT NOT NULL, created INTEGER NOT NULL,
     customer TEXT, subscription TEXT UNIQUE, closed INTEGER NOT NULL DEFAULT 0)`)
   db.exec('CREATE INDEX IF NOT EXISTS studio_customer ON studio_orders(owner,mode,created)')
+  // Which Stripe account sold it, see coinShop.ts. A customer exists only in the account that made it.
+  if(!db.exec("SELECT 1 FROM pragma_table_info('studio_orders') WHERE name='seller'").toArray().length)
+    db.exec("ALTER TABLE studio_orders ADD COLUMN seller TEXT NOT NULL DEFAULT ''")
   db.exec(`CREATE TABLE IF NOT EXISTS studio_grants(
     receipt TEXT PRIMARY KEY, token TEXT REFERENCES studio_orders(token), amount INTEGER, units INTEGER,
     at INTEGER, expires INTEGER, voided INTEGER NOT NULL DEFAULT 0, payment TEXT UNIQUE)`)
@@ -59,18 +62,20 @@ export function planOf(db:SqlStorage,owner:string,now:number):SKU|undefined{
   return db.exec<{sku:SKU}>(`SELECT sku FROM studio_orders JOIN studio_grants USING(token) WHERE owner=? AND mode=? AND sku<>'pack'
     AND at<=? AND expires>? AND voided=0 ORDER BY amount DESC LIMIT 1`,owner,mode,now,now).toArray()[0]?.sku
 }
-export function studioOrder(db:SqlStorage,user:string,b:Record<string,unknown>,now:number,mode:PlanStatus['mode'],unlimited:boolean,coins?:PlanStatus['coins']){
+export function studioOrder(db:SqlStorage,user:string,b:Record<string,unknown>,now:number,mode:PlanStatus['mode'],unlimited:boolean,coins?:PlanStatus['coins'],seller=''){
   const {action,sku}=b
   const history=available(db,user,now,mode)
   const plan=db.exec<{sku:SKU;expires:number}>(`SELECT sku,expires FROM studio_orders JOIN studio_grants USING(token)
     WHERE owner=? AND mode=? AND sku<>'pack' AND at<=? AND expires>? AND voided=0 ORDER BY expires DESC LIMIT 1`,user,mode,now,now).toArray()[0]
-  const customer=db.exec<{customer:string}>(`SELECT customer FROM studio_orders WHERE owner=? AND mode=? AND customer IS NOT NULL ORDER BY (subscription IS NOT NULL AND closed=0) DESC,created DESC LIMIT 1`,user,mode).toArray()[0]?.customer
-  if(action==='status')return Response.json({mode,unlimited,coins,plan:plan?.sku,expires:plan?.expires,canManage:!!customer,
+  const accounts=db.exec<{customer:string;seller:string}>(`SELECT customer,seller FROM studio_orders WHERE owner=? AND mode=? AND customer IS NOT NULL ORDER BY (subscription IS NOT NULL AND closed=0) DESC,created DESC LIMIT 50`,user,mode).toArray()
+  const customer=accounts.find(a=>a.seller===seller)?.customer
+  if(action==='status')return Response.json({mode,unlimited,coins,plan:plan?.sku,expires:plan?.expires,canManage:!!accounts.length,...(seller?{seller}:{}),
     credits:mode==='preview'?db.exec<{n:number}>(`SELECT coalesce(sum(${coinMode(db)?worth:'units'}),0) n FROM studio_orders o JOIN studio_grants g USING(token)
       WHERE owner=? AND mode='preview' AND at<=? AND expires>? AND voided=0`,user,now,now).one().n:credits(db,user,now),
     history:history.slice(0,10).map(({receipt,...g})=>g)} satisfies PlanStatus)
   if(mode==='off')return fail('Checkout is not configured.',503)
-  if(action==='portal'&&customer&&mode!=='preview')return Response.json({action,customer})
+  // The portal of the account that holds the plan, also after the seller changed.
+  if(action==='portal'&&accounts.length&&mode!=='preview')return Response.json({action,...accounts[0]})
   if(mode==='preview'&&action==='reset'){
     const mine="(SELECT token FROM studio_orders WHERE owner=? AND mode='preview')"
     db.exec('DELETE FROM coin_grants WHERE receipt IN (SELECT receipt FROM studio_grants WHERE token IN '+mine+')',user)
@@ -81,13 +86,13 @@ export function studioOrder(db:SqlStorage,user:string,b:Record<string,unknown>,n
   if(!isSku(sku)||action!=='checkout')return fail('Choose a product.')
   if(sku!=='pack'&&plan)return fail('You already have an active plan.',409)
   // No second open subscription checkout. Resume the existing Stripe session on retry.
-  const pending=db.exec<{sku:string;token:string;created:number}>(`SELECT o.sku,o.token,o.created FROM studio_orders o
+  const pending=db.exec<{sku:string;token:string;created:number;seller:string}>(`SELECT o.sku,o.token,o.created,o.seller FROM studio_orders o
     WHERE owner=? AND mode=? AND ((o.sku='pack')=? OR customer IS NULL) AND closed=0
     AND (o.created>? OR subscription IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM studio_grants g WHERE g.token=o.token AND o.sku='pack')
     ORDER BY created DESC LIMIT 1`,user,mode,Number(sku==='pack'),now-3600000).toArray()[0]
-  if(pending&&(pending.sku!==sku||pending.created<now-1500000||pending.created>now))return fail('A checkout is pending. Manage your subscription or wait for checkout to expire.',409)
+  if(pending&&(pending.sku!==sku||pending.seller!==seller||pending.created<now-1500000||pending.created>now))return fail('A checkout is pending. Manage your subscription or wait for checkout to expire.',409)
   const token=pending?.token??crypto.randomUUID()
-  if(!pending)db.exec('INSERT INTO studio_orders(token,owner,sku,mode,created,customer) VALUES(?,?,?,?,?,?)',token,user,sku,mode,now,customer??null)
+  if(!pending)db.exec('INSERT INTO studio_orders(token,owner,sku,mode,created,customer,seller) VALUES(?,?,?,?,?,?,?)',token,user,sku,mode,now,customer??null,seller)
   if(mode==='preview'){
     // Explicit simulation has no payment identifier or spendable units outside the preview.
     db.exec('INSERT INTO studio_grants VALUES(?,?,?,?,?,?,0,NULL)',token,token,offers[sku].amount,offers[sku].credits,now,
@@ -96,7 +101,7 @@ export function studioOrder(db:SqlStorage,user:string,b:Record<string,unknown>,n
     db.exec('UPDATE studio_orders SET closed=1 WHERE token=?',token)
     return Response.json({ok:true})
   }
-  return Response.json({action,sku,token,customer,created:pending?.created??now})
+  return Response.json({action,sku,token,customer,created:pending?.created??now,seller})
 }
 
 export type PaidOrder={token:string;sku:SKU;customer:string;receipt:string;amount:number;at:number;expires:number;payment?:string;subscription?:string}

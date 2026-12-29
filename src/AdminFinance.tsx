@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './projects'
-import { financePeriods, type Allocation, type FinancePeriod, type FinanceReport, type SalesLedger, type Refundable, type MarketFinance } from './finance-types'
+import { financePeriods, type Allocation, type FinancePeriod, type FinanceReport, type SalesLedger, type Refundable, type MarketFinance, type CoinFinance } from './finance-types'
+import { coveredByStripe } from './coinTax'
 import './admin-finance.css'
 
 const usd = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:6})
@@ -48,6 +49,46 @@ function MarketReceipts({data}:{data:MarketFinance}){
     <p>Awaiting checkout or transfers · {data.pending} · Refunds in progress · {data.refunding}</p>
     {data.review>0&&<p role="alert">Review required for {data.review} Marketplace {data.review===1?'order':'orders'}. Check the Stripe sandbox before reconciling.</p>}
     <p>Refunds appear in the original sale period. Orders awaiting delivery use the checkout start date. Pending and flagged orders are excluded from both totals.</p>
+  </section>
+}
+
+const inCurrency = (n:number,currency:string) => {
+  const format=new Intl.NumberFormat('en-US',{style:'currency',currency})
+  return format.format(n/10**(format.resolvedOptions().maximumFractionDigits??2))
+}
+const place = (code:string) => code ? new Intl.DisplayNames('en',{type:'region'}).of(code)??code : 'Unknown country'
+/** One line per country, ready for a spreadsheet or an accountant. */
+export function coinTable(data:CoinFinance){
+  const usd=(n:number)=>(n/100).toFixed(2)
+  return [['Country','Code','Sales','Paid USD','Of which tax USD','Refunded USD','Tax filed by'],...data.countries.map(c=>
+    [place(c.country),c.country,String(c.sales),usd(c.grossCents),usd(c.taxCents),usd(c.refundedCents),coveredByStripe(c.country)?'Stripe':'You'])]
+    .map(row=>row.map(cell=>/[",;\n]/.test(cell)?'"'+cell.replaceAll('"','""')+'"':cell).join(',')).join('\r\n')
+}
+export function CoinSales({data,period}:{data:CoinFinance;period:FinancePeriod}){
+  const {countries,settled,waiting,open,lost,won,check}=data
+  const sum=(key:'sales'|'grossCents'|'taxCents'|'refundedCents')=>countries.reduce((n,c)=>n+c[key],0)
+  const own=countries.filter(c=>!coveredByStripe(c.country)),result=check?.result
+  return <section className="admin-section" aria-label="Coin sales and tax">
+    <div className="admin-row"><h2>Coin sales and tax</h2><span className="admin-badge">Test mode</span>
+      {countries.length>0&&<a className="admin-link" download={'jotcade-coins-'+period+'.csv'} href={'data:text/csv;charset=utf-8,'+encodeURIComponent('\ufeff'+coinTable(data))}>Save as CSV</a>}</div>
+    <p>Stripe sells the coins in its own name, takes the tax out of the price and files it. Amounts in USD.</p>
+    <div className="admin-metrics">
+      {Object.entries({'Paid by buyers':cents(sum('grossCents')),'Of which tax':cents(sum('taxCents')),'Refunded':cents(sum('refundedCents'))}).map(([title,value])=>
+        <div className="admin-metric" key={title}><span>{title}</span><strong>{value}</strong></div>)}
+    </div>
+    {countries.length>0&&<div className="finance-table"><table>
+      <thead><tr>{['Country','Sales','Paid','Tax','Refunded','Tax filed by'].map(h=><th key={h} scope="col">{h}</th>)}</tr></thead>
+      <tbody>{countries.map(c=><tr key={c.country}><th scope="row">{place(c.country)}</th><td>{c.sales}</td><td>{cents(c.grossCents)}</td>
+        <td>{cents(c.taxCents)}</td><td>{cents(c.refundedCents)}</td><td>{coveredByStripe(c.country)?'Stripe':'You'}</td></tr>)}</tbody>
+    </table></div>}
+    {own.length>0&&<p role="alert">Stripe does not file tax for {own.map(c=>place(c.country)).join(', ')}. Ask your accountant about {own.length===1?'this country':'these countries'}.</p>}
+    {settled.map(s=><p key={s.currency}>Reaches the account from {s.sales} {s.sales===1?'sale':'sales'}: <b>{inCurrency(s.net,s.currency)}</b>, after {inCurrency(s.fees,s.currency)} in Stripe fees
+      and {inCurrency(s.withheld,s.currency)} in tax. Refunds and dispute fees come off later. Stripe’s payout report has the exact amount.</p>)}
+    {waiting>0&&<p>{waiting} {waiting===1?'sale is':'sales are'} waiting for Stripe’s fee.</p>}
+    {open+lost+won>0&&<p>Disputes · {open} open · {won} won · {lost} lost</p>}
+    {check&&<p role={result?.unmatched||result?.missing||check.failed?'alert':undefined}>
+      {check.done&&result?<>Compared with Stripe on {new Date(check.done).toUTCString()}: {result.sales} recent {result.sales===1?'payment':'payments'}, {result.fixed} repaired, {result.unmatched} without coins, {result.missing} without a payment{result.complete?'':'. There was more than one run can check'}.</>:'Not compared with Stripe yet.'}
+      {check.failed&&' The last try failed: '+check.problem}</p>}
   </section>
 }
 
@@ -170,6 +211,7 @@ function Snapshot({period,lock}:{period:FinancePeriod;lock:()=>void}) {
       </div>}
       {data.unclassified>0 && <p role="alert">Excluded purchases with missing or unknown payment details · {data.unclassified}</p>}
     </section>
+    {data.coinSales&&<CoinSales data={data.coinSales} period={period}/>}
     {data.marketplace&&<MarketReceipts data={data.marketplace}/>}
     <TestRefunds rows={data.refundable} refresh={()=>refresh(v=>v+1)} lock={lock}/>
     <section className="admin-section">

@@ -35,3 +35,8 @@
   .finance-rows li > div:first-child { grid-column: 1 / -1 }
   .finance .admin-metrics { grid-template-columns: minmax(0,1fr) }
 }
+.finance-table { overflow-x: auto; margin-top: 1em }
+.finance-table table { width: 100%; border-collapse: collapse; font-size: .94em }
+.finance-table th, .finance-table td { padding: .6em .8em .6em 0; text-align: right; border-top: 1px solid var(--divider); white-space: nowrap }
+.finance-table th:first-child { text-align: left; font-weight: 600 }
+.finance-table thead th { border-top: 0; color: var(--subtle); font-weight: 500 }

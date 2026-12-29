@@ -16,10 +16,11 @@ const issues=[]
 const built=buildSync({bundle:true,write:false,format:'esm',platform:'node',stdin:{resolveDir:process.cwd(),contents:
   "export {buildKit,starterSpec} from './src/kits';export {creativeWorld} from './src/creative/project';export {baseConfig} from './src/game/engine'"}}).outputFiles[0].text
 const {buildKit,starterSpec,creativeWorld,baseConfig}=await import('data:text/javascript;base64,'+Buffer.from(built).toString('base64'))
-const {local,origin}=await creativeLocal(()=>new Response(null,{status:500}),issues,{site:{STAGING_ACCESS:'public'}})
+const {local,origin}=await creativeLocal(()=>new Response(null,{status:500}),issues,{site:{STAGING_ACCESS:'public',STUDIO_COINS:'on',COIN_SELLER:'managed',
+  COINS_TEST_SECRET:'sk_test_none',COINS_TEST_SIGNING:'whsec_none',COINS_TEST_SETUP:'{"account":"acct_none","portal":"bpc_none"}'}})
 const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
 // Names of products, people and keys are the same in both languages.
-const same=/^(?:Jotcade|Studio|Creative|AI Developer|AI Game Developer|Art Studio|AI Art Studio|Audio Studio|3D Studio|Remix(?: [23]D)?|MOBA|FPS|HD|Quiz|Club|Google|Ko-fi|Buy Me a Coffee|Email|Discord|Reddit|Stripe.*|USD.*|Pro|Legal|Total|Normal|Automat|Cont|Joystick|Text|Link|English|Română|Frostveil|Pearlbound|Northlight Keeper|Riftbound|Tide Foundry|Duskline Outpost|Rooftop Rush|Coast Dash|Blossom Leap|Moonlit Run|Ember Sprint|Iron Bunker Maze|Giovanni 3D|Pearl.*|Pulse Patrol|Petal Post|Creator|Active|Creative.*|Personal|total|Panda|robot|Robot|Jotcade AI|HD ·|· [$][\d.]+ USD|https:\/\/|WASD.*|Shift|Space|Enter|UTC|Model|Arcade|Puzzle|Runner|Original|Sandbox|v\d.*|[\d\s×x:.,·%$#@/+–-]+[smp]?)$/
+const same=/^(?:Jotcade|Studio|Creative|AI Developer|AI Game Developer|Art Studio|AI Art Studio|Audio Studio|3D Studio|Remix(?: [23]D)?|MOBA|FPS|HD|Quiz|Club|Google|Ko-fi|Buy Me a Coffee|Email|Discord|Reddit|Stripe.*|USD.*|Pro|Legal|Total|Normal|Automat|Cont|Joystick|Text|Link|English|Română|Frostveil|Pearlbound|Northlight Keeper|Riftbound|Tide Foundry|Duskline Outpost|Rooftop Rush|Coast Dash|Blossom Leap|Moonlit Run|Ember Sprint|Iron Bunker Maze|Giovanni 3D|Pearl.*|Pulse Patrol|Petal Post|Creator|Active|Creative.*|Personal|total|Panda|robot|Robot|Jotcade AI|HD ·|· [$][\d.]+ USD|https:\/\/|WASD.*|Test|Shift|Space|Enter|UTC|Model|Arcade|Puzzle|Runner|Original|Sandbox|v\d.*|[\d\s×x:.,·%$#@/+–-]+[smp]?)$/
 const texts=page=>page.evaluate(()=>{
   const out=new Set(),skip=el=>el.closest('[dir=auto],bdi,[translate=no],code,pre,kbd,samp,script,style,noscript,textarea')
   const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT)
@@ -94,7 +95,7 @@ try{
   const kit=await publish({title:'Create game',description:'Play now',prompt:'',config:creativeWorld(buildKit({...starterSpec('catch'),title:'Create game'}))},[['template',50],['contest',40]])
   await publish({title:'Fox Run',description:'Jump over the gaps.',prompt:'',config:{...baseConfig,durationSeconds:30},art:2},[['frame',10]])
   for(const [title,path] of [['my-games','/my-games'],['dashboard','/dashboard'],['library','/library'],['profile','/profile'],['studio-new','/studio/new'],['studio','/studio/'+kit.id],
-    ['contest-new','/campaigns/new'],['contests-mine','/campaigns/mine'],['market-full','/market'],['coins','/my-games?coins=1'],['sell','/my-games?sell=1'],['play','/play/'+(kit.shareId??kit.id)]])await compare(title,path)
+    ['contest-new','/campaigns/new'],['contests-mine','/campaigns/mine'],['market-full','/market'],['coins','/my-games?plans=1'],['sell','/my-games?sell=1'],['play','/play/'+(kit.shareId??kit.id)]])await compare(title,path)
   await ro.p.goto('/my-games')
   await ro.p.getByRole('heading',{name:'Create game',exact:true}).first().waitFor()
   await ro.p.goto('/market')

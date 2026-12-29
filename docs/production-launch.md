@@ -2,7 +2,7 @@
 
 A runbook for jotcade.com. Nothing here has been run. Every step that creates, changes or publishes something needs the owner's approval at that moment, and secrets are typed by the owner, never by an assistant or into a file.
 
-The pilot: everyone can play. About 20 invited people can create, with free coins. Payments, the market and sponsors are closed. AI stops at USD 40 a month.
+The pilot: everyone can play. About 20 invited people can create, with free coins. Payments, the market and sponsors are closed. AI stops at USD 40 a month. [Paying for coins](coin-payments.md) lists what real payments need later.
 
 ## Before launch
 

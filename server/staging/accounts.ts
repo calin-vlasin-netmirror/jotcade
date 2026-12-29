@@ -44,6 +44,8 @@ import {balance as wallet,coinStatus,tryCoins} from './coins'
 import {affordable,buildCeiling,coins} from '../../src/coins'
 import {asksComplex,complexityOf,requestText,sourceSize,type Tier} from '../../src/modelTiers'
 import {checkoutMode,type PlanEnv} from './planCheckout'
+import {coinSetup,managed,type CoinEnv} from './coinShop'
+import {coinReceipt} from './coinLedger'
 import {initReviewRounds,handleReviews} from './reviewRounds'
 import {initGameIssues} from './gameIssues'
 import {identityRoute, initIdentity, loginName, validHandle} from './identity'
@@ -94,7 +96,7 @@ async function readBody(req: Request, limit: number) {
 // This object is private to the site Worker. All SQL and ownership decisions run synchronously.
 export class StudioStore {
   private sql: SqlStorage
-  constructor(private state: DurableObjectState,private env:AdminEnv & Providers & PlanEnv & BudgetEnv & CloudEnv & OpenAccessEnv & {ART_BUCKET?:R2Bucket;MODERATION?:string;ALERT_EMAIL?:string} & AgeEnv={}) {
+  constructor(private state: DurableObjectState,private env:AdminEnv & Providers & PlanEnv & CoinEnv & BudgetEnv & CloudEnv & OpenAccessEnv & {ART_BUCKET?:R2Bucket;MODERATION?:string;ALERT_EMAIL?:string} & AgeEnv={}) {
     const db = this.sql = state.storage.sql
     db.exec('CREATE TABLE IF NOT EXISTS accounts (username TEXT PRIMARY KEY, salt TEXT NOT NULL, verifier TEXT NOT NULL)')
     db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, username TEXT NOT NULL, expires INTEGER NOT NULL)')
@@ -194,7 +196,7 @@ export class StudioStore {
     const settlementKB=24+recoveryKiB
     const contestSlug=/^\/api\/c\/([a-z0-9-]{1,64})$/.exec(path)?.[1]
     const maxKB=replay?MAX_REPLAY_KIB:contestSlug?contestTapeKB:path==='/api/campaigns'?64:/^\/api\/games(?:\/[a-f0-9-]{36})?$/.test(path)?184:path==='/api/artwork'?864:path==='/internal/settle'?settlementKB:
-      path==='/api/builds'?64:path.endsWith('/development')?40:path==='/internal/reserve'||path==='/internal/app-releases'||path.endsWith('/director')?16:8
+      path==='/api/builds'?64:path.endsWith('/development')?40:path==='/internal/reserve'||path==='/internal/app-releases'||path==='/internal/coin-sale'||path.endsWith('/director')?16:8
     // The large payload is only reachable through a private, server-constructed request.
     if (path==='/internal/artwork' && req.method==='POST') {
       const receipt=await readBody(req,5*1024*1024)
@@ -239,7 +241,9 @@ export class StudioStore {
       const now = Date.now()
       const db = this.sql
       const openTo=(user?:string|null)=>unlimitedFor(db,this.env,user)
-      setCreditMode(db,checkoutMode(this.env))
+      // Coins can have a Stripe account of their own. The market keeps its own switch.
+      const shop=coinSetup(this.env),planMode=shop?'test':checkoutMode(this.env)
+      setCreditMode(db,planMode)
       const publicPlayer = path.startsWith('/api/player/')
       // Contest pages also run inside other sites, so they never use the account cookie.
       if(contestSlug)return publicCampaign(db,req.method,contestSlug,body,now,(bucket,max,ttl,cost)=>this.limited(bucket+':'+ip,max,ttl,now,cost),
@@ -285,6 +289,7 @@ export class StudioStore {
         return creatorRefundAction(db,username,body,now)
       }
       if(req.method==='POST'&&path==='/internal/membership')return receiveMember(db,body)
+      if(req.method==='POST'&&path==='/internal/coin-sale')return shop?coinReceipt(db,body,now):fail('Payments disabled.',403)
       if(req.method==='POST'&&path==='/internal/studio-receipt'){
         const mode=checkoutMode(this.env)
         if(body.action==='marketSync')return marketEnabled?marketEvent(db,body):fail('Stripe sandbox is unavailable.',503)
@@ -316,8 +321,8 @@ export class StudioStore {
           tryCoins(db,username,body.on)
           return Response.json({ok:true})
         }
-        return studioOrder(db,username,body,now,checkoutMode(this.env),unlimited,
-          coinMode(db)?coinStatus(db,username,tester,!unlimited,now):undefined)
+        return studioOrder(db,username,body,now,planMode,unlimited,
+          coinMode(db)?coinStatus(db,username,tester,!unlimited,now):undefined,shop?managed:'')
       }
       // Older clients read personalRemaining as a number of builds.
       const remaining=(name:string,allowance:number)=>{

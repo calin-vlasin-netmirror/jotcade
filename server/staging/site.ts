@@ -99,6 +99,8 @@ import {creatorConnectRoute} from './creatorConnect'
 import {payoutRoute} from './creatorPayouts'
 import {refundRoute} from './connectRefunds'
 import {checkout,planEvent,stagingCheckout,syncSponsor,type PlanEnv} from './planCheckout'
+import {coinCheckout,coinEvent,coinSetup,managed,type CoinEnv} from './coinShop'
+import {compareCoins} from './coinCheck'
 import {blenderRoute} from './blender'
 import {askStore,mayBeHeavy} from './heavyWork'
 import {publicQuestion,publicReads,shared} from './publicReads'
@@ -108,7 +110,7 @@ import {checkMapPatch,mapRequest,mapContext} from '../battlefieldEdit'
 import {editScene} from '../../src/studio3d/commands'
 import {readScene,withoutScene,writeScene,supportsStudio} from '../../src/studio3d/scene'
 const reads=publicReads()
-type Env = Providers & DeploymentEnv & BillingEnv & PlanEnv & {
+type Env = Providers & DeploymentEnv & BillingEnv & PlanEnv & CoinEnv & {
   BLENDER?:{fetch:(request:Request)=>Promise<Response>}
   BLENDER_URL?:string
   BLENDER_TOKEN?:string
@@ -373,6 +375,8 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
     return webhook(req,env,data=>studio('/internal/membership',data))
   if(path==='/api/billing/studio-webhook'&&post&&!url.search)
     return planEvent(req,stagingCheckout(env),data=>studio('/internal/studio-receipt',data))
+  if(path==='/api/billing/coins-webhook'&&post&&!url.search)
+    return coinEvent(req,coinSetup(env),data=>studio('/internal/coin-sale',data))
   if (post && req.headers.get('Origin') !== origin) {
     return Response.json({ error: 'Invalid request origin.' }, { status: 403 })
   }
@@ -638,7 +642,14 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
       return refundRoute(env,await studio(),data=>studio('/internal/connect-refund',data))
   }
   if(path==='/api/games/exchange' && !url.search && post)return studio()
-  if(path==='/api/creator/plans'&&!url.search&&post)return checkout(stagingCheckout(env),await studio())
+  if(path==='/api/creator/plans'&&!url.search&&post){
+    const answer=await studio(),shop=coinSetup(env)
+    if(shop&&answer.ok){
+      const order=await answer.clone().json() as Parameters<typeof coinCheckout>[1]&{seller?:string}
+      if(order.action&&order.seller===managed)return coinCheckout(shop,order)
+    }
+    return checkout(stagingCheckout(env),answer)
+  }
   if(path==='/api/games/insights'&&!url.search&&post)return studio()
   if(path==='/api/games/sponsors'&&!url.search&&post)return sponsors(false)
   if((path==='/api/games/discover'||path==='/api/games/remix')&&!url.search&&post)return studio()
@@ -793,14 +804,17 @@ export default {
     // Alerts run every hour, the checks and the copy every six.
     const full=typeof at!=='number'||new Date(at).getUTCHours()%6===0
     // A failed check never stops the backup, and the other way round.
-    const [check,backup]=full?await Promise.allSettled([checkServices(env,studioStoreName,origin),dailyBackup(env,studioStoreName)]):[]
+    const [check,backup,sales]=full?await Promise.allSettled([checkServices(env,studioStoreName,origin),dailyBackup(env,studioStoreName),
+      compareCoins(coinSetup(env),data=>env.STUDIO.getByName(studioStoreName).fetch(new Request('https://studio.internal/internal/coin-sale',
+        {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})))]):[]
+    if(sales?.status==='fulfilled'&&sales.value)console.info('Jotcade coin payments',sales.value)
     if(check?.status==='fulfilled'){
       const health=check.value
       if(health.budget==='warning'||health.budget==='full'||health.stale)console.warn('Jotcade usage review',health)
       else console.info('Jotcade health',health)
     }
     if(backup?.status==='fulfilled'&&backup.value)console.info('Jotcade backup',backup.value)
-    const failed=[check,backup].filter(r=>r?.status==='rejected').map(r=>String((r as PromiseRejectedResult).reason?.message))
+    const failed=[check,backup,sales].filter(r=>r?.status==='rejected').map(r=>String((r as PromiseRejectedResult).reason?.message))
     if(available(env).email)try{
       const outside:Outside={...(check?.status==='rejected'?{services:failed[0].slice(0,300)}:{}),
         // Staging can run without the second bucket. Production cannot.

@@ -1,5 +1,6 @@
 import type { SqlStorage } from '@cloudflare/workers-types'
 import { financePeriods, type Allocation, type FinancePeriod, type FinanceReport, type SalesLedger, type MarketAmounts, type MarketFinance } from '../../src/finance-types'
+import { coinFinance } from './coinLedger'
 import { sponsorFee, sponsorPrice, clubFee, clubPrice, refundable } from './connectRefunds'
 
 const day = 86400000
@@ -53,8 +54,9 @@ function marketFinance(db:SqlStorage,bounds:[number,number]):MarketFinance|undef
 const posted = `SELECT CASE WHEN o.sku IN ('creator','pro','studio','pack')
       AND typeof(g.amount)='integer' AND g.amount>0 AND g.voided IN (0,1)
       THEN o.mode END AS mode, o.owner AS account, NULL AS project, o.sku AS kind,
-    g.amount AS amount, 0 AS creator, g.voided,0 AS refunded
-  FROM studio_grants g LEFT JOIN studio_orders o ON o.token=g.token
+    g.amount-CASE WHEN g.voided=0 THEN coalesce(s.refunded,0) ELSE 0 END AS amount, 0 AS creator, g.voided,
+    CASE WHEN g.voided=0 THEN coalesce(s.refunded,0) ELSE 0 END AS refunded
+  FROM studio_grants g LEFT JOIN studio_orders o ON o.token=g.token LEFT JOIN coin_sales s ON s.receipt=g.receipt
   WHERE g.at>=? AND g.at<?
   UNION ALL
   SELECT CASE WHEN b.mode IN ('live','test') AND b.voided IN (0,1) AND length(b.payment)>0
@@ -142,6 +144,6 @@ export function finance(db:SqlStorage, now:number, period:unknown):Response {
     coalesce(sum(CASE WHEN project IS NULL THEN cost ELSE 0 END),0) AS unassignedMicros,
     count(CASE WHEN project IS NULL THEN 1 END) AS unassignedRequests
     FROM costs`,...bounds).one()
-  return Response.json({period:selected,updated:now,usage,sales,marketplace:marketFinance(db,bounds),unclassified,refundable:refundable(db,bounds),
+  return Response.json({period:selected,updated:now,usage,sales,marketplace:marketFinance(db,bounds),coinSales:coinFinance(db,bounds),unclassified,refundable:refundable(db,bounds),
     accounts:allocations(db,bounds,false),games:allocations(db,bounds,true)} satisfies FinanceReport)
 }

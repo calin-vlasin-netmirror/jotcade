@@ -95,6 +95,7 @@ export function CreatorPlans({summary=false,modal}:{summary?:boolean;modal?:()=>
       {wallet&&<h3>{wallet.active?'Get more coins':'Plans'}</h3>}
       {preview&&<p className="plan-tag">Preview only · No charges or spendable {wallet?'coins':'credits'}</p>}
       {test&&<p className="plan-tag">Stripe sandbox · Use test cards only</p>}
+      {status?.seller&&<p>The price already includes VAT or sales tax. You pay on Stripe’s page, in your own currency where possible. Stripe sells the coins for us, sends the receipt and helps with refunds.</p>}
       {status?.mode==='off'&&<p>{wallet?'You cannot buy coins yet. Your free coins work as usual.':'Checkout is unavailable.'}</p>}
       {status&&!wallet&&<p><b>{status.credits} {preview?'simulated ':''}extra credits</b>{status.expires?' · Plan through '+date(status.expires):''}
         {status.unlimited&&<><br/>Unlimited staging access. Builds do not use credits here.</>}</p>}

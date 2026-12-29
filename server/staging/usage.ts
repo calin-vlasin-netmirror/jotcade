@@ -1,6 +1,7 @@
 import type { SqlStorage } from '@cloudflare/workers-types'
 import {imageModel} from './artGeneration'
 import {coinMode,credits,initCredits,nextCredit,useCoins} from './studioCredits'
+import {initCoinLedger} from './coinLedger'
 import {balance,charge,coinReport,hold as holdCoins,initCoins} from './coins'
 import {modelCost,ratesVersion as modelRatesVersion} from './modelRates'
 import {buildCeiling,ceilings as coinCeilings,coinMicros,coins,coinsFor,planCeiling} from '../../src/coins'
@@ -99,6 +100,7 @@ export function initUsage(db: SqlStorage, env: BudgetEnv={}) {
   initCoins(db)
   if(env.STUDIO_COINS==='on')useCoins(db)
   initCredits(db)
+  initCoinLedger(db)
 }
 
 export function policy(db: SqlStorage): Policy {

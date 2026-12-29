@@ -15,12 +15,12 @@ export function catalog(env:SandboxEnv):Catalog|undefined{
 
 // A test key could belong to another app. Check the provider before sending
 // any order, game, customer or recipient identifiers, including portal requests.
-export async function sandboxKey(secret:string,send:typeof fetch){
+export async function sandboxKey(secret:string,send:typeof fetch,account:string=target.account){
   if(!secret.startsWith('sk_test_'))return false
   try {
     const r=await send('https://api.stripe.com/v1/account',{headers:{Authorization:'Bearer '+secret},
       // workerd only supports "manual" and "follow". Never forward authorization.
       redirect:'manual',signal:AbortSignal.timeout(8000)})
-    return r.ok&&(await r.json() as {id?:string}).id===target.account
+    return r.ok&&(await r.json() as {id?:string}).id===account
   } catch { return false }
 }

@@ -6,6 +6,7 @@ import type {Mail} from './email'
 import {policy,summary} from './usage'
 import {reviewQueue} from './releases'
 import {emailAddress} from './identity'
+import {coinProblems} from './coinLedger'
 
 export const alertURL='https://studio.internal/internal/alerts'
 export const incidentURL='https://studio.internal/internal/incident'
@@ -79,6 +80,7 @@ export function problems(db:SqlStorage,outside:Outside,now:number):Problem[]{
   }
   const refunds=count(db,"connect_refund_requests WHERE state='pending' AND created<?",now-hour)
   if(refunds)add('refunds',plural(refunds,'refund has','refunds have')+' been pending for more than an hour.')
+  found.push(...coinProblems(db,now))
   const {backup}=outside
   if(backup===null)add('backup','There is no copy of the data yet.')
   else if(backup){

@@ -8,4 +8,6 @@ export const offers={
 export type SKU=keyof typeof offers
 export const isSku=(key:unknown):key is SKU=>typeof key==='string'&&Object.hasOwn(offers,key)
 export type PlanStatus={mode:'preview'|'test'|'live'|'off';unlimited:boolean;canManage:boolean;credits:number;
+  /** Stripe sells in its own name and takes care of VAT. */
+  seller?:string;
   plan?:SKU;expires?:number;coins?:import('./coins').CoinStatus;history:{sku:SKU;amount:number;at:number;remaining:number;expires:number;voided:number}[]}
