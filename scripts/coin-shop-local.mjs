@@ -36,6 +36,7 @@ const {local,origin}=await creativeLocal(()=>new Response(null,{status:500}),iss
 const browser=await chromium.launch()
 try{
   const context=await browser.newContext({baseURL:origin,ignoreHTTPSErrors:true,locale:'ro-RO',serviceWorkers:'block',viewport:{width:1280,height:900}})
+  await context.addInitScript(()=>{localStorage['jotcade.language']??='ro'})
   await context.route('https://checkout.stripe.com/**',route=>route.fulfill({contentType:'text/html',body:'<h1>Stripe</h1>'}))
   const post=(path,data,headers={})=>context.request.post(path,{data,headers:{Origin:origin,...headers}})
   assert((await post('/api/signup',{username:'buyer_'+randomUUID().slice(0,6),password:randomUUID()})).ok())

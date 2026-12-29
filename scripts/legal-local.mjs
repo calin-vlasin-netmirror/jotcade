@@ -11,6 +11,7 @@ const {local,origin}=await creativeLocal(()=>new Response(null,{status:500}),iss
 const browser=await chromium.launch()
 try{
   const context=await browser.newContext({baseURL:origin,ignoreHTTPSErrors:true,locale:'ro-RO',viewport:{width:390,height:844}})
+  await context.addInitScript(()=>{localStorage['jotcade.language']??='ro'})
   const page=await context.newPage()
   page.on('pageerror',e=>issues.push(e))
   const fits=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow at '+page.url())

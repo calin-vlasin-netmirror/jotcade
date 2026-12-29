@@ -36,6 +36,7 @@ try{
   for(const [name,project,viewport,phone,wide] of [['2d-wide',flat,{width:1366,height:900},false,true],['2d-phone',flat,{width:390,height:844},true,false],['3d-wide',solid,{width:1366,height:900},false,true],['3d-phone',solid,{width:390,height:844},true,false]]){
     const game={id:randomUUID(),title:project.title,config:creativeWorld(project),prompt:'',description:project.objective,updated:Date.now(),plays:0,version:2}
     const context=await browser.newContext({baseURL:origin,serviceWorkers:'block',viewport,hasTouch:phone,isMobile:phone,locale:name==='2d-phone'?'ro-RO':'en-GB',deviceScaleFactor:phone?2:1})
+    if(name==='2d-phone')await context.addInitScript(()=>{localStorage['jotcade.language']??='ro'})
     const page=await context.newPage()
     const errors=[],builds=[],saves=[]
     page.on('pageerror',e=>errors.push(e.message))
