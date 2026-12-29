@@ -1,6 +1,6 @@
 import {expect,test,vi} from 'vitest'
 import {buildStage,designGame} from '.'
-import {actionFits} from './design'
+import {actionFits} from './baseChoice'
 import {compileAction,playAction} from './waveAction'
 import {waveSamples} from './waveSamples'
 import {readAction} from '../../src/bases/action'

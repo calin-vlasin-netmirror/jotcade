@@ -162,7 +162,8 @@ test('a complex MOBA written from scratch keeps the reason with its plan',async(
 test('a complex order never shrinks to the small ready games, and an unsupported MOBA stays custom',async()=>{
   for(const prompt of ['O vulpe aleargă pe acoperișuri și adună monede.','A first-person maze with keycards and guards.','A 2D MOBA with my own heroes.','A MOBA with 6v6 teams.']){
     const {design,options}=await route({prompt,autoRoute:true,rich:true},{...response('arena',prompt),mechanics:mechanics(prompt)})
-    expect(options).toEqual([])
+    // A tested base is no small ready game: a second step adds the rest.
+    expect(options).toEqual(prompt.startsWith('O vulpe')?['custom','platformWorld']:[])
     expect(design.engine).toBeUndefined()
   }
 })

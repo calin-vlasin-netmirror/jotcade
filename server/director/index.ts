@@ -13,9 +13,7 @@ import {repairAdvice} from '../creativeBindings'
 import {missingItems,rememberFailure} from '../creativeRepair'
 import {playToTheEnd} from '../testPlayer'
 import {freePlayCheck,type FreePlay} from '../freePlayer'
-import {actionContract,actionRequest,actionResponse} from './waveAction'
-import {buildContract,buildRequest,buildResponse} from './buildBoard'
-import {puzzleContract,puzzleRequest,puzzleResponse} from './puzzleBoard'
+import {boards} from './boards'
 import {kitFor,playBase,systemsRequest,systemsResponse} from './ownSystems'
 import {PreviewError,type ChatHistory} from '../openai'
 import {prepareLocally,validateContext} from './design'
@@ -31,7 +29,6 @@ import {actionAnimation} from '../vision/animation'
 import {pursuitRoute} from './pursuitRoute'
 import {adjudicateMechanics} from './adjudicate'
 import {verifyVisualProof} from './visualProof'
-import {pursuitRequest,compilePursuit,pursuitContract} from './pursuit'
 import {assignments,reviewRoles} from './specialists'
 import {withProjectContext} from './projectContext'
 import {editGuidance,editViolation} from '../../src/director/editScope'
@@ -108,7 +105,8 @@ function prepareStage(input:StageInput){
   }
   // The second step of a complex order on a base writes only its own systems.
   const start=design.assembly&&design.assembly!=='lanePursuit'&&index===1&&!checks.tests.length&&kitFor(base?.creative)?base?.creative:undefined
-  const course=!!design.assembly&&!base&&!index&&!checks.tests.length&&!repair&&(!recovery||input.retryAssembly===true)
+  const {assembly}=design,board=boards[assembly??'lanePursuit']
+  const course=!!assembly&&!base&&!index&&!checks.tests.length&&!repair&&(!recovery||input.retryAssembly===true)
   // Only an unedited, fresh assembly can have inferred defaults. Edited
   // plans clear assembly. Keep the complete handoff for authored builds.
   const inferred=(course||!!start)&&!input.directorBrief
@@ -142,7 +140,7 @@ function prepareStage(input:StageInput){
     boostEvidence(prior,prompt)?.status==='measured'?animationEvidence(prior,prompt):undefined
   const animationRepair=missing?.status==='failed'?{diagnostic:missing.evidence,append:missing.missingPair}:
     graphicsRepair&&(checkAnimation||actionAnimation(prompt))&&repair?{diagnostic:repair}:undefined
-  const intent=inferred?[prompt,design.assembly==='waveAction'?actionContract:design.assembly==='puzzleBoard'?puzzleContract:design.assembly==='buildDefend'?buildContract:pursuitContract].join('\n'):graphicsRepair?[
+  const intent=inferred?[prompt,board.contract].join('\n'):graphicsRepair?[
     'Developer build. Repair the rendered game from the browser findings.',
     'Only edit visuals. Correct the draw file for the concrete symptoms in rejectedPreviewFindings. Preserve the mechanics, controls, scores, language and tests.',
   ].join('\n'):automatic?prompt:[
@@ -230,14 +228,12 @@ function prepareStage(input:StageInput){
   const victoryBrief=(automatic?[prompt,input.directorBrief]:[prompt,intent,input.directorBrief,JSON.stringify(handoff.approvedDesign)]).filter(Boolean).join('\n')
   // A full rebuild can still use ordinary Creative files if the requested
   // combination turns out to require custom systems. All gates stay pinned.
-  const {assembly}=design
   const build=(diagnostic?:object)=>start?systemsRequest(prompt,start,step,diagnostic??(repair||recovery?{diagnostic:repair??recovery}:undefined)):course?
-    (assembly==='waveAction'?actionRequest:assembly==='puzzleBoard'?puzzleRequest:assembly==='buildDefend'?buildRequest:pursuitRequest)(prompt,design,diagnostic??(recovery?{diagnostic:recovery}:undefined)):enrich(prepared.build(diagnostic))
+    board.request(prompt,design,diagnostic??(recovery?{diagnostic:recovery}:undefined)):enrich(prepared.build(diagnostic))
   return {...prepared,ownSystems:!!start,onBase:!!start||course&&assembly!=='lanePursuit',creatorChecks:checks.tests,creatorScope:scope,components:input.components,
     verificationOnly:input.verificationOnly,checkBoost,checkAnimation,animationRepair,focusedRetry:input.editing&&!!input.recovery,
     editing:(animationRepair||input.editing&&!repair)?prompt:undefined,victoryBrief,body:course||start?build():enrich(prepared.body),build,
-    compileBuild:start?(data:Record<string,unknown>)=>systemsResponse(data,start):course?(data:Record<string,unknown>)=>assembly==='waveAction'?actionResponse(data,design.title,design.format):
-      assembly==='puzzleBoard'?puzzleResponse(data,design.title):assembly==='buildDefend'?buildResponse(data,design.title,design.format):compilePursuit(data,design.title):undefined}
+    compileBuild:start?(data:Record<string,unknown>)=>systemsResponse(data,start):course?(data:Record<string,unknown>)=>board.response(data,design.title,design.format):undefined}
 }
 
 // Name the requirement, so that a creator knows what to look at in the draft.

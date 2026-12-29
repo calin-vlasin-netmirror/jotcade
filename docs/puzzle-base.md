@@ -21,7 +21,7 @@ A request for a puzzle, a word game or a quiz can start from a finished engine i
 
 **The game is solved before the creator sees it.** [pilot.ts](../src/bases/puzzle/pilot.ts) reads the board and plays with the same taps and keys as a person. When it runs out of time or moves, the base adds some and tries again. A rule of the model that stops the game gives way to a simple rule, and the hint is rewritten to match it.
 
-**When the base is used.** `puzzleFits` in [design.ts](../server/director/design.ts) offers it for a new game whose words name such a puzzle. The planner can refuse it. A 3D game never uses it. A complex game uses it for its first step, see [own systems](own-systems.md).
+**When the base is used.** `puzzleFits` in [baseChoice.ts](../server/director/baseChoice.ts) offers it for a new game whose words name such a puzzle. The planner can refuse it. A 3D game never uses it. A complex game uses it for its first step, see [own systems](own-systems.md).
 
 ## The puzzle of the day
 

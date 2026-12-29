@@ -5,6 +5,12 @@ import {buildBuild,readBuild,twistApi as buildApi} from '../../src/bases/build'
 import {balanceBuild,flyBuild} from '../../src/bases/build/pilot'
 import {buildPuzzle,readPuzzle,twistApi as puzzleApi} from '../../src/bases/puzzle'
 import {balancePuzzle,flyPuzzle} from '../../src/bases/puzzle/pilot'
+import {buildAim,readAim,twistApi as aimApi} from '../../src/bases/aim'
+import {balanceAim,flyAim} from '../../src/bases/aim/pilot'
+import {buildPlatform,readPlatform,twistApi as platformApi} from '../../src/bases/platform'
+import {balancePlatform,flyPlatform} from '../../src/bases/platform/pilot'
+import {buildRace,readRace,twistApi as raceApi} from '../../src/bases/race'
+import {balanceRace,flyRace} from '../../src/bases/race/pilot'
 import {marker} from '../../src/bases/common'
 import {checkProject} from '../../src/creative/project'
 import type {CreativeProject} from '../../src/creative/types'
@@ -13,6 +19,9 @@ import type {FreePlay} from '../freePlayer'
 import {buildContext,PreviewError,structuredBody} from '../openai'
 import {briefLanguage} from '../creativeLanguage'
 import {copy,pick,record} from './pursuit'
+import {playAim} from './aimBoard'
+import {playPlatform} from './platformBoard'
+import {playRace} from './raceBoard'
 import {playAction} from './waveAction'
 import {playBuild} from './buildBoard'
 import {playPuzzle} from './puzzleBoard'
@@ -29,6 +38,22 @@ type Kit={
 }
 const withOwn=(project:CreativeProject,source:string):CreativeProject=>({...project,scripts:project.scripts.map(file=>file.id==='twist'?{...file,source}:file)})
 const named=<T extends {twist:object}>(spec:T,name:string,hint:string):T=>({...spec,twist:{...spec.twist,name,hint}})
+
+type Fly=(project:CreativeProject,how:{skill?:number;limit?:number;look?:number})=>Result
+type Tune<Spec>=(spec:Spec,most:number,budget:number,make:(spec:Spec)=>CreativeProject)=>{project:CreativeProject;fair:boolean;win?:Result}
+/** The bases on src/bases/kit.ts call their own file in the same way. */
+const shared=<Spec extends {twist:object}>(spec:Spec|undefined,api:string[],views:string[],moments:Record<string,string>,make:(spec:Spec)=>CreativeProject,balance:Tune<Spec>,fly:Fly):Kit|undefined=>spec&&{
+  hooks:Object.entries({init:'start',step:'30 times per second',...moments,draw:'drawing'}).map(([key,when])=>[key,'own'+key[0].toUpperCase()+key.slice(1),when]),
+  prologue:'let t=s.tw;',memory:'s.tw={fill:0,n:0,on:0};',api:api.join('\n'),views,hint:90,
+  tune:(name,hint,source)=>{
+    const {project,fair,win}=balance(named(spec,name,hint),5,60_000,item=>withOwn(make(item),source))
+    return {project,fair,win,idle:fly(project,{skill:0,limit:16_000,look:120})}
+  },
+}
+const sharedKit=(project?:CreativeProject)=>
+  shared(readRace(project),raceApi,['places','ground','scene','panel'],{lap:'a lap is done',prize:'something collected or delivered',pass:'a rival overtaken',hit:'the player was hit',jump:'a landing'},buildRace,balanceRace,flyRace)??
+  shared(readPlatform(project),platformApi,['places','ground','scene','panel'],{jump:'a jump',prize:'something collected',kill:'an enemy beaten',hit:'the player was hit',check:'a checkpoint reached'},buildPlatform,balancePlatform,flyPlatform)??
+  shared(readAim(project),aimApi,['places','field','scene','panel'],{shot:'a throw',score:'something hit',miss:'a throw without a hit',level:'a stage finished'},buildAim,balanceAim,flyAim)
 
 export function kitFor(project?:CreativeProject):Kit|undefined{
   const action=readAction(project)
@@ -55,6 +80,7 @@ export function kitFor(project?:CreativeProject):Kit|undefined{
       return {project,fair,win,idle:flyBuild(project,{skill:0,limit:12_000,look:120})}
     },
   }
+  return sharedKit(project)
 }
 
 const most={lines:90,chars:9000,helpers:140}
@@ -141,18 +167,24 @@ function remember(game:CreativeProject,report:FreePlay){
   if(played.size>3)played.delete(played.keys().next().value!)
   played.set(files(game),report)
 }
+/** How the test player of each base plays a game to its end, and what happens when it does nothing. */
+const players:Record<string,[Fly,number,number,number,number]>={
+  action:[flyAction,7500,10,3600,10],puzzle:[flyPuzzle,40_000,20,2400,20],build:[flyBuild,40_000,40,12_000,120],
+  race:[flyRace,12_000,40,7000,120],platform:[flyPlatform,16_000,40,7000,120],aim:[flyAim,16_000,40,16_000,120],
+}
 /** A game of a base after a small edit. The base no longer knows its files, but its test player still can play it. */
 export function playChanged(game:CreativeProject):FreePlay|undefined{
   const line=game.scripts[0].source.split('\n',1)[0]
   if(!line.startsWith(marker))return
   const known=playBase(game)
   if(known)return known
-  let base:unknown,tick=0
-  try{base=JSON.parse(line.slice(marker.length)).base}catch{return}
+  let tick=0,player=players.action
+  try{player=players[JSON.parse(line.slice(marker.length)).base]??player}catch{return}
+  const [fly,limit,look,rest,glance]=player
   try{
-    const win=base==='build'?flyBuild(game,{limit:40_000,look:40}):base==='puzzle'?flyPuzzle(game,{limit:40_000,look:20}):flyAction(game,{limit:7500,look:10})
+    const win=fly(game,{limit,look})
     tick=win.tick
-    const idle=base==='build'?flyBuild(game,{skill:0,limit:12_000,look:120}):base==='puzzle'?flyPuzzle(game,{skill:0,limit:2400,look:20}):flyAction(game,{skill:0,limit:3600,look:10})
+    const idle=fly(game,{skill:0,limit:rest,look:glance})
     const won=win.status==='won'?{tick:win.tick,score:win.score}:undefined
     return {verdict:won?'clean':'unsure',won,lost:idle.status==='lost'?{tick:idle.tick}:undefined,best:win.score,stages:0,ticks:win.tick+idle.tick,runs:2,base:true,
       ...(idle.status==='won'?{flaw:'The game is won without playing. A player who does nothing must not win.',idle:true as const}:{})}
@@ -162,6 +194,6 @@ export function playChanged(game:CreativeProject):FreePlay|undefined{
 }
 /** The test player of the base that a game was made with. It uses no AI. */
 export function playBase(game:CreativeProject):FreePlay|undefined{
-  const report=played.get(files(game))??playAction(game)??playPuzzle(game)??playBuild(game)
+  const report=played.get(files(game))??playAction(game)??playPuzzle(game)??playBuild(game)??playRace(game)??playPlatform(game)??playAim(game)
   return report&&{...report,base:true}
 }

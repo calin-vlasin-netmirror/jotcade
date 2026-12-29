@@ -4,7 +4,7 @@ import {authorChecks} from '../../src/creative/authorChecks'
 import {readBrief} from '../../src/creative/brief'
 import {mechanicCatalog,usedMechanics} from '../../src/creative/free/mechanics'
 import {MAX_MECHANICS,MAX_MECHANIC_QUOTE,MAX_MECHANIC_RULE,mechanicControls,mechanicFieldPattern,mechanicOperators,stateEffects,isMechanics,type Mechanic} from '../../src/director/mechanics'
-import {MAX_BUILD_STEPS,MAX_CLOUD_BRIEF,MAX_PROOF_SCORE,MAX_PROOF_STAGES,proofControls,proofEffects,directorRoles,isDesignMemory,isGameDesign,stageChecks,type DesignMemory,type DesignStep,type GameDesign} from '../../src/director/types'
+import {MAX_BUILD_STEPS,MAX_CLOUD_BRIEF,MAX_PROOF_SCORE,MAX_PROOF_STAGES,proofControls,proofEffects,directorRoles,flatOnly,isDesignMemory,isGameDesign,stageChecks,type DesignMemory,type DesignStep,type GameDesign,type TestedBase} from '../../src/director/types'
 import type {WorldSpec} from '../../src/game2d/rules'
 import type {TokenUsage} from '../../src/admin-types'
 import {mechanicLabels,readComposition} from '../creativeComposition'
@@ -14,6 +14,7 @@ import {programCapabilities} from '../creativeProgram'
 import {allowTime} from '../claude'
 import {answerSchema,fitAnswer} from '../fitAnswer'
 import {buildContext,PreviewError,requestStructured,structuredBody} from '../openai'
+import {basesFor,basesGuide} from './baseChoice'
 import {pursuitCatalog} from './pursuit'
 import {nativeOptions} from './routing'
 import {runnerScenery} from './visualMemory'
@@ -102,16 +103,16 @@ function mechanicSchema(){
 }
 type PlanOptions={
   count?:number;engine?:DedicatedEngine;format?:GameDesign['format'];course?:boolean
-  natives?:DedicatedEngine[];mechanics?:boolean;sources?:string[];rich?:boolean;action?:boolean;puzzle?:boolean;building?:boolean
+  natives?:DedicatedEngine[];mechanics?:boolean;sources?:string[];rich?:boolean;bases?:TestedBase[]
   /** The engine a complex order starts from, unless the planner names a fact it cannot do. */
   ready?:DedicatedEngine
 }
-function planSchema({count,engine,format,course,natives=[],mechanics,sources,rich,action,puzzle,building,ready}:PlanOptions){
+function planSchema({count,engine,format,course,natives=[],mechanics,sources,rich,bases=[],ready}:PlanOptions){
   const sourceId=sources&&{type:'integer',minimum:1,maximum:sources.length}
   const automatic=!!sources&&!engine
   return record({
     ...(ready?{route:{anyOf:[record({assembly:choice([ready])}),record({assembly:choice(['custom']),nativeGaps:list(prose(120),4,1)})]}}:{}),
-    ...(!ready&&(course||action||puzzle||building||natives.length)?{assembly:choice(['custom',...course?['lanePursuit']:[],...action?['waveAction']:[],...puzzle?['puzzleBoard']:[],...building?['buildDefend']:[],...natives])}:{}),
+    ...(!ready&&(course||bases.length||natives.length)?{assembly:choice(['custom',...course?['lanePursuit']:[],...bases,...natives])}:{}),
     ...(!ready&&natives.length?{nativeGaps:list(prose(120),4,0)}:{}),
     result:choice(['design','rights','unsafe','unsupported']),
     ...(automatic?{outcome:choice(['finite','openEnded','passive','presentation'])}:{}),
@@ -287,36 +288,6 @@ const assemblyGuide=[
   'For lanePursuit defaults, use ONLY short sound effects on lane changes, jumps, hits and wins. No music, ambient loops, voices, or extra sounds. Keep audio and all role briefs consistent with these capabilities. Do not invent extra art, restrictions or acceptance criteria. Use custom for any request needing more.',
   'Use custom for other games, or when an explicit subject, mechanic, view, exclusion or binding is incompatible. A suggested assembly is a preference only. Never simplify the creator request to fit an assembly.',
 ].join('\n')
-const actionGuide=[
-  'waveAction is a tested base for action games about fighting, dodging or shooting many enemies: seen from above, side view with platforms, flying forward, or a 3D field. It supplies movement with arrows, a weapon that aims by itself (blaster, spread, beam, blades, swing, mines, boomerang, chain, seeker, pulse), one skill on Space, 2 to 12 growing rounds or a survival clock, defending a core, collecting relics, up to six enemy types with different behaviours, one boss, upgrade cards between rounds, drawn characters of any subject, any palette and language, and one new mechanic written for this game only.',
-  'Choose waveAction when the request is such a game, also for one short sentence, and every explicit fact fits. One step, check controls, hazardGoal none, no proofs, mechanics=[]. Put the world, characters, rhythm and an idea for the mechanic that only this game has in the step prompt. Choose custom when the request needs something else as its core: puzzles, races, stories with choices, building or placing towers, turns, cards, sports, first person, exploring a map with rooms, several different weapons to switch by hand, or two players.',
-].join('\n')
-const puzzleGuide=[
-  'puzzleBoard is a tested 2D base for puzzle, word and quiz games: guessing a hidden word with coloured letters, word search, crossword with clues, sorting 16 words into groups, building words from letters in a circle, quiz with four answers, finding pairs of cards, turning pipes, mirrors with a beam, switching lights, pushing things to their places, sorting things in tubes, merging equal tiles like 2048, laying block shapes on a board, sudoku, and match three with orders. It supplies solvable boards, growing rounds, limits by time, moves or mistakes, hints, undo, a puzzle of the day, touch, mouse and keyboard, any theme, language and palette, its own words or drawn pieces, and one new mechanic written for this game only.',
-  'Choose puzzleBoard when ONE of these puzzles is the core of the request, also for one short sentence, and every explicit fact fits. A general wish for a logic or word game fits too: pick the puzzle that suits its theme best. One step, format 2d, check controls, hazardGoal none, no proofs, mechanics=[]. Put the puzzle, theme, words or pieces, look and an idea for the mechanic that only this game has in the step prompt. Choose custom when the request needs something else as its core: several different puzzles in one game, falling pieces, a character who walks or jumps between puzzles, physics, stories, enemies, chess, card games such as solitaire, jigsaws from a photo, 3D or two players.',
-].join('\n')
-const buildingGuide=[
-  'buildDefend is a tested base for building games, seen from above in 2D or on a 3D field: tower defense, a town, colony, farm or factory builder, or a settlement that also defends itself. It supplies a map with one or more ways, or an open field where the player builds a maze, a list of 3 to 8 buildings to place, upgrade and sell, money, up to three goods with production chains, rich ground, residents, towers with different attacks, up to six enemy kinds with flyers, a boss, up to 15 waves, a time goal, touch, mouse and keyboard, any theme, language and palette, drawn buildings and enemies, and one new mechanic written for this game only.',
-  'Choose buildDefend when placing buildings or towers is the core of the request, also for one short sentence, and every explicit fact fits. One step, check controls, hazardGoal none, no proofs, mechanics=[]. Put the world, buildings, goods, enemies, look and an idea for the mechanic that only this game has in the step prompt. Choose custom when the request needs something else as its core: a hero who walks and fights, armies of units to command, first person, building freely with blocks, streets or conveyor belts to draw, physics, turns, cards, stories with choices, or two players.',
-].join('\n')
-// A complex order may name more than its base does, because a second step adds
-// the rest. Only another kind of player or screen rules a base out then.
-const elsewhere=/\b(?:first.person|persoana (?:intai|1)|fps|moba|dota|league of legends|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op)\b/
-/** Offer the building base only when the words name such a game, and nothing asks for another kind. */
-export function buildingFits(t:string,rich=false){
-  return /\b(?:tower.?defen[cs]e\w*|td game|towers?|turn(?:uri|urile|ul|uletele?)?|turrets?|turel\w*|(?:city|town|village|colony|base|settlement|factory|kingdom|empire|park).?(?:build\w*|manag\w*|sim\w*|tycoon)|build(?:ing)? (?:a|an|my|your|up|and defend)? ?(?:\w+ ){0,2}(?:city|town|village|colony|settlement|factory|farm|base|outpost|kingdom|station)|(?:constru\w*|cladit\w*|cladi\w*|ridic\w*) (?:\w+ ){0,3}(?:oras\w*|sat(?:ul|e)?|colon\w*|asezar\w*|fabric\w*|ferm\w*|baz[ae]|targ\w*|cetat\w*|regat\w*|statie|statia)|tycoon|factory|fabric[aii]\w*|colony|colonie\w*|settlers?|population|populati[ae]\w*|production chain\w*|lant\w* de productie|resource management|gestion\w* (?:de )?resurse\w*|stadtebau\w*|aufbauspiel\w*|turmverteidigung\w*|tour de defense|defensa de torres|constructor de ciudades)\b/.test(t)&&
-    !(rich?elsewhere:/\b(?:first.person|persoana (?:intai|1)|third.person|fps|moba|dota|league of legends|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|platform\w*|puzzle\w*|sudoku|quiz|trivia|chess|sah|card game|joc de carti|deck|turn.based|pe ture|racing|race|curse|cursa|visual novel|dialog\w*|metroidvania|dungeon\w*|rogue\w*|football|fotbal|soccer|minecraft|voxel\w*|blocks? world|sandbox|physics|fizica|rts|real.time strategy|command (?:an? )?(?:army|units|troops)|armata|idle game|clicker|falling|stack\w*|jenga|tower of hanoi|turnul din hanoi|jumps?|sar(?:e|i|itur\w*)?|climb\w*|catar\w*|open.world|survival craft\w*|pilot\w*|helicopter\w*)\b/).test(t)
-}
-/** Offer the puzzle base only when the words name such a puzzle, and nothing asks for another kind of game. */
-export function puzzleFits(t:string,rich=false){
-  return /\b(?:puzzle\w*|brain.?teaser\w*|logic\w*|wordle|word.?(?:game|search|hunt|puzzle|guess|wheel|connect)\w*|words?|cuvant\w*|cuvinte\w*|liter[ae]\w*|letters?|silab\w*|anagram\w*|crosswords?|rebus\w*|integram\w*|sudoku|quiz\w*|trivia|intrebar\w*|questions?|ghicit\w*|ghiceste|riddles?|connections|memory|perechi\w*|(?:matching )?pairs|2048|merge|match.?(?:3|three|tiles)|candy|bejeweled|sokoban|push(?:ing)? (?:boxes|crates)|(?:water|colou?r|ball|tube|bottle).?sort\w*|sort\w*|eprubet\w*|block.?(?:puzzle|blast)\w*|lights?.?out|pipes?|tevi\w*|conduct[ae]\w*|mirrors?|oglin\w*|kreuzwort\w*|ratsel\w*|worter|mots?|crucigrama\w*|palabras?|sopa de letras|adivina\w*|devin\w*|enigm\w*)\b/.test(t)&&
-    !(rich?/\b3[ -]?d\b/:/\b(?:3[ -]?d|first.person|third.person|fps|moba|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|platform\w*|shoot\w*|impusc\w*|enem(?:y|ies)|inamic\w*|dusman\w*|zombi\w*|monst\w*|boss\w*|val(?:uri|urile)|waves?|tower.defen[cs]e|turnuri|racing|race|curse|cursa|tetris|falling|cad(?:e|ere|erea)?|jigsaw|chess|sah|solitaire|minesweeper|poker|deck|hidden.object\w*|obiecte ascunse|escape.room\w*|physics|fizica|inventar\w*|inventory|craft\w*|npc\w*|dialog\w*|visual novel|detectiv\w*|farm\w*|ferma|tycoon|simulator|sandbox|metroidvania|dungeon\w*|rogue\w*|football|fotbal|soccer|endless runner|labirint\w*|maze|open.world|explor\w*|jumps?|sar(?:e|i|itur\w*)?)\b/).test(t)
-}
-/** Offer the action base only when the words suggest a fight, and nothing asks for another kind of game. */
-export function actionFits(t:string,rich=false){
-  return /\b(?:waves?|val(?:uri|ul|urile)?|enem(?:y|ies)|inamic\w*|dusman\w*|monst\w*|zombi\w*|horde?\w*|hoard\w*|swarm\w*|roi(?:ul|uri)?|boss\w*|sef(?:i|ul|ii)?|shoot\w*|shmup|bullet\w*|impusc\w*|trag(?:e|i|em)? (?:in|cu)|gloant\w*|laser\w*|fight\w*|battle\w*|lupt\w*|bat(?:alie|alia|alii|aie)|surviv\w*|supraviet\w*|rogue\w*|arena|defend\w*|apar(?:a|i|am|are)?|invad\w*|alien\w*|extraterest\w*|robot\w*|vampir\w*|slash\w*|attack\w*|atac\w*|dodge|ferest\w*|enemig\w*|oleadas?|ennemi\w*|vagues?|gegner\w*|wellen|schiess\w*)\b/.test(t)&&
-    !(rich?elsewhere:/\b(?:first.person|persoana (?:intai|1)|fps|moba|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|puzzle\w*|sudoku|quiz|trivia|chess|sah|cards? game|joc de carti|deck|turn.based|pe ture|tower.defen[cs]e|turnuri|towers?|dota|league of legends|match.3|racing|race|curse|cursa|farm\w*|ferma|tycoon|simulator|sandbox|visual novel|dialog\w*|inventar\w*|inventory|craft\w*|labirint\w*|maze|metroidvania|dungeon rooms|football|fotbal|soccer|basket\w*|tennis|tenis|wasd|weapons? switch\w*|schimb\w* arma|no enemies|fara inamici)\b/).test(t)
-}
 function courseConflict(t:string){
   return /\b(?:3[ -]?d|first.person|third.person|persoana|top.down|de sus|isometric|levels|niveluri|nivele|stages|stagii|power.ups?|collect\w*|colect\w*|shop|magazin|boss|shoot\w*|combat|weapons?|arme|invent\w*|multi.?player|endless|infinit\w*|without|no|not|never|fara|nu|puzzle|maze|labirint|sandbox|fps|moba|wasd|music|muzic\w*|soundtrack|ambien\w*|silent|silence|voice\w*)\b/.test(t)
 }
@@ -365,10 +336,8 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   // A compact ready-made course is the opposite of the complex game that was ordered.
   const chooseAssembly=fresh&&!input.rich&&format!=='3d'&&!courseConflict(normalized)
   // A tested base leaves the money of a complex order for what is new in it.
-  const chooseAction=fresh&&actionFits(normalized,input.rich)
-  const choosePuzzle=fresh&&format!=='3d'&&puzzleFits(normalized,input.rich)&&!(input.rich&&elsewhere.test(normalized))
-  const chooseBuilding=fresh&&buildingFits(normalized,input.rich)
   const integrated=chooseAssembly&&!input.directorBrief&&coupledChase(normalized)
+  const bases=fresh&&!integrated?basesFor(normalized,format,input.rich):[]
   const automatic=!!(input.inferredPlan||input.autoRoute)&&!prior&&!revision
   const sources=automatic?planningSources(prompt):undefined
   const mechanics=automatic&&!base||!!prior?.mechanics
@@ -385,18 +354,18 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   const single=integrated||automatic&&fresh&&!input.rich
   const count=single?1:requested
   const body=structuredBody({
-    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,action:chooseAction&&!integrated,puzzle:choosePuzzle&&!integrated,building:chooseBuilding&&!integrated,natives,sources,mechanics,rich:input.rich,ready}),
+    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,bases,natives,sources,mechanics,rich:input.rich,ready}),
     // 40 KiB input and 4,000 output tokens still fit the plan reservation.
     maxOutput:mechanics?4000:count&&count<=4?2600:3600,
-    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+(chooseAction&&!integrated?'\n'+actionGuide:'')+(choosePuzzle&&!integrated?'\n'+puzzleGuide:'')+(chooseBuilding&&!integrated?'\n'+buildingGuide:'')+nativeGuide(natives,ready)+
+    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+basesGuide(bases)+nativeGuide(natives,ready)+
       (base?'\n'+editPlanGuide+'\n'+(editGuidance(prompt)??'Plan only the requested changes to the current game. Keep the existing game title, goals, controls and all unrelated features.'):'')+
       (base&&displayAddition(prompt)?'\nThis is a presentation-only HUD addition. Use outcome presentation and check play. Verify the label visually. No new objectives or simulated actions.':'')+
-      (automatic?'\n'+automaticDirection:'')+(input.rich?'\n'+(ready?readyDirection:richDirection)+(!ready&&(chooseAction||choosePuzzle||chooseBuilding)?'\n'+richBase:''):'')+(mechanics?'\n'+mechanicDirection(automatic):''),
+      (automatic?'\n'+automaticDirection:'')+(input.rich?'\n'+(ready?readyDirection:richDirection)+(!ready&&bases.length?'\n'+richBase:''):'')+(mechanics?'\n'+mechanicDirection(automatic):''),
     input:JSON.stringify({request:prompt,language:base?undefined:briefLanguage(prompt),sourceStarts:sources&&sourceStarts(sources),format,exactBuildCount:count,suggestedAssembly:integrated?'lanePursuit':suggested,directorBrief:input.directorBrief,current:projectInventory(base),memory,prior,revision,creatorChecks:checks.tests}),
   })
   if(new TextEncoder().encode(body).length>40*1024)
     throw new PreviewError(413,'Shorten the design notes or revision to leave room for the project inventory.','context')
-  return {body,format,count,single,integrated,chooseAssembly,chooseAction:chooseAction&&!integrated,choosePuzzle:choosePuzzle&&!integrated,chooseBuilding:chooseBuilding&&!integrated,natives,ready,automatic,mechanics,sources}
+  return {body,format,count,single,integrated,chooseAssembly,bases,natives,ready,automatic,mechanics,sources}
 }
 
 // A rejected local request has a known zero cost. After dispatch, only
@@ -631,13 +600,12 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
     design.engine=assembly
     return design
   }
-  if(!('engine' in input)&&'chooseAction' in prepared&&(prepared.chooseAction&&assembly==='waveAction'||
-    prepared.chooseBuilding&&assembly==='buildDefend'||
-    prepared.choosePuzzle&&assembly==='puzzleBoard'&&design.format==='2d')&&!design.architecture?.conflicts.length){
+  const chosen='bases' in prepared?prepared.bases.find(name=>name===assembly):undefined
+  if(!('engine' in input)&&chosen&&!(flatOnly.includes(chosen)&&design.format!=='2d')&&!design.architecture?.conflicts.length){
     // The base brings its own rules, so planned proofs and extra steps would
     // only test guesses. Its test player wins and loses the finished game.
     const [step,...later]=design.steps
-    design.assembly=assembly
+    design.assembly=chosen
     design.steps=[{...step,check:'controls',proofs:[{label:'Move',control:'right',effect:'change'}]},...input.rich?[ownStep(design,later)]:[]]
     return design
   }

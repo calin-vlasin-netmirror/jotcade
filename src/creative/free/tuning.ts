@@ -3,8 +3,11 @@ import {checkProject} from '../project'
 import {MAX_TICKS} from '../tape'
 import type {CreativeProject} from '../types'
 import {actionDials,applyActionDials} from '../../bases/action/quick'
+import {aimDials,applyAimDials} from '../../bases/aim/quick'
 import {applyBuildDials,buildDials} from '../../bases/build/quick'
+import {applyPlatformDials,platformDials} from '../../bases/platform/quick'
 import {applyPuzzleDials,puzzleDials} from '../../bases/puzzle/quick'
+import {applyRaceDials,raceDials} from '../../bases/race/quick'
 import {coreScripts,maxModules,moduleId,sourceBudget,sourceSize} from './modules'
 
 export type Dial={key:string;label:string;value:number;min:number;max:number;step:number;unit:string;inferred?:true}
@@ -256,15 +259,18 @@ function slots(project:CreativeProject):Slot[]{
   return result.length||ranges.size?result:fallback(trees,used)
 }
 
+// Games of a tested base have their own dials, by name.
+const boards=[[actionDials,applyActionDials],[puzzleDials,applyPuzzleDials],[buildDials,applyBuildDials],[raceDials,applyRaceDials],[platformDials,applyPlatformDials],[aimDials,applyAimDials]] as const
 export function readDials(project:CreativeProject):Dial[]{
-  try{return actionDials(project)??puzzleDials(project)??buildDials(project)??slots(project).map(slot=>slot.dial)}
+  try{
+    for(const [read] of boards){const dials=read(project);if(dials)return dials}
+    return slots(project).map(slot=>slot.dial)
+  }
   catch{return []}
 }
 
 export function applyDials(project:CreativeProject,edits:ReadonlyMap<string,number>):CreativeProject{
-  if(actionDials(project))return applyActionDials(project,edits)
-  if(puzzleDials(project))return applyPuzzleDials(project,edits)
-  if(buildDials(project))return applyBuildDials(project,edits)
+  for(const [read,apply] of boards)if(read(project))return apply(project,edits)
   const changes=slots(project).filter(({dial})=>edits.has(dial.key))
   if(changes.length!==edits.size)throw Error('The available settings changed. Reopen the balance panel.')
   const scripts=project.scripts.slice()
