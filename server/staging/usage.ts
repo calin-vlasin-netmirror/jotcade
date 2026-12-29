@@ -49,7 +49,7 @@ const promptVersion = { create: 'rooftop_runner_v1', edit: 'rooftop_runner_edit_
   world:'jotcade_world_v1', worldEdit:'jotcade_world_edit_v1',
   creative:'jotcade_creative_v1', creativeRecovery:'jotcade_recovery_v1', creativeDiscuss:'jotcade_creative_chat_v1' }
 const day = 86_400_000
-// Allow Creative builds to complete their whole provider chain (115 s)
+// Allow Creative builds to complete their whole provider chain (115 s, longer on Claude)
 // and settle even when Studio is close to its 150 s timeout.
 const buildWindow = 165_000
 const running = 'CASE WHEN expires IS NULL THEN started>CASE WHEN prompt_version IN (?,?,?) THEN ? ELSE ? END ELSE expires>? END'

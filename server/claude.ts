@@ -14,7 +14,7 @@ type Route={model:string;effort:Effort;
   /** Complex games get room for more code than the shared limits allow. */
   room?:number}
 const routes:Record<Tier,{background:Route;live:Route}>={
-  simple:{background:{model:tierInfo.simple.id,effort:'medium',thinking:6000,patience:1},
+  simple:{background:{model:tierInfo.simple.id,effort:'medium',thinking:6000,patience:2},
     live:{model:tierInfo.simple.id,effort:'low',thinking:3000,patience:1}},
   medium:{background:{model:tierInfo.medium.id,effort:'medium',thinking:8000,patience:1.7},
     live:{model:tierInfo.medium.id,effort:'low',thinking:4000,patience:1.5}},
