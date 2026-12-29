@@ -4,13 +4,14 @@
 
 ## Before launch
 
-1. Fill in `src/legal/company.ts`. The name is there. The trade register number, tax number, registered office and contact address are missing. Until then both pages show brackets and say that they are drafts, and `npm run check:production` lists what is missing.
+1. Finish `src/legal/company.ts`. The name, state, control number, registered office and contact address are there. The contact address does not receive mail yet: create it, send it a test message and set `emailWorks` to that date before the pilot. Until this and the review are done both pages say that they are drafts, and `npm run check:production` lists what is missing. The federal tax number (EIN) is not published.
 2. A lawyer reviews both pages. Then set `reviewed` to the date. Points to raise:
    - The state of the Romanian bill on parental consent below 16.
    - Data processing agreements with Cloudflare, OpenAI, Anthropic, Resend and Google, and the legal basis for each transfer outside the EU.
    - The notice, reasons and appeal steps against the Digital Services Act for a company of this size.
    - Digital content rules (withdrawal, refunds, prices with VAT) before coins are sold.
-   - Where the company is registered. The texts assume Romania. A company outside the EU may need a representative in the EU (GDPR art. 27, Digital Services Act art. 13), another governing law and other authorities.
+   - The company is registered in the State of Georgia, United States. The texts name Georgia law and keep the mandatory protection of the buyer's own country. Confirm this, and whether a representative in the EU and the UK is needed (GDPR art. 27, Digital Services Act art. 13) or the company has an office there.
+   - State privacy and consumer laws in the United States, and whether state laws on minors' accounts apply to a site with reviews and comments.
    - Children, see below.
 3. Send account holders a note when a change matters.
 
@@ -25,7 +26,7 @@ Parents are the second audience after companies. They make games for their child
 Questions for the lawyer:
 
 - Which duties come from games that are clearly meant for children: clear information for them (GDPR recital 58), an impact assessment, and the protection of minors under the Digital Services Act, art. 28.
-- Whether children in the United States can play, and what COPPA then asks for.
+- COPPA, the US rule on data of children under 13. It applies to a US company directly. The amended rule had to be met by [22 April 2026](https://www.federalregister.gov/documents/2025/04/22/2025-05904/childrens-online-privacy-protection-rule). Ask whether a game that a parent makes for a child counts as directed to children, whether the short-lived address digest and the problem report fall under the exceptions, and whether a parent's consent or a written retention policy is needed before the pilot.
 - Whether the AI providers accept a service whose results are made for children while adults write the requests.
 - Who owns a game when the child gave the ideas, and what applies when the parent sells it.
 - Whether 16 is still right for the parent's account, or whether selling should start at 18.

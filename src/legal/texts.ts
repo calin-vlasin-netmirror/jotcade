@@ -6,8 +6,8 @@ type Section={title:string;text:string[];list?:string[]}
 export type LegalText={title:string;intro:string;sections:Section[]}
 
 const who={
-  en:()=>[company.name||'[company name]',company.register||'[trade register number]',company.taxId||'[tax number]',company.address||'[registered office]'].join(', '),
-  ro:()=>[company.name||'[numele firmei]',company.register||'[nr. registrul comerțului]',company.taxId||'[CUI]',company.address||'[sediul social]'].join(', '),
+  en:()=>(company.name||'[company name]')+', registered in '+(company.state||'[state]')+' (control number '+(company.register||'[number]')+'), '+(company.address||'[registered office]'),
+  ro:()=>(company.name||'[numele firmei]')+', înregistrată în '+(company.state.replace('USA','SUA')||'[stat]')+' (număr de înregistrare '+(company.register||'[număr]')+'), '+(company.address.replace(/USA$/,'SUA')||'[sediul social]'),
 }
 const mail={en:()=>company.email||'[contact address]',ro:()=>company.email||'[adresa de contact]'}
 
@@ -37,7 +37,7 @@ en:()=>({title:'Terms of use',intro:'Jotcade lets you play browser games and mak
   {title:'Availability and liability',text:['We work to keep the site running, but we cannot promise that it is always available or free of errors. Features can change. We announce changes that matter in advance where we can.',
     'Nothing here limits rights that consumer law gives you, or our liability for intent, gross negligence or injury. Otherwise we are liable for foreseeable damage caused by a breach of an essential duty.']},
   {title:'Changes and law',text:['If we change these terms in a way that matters, we tell account holders at least 15 days before. You can close your account if you do not agree.',
-    'Romanian law applies. If you are a consumer in another EU country, you keep the protection of its mandatory rules and can go to its courts. Consumers in Romania can also write to ANPC (anpc.ro).']},
+    'The law of the State of Georgia, United States, applies. If you are a consumer in the EU, the UK or another country that protects consumers with mandatory rules, you keep that protection and can go to the courts where you live. Consumers in Romania can also write to ANPC (anpc.ro).']},
 ]}),
 ro:()=>({title:'Termeni de utilizare',intro:'Pe Jotcade joci jocuri în browser și îți faci propriile jocuri cu AI. Acești termeni se aplică atunci când folosești site-ul.',sections:[
   {title:'Cine suntem',text:['Jotcade este administrat de '+who.ro()+'. Pentru întrebări sau reclamații scrie la '+mail.ro()+'.']},
@@ -61,7 +61,7 @@ ro:()=>({title:'Termeni de utilizare',intro:'Pe Jotcade joci jocuri în browser 
   {title:'Disponibilitate și răspundere',text:['Ne străduim ca site-ul să funcționeze, dar nu putem promite că este mereu disponibil sau fără erori. Funcțiile se pot schimba. Anunțăm din timp schimbările importante, când putem.',
     'Nimic de aici nu limitează drepturile pe care ți le dă legea ca și consumator sau răspunderea noastră pentru intenție, culpă gravă ori vătămare. În rest răspundem pentru prejudiciile previzibile cauzate de încălcarea unei obligații esențiale.']},
   {title:'Modificări și legea aplicabilă',text:['Dacă schimbăm termenii într-un mod important, anunțăm titularii de cont cu cel puțin 15 zile înainte. Dacă nu ești de acord, poți închide contul.',
-    'Se aplică legea română. Dacă ești consumator în altă țară din UE, păstrezi protecția normelor ei obligatorii și te poți adresa instanțelor ei. Consumatorii din România se pot adresa și ANPC (anpc.ro).']},
+    'Se aplică legea statului Georgia, Statele Unite. Dacă ești consumator în UE, în Marea Britanie sau în altă țară care protejează consumatorii prin norme obligatorii, păstrezi această protecție și te poți adresa instanțelor de unde locuiești. Consumatorii din România se pot adresa și ANPC (anpc.ro).']},
 ]}),
 },
 privacy:{
@@ -75,7 +75,7 @@ en:()=>({title:'Privacy',intro:'What Jotcade keeps about you, why, and for how l
   {title:'Who else receives data',text:['We do not sell data. These companies work for us:'],list:['Cloudflare hosts the site, the database and the pictures.',
     'OpenAI and Anthropic receive your request and the game it is about when you use AI. OpenAI also receives texts and pictures for the check before publishing. We send no name, email address or username with them.',
     'Resend delivers our emails.','Google confirms who you are, if you sign in with Google.']},
-  {title:'Outside the EU',text:['Some of these companies are in the United States. The transfer relies on the EU-US Data Privacy Framework or on the standard contractual clauses of the European Commission.']},
+  {title:'Outside the EU',text:['We are a company in the United States, and so are some of the companies above. If you are in the EU, the GDPR still protects your data. When we pass data on to those companies, the transfer relies on the EU-US Data Privacy Framework or on the standard contractual clauses of the European Commission.']},
   {title:'How long',text:[],list:['Account and games: until you delete them or close the account.','Results of the content check: 180 days, without the content.','Backup copies: up to 30 days after a deletion.',
     'AI cost records: kept for our accounts, without your name after you close the account.','Records of decisions by an administrator: as long as they are needed to show why we decided.']},
   {title:'Cookies',text:['One cookie keeps you signed in for up to 7 days. A few others last from minutes to a day: Google sign-in, your invitation code, the age check, and proof that you played before a review. All are needed for the function you use, so there is no cookie banner.']},
@@ -96,7 +96,7 @@ ro:()=>({title:'Confidențialitate',intro:'Ce păstrează Jotcade despre tine, d
   {title:'Cine mai primește date',text:['Nu vindem date. Aceste companii lucrează pentru noi:'],list:['Cloudflare găzduiește site-ul, baza de date și imaginile.',
     'OpenAI și Anthropic primesc cererea ta și jocul la care se referă atunci când folosești AI. OpenAI primește și textele și imaginile pentru verificarea dinaintea publicării. Nu trimitem odată cu ele numele, adresa de email sau numele de utilizator.',
     'Resend livrează emailurile noastre.','Google confirmă cine ești, dacă te autentifici cu Google.']},
-  {title:'În afara UE',text:['Unele dintre aceste companii sunt în Statele Unite. Transferul se bazează pe cadrul UE-SUA privind confidențialitatea datelor sau pe clauzele contractuale standard ale Comisiei Europene.']},
+  {title:'În afara UE',text:['Suntem o companie din Statele Unite, la fel ca unele dintre companiile de mai sus. Dacă ești în UE, datele tale rămân protejate de GDPR. Când le trimitem acelor companii, transferul se bazează pe cadrul UE-SUA privind confidențialitatea datelor sau pe clauzele contractuale standard ale Comisiei Europene.']},
   {title:'Cât timp',text:[],list:['Contul și jocurile: până le ștergi sau închizi contul.','Rezultatele verificării conținutului: 180 de zile, fără conținut.','Copiile de siguranță: până la 30 de zile după o ștergere.',
     'Evidența costurilor AI: rămâne în contabilitatea noastră, fără numele tău după ce închizi contul.','Evidența deciziilor unui administrator: cât timp este nevoie ca să arătăm de ce am decis așa.']},
   {title:'Cookie-uri',text:['Un cookie te ține autentificat cel mult 7 zile. Alte câteva durează de la minute la o zi: autentificarea Google, codul de invitație, verificarea vârstei și dovada că ai jucat înainte de o recenzie. Toate sunt necesare pentru funcția pe care o folosești, de aceea nu există un banner.']},

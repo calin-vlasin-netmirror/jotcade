@@ -2,10 +2,11 @@
 // draft and the production check lists it. Everything here is public.
 export const company={
   name:'NETMIRROR LLC',
-  register:'',    // Trade register number
-  taxId:'',       // CUI
-  address:'',     // Registered office
-  email:'',       // For questions, complaints and data requests
+  state:'Georgia, USA',
+  register:'23195227', // Control number at the Georgia Secretary of State
+  address:'1476 Dillard Heights Dr, Bethlehem, GA 30620, USA',
+  email:'info@netmirror.tech', // For questions, complaints and data requests
+  emailWorks:'',  // Date a test message arrived at that address, YYYY-MM-DD
   reviewed:'',    // Date the lawyer approved both pages, YYYY-MM-DD
 }
 export const missingDetails=()=>Object.entries(company).filter(([,value])=>!value).map(([key])=>key)
