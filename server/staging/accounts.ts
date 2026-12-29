@@ -1,5 +1,6 @@
 import {backupRequest,backupURL} from './backup'
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import {freshSalt,hashPassword as heavyHash,isNeeded,resultKB,unpack,withOffer,type Done} from './heavyWork'
 import {collectionOwner} from '../../src/creatorBrowse'
 import type { DurableObjectState, SqlStorage, R2Bucket } from '@cloudflare/workers-types'
 import {artLibrary,cleanupArtwork,fetchArtwork,finishArtwork} from './artwork'
@@ -62,8 +63,7 @@ import type {Deployment} from './deployment'
 const cookieName = '__Host-jotcade'
 const lifetime = 7 * 86400
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
-const hashPassword = (password: string, salt: string) =>
-  scryptSync(password, salt, 32, { N: 16384, r: 8, p: 5, maxmem: 32 * 1024 * 1024 })
+const hashPassword = (password: string, salt: string) => Buffer.from(heavyHash(password,salt),'hex')
 const fail = (error: string, status = 400) => Response.json({ error }, { status })
 
 function logged(username: string | null, session = '') {
@@ -202,7 +202,15 @@ export class StudioStore {
       try { return await finishArtwork(this.state,this.env.ART_BUCKET,receipt) }
       finally { if (this.env.ART_BUCKET) await this.scheduleTrash() }
     }
-    const body = req.method === 'POST' ? await readBody(req,maxKB*1024) : {}
+    // Only the site Worker sets this header, see heavyWork.ts.
+    const helper=req.method==='POST'?req.headers.get('X-Work'):null
+    let offer:Done|undefined=helper==='ask'?{results:{}}:undefined
+    let body = req.method === 'POST' ? await readBody(req,(helper==='done'?maxKB*2+resultKB:maxKB)*1024) : {}
+    if(helper==='done'){
+      const packed=unpack(body)
+      offer=packed?.done
+      body=packed?await readBody(new Request(req.url,{method:'POST',headers:{'Content-Type':'application/json'},body:packed.body}),maxKB*1024):null
+    }
     if (!body) return fail('Send a valid JSON object up to '+maxKB+' KB.')
     if(path==='/internal/app-releases' && req.method==='POST' && Array.isArray(body.active)){
       const active=body.active as Deployment[]
@@ -227,7 +235,7 @@ export class StudioStore {
     const notifications:Mail[]=[]
     let scheduleRecovery=false
     let waiting:{owner:string;id:string}|undefined
-    const response=this.state.storage.transactionSync(():Response|MarketJob => {
+    const answer=withOffer(offer,()=>this.state.storage.transactionSync(():Response|MarketJob => {
       const now = Date.now()
       const db = this.sql
       const openTo=(user?:string|null)=>unlimitedFor(db,this.env,user)
@@ -560,11 +568,11 @@ export class StudioStore {
             const refused=admit(db,this.env,handle,body.invite,now,invitation(this.env,body.invite,now))
             if(refused)return refused
           }
-          const salt = randomBytes(16).toString('hex')
+          const salt = freshSalt()
           db.exec('INSERT INTO accounts VALUES (?,?,?)',handle,salt,hashPassword(password,salt).toString('hex'))
           profile(db,handle,publicPlayer?'player':'creator')
         } else {
-          const candidate = hashPassword(password, record?.salt ?? randomBytes(16).toString('hex'))
+          const candidate = hashPassword(password, record?.salt ?? freshSalt())
           if (!record || !timingSafeEqual(candidate, Buffer.from(record.verifier,'hex'))) {
             return fail('Incorrect username or password.', 401)
           }
@@ -642,7 +650,10 @@ export class StudioStore {
         return result
       }
       return fail('Not found.',404)
-    })
+    }))
+    // The transaction was taken back. The Worker does the work and sends the request again.
+    if(isNeeded(answer))return Response.json(answer,{headers:{'X-Work':'needed'}})
+    const response=answer
     if(waiting&&token){
       try{await advanceBuild(this.state.storage,this.env,()=>this.scheduleTrash(),waiting)}
       finally{await this.scheduleTrash()}

@@ -1,7 +1,7 @@
 import {buildSync} from 'esbuild'
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare'
 import {afterAll,beforeAll,expect,test} from 'vitest'
-import {errorOf,placeOf,runAlerts,type Outside} from './alerts'
+import {errorOf,placeOf,runAlerts,slowStore,type Outside} from './alerts'
 import {renderEmail,type Mail} from './email'
 import {baseConfig} from '../../src/game/engine'
 import type {AdminData} from '../../src/admin-types'
@@ -98,6 +98,16 @@ test('each problem is mailed once a day, and a new one does not repeat the old',
   expect(await f.run({backup})).toBe(3)
   expect(await f.run({backup:null})).toBe(0)
   expect((await f.admin()).alerts!.incidents).toEqual([{place:'/api/games',error:'Error: broken',hits:5,last:expect.any(Number)}])
+})
+
+test('a slow database is its own problem and no failed request',async()=>{
+  const f=await fixture()
+  await f.admin({action:'alertAddress',email:'ops@example.invalid'})
+  for(let i=0;i<4;i++)await f.call('/internal/incident',slowStore)
+  expect(await f.run()).toBe(0)
+  await f.call('/internal/incident',slowStore)
+  expect(await f.run()).toBe(1)
+  expect(f.mails[0]).toMatchObject({lines:[expect.stringContaining('answered slowly in 5 different minutes')]})
 })
 
 test('AI failures, open charges, budgets, refunds and reports are noticed',async()=>{

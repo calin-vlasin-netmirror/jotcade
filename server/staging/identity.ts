@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import {freshSalt} from './heavyWork'
 import type {SqlStorage} from '@cloudflare/workers-types'
 import {profile} from './progress'
 import {admit} from './invites'
@@ -62,9 +63,10 @@ export function identityRoute(db:SqlStorage,env:Providers&OpenAccessEnv&AdminEnv
   const hour=3600000
   const limited=(bucket:string,count:number,ttl=hour)=>cb.limited(bucket,count,ttl,now)
   const rate=()=>fail('Too many attempts. Try again later.',429)
-  const create=(handle:string,password:string,creator=false)=>{
-    const salt=randomBytes(16).toString('hex')
-    db.exec('INSERT INTO accounts VALUES (?,?,?)',handle,salt,cb.hash(password,salt))
+  // An account made with Google has no password. Nobody can enter one that gives a random verifier.
+  const create=(handle:string,password:string|null,creator=false)=>{
+    const salt=freshSalt()
+    db.exec('INSERT INTO accounts VALUES (?,?,?)',handle,salt,password===null?randomBytes(32).toString('hex'):cb.hash(password,salt))
     profile(db,handle,creator?'creator':'player')
   }
   const email=emailAddress(body.email)
@@ -89,7 +91,7 @@ export function identityRoute(db:SqlStorage,env:Providers&OpenAccessEnv&AdminEnv
       if(tooYoung)return tooYoung
       const refused=invited()
       if(refused)return refused
-      create(handle,secretToken(),creator===true)
+      create(handle,null,creator===true)
       db.exec('INSERT INTO identities VALUES(?,?,?,0)',handle,email,subject)
       db.exec('DELETE FROM email_actions WHERE email=?',email)
     }else{
@@ -139,7 +141,7 @@ export function identityRoute(db:SqlStorage,env:Providers&OpenAccessEnv&AdminEnv
     const handle=row.username
     if(!handle || byUser(db,handle)?.email!==row.email || userLimit(db,handle).suspended)return invalid()
     if(!validPassword(body.password))return fail('Use 15–128 characters for your new password.')
-    const salt=randomBytes(16).toString('hex')
+    const salt=freshSalt()
     db.exec('UPDATE accounts SET salt=?, verifier=? WHERE username=?',salt,cb.hash(body.password,salt),handle)
     db.exec('UPDATE identities SET has_password=1 WHERE username=?',handle)
     db.exec('DELETE FROM sessions WHERE username=?',handle)

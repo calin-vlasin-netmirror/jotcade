@@ -28,7 +28,7 @@ import { PreviewError } from '../openai'
 import {asksComplex} from '../../src/modelTiers'
 import type {PlaytestReport} from '../../src/creative/playtest'
 import {available,beginGoogle,deliver,finishGoogle,type Providers} from './providers'
-import {errorOf,incidentURL,placeOf,runAlerts,type Outside} from './alerts'
+import {errorOf,incidentURL,placeOf,runAlerts,slowStore,type Outside} from './alerts'
 import {deployment,type Deployment,type DeploymentEnv} from './deployment'
 export { StudioStore } from './accounts'
 export {RecoveryDrill} from './backup'
@@ -100,11 +100,14 @@ import {payoutRoute} from './creatorPayouts'
 import {refundRoute} from './connectRefunds'
 import {checkout,planEvent,stagingCheckout,syncSponsor,type PlanEnv} from './planCheckout'
 import {blenderRoute} from './blender'
+import {askStore,mayBeHeavy} from './heavyWork'
+import {publicQuestion,publicReads,shared} from './publicReads'
 import {openSite} from './openAccess'
 import {sceneRequest} from '../sceneEdit'
 import {checkMapPatch,mapRequest,mapContext} from '../battlefieldEdit'
 import {editScene} from '../../src/studio3d/commands'
 import {readScene,withoutScene,writeScene,supportsStudio} from '../../src/studio3d/scene'
+const reads=publicReads()
 type Env = Providers & DeploymentEnv & BillingEnv & PlanEnv & {
   BLENDER?:{fetch:(request:Request)=>Promise<Response>}
   BLENDER_URL?:string
@@ -304,7 +307,10 @@ function secure(response: Response, simulation=false,embed=false) {
   return new Response(response.body, { status: response.status, headers })
 }
 
-async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
+/** Counted for the owner. No visitor waits for it. */
+const note=(env:Env,incident:{place:string;error:string})=>Promise.resolve()
+  .then(()=>env.STUDIO.getByName(studioStoreName).fetch(new Request(incidentURL,{method:'POST',body:JSON.stringify(incident)}))).then(r=>r.body?.cancel(),()=>{})
+async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(work:Promise<unknown>)=>void=()=>{}) {
   const url = new URL(req.url)
   if (url.origin !== origin) return new Response('Not found', { status: 404 })
   const path = url.pathname
@@ -352,10 +358,16 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
     if (tester && (endpoint==='/api/signup' || endpoint==='/api/login')) headers.set('X-Tester','1')
     const sendBody = internal!==undefined || post && path === endpoint
     if (sendBody) headers.set('Content-Type',internal?'application/json':req.headers.get('Content-Type') || '')
-    return env.STUDIO.getByName(studioStoreName).fetch(new Request('https://studio.internal' + endpoint, {
-      method: sendBody ? 'POST' : 'GET', headers,
-      ...(sendBody ? { body: internal?JSON.stringify(internal):req.body, duplex: 'half' } : {}),
+    const ask=(extra:Record<string,string>={},text?:string)=>env.STUDIO.getByName(studioStoreName).fetch(new Request('https://studio.internal' + endpoint, {
+      method: sendBody ? 'POST' : 'GET', headers:{...Object.fromEntries(headers),...extra},
+      ...(sendBody ? { body: internal?JSON.stringify(internal):text??req.body, duplex: 'half' } : {}),
     }))
+    // Passwords and finished rounds are checked here, so the store stays free for everybody else.
+    if(sendBody&&!internal&&mayBeHeavy(endpoint))return askStore(req,ask)
+    if(!sendBody&&shared.test(endpoint))return reads(endpoint,ask,()=>later(note(env,slowStore)))
+    // What a creator or a moderator has just changed shows at once, at least here.
+    if(sendBody&&/^\/api\/(?:games|admin|builds|market)(?:\/|$)/.test(endpoint))return ask().finally(reads.forget)
+    return ask()
   }
   if(path==='/api/billing/webhook'&&post&&!url.search)
     return webhook(req,env,data=>studio('/internal/membership',data))
@@ -369,7 +381,16 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void) {
   if (path==='/api/duo')return duoRoute(req,env)
   if (guestApi && !url.search && (req.method === 'GET' || post)) return studio()
   if(path==='/api/player/social'&&!url.search&&post)return studio()
-  if(path==='/api/player/discover'&&!url.search&&post)return studio()
+  if(path==='/api/player/discover'&&!url.search&&post){
+    // The feed and the scores of a game are the same for everybody who is not signed in.
+    if(/__Host-jotcade=/.test(req.headers.get('Cookie')??'')||Number(req.headers.get('Content-Length')??1e9)>200)return studio()
+    if(req.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')return studio()
+    let question:unknown
+    try{question=await req.json()}catch{/* The store explains what is wrong. */}
+    const data=question&&typeof question==='object'&&!Array.isArray(question)?question:{}
+    const key=publicQuestion(data)
+    return key?reads(path+key,()=>studio(path,data),()=>later(note(env,slowStore))):studio(path,data)
+  }
   const confirmCheckout=(data:{token:string;session:string})=>studio('/internal/connect-checkout',data)
   const sponsors=async(buyer:boolean)=>{
     const config=stagingCheckout(env)
@@ -794,13 +815,12 @@ export default {
       const pathname=new URL(req.url).pathname
       // A tab may close after a paid reservation. Keep the same generation and
       // settlement alive within the Worker's grace period, without retrying it.
-      const response:Promise<Response>=route(req,env,()=>ctx?.waitUntil(response.then(()=>{},()=>{})))
+      const response:Promise<Response>=route(req,env,()=>ctx?.waitUntil(response.then(()=>{},()=>{})),work=>ctx?.waitUntil(work))
       return secure(await response, /^\/assets\/(?:simulation|creative|free|balance|lab)\.worker-[\w-]+\.js$/.test(pathname),embedRoute.test(pathname))
     } catch(error) {
       const place=placeOf(new URL(req.url).pathname),kind=errorOf(error)
       console.error('Jotcade request failed',place,kind)
-      // Counted for the owner. The visitor's answer does not wait for it.
-      const noted=Promise.resolve().then(()=>env.STUDIO.getByName(studioStoreName).fetch(new Request(incidentURL,{method:'POST',body:JSON.stringify({place,error:kind})}))).then(r=>r.body?.cancel(),()=>{})
+      const noted=note(env,{place,error:kind})
       ctx?.waitUntil(noted)
       return secure(Response.json({ error: productionBuild?'Jotcade is temporarily unavailable.':'Staging is temporarily unavailable.' }, { status: 503 }))
     }

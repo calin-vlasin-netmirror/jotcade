@@ -2,7 +2,7 @@ import type { SqlStorage } from '@cloudflare/workers-types'
 import { replayCheckpoint } from '../../src/game/checkpoint'
 import { TICK_RATE } from '../../src/game/engine'
 import { worldGame } from '../../src/catalog'
-import { verifyWorld } from '../../src/game2d/resume'
+import {checkWorld} from './heavyWork'
 import { FRAME_RATE } from '../../src/game2d/rules'
 import { builtin, validRound } from '../../src/progress'
 import { resolveRelease } from './games'
@@ -126,7 +126,7 @@ export function handleReviews(db: SqlStorage, req: Request, username:string|null
   const player = username && course && worldGame(course.config) && course.config.stages?.[0]?.mapWidth ?
     db.exec<{id:string}>('SELECT id FROM players WHERE username=?',username).toArray()[0] : null
   const slot = player && course ? savedRun(db,player.id,gameId,course.release.compatibility) : null
-  const world=course&&worldGame(course.config)?verifyWorld(course.config,body.checkpoint,course.release.compatibility,
+  const world=course&&worldGame(course.config)?checkWorld(course.config,body.checkpoint,course.release.compatibility,
     slot?.save?.round===body.round ? slot.previous : undefined):null
   const runner=course&&!worldGame(course.config)?replayCheckpoint(course.config,body.checkpoint):null
   const run=world?.result??runner

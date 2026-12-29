@@ -36,6 +36,8 @@ export const placeOf=(path:string)=>{
   const parts=path.split('/').filter(Boolean).slice(0,path.startsWith('/api/')?3:1)
   return '/'+parts.map(p=>/^[a-z-]{1,20}$/.test(p)?p:'*').join('/')
 }
+/** What the site Worker notes when a public page waits too long for the store. */
+export const slowStore={place:'store',error:'Slow answer'}
 export const errorOf=(error:unknown)=>error instanceof Error?
   (error.name+': '+error.message).replace(/["'`][^"'`]*["'`]|\S*@\S*|[\w-]*\d[\w-]*/g,'*').slice(0,120):'Unknown error'
 export function recordIncident(db:SqlStorage,place:unknown,error:unknown,now:number){
@@ -55,9 +57,11 @@ const hoursAgo=(at:number,now:number)=>plural(Math.floor((now-at)/hour),'hour','
 export function problems(db:SqlStorage,outside:Outside,now:number):Problem[]{
   const found:Problem[]=[],add=(key:string,text:string)=>found.push({key,text})
   if(outside.services)add('services','A scheduled check failed: '+outside.services)
-  const errors=db.exec<{hits:number|null}>('SELECT sum(hits) hits FROM incidents WHERE hour>=?',Math.floor(now/hour)-1).one().hits??0
+  const since=Math.floor(now/hour)-1,hits=(rule:string)=>db.exec<{hits:number|null}>('SELECT sum(hits) hits FROM incidents WHERE hour>=? AND place'+rule,since,slowStore.place).one().hits??0
+  const errors=hits('<>?'),slow=hits('=?')
+  if(slow>=5)add('slow','The database answered slowly in '+slow+' different minutes of the last two hours, so players had to wait. docs/scale-26.md says what to do.')
   if(errors>=5){
-    const worst=recentIncidents(db,now)[0]
+    const worst=recentIncidents(db,now).find(row=>row.place!==slowStore.place)!
     add('errors',plural(errors,'request','requests')+' failed on the server in the last two hours. Most often: '+worst.place+' ('+worst.error+').')
   }
   const calls=db.exec<{n:number;failed:number}>(`SELECT count(*) n,count(*) FILTER(WHERE success=0) failed FROM ai_usage

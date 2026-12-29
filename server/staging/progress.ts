@@ -1,7 +1,8 @@
 import type {SqlStorage} from '@cloudflare/workers-types'
 import {replayCheckpoint} from '../../src/game/checkpoint'
 import {worldGame} from '../../src/catalog'
-import {verifyWorld,type VerifiedWorld} from '../../src/game2d/resume'
+import type {VerifiedWorld} from '../../src/game2d/resume'
+import {checkWorld} from './heavyWork'
 import {builtin, describe, validRound, type PlaySave, type PlayerIdentity} from '../../src/progress'
 import {resolveRelease} from './games'
 import {trialFinish} from './rooms'
@@ -99,7 +100,7 @@ export function progress(db:SqlStorage, username:string|null, slug:string, body:
     if(checkpoint!==undefined || !worldGame(config) || !(config.creative||config.stages?.[0]?.mapWidth))return fail(400,'Invalid save.')
     checkpoint=appendMoves(save,body.round,body.delta,config.creative?4:1)
   }
-  const verified=worldGame(config) ? verifyWorld(config,checkpoint,compatibility,
+  const verified=worldGame(config) ? checkWorld(config,checkpoint,compatibility,
     save?.round===body.round ? previous : undefined) : null
   const run=worldGame(config)?verified?.result:replayCheckpoint(config,checkpoint)
   if(source){

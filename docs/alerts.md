@@ -11,6 +11,7 @@ Each problem is mailed at most once a day until it ends. A new problem is mailed
 | Failed check | The database, the AI Worker or the site files did not answer the six-hour check |
 | Database down | The database does not answer the hourly run. The mail goes to the last known address, at most every six hours |
 | Failed requests | 5 or more requests ended in a server error within two hours |
+| Slow database | A public page waited more than 2.5 seconds for the database in 5 different minutes within two hours. See [scale-26.md](scale-26.md) |
 | AI failures | 4 or more AI requests, and at least 40%, failed in three hours |
 | Open AI charges | A request has no final cost after an hour |
 | AI budget | 80% and 100% of the daily or monthly budget |

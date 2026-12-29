@@ -3,13 +3,14 @@ import type {CreativeProject} from '../../src/creative/types'
 import type {Artwork} from '../../src/artwork'
 import {worldGame,type GameConfig} from '../../src/catalog'
 import {checkProject} from '../../src/creative/project'
-import {createFree,validFreeTape} from '../../src/creative/free/game'
+import {validFreeTape} from '../../src/creative/free/game'
 import {HZ} from '../../src/creative/tape'
 import {buildKit,cleanSpec} from '../../src/kits'
 import {cleanSettings,contestLimits,contestPlans,contestRisk,emailAddress,keepDays,liveChange,playerName,statusOf,
   type BoardRow,type Contest,type ContestDay,type ContestEntry,type ContestGame,type ContestPlan,type ContestSettings,type ContestSource,type ContestSummary,type PublicContest} from '../../src/campaigns/spec'
 import {contestReady} from '../../src/campaigns/ready'
 import {resolveRelease} from './games'
+import {checkRound} from './heavyWork'
 import {replayBudget} from './reviewRounds'
 import {secretToken,sha} from './providers'
 import {planOf} from './studioCredits'
@@ -221,8 +222,7 @@ export function publicCampaign(db:SqlStorage,method:string,slug:string,body:Reco
     if(now-round.started+1500<ticks*1000/HZ)return fail(400,'This round finished faster than it can be played.')
     // Checking a round costs as much as its length. One network cannot keep the store busy.
     if(limited('contest-replay',replayBudget,60000,tape.length))return fail(429,'Too many rounds from this network. Wait a minute.')
-    let state
-    try{state=createFree((JSON.parse(row.play) as Play).project,tape).state}catch{/* Reported below. */}
+    const state=checkRound((JSON.parse(row.play) as Play).project,tape)
     if(!state||state.tick!==ticks||state.status==='running'){
       // The same controls would fail again, so one round is checked only once.
       db.exec('DELETE FROM campaign_rounds WHERE ticket=?',round.ticket)
