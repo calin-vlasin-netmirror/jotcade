@@ -1,6 +1,6 @@
 import {parse} from 'acorn'
 import {buildAction,readAction,twistApi as actionApi} from '../../src/bases/action'
-import {balanceAction} from '../../src/bases/action/pilot'
+import {balanceAction,flyAction} from '../../src/bases/action/pilot'
 import {buildBuild,readBuild,twistApi as buildApi} from '../../src/bases/build'
 import {balanceBuild,flyBuild} from '../../src/bases/build/pilot'
 import {buildPuzzle,readPuzzle,twistApi as puzzleApi} from '../../src/bases/puzzle'
@@ -140,6 +140,25 @@ const files=(game:CreativeProject)=>JSON.stringify(game.scripts.map((file,k)=>k=
 function remember(game:CreativeProject,report:FreePlay){
   if(played.size>3)played.delete(played.keys().next().value!)
   played.set(files(game),report)
+}
+/** A game of a base after a small edit. The base no longer knows its files, but its test player still can play it. */
+export function playChanged(game:CreativeProject):FreePlay|undefined{
+  const line=game.scripts[0].source.split('\n',1)[0]
+  if(!line.startsWith(marker))return
+  const known=playBase(game)
+  if(known)return known
+  let base:unknown,tick=0
+  try{base=JSON.parse(line.slice(marker.length)).base}catch{return}
+  try{
+    const win=base==='build'?flyBuild(game,{limit:40_000,look:40}):base==='puzzle'?flyPuzzle(game,{limit:40_000,look:20}):flyAction(game,{limit:7500,look:10})
+    tick=win.tick
+    const idle=base==='build'?flyBuild(game,{skill:0,limit:12_000,look:120}):base==='puzzle'?flyPuzzle(game,{skill:0,limit:2400,look:20}):flyAction(game,{skill:0,limit:3600,look:10})
+    const won=win.status==='won'?{tick:win.tick,score:win.score}:undefined
+    return {verdict:won?'clean':'unsure',won,lost:idle.status==='lost'?{tick:idle.tick}:undefined,best:win.score,stages:0,ticks:win.tick+idle.tick,runs:2,base:true,
+      ...(idle.status==='won'?{flaw:'The game is won without playing. A player who does nothing must not win.',idle:true as const}:{})}
+  }catch(error){
+    return {verdict:'defect',issue:'The game stopped while it was played. '+(error instanceof Error?error.message:''),best:0,stages:0,ticks:tick,runs:1}
+  }
 }
 /** The test player of the base that a game was made with. It uses no AI. */
 export function playBase(game:CreativeProject):FreePlay|undefined{

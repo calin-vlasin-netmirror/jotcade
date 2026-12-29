@@ -41,13 +41,18 @@ export default function PointTool({project,state,tape,screen,show,close,pointing
   // Everything that can be tapped, for the keyboard and for very small things.
   const list=useMemo(()=>{
     if(!start.scene)return []
-    const known=new Map<string,{at:Point;target:Target}>()
+    const count=new Map<string,number>()
+    const known=new Map<string,{at:Point;target:Target;name:string}>()
     for(const item of [...start.scene.items].reverse()){
       const point=midpoint(cropped(item.bounds)),found=pointAt(start.scene,point)
-      if(found&&!known.has(found.parts.join()))known.set(found.parts.join(),{at:point,target:found})
-      if(known.size>=40)break
+      if(!found||known.has(found.parts.join()))continue
+      const same=(count.get(found.label)??0)+1
+      count.set(found.label,same)
+      known.set(found.parts.join(),{at:point,target:found,name:found.label+(same>1?' '+same:'')})
+      if(known.size>=60)break
     }
-    return [...known.values()]
+    // Loose shapes come last. The things with a name are what people look for.
+    return [...known.values()].sort((a,b)=>Number(shapes.has(a.target.label))-Number(shapes.has(b.target.label)))
   },[start.scene])
   useEffect(()=>{
     if(edits.length)show(edits.at(-1)!.frame)
@@ -114,7 +119,7 @@ export default function PointTool({project,state,tape,screen,show,close,pointing
           if(item)choose(item.at)
         }}>
           <option value={-1}>Or choose from the list</option>
-          {list.map((item,i)=><option key={i} value={i} dir="auto">{item.target.label}</option>)}
+          {list.map((item,i)=><option key={i} value={i} dir="auto">{item.name}</option>)}
         </select>
         <button type="button" className="icon" aria-label="Close" title="Close" onClick={close}><X/></button>
       </div>
@@ -127,9 +132,6 @@ export default function PointTool({project,state,tape,screen,show,close,pointing
           placeholder={target?'What should change? For example: make it faster':'What should be here? For example: a tree'}
           onChange={e=>{write(e.target.value);warn('')}}
           onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();submit()}}}/>
-        {quote&&!edits.length&&<CoinQuote quote={quote} editing/>}
-        {error&&<p role="alert">{error}</p>}
-        {note&&!!edits.length&&!error&&<p role="status">{note.shared>1?'Changed. '+note.shared+' parts share this color.':'Changed. Free, no AI used.'}</p>}
         <div className="point-actions">
           {edits.length>0&&<>
             <button type="button" className="primary" disabled={saving} onClick={()=>void keep()}><Check/>{saving?'Saving…':'Keep it'}</button>
@@ -137,6 +139,10 @@ export default function PointTool({project,state,tape,screen,show,close,pointing
           </>}
           <button type="submit" className={edits.length?'outline':'primary'} disabled={!text.trim()||saving}><Sparkles/>Change it</button>
         </div>
+        {/* Below the buttons, so that nothing moves under the finger. */}
+        {error&&<p role="alert">{error}</p>}
+        {note&&!!edits.length&&!error&&<p role="status">{note.shared>1?'Changed. '+note.shared+' parts share this color.':'Changed. Free, no AI used.'}</p>}
+        {quote&&!edits.length&&!error&&<CoinQuote quote={quote} editing/>}
       </>}
     </form>
   </>

@@ -131,14 +131,16 @@ export default function FreePlayer(props:Props){
     try{localStorage.setItem('jotcade.muted',String(!muted))}catch{/* optional */}
   }
   const running=phase==='running',paused=phase==='paused'
+  // While the AI works on the game, the Studio takes the tool away.
+  const aimed=props.pointing&&aiming
   const canPoint=!!props.pointing&&phase!=='loading'&&phase!=='error'
-  return <div className="creative-player free-player" data-phase={phase} data-pointing={!!aiming||undefined}>
+  return <div className="creative-player free-player" data-phase={phase} data-pointing={!!aimed||undefined}>
     <div className="creative-bar">
       <b dir="auto">{project.title}</b>
       <span data-testid="free-score"><Star fill="currentColor"/>{score}</span>
       {guide&&(paused||running)&&<button className="icon" aria-label={howTo[locale]} title={howTo[locale]} aria-haspopup="dialog"
         onClick={()=>{controller.current?.pause();showHelp(true)}}><Gamepad2/></button>}
-      {canPoint&&!aiming&&<button className="icon" aria-label="Point and change" title="Point and change" onClick={()=>void point()}><MousePointerClick/></button>}
+      {canPoint&&!aimed&&<button className="icon" aria-label="Point and change" title="Point and change" onClick={()=>void point()}><MousePointerClick/></button>}
       {project.audio!=='silent'&&<button className="icon" onClick={e=>{
         toggle()
         if(e.detail&&running)canvas.current?.focus({preventScroll:true})
@@ -149,8 +151,8 @@ export default function FreePlayer(props:Props){
     <div className="creative-screen" ref={screen}>
       <canvas key={project.format+'-'+run} ref={canvas} tabIndex={0} className="creative-board" role="img"
         aria-label={project.title} aria-describedby={objectiveId} data-pointer={!!(controls.mask&pointer)} data-testid="free-play"/>
-      {phase==='won'&&!aiming&&<div className="creative-confetti" aria-hidden="true">{confetti.map((style,i)=><i key={i} style={style}/>)}</div>}
-      {!running&&!aiming&&<div className="creative-overlay" role="status">
+      {phase==='won'&&!aimed&&<div className="creative-confetti" aria-hidden="true">{confetti.map((style,i)=><i key={i} style={style}/>)}</div>}
+      {!running&&!aimed&&<div className="creative-overlay" role="status">
         <strong>{phase==='error'?error:paused?localized.paused:phase==='won'?localized.won:phase==='lost'?localized.lost:localized.loading}</strong>
         {(phase==='won'||phase==='lost')&&<>{localized.score} {score}</>}
         {(phase==='won'||phase==='lost')&&outcome&&<ShareResult title={project.title} name={rewardKey(project)} outcome={outcome} locale={locale}/>}
@@ -162,11 +164,12 @@ export default function FreePlayer(props:Props){
         </div>}
       </div>}
     </div>
-    {aiming&&props.pointing&&screen.current&&<Suspense fallback={<p role="status">Opening tool…</p>}>
-      <PointTool project={project} state={aiming.state} tape={aiming.tape} screen={screen.current} pointing={props.pointing}
+    {aimed&&props.pointing&&screen.current&&<Suspense fallback={<p role="status">Opening tool…</p>}>
+      <PointTool project={project} state={aimed.state} tape={aimed.tape} screen={screen.current}
+        pointing={{...props.pointing,ask(request){aim(undefined);props.pointing?.ask(request)}}}
         show={frame=>controller.current?.show(frame)} close={()=>aim(undefined)}/>
     </Suspense>}
-    {paused&&!aiming&&project.format==='3d'&&<AdaptiveResolution locale={locale}/>}
+    {paused&&!aimed&&project.format==='3d'&&<AdaptiveResolution locale={locale}/>}
     {guide&&help&&paused&&<Modal title={howTo[locale]} close={()=>showHelp(false)}>
       <div className="control-help" lang={locale}>
         <div className="control-reference">

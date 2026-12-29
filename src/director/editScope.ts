@@ -2,6 +2,7 @@ import {tokenizer} from 'acorn'
 import type {CreativeProject,ProgramKeyboard} from '../creative/types'
 import {projectBytes} from '../creative/free/modules'
 import {visualEditOnly} from '../graphicsDirector'
+import {saidIn} from '../pin'
 
 const normalize=(text:string)=>text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/\s+/g,' ').trim()
 const arrows=/\b(?:sageti(?:le|lor)?|arrows?)\b/
@@ -83,7 +84,8 @@ export function remapControls(prompt:string,project:CreativeProject):CreativePro
   return next
 }
 
-function scope(prompt:string){
+function scope(request:string){
+  const prompt=saidIn(request)
   if(keyRequest(prompt))return 'keys'
   if(visualEditOnly(prompt))return 'visual'
   const text=normalize(prompt)

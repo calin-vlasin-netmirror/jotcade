@@ -961,6 +961,40 @@ test('a no-op edit cannot advance a playable checkpoint',async()=>{
   expect((await stats()).revisions).toHaveLength(1)
 })
 
+const pointed='make the courier twice as big\n\n📍 Pointed at “x” at the start (screen x,y 40, 285, #ffcc00). Drawn in draw by circle(s.x,285,80,…). Change this object and keep the rest of the game unchanged.'
+test('pointing at one thing needs no plan: one request, the automatic player and a free look in the browser',async()=>{
+  const {id:first,...f}=await savedEdit()
+  await f.job('cancel',{id:first})
+  const {projectId,version}=await f.job('status',{id:first})
+  const {id}=await f.job('start',{...start,projectId,version,prompt:pointed})
+  const changed:Candidate={...played,autoplay:{verdict:'clean'},config:repaired.config}
+  const {task}=await f.advance({candidate:changed})
+  expect(task).toMatchObject({kind:'build',quick:true,previewEdit:true,index:0,base:original.config,prompt:pointed,
+    design:{steps:[{title:'x: make the courier twice as big',check:'controls'}]}})
+  expect(await f.job('status',{id})).toMatchObject({phase:'review',version:2,playableVersion:2,verifiedVersion:1,calls:1})
+  const review=await f.advance(passed,undefined,'free')
+  expect(review.task).toMatchObject({kind:'review',browserOnly:true,base:repaired.config})
+  const done=await f.job('status',{id})
+  expect(done).toMatchObject({status:'complete',version:2,verifiedVersion:2,calls:2,repairs:0})
+  expect(done).not.toHaveProperty('quick')
+})
+test('a pointed wish that is too large gets a plan, and the short attempt is not counted against it',async()=>{
+  const {id:first,...f}=await savedEdit()
+  await f.job('cancel',{id:first})
+  const {projectId,version}=await f.job('status',{id:first})
+  const {id}=await f.job('start',{...start,projectId,version,prompt:pointed})
+  await f.advance({error:'This change needs the full build.',diagnosis:'implementation',rebuild:true})
+  const waiting=await f.job('status',{id})
+  expect(waiting).toMatchObject({status:'running',phase:'design',version:1,repairs:0})
+  expect(waiting.design).toBeUndefined()
+  expect(waiting.diagnostics??[]).toEqual([])
+  expect((await f.advance({design})).task).toMatchObject({kind:'design',prompt:pointed})
+  const {task}=await f.advance({candidate:{...preview,config:repaired.config}})
+  expect(task).toMatchObject({kind:'build',previewEdit:true})
+  expect(task?.quick).toBeUndefined()
+  expect(await f.job('status',{id})).toMatchObject({phase:'verify',version:2})
+})
+
 async function reversedEdit(){
   const f=fixture()
   const initial=await f.job('start',start)

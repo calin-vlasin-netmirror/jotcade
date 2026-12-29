@@ -13,6 +13,7 @@ import type {Draft} from '../../src/projects'
 import {requiredProofs} from '../../src/director/requirements'
 import {editViolation} from '../../src/director/editScope'
 import {isVerificationStep} from '../director/planAudit'
+import {quickDesign} from '../director/quickChange'
 import {reviewOpinion} from '../creativeSignals'
 import {actionAnimation} from '../vision/animation'
 import {projectRequests,recordDirection} from './projectDirection'
@@ -37,6 +38,8 @@ type Job=BuildRecord & RecoveryState & {
   plannerModel?:ReturnType<typeof plannerModel>
   chatThread?:string
   editing?:boolean; priorRequests?:string[]
+  /** The creator pointed at one thing in the running game, so one request changes it. */
+  quick?:boolean
   pendingMechanics?:TaskOutput['pendingMechanics']
   autoRoute?:boolean; manualRun?:boolean; inferredPlan?:boolean
   witnesses?:Witness[]; directorBrief?:string; guidance?:string
@@ -104,7 +107,7 @@ function canReplayFinal(job:Job){
 }
 function present(job:Job){
   const {editing,editSourceVersion,priorRequests,pendingMechanics,draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,browserOnly,witnesses,directorBrief,guidance,manualRun,autoRoute,
-    inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,spare,stepPaid,stepBase,costCap,declined,...build}=job
+    inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,spare,stepPaid,stepBase,costCap,declined,quick,...build}=job
   delete build.chatThread
   if(verificationStep(job)&&!job.fragment&&job.phase!=='repair'&&!job.guidance&&
     (!job.recovery||noPlayableChange(job.recovery.reason)))build.verificationOnly=true
@@ -473,6 +476,12 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
       job.firstPlayable={version:job.version,elapsedMs:now-job.created,repairs:0,costMicros:0,early:true}
     }
   }
+  // Someone who points at one thing has already said what a plan would say.
+  if(job.phase==='design'&&job.editing&&job.projectId&&job.mode==='autonomous'&&!job.engine&&!job.design&&!job.revision&&
+      !job.pauseRequested&&!job.calls&&base&&'kind' in base.config&&base.config.creative?.format){
+    const design=quickDesign(base.config.creative,job.prompt)
+    if(design){job.design=design;job.quick=true;job.phase='build'}
+  }
   const kind=job.phase
   const left=costLeft(job)
   if(kind!=='review'&&left!==undefined&&left<=0){
@@ -526,11 +535,12 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     db.exec('UPDATE cloud_builds SET due=? WHERE id=? AND owner=?',now+5000,job.id,owner)
     return
   }
+  const previewEdit=kind==='build'&&!!job.editing&&job.mode==='autonomous'&&!!job.inferredPlan&&!job.engine&&
+    !job.index&&!job.pauseRequested&&!job.playableVersion&&!job.fragment&&!job.recovery&&!job.guidance||undefined
   const task:CloudTask={kind,budget:kind==='review'?undefined:left,tier:kind==='review'?undefined:tier,rich:job.rich,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
     directionPrior:job.directionFix?original?.creative:undefined,
     editBase:kind==='verify'&&job.editSourceVersion?original:undefined,
-    previewEdit:kind==='build'&&!!job.editing&&job.mode==='autonomous'&&!!job.inferredPlan&&!job.engine&&
-      !job.index&&!job.pauseRequested&&!job.playableVersion&&!job.fragment&&!job.recovery&&!job.guidance||undefined,
+    previewEdit,quick:previewEdit&&job.quick,
     priorRequests:kind==='design'||kind==='build'||kind==='repair'||job.editSourceVersion?job.priorRequests:undefined,
     inferredPlan:job.inferredPlan,editing:job.editing,verificationOnly:checking||undefined,
     allowFinalReplay:canReplayFinal(job)||undefined,
@@ -680,6 +690,16 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
   }
   if(output.error){
     const reason=output.error.slice(0,400)
+    // The quick way was too small for this wish. Plan it like any other change.
+    if(task.quick&&output.rebuild===true&&billed){
+      if(billed.coins){
+        refund(db,request)
+        job.coins!-=billed.coins
+      }
+      delete job.quick;delete job.design;delete job.stepStarted;delete job.stepPaid;delete job.recoveryCost
+      job.phase='design'
+      return save(db,owner,job,now)
+    }
     // A failed measurement is never a reason to replace the playable
     // version, even if an older worker also sent a generic rebuild flag.
     if(output.diagnosis&&output.diagnosis!=='gameplay'&&output.diagnosis!=='implementation'&&output.diagnosis!=='presentation')
@@ -799,7 +819,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       // one, so a paid repair needs a defect that the browser can show. A
       // complex game keeps its included AI check.
       const finished=!!candidate.autoplay?.base&&baseSteps(job.design)
-      if(candidate.autoplay&&!editPreview&&(finished||!job.rich&&job.design.steps.length===1)){
+      if(candidate.autoplay&&(task.quick||!editPreview&&(finished||!job.rich&&job.design.steps.length===1))){
         job.draft={...candidate,provisional:undefined}
         job.browserOnly=true
         delete job.pendingMechanics

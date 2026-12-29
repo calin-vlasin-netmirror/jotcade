@@ -15,6 +15,8 @@ export type CloudTask = {
   directionPrior?:import('../../src/creative/types').CreativeProject
   editBase?:import('../../src/game2d/rules').WorldSpec
   previewEdit?:boolean
+  /** The creator pointed at one thing in the running game. One request changes it, without a plan. */
+  quick?:boolean
   verificationOnly?:boolean
   /** Look at the game in a browser only. No AI is asked, so it costs nothing. */
   browserOnly?:boolean
