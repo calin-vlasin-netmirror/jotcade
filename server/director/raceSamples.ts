@@ -51,7 +51,7 @@ export const raceSamples=[
     rivals:[{name:'Nuga',figure:'kart',color:'#3d7de0',trim:'#ffffff',style:'steady'},{name:'Bezea',figure:'buggy',color:'#f7f0ff',trim:'#c45ad8',style:'drifter'},{name:'Lichior',figure:'racer',color:'#7a2fb5',trim:'#ffd76a',style:'sprinter'},{name:'Alună',figure:'kart',color:'#2aa876',trim:'#fff0d6',style:'rammer'}],
     traffic:[],blocks:[{name:'Butoi',figure:'barrel',color:'#c2571a',trim:'#ffe0a3'}],prize:{name:'Caramea',figure:'gem',color:'#ffd21f',trim:'#8a5a3c'},pads:{boost:2,slick:1,ramp:1},
     powers:[{act:'turbo',name:'Zahăr ars'}],fuel:'time',
-    cup:{name:'Livada',rounds:[
+    cup:{races:3,firstTrack:'Livada',laterTracks:[
       {name:'Pasul Înghețat',shape:'snake',floor:'snow',ground:'#dcefff',pattern:'#c2dcf2',path:'#7f93b8',kerb:'#ff4f8b',decor:['rock','tree','cloud']},
       {name:'Orașul de Zahăr',shape:'street',floor:'streets',ground:'#f3c1d8',pattern:'#e6a8c6',path:'#4a4560',kerb:'#ffe08a',decor:['lantern','flower','lantern']}],
       points:[],shop:[{name:'Motor',part:'speed',price:6,gain:5},{name:'Anvelope',part:'grip',price:5,gain:10},{name:'Turbo',part:'power',price:5,gain:15}],levels:3,words:[]},

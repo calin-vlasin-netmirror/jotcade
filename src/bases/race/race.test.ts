@@ -98,6 +98,13 @@ test('small slips of a model are mended without another request',()=>{
   expect(mendRace({...answer,goal:'deliver',prize:null},'No prize','3d').prize?.figure).toBe('gem')
   expect(mendRace({...answer,goal:'trial'},'Alone','3d').rivals).toEqual([])
 })
+test('the simple rule can always happen',()=>{
+  const answer=raceSamples[1].answer,rule=(on:string,more:object)=>mendRace({...answer,...more,twist:{...answer.twist,rule:{on,every:2,effect:'turbo'}}},'Rule','2d')
+  expect(rule('prize',{prize:null}).twist.rule).toMatchObject({on:'time',every:12})
+  expect(rule('pass',{}).twist.rule).toMatchObject({on:'lap',every:2})
+  expect(rule('jump',{pads:{boost:0,slick:0,ramp:0}}).pads.ramp).toBe(1)
+  expect(rule('jump',{pads:{boost:0,slick:0,ramp:0},powers:[{act:'jump',name:'Hop'}]}).pads.ramp).toBe(0)
+})
 test('a race that is too hard becomes easier until it can be won',()=>{
   const hard=cleanRace({...by('race'),place:1,level:'hard',tune:{speed:100,rivals:118,dangers:100,time:100,power:100}}),{fair,tries,spec}=balanceRace(hard,8,120_000)
   expect(fair).toBe(true)
@@ -201,11 +208,15 @@ describe('a cup',()=>{
     expect(readRace(changed)).toMatchObject({laps:1,cup:{name:'Livada'}})
   })
   test('an answer with small slips still gives a cup, and other goals give none',()=>{
-    const {answer}=raceSamples.find(item=>'cup' in item.answer)!,raw=answer as Record<string,unknown>,messy={...raw,laps:9,cup:{...cup.cup,points:[1,9,4],levels:9,shop:[{name:'',part:'speed',price:0,gain:90},{name:'Wings',part:'fly',price:2,gain:3}],rounds:[...cup.cup!.rounds,{shape:'moebius'}],words:['one']}}
+    const answer=raceSamples.map(item=>item.answer).find(item=>'cup' in item) as typeof raceSamples[number]['answer']&{cup:{laterTracks:object[]}},raw=answer as Record<string,unknown>,messy={...raw,laps:9,cup:{...answer.cup,races:4,points:[1,9,4],levels:9,shop:[{name:'',part:'speed',price:0,gain:90},{name:'Wings',part:'fly',price:2,gain:3}],laterTracks:[...answer.cup.laterTracks,{shape:'moebius'}],words:['one']}}
     expect(mendRace(messy,'Messy','3d')).toMatchObject({laps:4,cup:{points:[9,4,1],levels:4,shop:[{name:'speed',price:1,gain:40}],rounds:[{name:'Pasul Înghețat'},{name:'Orașul de Zahăr'}],words:[]}})
     expect(mendRace({...raw,goal:'survive'},'Hunt','3d').cup).toBeUndefined()
     expect(mendRace({...raw,cup:null},'One race','3d').cup).toBeUndefined()
-    expect(mendRace({...raw,cup:{name:'Empty',rounds:[]}},'One race','3d').cup).toBeUndefined()
+    expect(mendRace({...raw,cup:{races:3,firstTrack:'Empty',laterTracks:[]}},'One race','3d').cup).toBeUndefined()
+    // Three races are three tracks, also when an answer lists all three as later ones.
+    const three=[...answer.cup.laterTracks,{...answer.cup.laterTracks[0],name:'One too many'}]
+    expect(mendRace({...raw,cup:{...answer.cup,races:3,laterTracks:three}},'Three','3d')).toMatchObject({track:{shape:'snake',floor:'snow',length:'medium'},cup:{name:'Pasul Înghețat',rounds:[{name:'Orașul de Zahăr'},{name:'One too many'}]}})
+    expect(answer.track.shape).toBe('bean')
     expect(conflict({...by('trial'),cup:cup.cup})).toMatch(/cup/)
   })
 })
