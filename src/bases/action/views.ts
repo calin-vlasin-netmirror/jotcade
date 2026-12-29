@@ -1,3 +1,5 @@
+import {matesSource} from '../crew'
+import {awayFrom} from './engine'
 import {flatCamera,type ActionSpec} from './types'
 
 const when=(test:unknown,text:string)=>test?text:''
@@ -144,7 +146,7 @@ function tether(x1,y1,x2,y2,color,width){
 function tag(words,x,y,size,color){worldLabel(words,landX(x),1.7,landZ(y),size,color);}`
 }
 
-function groundModule(spec:ActionSpec){
+function groundModule(spec:ActionSpec,crew:number){
   const {look}=spec
   if(side(spec))return `// The world behind the action.
 function ground(){
@@ -180,7 +182,7 @@ function ground(){
     'camera(landX(p.x)+s.jx*0.02,13.6+s.jy*0.02,landZ(p.y)+10.9,landX(p.x),0.3,landZ(p.y)-2.2,37);'
   return `// The camera, the ground and the things standing on it.
 function ground(){
-  let l=s.look,p=s.p;
+  let l=s.look,p=${crew?'eyes9()':'s.p'};
   backdrop('${look.backdrop}');
   ${camera}
 ${scroll(spec)?`  surface('${materials[look.floor]}',0,-0.25,-24,30,0.5,84,l.ground);
@@ -201,7 +203,7 @@ ${scroll(spec)?`  surface('${materials[look.floor]}',0,-0.25,-24,30,0.5,84,l.gro
 }`
 }
 
-function actionModule(spec:ActionSpec){
+function actionModule(spec:ActionSpec,crew:number){
   const flat=flatCamera(spec.camera),{goal,field,hero}=spec
   return `// Everything that moves, back to front.
 function scene(){
@@ -226,7 +228,7 @@ function scene(){
     else if(o.k===1){${flat?"sprite('heart',seenX(o.x),seenY(o.y)-lift,28,l.good);":"orb(o.x-5,o.y,8,l.good,lift+4);orb(o.x+5,o.y,8,l.good,lift+4);orb(o.x,o.y,7,l.good,lift-6);"}}
     else orb(o.x,o.y,6,l.accent,lift);
   }
-  let busy=260+s.shots.length*2+s.darts.length*2+s.drops.length*2+s.zones.length*7,crowd=max(1,s.foes.length);
+  let busy=${260+crew*34}+s.shots.length*2+s.darts.length*2+s.drops.length*2+s.zones.length*7,crowd=max(1,s.foes.length);
   for(let q of s.fx)busy+=q.k===1&&q.t<q.n?(q.r>150?22:12):1;
   let room=clamp(floor(min(580-busy,320)/crowd)-1,3,20);
   for(let f of s.foes){
@@ -237,12 +239,7 @@ function scene(){
     actor(s.forms[q.form],f.x,f.y,f.r*big,q.color,q.trim,f.face,f.head||1.57,f.flash>1||f.wind&&s.clock%8<3?1:0,f.boss?20:room);
     if(!f.boss&&f.hp<f.max&&f.r>24)${flat?"meter(seenX(f.x)-24,seenY(f.y)-f.r-14,48,f.hp,f.max,l.danger);":"line(landX(f.x)-0.6,f.r*0.075,landZ(f.y),landX(f.x)-0.6+1.2*max(0.02,f.hp/f.max),f.r*0.075,landZ(f.y),l.danger,0.09);"}
   }
-  if(s.lure){mark(s.lure.x,s.lure.y,26,l.accent);actor(s.forms[0],s.lure.x,s.lure.y,p.r*0.9,l.accent,l.ink,1,0,0);}
-  if(p.down<=0&&(p.safe%6<4||p.shell>0)){
-    actor(s.forms[0],p.x,p.y,p.r,s.heroColor,s.heroTrim,p.face,${!side(spec)&&!scroll(spec)?'s.open?p.aim:p.ang':scroll(spec)?'-PI/2+clamp(p.vx*0.05,-0.4,0.4)':'p.ang'},p.safe>34?1:0);
-    if(p.ward>0||p.shell>0)mark(p.x,p.y,p.r+12,p.shell>0?l.accent:l.good);
-  }
-${weaponDraw(spec)}
+${heroDraw(spec,crew)}
   for(let o of s.shots){
     if(o.k==='o'){tether(o.x-cos(s.clock*0.7)*o.r,o.y-sin(s.clock*0.7)*o.r,o.x+cos(s.clock*0.7)*o.r,o.y+sin(s.clock*0.7)*o.r,l.shot,7);}
     else if(o.k==='r')orb(o.x,o.y,o.r,l.accent,0);
@@ -260,6 +257,21 @@ ${weaponDraw(spec)}
   twistDraw();
 }`
 }
+function heroDraw(spec:ActionSpec,crew:number){
+  const one=`  if(s.lure){mark(s.lure.x,s.lure.y,26,l.accent);actor(s.forms[0],s.lure.x,s.lure.y,p.r*0.9,l.accent,l.ink,1,0,0);}
+  if(p.down<=0&&(p.safe%6<4||p.shell>0)){
+    actor(s.forms[0],p.x,p.y,p.r,s.heroColor,s.heroTrim,p.face,${!side(spec)&&!scroll(spec)?'s.open?p.aim:p.ang':scroll(spec)?'-PI/2+clamp(p.vx*0.05,-0.4,0.4)':'p.ang'},p.safe>34?1:0);
+    if(p.ward>0||p.shell>0)mark(p.x,p.y,p.r+12,p.shell>0?l.accent:l.good);
+  }
+${weaponDraw(spec)}`
+  if(!crew)return one
+  return `  for(let p of s.team){
+  if(p.out)continue;
+  let m=p.mine;
+${one.replace(/\bs\.(lure|open|ray|arms|spin|slash|slashAt|slashFar|power)\b/g,'m.$1').replace('s.heroColor,s.heroTrim','p.a,p.b')}
+  if(s.phase===1&&p.down<=0)tag(p.id===s.p.id?'▼':'P'+(p.id+1),p.x,p.y-p.r-16,p.id===s.p.id?15:17,s.hues[p.id]);
+  }`
+}
 function weaponDraw(spec:ActionSpec){
   const used=[spec.hero.weapon,...spec.cards.map(c=>c.id)]
   return [
@@ -269,13 +281,14 @@ function weaponDraw(spec:ActionSpec){
   ].filter(Boolean).join('\n')
 }
 
-function panelModule(spec:ActionSpec){
+function panelModule(spec:ActionSpec,crew:number){
   // In the side view the player stands at the bottom, so nothing may cover it.
   const {goal}=spec,hud=side(spec)&&spec.look.hud==='bottom'?'bar':spec.look.hud
   const place=side(spec)&&hud==='corners'?{hp:[30,22],mid:480,score:[930,34],skill:[30,54],twist:[758,96],strip:'rect(14,10,300,66,l.panel,16);rect(744,66,202,54,l.panel,16);rect(800,12,146,44,l.panel,14);rect(400,12,160,44,l.panel,14);'}:{bar:{hp:[30,22],mid:480,score:[930,34],skill:[30,52],twist:[748,58],strip:'rect(14,10,932,64,l.panel,16);'},
     corners:{hp:[30,474],mid:480,score:[930,34],skill:[30,506],twist:[748,500],strip:'rect(14,460,300,66,l.panel,16);rect(730,470,216,56,l.panel,16);rect(800,12,146,44,l.panel,14);rect(400,12,160,44,l.panel,14);'},
     bottom:{hp:[40,484],mid:480,score:[920,494],skill:[40,512],twist:[590,508],strip:'rect(14,468,932,60,l.panel,18);'}}[hud]
   const midY=hud==='bottom'?496:34
+  const mates=crew?'\n'+matesSource("'♥'+q.hp",14,side(spec)?84:hud==='corners'?420:hud==='bottom'?428:498,awayFrom(spec)):''
   return `// Readouts, the title card and the upgrade cards.
 function panel(){
   let l=s.look,p=s.p;
@@ -304,7 +317,9 @@ function panel(){
     let slide=max(0,8-age)*18;
     rect(300-slide,172,360,54,l.panel,16);text(s.note,480-slide,199,28,s.noteColor);
   }
-  if(p.down>0)text(ceil(p.down/30)+'',480,300,64,l.danger);
+  if(p.down>0)text(ceil(p.down/30)+'',480,300,64,l.danger);${when(crew,`
+  if(p.out>0)text(ceil(p.out/30)+'',480,300,64,l.danger);
+  mates();`)}
   if(s.phase===2)cards();
   if(s.phase===3){rect(250,196,460,120,l.deep,24);text(s.won?s.w.won:s.w.lost,480,240,48,s.won?l.good:l.danger);text(''+s.points,480,288,26,l.ink);}
 }
@@ -324,7 +339,12 @@ function lines(rows,y,size,color){
 function cards(){
   let l=s.look,n=s.offer.length;
   rect(0,96,960,366,l.panel,0);
-  text(s.w.choose,480,126,28,l.ink);
+  ${crew?`if(!n){
+    // The others are still choosing.
+    for(let k=0;k<s.team.length;k++){let x=480+(k-(s.team.length-1)/2)*96;circle(x,280,34,s.hues[k]);text(s.team[k].mine.offer.length?'…':'✓',x,282,30,'#10121c');}
+    return;
+  }
+  `:''}text(s.w.choose,480,126,28,l.ink);
   for(let k=0;k<n;k++){
     let c=s.deck[s.offer[k]],x=480+(k-(n-1)/2)*260,on=k===s.pick;
     if(on)rect(x-122,154,244,254,l.accent,22);
@@ -344,8 +364,8 @@ function emblem(id,x,y,c){
   else if(id==='twist')for(let k=0;k<5;k++)circle(x+cos(k*1.257+time)*14,y+sin(k*1.257+time)*14,5,c);
   else if(id==='dmg'||id==='crit'||id==='pierce')triangle(x-9,y+17,x+9,y+17,x,y-19,c);
   else for(let k=0;k<4;k++)line(x+cos(k*1.571+0.785)*6,y+sin(k*1.571+0.785)*6,x+cos(k*1.571+0.785)*18,y+sin(k*1.571+0.785)*18,c,6);
-}`
+}${mates}`
 }
-export const viewModules=(spec:ActionSpec)=>[
-  {id:'bodies',source:castModule(spec)},{id:'ground',source:groundModule(spec)},
-  {id:'scene',source:actionModule(spec)},{id:'panel',source:panelModule(spec)}]
+export const viewModules=(spec:ActionSpec,crew=0)=>[
+  {id:'bodies',source:castModule(spec)},{id:'ground',source:groundModule(spec,crew)},
+  {id:'scene',source:actionModule(spec,crew)},{id:'panel',source:panelModule(spec,crew)}]

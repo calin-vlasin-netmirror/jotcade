@@ -1,4 +1,5 @@
 import {quote} from '../common'
+import {matesSource} from '../crew'
 import {bodySource,cardSource} from '../kit'
 import type {PlatformSpec} from './types'
 
@@ -33,11 +34,11 @@ const edges:Record<Floor,string>={
   crystal:"if(k%2)triangle(x+4,y+3,x+26,y+3,x+18,y-13,l.top);",
 }
 
-function placesModule(spec:PlatformSpec){
+function placesModule(spec:PlatformSpec,crew:number){
   const flat=spec.view==='2d',{goal}=spec,climb=goal==='climb'
   return `// The camera and the drawing tools. Places are in units, y goes down.
 function watch(){
-  let p=s.p,tx=${climb?'10':`p.x+(s.phase?${goal==='run'?'4.5':'p.face*2.4'}:5.5)`},ty=p.y-${climb?'1.2':'2.1'};${when(spec.boss,`
+  let p=${crew?'eyes9()':'s.p'},tx=${climb?'10':`p.x+(s.phase?${goal==='run'?'4.5':'p.face*2.4'}:5.5)`},ty=p.y-${climb?'1.2':'2.1'};${when(spec.boss,`
   if(s.chief&&s.chief.on&&s.gate<=0)tx=(p.x+s.chief.x)/2;`)}
   s.cx+=(tx-s.cx)*(s.gate>0&&s.gate<20?1:${goal==='run'?'0.16':'0.09'});
   s.cy+=(ty-s.cy)*(s.gate>0&&s.gate<20?1:p.on?0.12:0.07);
@@ -136,7 +137,7 @@ function depth({world:{pit},goal}:PlatformSpec,flat:boolean){
     `surface('${pitMaterial[mood]}',s.cx,-(${level})-1+sin(time*1.5)*0.08,${climb?'0':'-2'},70,2,${climb?'6':'16'},l.pit);`}}`
 }
 
-function sceneModule(spec:PlatformSpec){
+function sceneModule(spec:PlatformSpec,crew:number){
   const flat=spec.view==='2d',{boss,act:{act},hazards,goal}=spec
   const near='abs(q.x-s.cx)<14&&abs(q.y-s.cy)<9'
   return `// Everything in the level, back to front.
@@ -168,21 +169,24 @@ function scene(){
     if(c.act===3)tag('✶ ✶ ✶',c.x,c.y-3.3,22,l.accent);
   }`)}
   for(let q of s.shots)orb(q.x,q.y,0.24,l.accent);
-  for(let q of s.balls){orb(q.x,q.y,0.3,l.danger);}
+  for(let q of s.balls){orb(q.x,q.y,0.3,l.danger);}${when(crew,`
+  for(let p of s.team){
+  if(p.out||abs(p.x-s.cx)>14||abs(p.y-s.cy)>9)continue;
+  if(s.phase===1)tag(p.id===s.p.id?'▼':'P'+(p.id+1),p.x,p.y-1.75,p.id===s.p.id?15:17,s.hues[p.id]);`)}
   if(p.safe%8<5||s.phase!==1){
     let lean=p.on?0.05*abs(sin(p.run*3)):0;
-    stand(s.forms[s.hero.form],p.x,p.y-0.7-lean,0.7,s.hero.a,s.hero.b,p.face,-PI/2,p.stun>0?1:0,20);
+    stand(s.forms[s.hero.form],p.x,p.y-0.7-lean,0.7,${crew?'p.a,p.b':'s.hero.a,s.hero.b'},p.face,-PI/2,p.stun>0?1:0,20);
   }
   if(p.ward>0&&(p.ward>40||s.clock%8<4))ring(p.x,p.y-0.65,1.15+0.05*sin(time*9),l.good);
   if(p.fast>0&&abs(p.vx)>0.1)for(let k=1;k<4;k++)beam(p.x-p.face*(0.5+k*0.3),p.y-0.3*k,p.x-p.face*(0.9+k*0.4),p.y-0.3*k,l.accent,4);${when(act==='swing',`
-  if(p.swing>0){let a=(8-p.swing)*0.3-1.2;for(let k=0;k<4;k++)beam(p.x+p.face*cos(a-k*0.2)*0.7,p.y-0.7+sin(a-k*0.2)*0.7,p.x+p.face*cos(a-k*0.2)*1.8,p.y-0.7+sin(a-k*0.2)*1.8,k?l.accent:l.pale,9-k*2);}`)}
+  if(p.swing>0){let a=(8-p.swing)*0.3-1.2;for(let k=0;k<4;k++)beam(p.x+p.face*cos(a-k*0.2)*0.7,p.y-0.7+sin(a-k*0.2)*0.7,p.x+p.face*cos(a-k*0.2)*1.8,p.y-0.7+sin(a-k*0.2)*1.8,k?l.accent:l.pale,9-k*2);}`)}${when(crew,'\n  }')}
   ownDraw();
   sparks();${when(goal==='climb',`
   flood();`)}
 }`
 }
 
-function panelModule(spec:PlatformSpec){
+function panelModule(spec:PlatformSpec,crew:number){
   const {goal,twist,act:{act},boss}=spec,collect=goal==='collect'
   const button=twist.rule.on==='button'||!!twist.code?.step.some(line=>line.includes('s.push'))
   const how=`${goal==='run'?"''":"'← → '+s.w.move+' · '"}+'Space '+s.w.jump${act==='none'?'':"+' · E '+s.actName"}${button?"+' · '+s.w.own":''}`
@@ -204,12 +208,12 @@ function panel(){
   rect(768,48,164,8,l.dark,4);rect(768,48,max(8,164*s.way/n),8,l.accent,4);${when(boss,`
   let q=s.chief;
   if(q&&q.on&&q.hp>0){text(s.chiefBody.name,480,498,18,l.ink);rect(300,512,360,14,l.panel,7);rect(303,515,max(6,354*q.hp/s.bossHp),8,l.danger,4);}`)}
-  toast(92);
+  toast(92);${when(crew,'\n  mates();')}
   if(s.gate>0){let a=s.gate>20?(40-s.gate)/20:s.gate/20;rect(0,0,960,540*a*0.52,l.deep);rect(0,540-540*a*0.52,960,540*a*0.52,l.deep);}
   if(s.phase===2)endCard(s.w.level+' '+(s.level+1)+' / '+s.levels.length);
 }
-${cardSource(spec,how)}`
+${cardSource(spec,how)}${when(crew,'\n'+matesSource("'♥'+q.mine.hp"))}`
 }
-export const viewModules=(spec:PlatformSpec)=>[
-  {id:'places',source:placesModule(spec)},{id:'ground',source:groundModule(spec)},
-  {id:'scene',source:sceneModule(spec)},{id:'panel',source:panelModule(spec)}]
+export const viewModules=(spec:PlatformSpec,crew=0)=>[
+  {id:'places',source:placesModule(spec,crew)},{id:'ground',source:groundModule(spec)},
+  {id:'scene',source:sceneModule(spec,crew)},{id:'panel',source:panelModule(spec,crew)}]

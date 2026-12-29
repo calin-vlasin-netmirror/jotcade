@@ -1,13 +1,10 @@
-import {createFree,packFree} from '../../creative/free/game'
 import type {CreativeProject} from '../../creative/types'
-import {readState} from '../action/pilot'
+import {fly,type Mind,type State} from '../flight'
 import {buildPlatform,cleanPlatform,type PlatformSpec} from './index'
 
 // A test player for the platform base. A few times a second it tries the next
 // second and a half of several plans in its head, with the same rules of
 // movement as engine.ts, and takes the plan that brings it further.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type State=any
 export type PlatformResult={status:'running'|'won'|'lost';tick:number;score:number;level:number;got:number;hp:number;hits:number
   update:number;draw:number;commands:number;tape:number[]}
 const L=1,R=2,A=16,B=32,C=64
@@ -128,23 +125,24 @@ function around(s:State){
     foes:(s.foes as State[]).filter(f=>!f.off&&close(f,14,8)).map(f=>({...f,kind:s.kinds[f.n].kind}))}
 }
 /** `skill` 0 does nothing, 1 is a beginner, 2 a good player. */
-export function flyPlatform(project:CreativeProject,{skill=2,limit=16_000,look=0,start=12}={}):PlatformResult{
-  const sim=createFree(project),out={update:0,draw:0,commands:0},tape:number[]=[]
+export function mindPlatform(project:CreativeProject,{skill=2,start=12}={}):Mind{
+  const mind:Mind={hits:0,think}
   const source=project.scripts[0].source,said=(key:string)=>new RegExp('"'+key+'":"(\\w+)"').exec(source)?.[1]??''
   const goal=said('goal'),rules:Rules={leap:said('leap'),run:goal==='run',collect:goal==='collect'},act=/"act":\{"act":"(\w+)"/.exec(source)?.[1]??'none',bossAct=/"boss":\{[^}]*"act":"(\w+)"/.exec(source)?.[1]
   const pace=skill>1?4:7,horizon=skill>1?46:40
-  let plan:Plan={dir:0,jump:-1,hold:0,again:-1},made=0,next=0,level=0,since=0,far=0,last=0,hits=0,extra=0,s:State={},held=false,seen=0
-  for(let t=1;t<=limit&&sim.state.status==='running';t++){
+  let plan:Plan={dir:0,jump:-1,hold:0,again:-1},made=0,next=0,level=0,since=0,far=0,last=0,extra=0,s:State={},held=false,seen=0
+  return mind
+  function think(t:number,read:()=>State){
     let bits=0
     if(t===start)bits=A
     else if(skill&&t>start){
       if((t-start)%pace===1){
-        s=readState(sim.snapshot())
+        s=read()
         const p=s.p,way=s.levels[s.level].way as number[][]
-        if(s.phase===0){tape.push(packFree(A,480,270));sim.step(tape[tape.length-1]);continue}
+        if(s.phase===0)return A
         s.bossAct=bossAct;s.climbs=goal==='climb';s.around=around(s)
         if(s.level!==level){level=s.level;next=0}
-        if(p.safe>last+20){hits++;if(p.safe>54){let best=1e9;for(let k=0;k<way.length&&k<=next;k++){const d=Math.abs(way[k][0]-p.x)+Math.abs(way[k][1]-p.y);if(d<best){best=d;next=k}}}}
+        if(p.safe>last+20){mind.hits++;if(p.safe>54){let best=1e9;for(let k=0;k<way.length&&k<=next;k++){const d=Math.abs(way[k][0]-p.x)+Math.abs(way[k][1]-p.y);if(d<best){best=d;next=k}}}}
         last=p.safe
         next=Math.min(way.length-1,arrived(s,rules,way,next,p.x,p.y,p.ride,!!p.on))
         // A run never turns back for a place it has jumped over.
@@ -183,13 +181,12 @@ export function flyPlatform(project:CreativeProject,{skill=2,limit=16_000,look=0
       bits=(dir>0?R:dir<0?L:0)|(jump?A:0)|(k===1?extra:0)
       held=jump
     }
-    const pack=packFree(bits,480,270)
-    tape.push(pack)
-    out.update=Math.max(out.update,sim.step(pack))
-    if(look&&t%look===0){const frame=sim.frame();out.draw=Math.max(out.draw,sim.drawCost());out.commands=Math.max(out.commands,frame.commands.length)}
+    return bits
   }
-  s=readState(sim.snapshot())
-  return {...sim.state,...out,level:s.level,got:s.all,hp:s.hp,hits,tape}
+}
+export function flyPlatform(project:CreativeProject,{skill=2,limit=16_000,look=0,start=12}={}):PlatformResult{
+  const mind=mindPlatform(project,{skill,start}),{state,out,s}=fly(project,mind,{limit,look})
+  return {...state,...out,level:s.level,got:s.all,hp:s.hp,hits:mind.hits}
 }
 export type FairPlatform={spec:PlatformSpec;project:CreativeProject;tries:number;fair:boolean;win?:PlatformResult}
 /** Plays the whole game and makes it easier in small steps until it can be won. */

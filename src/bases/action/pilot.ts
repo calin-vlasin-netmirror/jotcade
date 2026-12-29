@@ -1,36 +1,29 @@
-import {createFree,packFree,type FreeSnapshot} from '../../creative/free/game'
-import type {Fields} from '../../creative/free/language'
 import type {CreativeProject} from '../../creative/types'
+import {fly,readState,type Mind,type State} from '../flight'
 import {buildAction,cleanAction} from './index'
 import type {ActionSpec} from './types'
 
 // A test player for the action base. It reads the state, thinks a few times a
 // second and uses the same keys as a person, so a win proves a fair game.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type State=any
+export {readState}
 export type PilotResult={status:'running'|'won'|'lost';tick:number;score:number;wave:number;hp:number;hits:number;cards:number
   update:number;draw:number;commands:number;tape:number[]}
 const L=1,R=2,U=4,D=8,A=16,B=32
-export function readState({rows}:FreeSnapshot):State{
-  const refs:Fields[]=rows.map(row=>Array.isArray(row)?[]:{}) as Fields[]
-  rows.forEach((row,j)=>{for(const [key,value] of Object.entries(row))refs[j][key]=Array.isArray(value)?refs[value[0]]:value})
-  return refs[0]
-}
 /** `skill` 0 stands still, 1 is a careful beginner, 2 a good player. */
-export function flyAction(project:CreativeProject,{skill=2,limit=9000,look=0,start=12}={}):PilotResult{
-  const sim=createFree(project)
+export function mindAction(project:CreativeProject,{skill=2,start=12}={}):Mind{
   const side=project.scripts[0].source.includes('"camera":"side2d"'),rain=project.scripts[0].source.includes('"camera":"scroll')
-  const out={update:0,draw:0,commands:0},tape:number[]=[]
-  let keys=0,hits=0,cards=0,phase=0,hp=99,s:State={},wait=0
+  const mind:Mind={hits:0,cards:0,think}
+  let keys=0,phase=0,hp=99,s:State={},wait=0
   const pace=skill>1?4:9
-  for(let t=1;t<=limit&&sim.state.status==='running';t++){
+  return mind
+  function think(t:number,read:()=>State){
     let bits=keys&(L|R|U|D)
     if(t===start)bits=A
     else if(t>start&&(t%pace===0||phase===2)){
-      s=readState(sim.snapshot())
-      if(s.p.hp<hp)hits++
+      s=read()
+      if(s.p.hp<hp)mind.hits++
       hp=s.p.hp
-      if(s.phase===2&&phase!==2)cards++
+      if(s.phase===2&&phase!==2)mind.cards!++
       phase=s.phase
       if(phase===2)bits=wait++%14===12?A:0
       else if(skill){
@@ -73,16 +66,12 @@ export function flyAction(project:CreativeProject,{skill=2,limit=9000,look=0,sta
       }else bits=0
       keys=bits
     }
-    const pack=packFree(bits,480,270)
-    tape.push(pack)
-    out.update=Math.max(out.update,sim.step(pack))
-    if(look&&t%look===0){
-      const frame=sim.frame()
-      out.draw=Math.max(out.draw,sim.drawCost());out.commands=Math.max(out.commands,frame.commands.length)
-    }
+    return bits
   }
-  s=readState(sim.snapshot())
-  return {...sim.state,...out,wave:s.wave,hp:s.p.hp,hits,cards,tape}
+}
+export function flyAction(project:CreativeProject,{skill=2,limit=9000,look=0,start=12}={}):PilotResult{
+  const mind=mindAction(project,{skill,start}),{state,out,s}=fly(project,mind,{limit,look})
+  return {...state,...out,wave:s.wave,hp:s.p.hp,hits:mind.hits,cards:mind.cards!}
 }
 
 export type Balanced={spec:ActionSpec;project:CreativeProject;tries:number;fair:boolean;win?:PilotResult;idle?:PilotResult}

@@ -1954,14 +1954,33 @@ test('a large game goes on from a step that runs but cannot be measured, after a
   for(const field of ['unproven','error','diagnosis','playableVersion'])expect(done).not.toHaveProperty(field)
   await call('game',{id:done.projectId,method:'POST',path:'/publish',data:{version:2,visibility:'unlisted'}})
 })
-test('a large game still stops when the browser does not confirm the draft or when a check contradicts it',async()=>{
+test('a large game is finished with the last good version when a check contradicts the draft, and waits when only the browser was away',async()=>{
   const blank=await secondStep('autonomous',{size:'complex'})
   await blank.advance(undecided)
   await blank.advance({visual:{...passed.visual,status:'unverified',reason:'capture',summary:'Nothing was drawn.'}})
+  const restored={status:'complete',index:2,version:3,verifiedVersion:3,milestones:[{version:3},{version:3,left:true,unverified:true}]}
   expect(await blank.job('status',{id:blank.id})).toMatchObject({status:'stopped',version:2,unproven:{version:2,base:1,reason:undecided.error}})
   const wrong=await secondStep('autonomous',{size:'complex'})
   await wrong.advance({...undecided,diagnosis:'gameplay'})
-  expect(await wrong.job('status',{id:wrong.id})).toMatchObject({status:'stopped',unproven:{version:2}})
+  const done=await wrong.job('status',{id:wrong.id})
+  expect(done).toMatchObject(restored)
+  for(const field of ['unproven','error','playableVersion'])expect(done).not.toHaveProperty(field)
+  // The files are those of the first step, and the draft stays in the history.
+  expect(await wrong.call('game',{id:done.projectId})).toMatchObject({game:{version:3,verifiedVersion:3,config:original.config}})
+  expect((await wrong.stats()).revisions).toHaveLength(3)
+  await wrong.call('game',{id:done.projectId,method:'POST',path:'/publish',data:{version:3,visibility:'unlisted'}})
+})
+test('a large game that spends its limit on a later part ends with a complete game',async()=>{
+  const spent={error:'This game reached its AI cost limit. Your saved versions are safe.',diagnosis:'budget'}
+  // A draft that runs gets a last look in the browser, and then it counts.
+  const runs=await secondStep('autonomous',{size:'complex'})
+  await runs.advance({...spent,draft:unsure})
+  expect(await runs.job('status',{id:runs.id})).toMatchObject({status:'running',phase:'review',version:2,unproven:{version:2,base:1}})
+  await runs.advance(passed,undefined,'free')
+  expect(await runs.job('status',{id:runs.id})).toMatchObject({status:'complete',version:2,milestones:[{version:1},{version:2,unverified:true}]})
+  const none=await secondStep('autonomous',{size:'complex'})
+  await none.advance(spent)
+  expect(await none.job('status',{id:none.id})).toMatchObject({status:'complete',version:1,milestones:[{version:1},{version:1,left:true}]})
 })
 
 test('a large game is finished without a later part that fails for good, and says so',async()=>{

@@ -1,5 +1,6 @@
 import type {Act,ActionSpec} from './types'
 import {bossMoves,weapons} from './types'
+import {everyone} from '../crew'
 import type {Plan} from './engine'
 
 const when=(test:unknown,text:string)=>test?text:''
@@ -46,7 +47,7 @@ function minds(spec:ActionSpec):Record<Act,string>{
       if(f.t%140===139&&s.foes.length<16){spawn(-1,f.x+(luck()-0.5)*40,f.y+20,10);sound('glass');}`,
   }
 }
-export function foesModule({spec,acts}:Plan){
+export function foesModule({spec,acts,crew}:Plan){
   const walk=spec.camera==='side2d',rain=spec.camera.startsWith('scroll')
   const code=minds(spec),groups=new Map<string,Act[]>()
   for(const act of acts)groups.set(code[act],[...groups.get(code[act])??[],act])
@@ -69,7 +70,7 @@ function think(){
   for(let f of s.foes){
     if(f.hp<=0)continue;
     if(f.flash>0)f.flash--;
-    if(f.born>0){f.born--;continue;}
+    if(f.born>0){f.born--;continue;}${when(crew,'\n    p=nearest(f.x,f.y);')}
     if(f.boss){chief(f);drop(f);continue;}
     f.t++;
     let g=${spec.goal==='defend'?'(s.lure||(f.id%3&&s.home.hp>0||p.down>0?s.home:p))':'(s.lure||p)'};
@@ -172,9 +173,11 @@ const moves:Record<typeof bossMoves[number],string>={
     }`,
   fan:`if(q>20&&q<120&&q%(hot?20:28)===0){let a=atan2(p.y-f.y,p.x-f.x),n=hot?7:5;for(let j=0;j<n;j++)dart(f.x,f.y,a+(j-(n-1)/2)*0.2,4.4,7);sound('shot');}`,
 }
-export function chiefModule({spec}:Plan){
+export function chiefModule({spec,crew}:Plan){
   const {boss}=spec,far=['swing','spread','pulse','blades','mines'].includes(spec.hero.weapon)?150:240,walk=spec.camera==='side2d',rain=spec.camera.startsWith('scroll')
   if(!boss)return 'function chief(f){f.hp=0;}'
+  const swept=moves.sweep.replace('if(along>0','if(!p.out&&along>0')
+  const deeds:typeof moves=crew?{...moves,sweep:swept.replace(/for\(let j=0;j<2;j\+\+\)\{[\s\S]*?hurt\(1\);\n {6}\}/,all=>everyone('p=s.p;\n  '+all))+'\n    p=nearest(f.x,f.y);'}:moves
   const wall=(code:string)=>rain?code.replace('WALLX','60+j*84').replace('WALLY','-20').replace('WALLA','1.571').replace(',flip=luck()<0.5',''):
     walk?code.replace('WALLX','flip?s.cx-20:s.cx+980').replace('WALLY','s.fh-90-j*38').replace('WALLA','flip?0:3.142'):
     code.replace('WALLX','flip?s.cx-20:s.cx+980').replace('WALLY','s.cy+30+j*48').replace('WALLA','flip?0:3.142')
@@ -184,7 +187,7 @@ function chief(f){
   f.t+=flow;f.beam=0;f.wind=0;
   let turn=hot?118:142,q=floor(f.t%turn),move=floor(f.t/turn)%${boss.moves.length};
   if(q===f.q)q=-1;else f.q=q;
-${boss.moves.map((move,k)=>`  ${k?'else ':''}if(move===${k}){\n    ${wall(moves[move])}\n  }`).join('\n')}
+${boss.moves.map((move,k)=>`  ${k?'else ':''}if(move===${k}){\n    ${wall(deeds[move])}\n  }`).join('\n')}
   if(!still){
     let hx=${rain?'480+sin(f.t*0.02)*300':`p.x+cos(f.t*0.013)*${far}`},hy=${rain?'118+sin(f.t*0.03)*34':walk?'170+sin(f.t*0.03)*46':`p.y+sin(f.t*0.013)*${far-20}`};
     f.vx+=(clamp((hx-f.x)*0.03,-3.4,3.4)-f.vx)*0.1;f.vy+=(clamp((hy-f.y)*0.03,-3.2,3.2)-f.vy)*0.1;
@@ -195,7 +198,7 @@ ${boss.moves.map((move,k)=>`  ${k?'else ':''}if(move===${k}){\n    ${wall(moves[
 }`
 }
 
-export function roundsModule({spec}:Plan){
+export function roundsModule({spec,crew}:Plan){
   const {rhythm,goal,camera}=spec,walk=camera==='side2d',rain=camera.startsWith('scroll')
   const pace={steady:[2,34],swarm:[4,50],duel:[1,50],ambush:[7,170],march:[6,100]}[rhythm]
   const place=rain?rhythm==='march'?`{x:130+j%6*140,y:-30-abs(j%6-2.5)*34}`:rhythm==='ambush'?`{x:j%2?70+j*16:890-j*16,y:-30-j*30}`:`{x:70+luck()*820,y:-30-luck()*50}`:
@@ -216,8 +219,8 @@ function opening(){
 }
 function openWave(){
   s.wave++;stage(min(250,s.wave));
-  s.tough=s.tuneFoeHealth/100*(1+0.17*(s.wave-1));
-  s.queue=round((${spec.rhythm==='duel'?'2.4+0.8*s.wave':spec.rhythm==='swarm'?'12+4*s.wave':'6+2.3*s.wave'})*s.tuneFoeCount/100);s.gap=8;
+  s.tough=s.tuneFoeHealth/100*(1+0.17*(s.wave-1))${when(crew,'*'+(.85+.15*crew).toFixed(2))};
+  s.queue=round((${spec.rhythm==='duel'?'2.4+0.8*s.wave':spec.rhythm==='swarm'?'12+4*s.wave':'6+2.3*s.wave'})*s.tuneFoeCount/100${when(crew,'*'+(.65+.35*crew).toFixed(2))});s.gap=8;
   let last=${goal==='clear'||goal==='defend'?'s.wave===s.waves':'s.wave%4===0'};
   s.bossDue=last&&s.chief?1:0;
   if(s.bossDue)s.queue=round(s.queue*0.35);
@@ -231,7 +234,7 @@ function rounds(){${goal==='survive'?`
   if(s.left<=0){finish(1);return;}`:goal==='harvest'?`
   if(s.relics>=s.want){finish(1);return;}`:''}
   if(s.rest>0){s.rest--;if(s.rest===0)openWave();return;}
-  let p=s.p;
+  let p=${crew?'s.team[s.sent%s.team.length];\n  p=nearest(p.x,p.y)':'s.p'};
   s.wait=s.queue>0||s.bossDue?0:s.wait+1;
   if(s.queue>0){
     s.gap--;
@@ -248,13 +251,13 @@ function rounds(){${goal==='survive'?`
     }
   }else if(s.bossDue){
     s.bossDue=0;
-    let c=s.chief,hp=c.hp*s.tuneBossHealth/100;
+    let c=s.chief,hp=c.hp*s.tuneBossHealth/100${when(crew,'*'+(.4+.6*crew).toFixed(1))};
     s.foes.push({k:'boss',at:-2,boss:1,x:${rain?'480,y:-60':walk?'clamp(p.x+360,80,s.fw-80),y:150':'clamp(p.x+(p.x<s.fw/2?380:-380),80,s.fw-80),y:clamp(p.y-120,80,s.fh-80)'},vx:0,vy:0,kx:0,ky:0,r:${rain?48:54},hp:hp,max:hp,
       v:2,mass:99,points:300,id:s.born,t:0,m:0,a:0,q:-1,ang:0,head:1.57,face:-1,flash:0,slow:0,wind:0,beam:0,veil:0,born:30,fly:true,mate:0});
     s.born++;s.shake=14;
   }else if(!s.foes.length${endless?'||s.gap--<-420':''}){
     ${endless?'s.rest=24;':`if(s.wave>=s.waves){finish(1);return;}
-    s.rest=30;mend(1);${goal==='defend'?'s.home.hp=min(s.home.max,s.home.hp+2);':''}deal();`}
+    s.rest=30;${crew?everyone('if(s.p.out)s.p.out=1;mend(1);'):'mend(1);'}${goal==='defend'?'s.home.hp=min(s.home.max,s.home.hp+2);':''}deal();`}
   }${when(endless,`
   if(s.xp>=s.need){s.xp-=s.need;s.need=round(s.need*1.35+3);s.level++;deal();}`)}
 }
@@ -264,29 +267,42 @@ function ending(){
   if(s.won)win();else lose();
 }
 // The cards between rounds. A level below four can be offered again.
-function deal(){
+function deal(){${when(crew,`
+  let open=0;
+  for(let k9=0;k9<s.team.length;k9++){seat(k9);offer9();open+=s.offer.length;}
+  if(open){s.phase=2;s.hold=10;s.late=600;sound('coin');}
+}
+function offer9(){`)}
   let bag=[];
   for(let k=0;k<s.deck.length;k++)if(s.deck[k].lv<s.deck[k].top)bag.push(k);
   s.offer=[];
   while(bag.length&&s.offer.length<3)s.offer.push(bag.splice(floor(luck()*bag.length),1)[0]);
   if(!s.offer.length)return;
-  s.phase=2;s.pick=min(1,s.offer.length-1);s.hold=10;sound('coin');
+  ${crew?'':'s.phase=2;'}s.pick=min(1,s.offer.length-1);${crew?'':"s.hold=10;sound('coin');"}
 }
 function choosing(){
-  if(s.hold>0){s.hold--;return;}
+  if(s.hold>0){s.hold--;return;}${when(crew,`
+  // Every player takes an own card. The game goes on when all have one.
+  s.late--;
+  let open=0;
+  for(let k9=0;k9<s.team.length;k9++){seat(k9);if(s.offer.length)open+=choose9();}
+  if(!open)s.phase=1;
+}
+function choose9(){
+  s.p.gone=i.here?0:s.p.gone+1;`)}
   let n=s.offer.length;
   if(i.pressLeft)s.pick=(s.pick+n-1)%n;
   if(i.pressRight)s.pick=(s.pick+1)%n;
   if(i.pressLeft||i.pressRight)sound('step');
-  let took=i.pressA||i.pressB;
+  let took=i.pressA||i.pressB${when(crew,'||s.late<=0||s.p.gone>=60')};
   if(i.tap&&i.y>150&&i.y<430){
     let k=floor((i.x-480+n*130)/260);
     if(k>=0&&k<n){s.pick=k;took=true;}
   }
-  if(!took)return;
+  if(!took)return${when(crew,' 1')};
   let c=s.deck[s.offer[s.pick]];
-  c.lv++;grant(c.id);s.phase=1;s.p.safe=max(s.p.safe,30);
-  note(c.name,s.look.good);sound('power');spark(1,s.p.x,s.p.y,120,s.look.good,18);
+  c.lv++;grant(c.id);${crew?'s.offer=[];':'s.phase=1;'}s.p.safe=max(s.p.safe,30);
+  note(c.name,s.look.good);sound('power');spark(1,s.p.x,s.p.y,120,s.look.good,18);${when(crew,'\n  return 0;')}
 }
 function grant(id){
   let w=s.power,p=s.p;

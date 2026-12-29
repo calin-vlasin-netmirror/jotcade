@@ -80,7 +80,9 @@ function restore(rows:Row[]){
 }
 type EventValue=string|number|boolean|null
 export type FreeSnapshot={tick:number;score:number;seed:number;prior:number;priorPartner?:number;rows:Row[];day?:number
-  level?:number;levelStart?:number;events?:[string,EventValue][];hasWorld?:true;ecs?:Row[];track?:FreeFrame['track']}
+  level?:number;levelStart?:number;events?:[string,EventValue][];hasWorld?:true;ecs?:Row[];track?:FreeFrame['track']
+  /** What every player of a room held in the last tick. */
+  priors?:number[]}
 const three=new Set(['surface','camera','model','box','cone','cylinder','sphere','streamWorld'])
 const signatures=new Map(Object.entries(drawApi).map(([key,spec])=>[key,{
   args:spec.replace(/[[\]]/g,'').split(','),min:spec.split('[')[0].split(',').length
@@ -165,7 +167,15 @@ function drawCommand(op:string,args:Value[],is3d:boolean):DrawCommand{
 
 /** The calls that led to a draw command, from the draw file inwards. Commands of one call share its object. */
 export type Origin={call:string}[]
-export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,paired=false,customDuo=false,origins?:Origin[]){
+/** The input of a player who is not there. */
+export const absent=-1
+const mostRoom=2
+/**
+ * `crew` is the number of players of a room. Such a program keeps one body for each of them in `s.team`,
+ * names in `s.perHero` the fields that belong to one player, and says with `emitEvent('seat',k)` whose turn it is:
+ * then `s.p`, those fields and `i` are the ones of player k. -1 stands for everybody together.
+ */
+export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,paired=false,customDuo=false,origins?:Origin[],crew=0){
   if(!p.format||!validFreeTape(tape))throw Error('Invalid game or input')
   let seed=snapshot?.seed??123456789,prior=snapshot?.prior??packFree(0),phase:Phase='init'
   let priorPartner=snapshot?.priorPartner??(paired?packFree(0):undefined)
@@ -176,6 +186,22 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
   const swaps=p.format==='3d'?swapsOf(p.scripts.find(f=>f.id==='draw')?.source??''):undefined
   const helpers:SharedHelpers=new Map()
   let resetCost=0,lastDrawCost=0
+  let priors=snapshot?.priors??Array<number>(crew).fill(packFree(0)),seat=-1
+  const hand=(bits:number,before:number)=>({...input(bits===absent?before&~255:bits,before),here:bits!==absent}) as Fields
+  let hands=priors.map(bits=>hand(bits,bits)),together:Fields={}
+  function sit(next:number){
+    if(!Number.isInteger(next)||next<-1||next>=crew)throw Error('Use a seat of this room')
+    const s=env.s,team=s.team as Fields[]|undefined,own=s.perHero as string[]|undefined
+    if(!team||!own)throw Error('This game has no seats')
+    if(next===seat)return
+    if(seat>=0){const mine=team[seat].mine as Fields;for(const name of own)mine[name]=s[name]}
+    seat=next
+    env.i=next<0?together:hands[next]
+    if(next<0)return
+    const mine=team[next].mine as Fields
+    s.p=team[next]
+    for(const name of own)s[name]=mine[name]
+  }
   const open:Origin=[]
   const state:Omit<FreeFrame,'commands'>={tick:snapshot?.tick??0,score:snapshot?.score??0,status:'running'}
   function render(name:string,args:Value[]){
@@ -199,7 +225,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
   }
   if(snapshot?.track&&allowsMusic(p.audio))state.track=snapshot.track
   const typing=usesTyping(p),dated=usesToday(p)
-  const env:Scope={...(origins?{trace(call){if(call===undefined)open.pop();else open.push({call})}}:{}),typed:'',today:snapshot?.day??0,s:snapshot?.hasWorld?saved.game as Fields:saved,i:input(prior,prior,priorPartner,priorPartner,customDuo),tick:state.tick,time:state.tick/HZ,
+  const env:Scope={...(origins?{trace(call){if(call===undefined)open.pop();else open.push({call})}}:{}),typed:'',today:snapshot?.day??0,s:snapshot?.hasWorld?saved.game as Fields:saved,i:input(prior,prior,priorPartner,priorPartner,customDuo),tick:state.tick,time:state.tick/HZ,...(crew?{room:mostRoom}:{}),
     // The script sees tick 0 during reset's init. Cooldowns, like ECS, need
     // the continuous replay clock so newly started timers keep their duration.
     simulationTick:()=>state.tick,
@@ -224,6 +250,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
       }
       if(name==='emitEvent'||name==='eventValue'){
         const [key,payload]=args
+        if(crew&&key==='seat'&&name==='emitEvent'){sit(payload as number);return}
         if(typeof key!=='string'||!/^[a-zA-Z0-9_-]{1,40}$/.test(key))throw Error('Use a short event name')
         if(name==='eventValue')return events.get(key)??null
         if(args.length!==2||payload===undefined||payload!==null&&typeof payload==='object'||
@@ -296,8 +323,10 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
     catch(e){throw Error('Modules: '+(e as Error).message)}
   }
   const init=file('init'),update=file('update'),draw=file('draw')
-  if(!snapshot){init();savedState()}
-  function step(bits=packFree(0),partner?:number){
+  together=env.i
+  if(!snapshot){init();if(crew)sit(-1);savedState()}
+  /** `all` are the buttons of every player of a room; then `bits` does not count. */
+  function step(bits=packFree(0),partner?:number,all?:number[]){
     if(state.status!=='running')return 0
     phase='update'
     resetCost=0
@@ -307,12 +336,20 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
     env.typed=typing?readLetter(bits):''
     // A typed key replaces the buttons of its tick and leaves the pointer alone.
     if(env.typed)bits=prior&~255
+    if(crew){
+      if(all?.length!==crew)throw Error('Every player of the room needs an input')
+      hands=all.map((held,k)=>hand(held,priors[k]))
+      priors=all.map((held,k)=>held===absent?priors[k]&~255:held)
+      bits=priors.reduce((a,b)=>((a|b)&255)|(((b&128)?b:a)&0xffff00))
+    }
     env.i=input(bits,prior,partner,priorPartner,customDuo)
+    together=env.i
     priorPartner=partner
     prior=bits
     env.tick=++state.tick
     env.time=env.tick/HZ
     const cost=update()
+    if(crew)sit(-1)
     if(state.tick%30===0)savedState()
     if(state.tick>=MAX_TICKS&&state.status==='running')state.status='lost'
     return cost+resetCost
@@ -322,6 +359,17 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
     if(origins)origins.length=0
     decorSeed=987654321
     phase='draw'
+    if(crew){
+      // Drawing for one player looks through that player's fields and leaves no trace in the shared state.
+      const s=env.s,own=s.perHero as string[],body=s.p,before=own.map(name=>s[name])
+      sit(Math.min(crew,Math.max(1,viewer??1))-1)
+      env.i.viewer=seat+1
+      try{lastDrawCost=draw()}finally{
+        env.i.viewer=0;sit(-1);s.p=body
+        own.forEach((name,k)=>{s[name]=before[k]})
+      }
+      return {...state,commands}
+    }
     env.i.viewer=customDuo&&(viewer===1||viewer===2)?viewer:0
     try{lastDrawCost=draw()}finally{env.i.viewer=0}
     return {...state,commands}
@@ -329,7 +377,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
   function save():FreeSnapshot{return {tick:state.tick,score:state.score,seed,prior,...(env.today?{day:env.today}:{}),
     ...(level===1&&!levelStart?{}:{level,levelStart}),...(events.size?{events:[...events]}:{}),
     ...(world.active?{hasWorld:true}:{}),...(state.track?{track:state.track}:{}),
-    ...(priorPartner===undefined?{}:{priorPartner}),...savedState()}}
+    ...(crew?{priors}:{}),...(priorPartner===undefined?{}:{priorPartner}),...savedState()}}
   let cost=0
   for(let n=state.tick*4;n<tape.length;n+=4){
     if(state.status!=='running')throw Error('Extra inputs after game over')

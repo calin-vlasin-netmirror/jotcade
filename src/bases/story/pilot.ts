@@ -1,13 +1,10 @@
-import {createFree,packFree} from '../../creative/free/game'
 import type {CreativeProject} from '../../creative/types'
-import {readState} from '../action/pilot'
+import {fly,type Mind,type State} from '../flight'
 import {buildStory,cleanStory,type StorySpec} from './index'
 
 // A test player for the adventure base. It follows the marked way through the
 // main quests like a careful person: walks around things, talks, gathers,
 // makes what is missing, and fights when it has to.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type State=any
 export type StoryResult={status:'running'|'won'|'lost';tick:number;score:number;done:number;falls:number;hits:number;wrong:number
   update:number;draw:number;commands:number;tape:number[]}
 const L=1,R=2,U=4,D=8,A=16,B=32,C=64,cell=.5
@@ -49,18 +46,19 @@ export function walk(s:State,tx:number,ty:number,fear:{x:number;y:number;r:numbe
 const steer=(dx:number,dy:number)=>(dx>.09?R:dx<-.09?L:0)|(dy>.09?D:dy<-.09?U:0)
 
 /** `skill` 0 does nothing, 1 is a beginner, 2 a good player. */
-export function flyStory(project:CreativeProject,{skill=2,limit=30_000,look=0,start=12}={}):StoryResult{
-  const sim=createFree(project),out={update:0,draw:0,commands:0},tape:number[]=[],pace=skill>1?5:4
+export function mindStory(project:CreativeProject,{skill=2,start=12}={}):Mind{
+  const mind:Mind={hits:0,think},pace=skill>1?5:4
   const weapon=/"weapon":"(\w+)"/.exec(project.scripts[0].source)?.[1]??'none',far=weapon==='bow'||weapon==='magic'
-  let s:State={},hits=0,safe=0,bits=0,tap=0,way:number[][]=[],aim='',made=-99,still=0,lastX=0,lastY=0,shy=0,beat=0
-  for(let t=1;t<=limit&&sim.state.status==='running';t++){
+  let s:State={},safe=0,bits=0,tap=0,way:number[][]=[],aim='',made=-99,still=0,lastX=0,lastY=0,shy=0,beat=0
+  return mind
+  function think(t:number,read:()=>State){
     let now=0
     if(t===start)now=A
     else if(skill&&t>start){
       if((t-start)%pace===1){
-        s=readState(sim.snapshot());bits=0;tap=0
+        s=read();bits=0;tap=0
         const p=s.p,g=s.goal
-        if(p.safe>safe+20)hits++
+        if(p.safe>safe+20)mind.hits++
         safe=p.safe
         if(s.phase===0)tap=A
         else if(s.talk){
@@ -111,13 +109,12 @@ export function flyStory(project:CreativeProject,{skill=2,limit=30_000,look=0,st
       }
       now=bits|((t-start)%pace===1?tap:0)
     }
-    const pack=packFree(now,480,270)
-    tape.push(pack)
-    out.update=Math.max(out.update,sim.step(pack))
-    if(look&&t%look===0){const frame=sim.frame();out.draw=Math.max(out.draw,sim.drawCost());out.commands=Math.max(out.commands,frame.commands.length)}
+    return now
   }
-  s=readState(sim.snapshot())
-  return {...sim.state,...out,done:s.done,falls:s.falls,hits,wrong:s.wrong,tape}
+}
+export function flyStory(project:CreativeProject,{skill=2,limit=30_000,look=0,start=12}={}):StoryResult{
+  const mind=mindStory(project,{skill,start}),{state,out,s}=fly(project,mind,{limit,look})
+  return {...state,...out,done:s.done,falls:s.falls,hits:mind.hits,wrong:s.wrong}
 }
 export type FairStory={spec:StorySpec;project:CreativeProject;tries:number;fair:boolean;win?:StoryResult}
 /** Plays the whole story and makes it easier in small steps until it can be finished. */

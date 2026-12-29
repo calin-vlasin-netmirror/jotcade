@@ -1,30 +1,26 @@
-import {createFree,packFree} from '../../creative/free/game'
 import type {CreativeProject} from '../../creative/types'
-import {readState} from '../action/pilot'
+import {fly,type Mind,type State} from '../flight'
 import {buildRace,cleanRace,type RaceSpec} from './index'
 
 // A test player for the race base. It reads the state, thinks a few times a
 // second and uses the arrow keys and Space like a person.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type State=any
 export type RaceResult={status:'running'|'won'|'lost';tick:number;score:number;lap:number;got:number;hp:number;hits:number;place:number
   update:number;draw:number;commands:number;tape:number[]}
 const L=1,R=2,D=8,A=16,B=32
 const turn=(a:number,b:number)=>{const d=(b-a)%(2*Math.PI);return d>Math.PI?d-2*Math.PI:d<-Math.PI?d+2*Math.PI:d}
 /** `skill` 0 does nothing, 1 is a beginner, 2 a good driver. */
-export function flyRace(project:CreativeProject,{skill=2,limit=0,look=0,start=12}={}):RaceResult{
-  // A cup has up to four races.
-  limit||=project.scripts.some(file=>file.id==='cup')?30_000:12_000
-  const sim=createFree(project),out={update:0,draw:0,commands:0},tape:number[]=[]
-  let keys=0,hits=0,bumped=0,s:State={}
+export function mindRace(project:CreativeProject,{skill=2,start=12}={}):Mind{
+  const mind:Mind={hits:0,think}
+  let keys=0,bumped=0,s:State={}
   const pace=skill>1?3:7,act=/"powers":\[\{"act":"(\w+)"/.exec(project.scripts[0].source)?.[1]
-  for(let t=1;t<=limit&&sim.state.status==='running';t++){
+  return mind
+  function think(t:number,read:()=>State){
     let bits=keys&~(A|B)
     if(t===start)bits=A
     else if(skill&&t>start&&t%pace===0){
-      s=readState(sim.snapshot())
+      s=read()
       const p=s.p,n=s.track.length,row=(k:number)=>s.track[((k%n)+n)%n]
-      if(p.bump>0&&!bumped)hits++
+      if(p.bump>0&&!bumped)mind.hits++
       bumped=p.bump
       const apart=(v:number)=>{const d=v%s.long;return d>s.long/2?d-s.long:d<-s.long/2?d+s.long:d}
       const spot=(d:number,o:number)=>{const f=((d/s.gap)%n+n)%n,k=Math.floor(f),q=row(k),r=row(k+1),w=f-k;return [q[0]+(r[0]-q[0])*w-Math.sin(q[2])*o,q[1]+(r[1]-q[1])*w+Math.cos(q[2])*o]}
@@ -61,13 +57,14 @@ export function flyRace(project:CreativeProject,{skill=2,limit=0,look=0,start=12
       if(s.tw.fill>=1&&t%(pace*4)===0)bits|=B
       keys=bits
     }
-    const pack=packFree(bits,480,270)
-    tape.push(pack)
-    out.update=Math.max(out.update,sim.step(pack))
-    if(look&&t%look===0){const frame=sim.frame();out.draw=Math.max(out.draw,sim.drawCost());out.commands=Math.max(out.commands,frame.commands.length)}
+    return bits
   }
-  s=readState(sim.snapshot())
-  return {...sim.state,...out,lap:s.lap,got:s.got,hp:s.hp,hits,place:s.at9,tape}
+}
+export function flyRace(project:CreativeProject,{skill=2,limit=0,look=0,start=12}={}):RaceResult{
+  // A cup has up to four races.
+  limit||=project.scripts.some(file=>file.id==='cup')?30_000:12_000
+  const mind=mindRace(project,{skill,start}),{state,out,s}=fly(project,mind,{limit,look})
+  return {...state,...out,lap:s.lap,got:s.got,hp:s.hp,hits:mind.hits,place:s.at9}
 }
 export type FairRace={spec:RaceSpec;project:CreativeProject;tries:number;fair:boolean;win?:RaceResult}
 /** Drives the whole game and makes it easier in small steps until it can be won. */

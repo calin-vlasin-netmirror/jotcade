@@ -25,7 +25,9 @@ export type Scope={s:Fields;i:Fields;tick:number;time:number;emit:(name:string,a
   typed?:string;today?:number
   /** Studio only. Opens with the text of a helper or draw call and closes without one. */
   trace?:(call?:string)=>void
-  ecs?:(name:string,args:Value[],spend:(n:number)=>void)=>Value}
+  ecs?:(name:string,args:Value[],spend:(n:number)=>void)=>Value
+  /** Rooms only: how much more a game for several players may do in one tick. */
+  room?:number}
 
 function fail(reason:string):never{throw Error(reason)}
 function number(v:Value){
@@ -568,7 +570,7 @@ export function compile(phase:Phase|'module',source:string,env:Scope,shared:Shar
   for(const [name,helper] of functions[0])helper.run=routine(shared.get(name)!)
   if(phase==='update'&&(!hasInput||!hasGoal))fail('Update needs player input and a score, win or loss condition, or emitEvent("sandbox",s.progress) for open-ended play')
   if(slots>1024)fail('Too many variables')
-  const budget=phase==='init'?100000:phase==='draw'?65000:40000
+  const budget=(phase==='init'?100000:phase==='draw'?65000:40000)*(env.room??1)
   return ()=>{
     vars.fill(undefined)
     remaining=budget

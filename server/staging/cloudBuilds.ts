@@ -195,11 +195,14 @@ function carryOn(job:Job){
   return true
 }
 /** A large game keeps what works. When a later part fails for good, the game is finished
- * with the last version that passed, and it says which parts are missing. They cost nothing. */
-function finishWithout(job:Job,reason:string,now:number){
+ * with the last version that passed, and it says which parts are missing. They cost nothing.
+ * A draft of the failed part stays in the history of the game. */
+function finishWithout(db:SqlStorage,owner:string,job:Job,reason:string,now:number){
   const steps=job.design?.steps
-  if(!job.rich||job.mode!=='autonomous'||job.editing||job.pauseRequested||job.unknown||job.unproven||!steps||
-    !job.index||job.index>=steps.length||!job.version||job.playableVersion===job.version)return false
+  if(!job.rich||job.mode!=='autonomous'||job.editing||job.pauseRequested||job.unknown||!steps||
+    !job.index||job.index>=steps.length||!job.version)return false
+  if(job.unproven&&(!job.unproven.base||!dropDraft(db,owner,job)))return false
+  if(job.playableVersion===job.version)return false
   for(const {title} of steps.slice(job.index))job.milestones.push({title,version:job.version,left:true,unverified:true,repaired:false,frames:0,
     summary:reason.slice(0,300),ticks:0,runs:0,won:false,elapsedMs:now-(job.stepStarted??now),issues:[],issueCount:0})
   recordCheck(job,'implementation',reason)
@@ -519,7 +522,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     const reason='This game reached its AI cost limit. Your saved versions are safe. Retry only if this step is worth more work.'
     saveDraft(db,owner,job,job.spare,base)
     leaveUnproven(db,job,reason)
-    if(carryOn(job)||finishWithout(job,reason,now)){save(db,owner,job,now);return}
+    if(carryOn(job)||finishWithout(db,owner,job,reason,now)){save(db,owner,job,now);return}
     return stop(db,owner,job,now,reason,'budget')
   }
   const before=job.directionFix?.baseVersion??job.editSourceVersion
@@ -542,7 +545,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     if(expensive){
       saveDraft(db,owner,job,job.spare,base)
       leaveUnproven(db,job,expensive)
-      if(carryOn(job)||finishWithout(job,expensive,now)){save(db,owner,job,now);return}
+      if(carryOn(job)||finishWithout(db,owner,job,expensive,now)){save(db,owner,job,now);return}
       return stop(db,owner,job,now,expensive,'budget')
     }
   }
@@ -721,11 +724,11 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     // A draft that already went on without its measurement waits for the creator now.
     const tried=!!job.unproven
     leaveUnproven(db,job,job.unproven?.reason??(diagnosis===output.diagnosis&&output.checkDetail||reason))
-    if(!tried&&(diagnosis==='unverified'||diagnosis==='evaluator')&&carryOn(job)){
+    if(!tried&&(diagnosis==='unverified'||diagnosis==='evaluator'||diagnosis==='budget')&&carryOn(job)){
       recordCheck(job,'unverified',reason)
       return save(db,owner,job,now)
     }
-    if(diagnosis&&diagnosis!=='service'&&finishWithout(job,reason,now))return save(db,owner,job,now)
+    if(diagnosis&&diagnosis!=='service'&&finishWithout(db,owner,job,reason,now))return save(db,owner,job,now)
     return giveBack(reason,diagnosis)
   }
   if(output.error){
