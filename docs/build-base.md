@@ -16,13 +16,13 @@ A request for a tower defense, a town, a farm, a colony or a factory can start f
 | 2D from above and a 3D field, with touch, mouse, arrows and Space | The view, the finish and the palette |
 | Upgrades, selling, income, HUD, sounds, title and endings | The words, in English, Romanian or any other language |
 
-**An open field never closes.** A building that would leave the enemies without a way cannot be placed, and the player sees why.
+**An open field never closes.** A building that would leave the enemies without a way cannot be placed, and the field shows that it is taken.
 
 **Every game is played before the creator sees it.** [pilot.ts](../src/bases/build/pilot.ts) reads the same picture as a person, builds, upgrades and wins with the same taps. When it loses, the base makes the game a little easier and tries again. A player who does nothing always loses. A rule of the model that stops the game gives way to a simple rule, and the hint is rewritten to match it.
 
 **Wrong choices are named or mended.** `conflict` in [index.ts](../src/bases/build/index.ts) finds what cannot work, such as a good that nothing makes or flying enemies that no building can hit. [buildBoard.ts](../server/director/buildBoard.ts) mends small slips without another request.
 
-**When the base is used.** `buildingFits` in [design.ts](../server/director/design.ts) offers it for a new game whose words name such a game. The planner can refuse it, for example for a hero who walks and fights, armies to command, or belts and streets to draw. A complex game never uses it.
+**When the base is used.** `buildingFits` in [design.ts](../server/director/design.ts) offers it for a new game whose words name such a game. The planner can refuse it, for example for a hero who walks and fights, armies to command, or belts and streets to draw. A complex game uses it for its first step, see [own systems](own-systems.md).
 
 ## Changes without AI
 

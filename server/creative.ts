@@ -299,7 +299,9 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
   return {project,format,converting,course,mission,intent,fromChat,required,codePoints,history,floorPlan,body,build,scenery,protectedIds,racing,precision,notes,artOnly,display,creatorChecks:plan.tests} as const
 }
 
-export async function generateCreative(request:ReturnType<typeof prepareCreative>&{victoryBrief?:string;components?:boolean;editing?:string;verificationOnly?:boolean;focusedRetry?:boolean;animationRepair?:{diagnostic:string;append?:boolean};creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
+export async function generateCreative(request:ReturnType<typeof prepareCreative>&{
+  /** A base explains exactly what is wrong with an answer, so one correction inside the step is worth its price. */
+  onBase?:boolean;victoryBrief?:string;components?:boolean;editing?:string;verificationOnly?:boolean;focusedRetry?:boolean;animationRepair?:{diagnostic:string;append?:boolean};creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
   record:(usage:TokenUsage)=>void,
   checkCandidate?:(game:CreativeProject,report:ReturnType<typeof makeReport>,routes:string[],experiments:import('./director/acceptance').MechanicExperiment[],review?:MechanicReview)=>string[]|Promise<string[]>,
   compileBuild?:(response:Record<string,unknown>)=>Record<string,unknown>,
@@ -443,10 +445,20 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     // engine-compiled game owns its replays. Authored tests are immutable.
     const compiledRoutes=!!compileBuild&&!request.project&&!request.creatorChecks.length
     let levelData:Record<string,unknown>|undefined
+    let corrected=false
     const implementation=async(body:string)=>{
-      const response=await pass(body)
+      let response=await pass(body)
       if(!compileBuild)return response
-      const compiled=compileBuild(response)
+      let compiled:Record<string,unknown>
+      try{compiled=compileBuild(response)}
+      catch(error){
+        if(!request.onBase||corrected||!(error instanceof PreviewError)||error.issue!=='rules'||!complete||timeLeft()<30_000)throw error
+        const again=request.build({diagnostic:error.message.slice(0,900),rejected:response})
+        if(encoder.encode(again).length>remaining||outputLeft(usage.outputTokens)<2000)throw error
+        corrected=true
+        response=await pass(again)
+        compiled=compileBuild(response)
+      }
       levelData=response
       return compiled
     }
@@ -706,7 +718,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
            !probe.issues.length&&!interactionError&&!objective.some(t=>t.result==='error')&&
            !layout&&probe.runs>0&&probe.ticks>0){
           const playtest:PlaytestReport={status:'partial',ticks:probe.ticks,runs:probe.runs,won:probe.won,
-            repaired:!!reason||!!exit?.fixed||!!correctedWindow||localRepair||recoveredArt||rebound,checks:[]}
+            repaired:corrected||!!reason||!!exit?.fixed||!!correctedWindow||localRepair||recoveredArt||rebound,checks:[]}
           if(attempts.size>1)playtest.repairCount=attempts.size
           try{
             const {actions,tick}=verifyVisualProof(project,playtest,interactions.map(t=>t.actions))
@@ -720,7 +732,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
                 playtest.runs+=autoplay.runs;playtest.ticks+=autoplay.ticks
               }
               return {config:creativeWorld(project),repaired:playtest.repaired,playtest,
-                provisional:true as const,responseProbe:{actions,tick},autoplay:autoplay&&{verdict:autoplay.verdict}}
+                provisional:true as const,responseProbe:{actions,tick},autoplay:autoplay&&{verdict:autoplay.verdict,...autoplay.base?{base:true as const}:{}}}
             }
           }catch(error){
             if(!(error instanceof PreviewError&&error.issue==='playtest'))throw error

@@ -19,7 +19,7 @@ A request for a fight can start from a finished engine in [src/bases/action](../
 
 **Every game is tuned before the creator sees it.** [pilot.ts](../src/bases/action/pilot.ts) plays the game and adjusts the numbers until the test player wins and a player who stands still loses. In a run of 180 random combinations, 172 passed. In the other 8 the test player did not win, or a player who stood still won too. A game that the test player cannot win takes the usual paid checks.
 
-**When the base is used.** `actionFits` in [design.ts](../server/director/design.ts) offers it for a new game whose words suggest a fight. The planner can refuse it. A complex game never uses it, so that its whole program is written for the idea.
+**When the base is used.** `actionFits` in [design.ts](../server/director/design.ts) offers it for a new game whose words suggest a fight. The planner can refuse it. A complex game uses it for its first step, see [own systems](own-systems.md).
 
 For comparison, the 367 saved games of the [last benchmark](bench63-results.md) contain about 4,300 characters of code each (median), all written by the model. A base game contains about 36,000, of which the model writes 2,000 to 3,000.
 

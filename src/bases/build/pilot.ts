@@ -120,8 +120,8 @@ export function flyBuild(project:CreativeProject,{skill=2,limit=30_000,look=0,pa
 export {cardStep}
 export type FairBuild={spec:BuildSpec;project:CreativeProject;tries:number;fair:boolean;win?:BuildResult}
 /** Plays the whole game. Makes it easier in small steps until it can be won. */
-export function balanceBuild(input:BuildSpec,most=5,budget=110_000):FairBuild{
-  let spec=cleanBuild(input),project=buildBuild(spec),left=budget
+export function balanceBuild(input:BuildSpec,most=5,budget=110_000,make=buildBuild):FairBuild{
+  let spec=cleanBuild(input),project=make(spec),left=budget
   for(let tries=1;;tries++){
     const run=flyBuild(project,{look:60,limit:Math.min(left,40_000)})
     left-=run.tick
@@ -129,6 +129,6 @@ export function balanceBuild(input:BuildSpec,most=5,budget=110_000):FairBuild{
     const {tune}=spec,beaten=run.life<=0
     spec={...spec,tune:beaten?{...tune,foeHealth:Math.max(25,Math.round(tune.foeHealth*.8)),income:Math.min(400,Math.round(tune.income*1.1))}:
       {...tune,target:Math.max(20,Math.round(tune.target*.78)),income:Math.min(400,Math.round(tune.income*1.08))}}
-    project=buildBuild(spec)
+    project=make(spec)
   }
 }

@@ -106,7 +106,7 @@ export function isGameDesign(value:unknown):value is GameDesign{
   if(!object(value,['title','format','concept','controls','goal','art','audio','constraints','roles','steps','architecture','assembly','engine','engineGaps','mechanics']) ||
     (value.engineGaps!==undefined&&(value.engine!==undefined||!list(value.engineGaps,4,120)))||
     (value.mechanics!==undefined&&(value.engine!==undefined||value.assembly!==undefined||!isMechanics(value.mechanics)))||
-    (value.assembly!==undefined&&(value.assembly!=='waveAction'&&value.assembly!=='buildDefend'&&(value.assembly!=='lanePursuit'&&value.assembly!=='puzzleBoard'||value.format!=='2d')||!Array.isArray(value.steps)||value.steps.length!==1))||
+    (value.assembly!==undefined&&(value.assembly!=='waveAction'&&value.assembly!=='buildDefend'&&(value.assembly!=='lanePursuit'&&value.assembly!=='puzzleBoard'||value.format!=='2d')||!Array.isArray(value.steps)||value.steps.length>(value.assembly==='lanePursuit'?1:2)))||
     (value.architecture!==undefined&&!isArchitecture(value.architecture))||
     !line(value.title,60)||!dimension(value.format)||!line(value.concept,420)||
     !line(value.controls,340)||!line(value.goal,340)||!line(value.art,340)||!line(value.audio,340)||

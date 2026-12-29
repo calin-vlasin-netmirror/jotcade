@@ -29,10 +29,11 @@ const worldReserveMicros = 50_000
 const creativeReserveMicros = 310_000
 // Claude builds and plans. Same 320 KiB pool at 2.5 bytes for each token, 30%
 // more output tokens and three passes of reasoning at the published rates.
-// The largest tier also has room for 60% more code.
+// The largest tier also has room for 60% more code. Its longest chain would
+// cost a little more, but the cost ceiling of one game stops it before that.
 // Never less than the OpenAI hold, because OpenAI is the backup for every tier.
-const buildReserveMicros:Record<Tier,number> = {simple:creativeReserveMicros,medium:700_000,complex:1_700_000}
-const planReserveMicros:Record<Tier,number> = {simple:worldReserveMicros,medium:200_000,complex:400_000}
+const buildReserveMicros:Record<Tier,number> = {simple:creativeReserveMicros,medium:700_000,complex:2_400_000}
+const planReserveMicros:Record<Tier,number> = {simple:worldReserveMicros,medium:200_000,complex:750_000}
 /** A build or plan whose model depends on its size. */
 export type SizedJob={tier:Tier;background:boolean;
   /** Automatic repairs, reviews and first checks are part of the price already paid. */

@@ -201,8 +201,8 @@ function burst(g:number[],want:State[],blast:number[]){
 
 export type FairPuzzle={spec:PuzzleSpec;project:CreativeProject;tries:number;fair:boolean;win?:PuzzleResult}
 /** Plays the whole puzzle. Adds time, moves or tries in small steps until it can be won. */
-export function balancePuzzle(input:PuzzleSpec,most=5,budget=90_000):FairPuzzle{
-  let spec=cleanPuzzle(input),project=buildPuzzle(spec),left=budget
+export function balancePuzzle(input:PuzzleSpec,most=5,budget=90_000,make=buildPuzzle):FairPuzzle{
+  let spec=cleanPuzzle(input),project=make(spec),left=budget
   for(let tries=1;;tries++){
     // Without a clock the same moves count, however long somebody thinks.
     const run=flyPuzzle(project,{look:40,limit:Math.min(left,40_000),pace:spec.limit==='time'?1:.25})
@@ -212,6 +212,6 @@ export function balancePuzzle(input:PuzzleSpec,most=5,budget=90_000):FairPuzzle{
     spec=spec.limit==='time'?{...spec,tune:{...spec.tune,time:Math.min(400,Math.round(time*1.35))}}:
       spec.limit==='moves'?{...spec,tune:{...spec.tune,moves:Math.min(400,Math.round(moves*1.2))}}:
       {...spec,rounds:Math.max(1,spec.rounds-2),tune:{...spec.tune,tries:Math.min(6,spec.tune.tries+1)}}
-    project=buildPuzzle(spec)
+    project=make(spec)
   }
 }

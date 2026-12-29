@@ -23,6 +23,8 @@ export type FreePlay={
   stages:number
   ticks:number
   runs:number
+  /** Played by the test player of the tested base that the game was made with. */
+  base?:true
 }
 const seconds=(tick:number)=>(tick/HZ).toFixed(tick<300?1:0)+' s'
 /** One line for the creator, with only what was seen. */

@@ -369,6 +369,46 @@ test('a complex game and a plan with more steps keep their AI check',async()=>{
     expect(await job('status',{id})).toMatchObject({status:'running',phase:'verify'})
   }
 })
+const onBase:GameDesign={...design,assembly:'waveAction',steps:[{...design.steps[0],check:'controls',proofs:[{label:'Move',control:'right',effect:'change'}]},
+  {...design.steps[0],title:'Own systems',check:'controls',proofs:[{label:'Own systems',control:'any',effect:'manual'}]}]}
+const won:Candidate={...played,autoplay:{verdict:'clean',base:true}}
+test('a complex order on a tested base needs one AI answer for each step and no paid check',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',{...start,size:'complex'})
+  await advance({design:onBase})
+  await advance({candidate:won})
+  expect((await advance(passed,undefined,'free')).task).toMatchObject({kind:'review',browserOnly:true,index:0})
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'build',index:1,verifiedVersion:1})
+  const second=await advance({candidate:{...won,config:repaired.config}})
+  expect(second.task).toMatchObject({kind:'build',index:1,base:won.config})
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'review',playableVersion:2,firstPlayable:{version:1}})
+  expect((await advance(passed,undefined,'free')).task).toMatchObject({kind:'review',browserOnly:true,index:1})
+  expect(await job('status',{id})).toMatchObject({status:'complete',version:2,verifiedVersion:2,calls:5,repairs:0})
+})
+test('own systems that the test player could not confirm never pass as finished',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',{...start,size:'complex'})
+  await advance({design:onBase})
+  await advance({candidate:won})
+  await advance(passed,undefined,'free')
+  await advance({candidate:{...won,config:repaired.config,autoplay:{verdict:'unsure',base:true}}})
+  expect(await job('status',{id})).toMatchObject({status:'stopped',verifiedVersion:1})
+})
+test('a defect of the own systems is repaired apart from the saved game',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',{...start,size:'complex'})
+  await advance({design:onBase})
+  await advance({candidate:won})
+  await advance(passed,undefined,'free')
+  const first={...repaired.config,description:'First try'}
+  await advance({candidate:{...won,config:first}})
+  await advance(rejected,undefined,'free')
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'repair',playableVersion:2})
+  expect((await advance({candidate:{...won,config:repaired.config}})).task).toMatchObject({kind:'repair',index:1,base:first})
+  expect(await job('status',{id})).toMatchObject({phase:'review',version:2})
+  await advance(passed,undefined,'free')
+  expect(await job('status',{id})).toMatchObject({status:'complete',version:3,verifiedVersion:3})
+})
 test.each([false,true])('commits a private preview before independent QA and browser review (changed: %s)',async changed=>{
   const {job,advance,stats,call}=fixture()
   const {id}=await job('start',start)

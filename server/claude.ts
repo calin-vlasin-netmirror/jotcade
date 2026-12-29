@@ -18,7 +18,7 @@ const routes:Record<Tier,{background:Route;live:Route}>={
     live:{model:tierInfo.simple.id,effort:'low',thinking:3000,patience:1}},
   medium:{background:{model:tierInfo.medium.id,effort:'medium',thinking:8000,patience:1.7},
     live:{model:tierInfo.medium.id,effort:'low',thinking:4000,patience:1.5}},
-  complex:{background:{model:tierInfo.complex.id,effort:'medium',thinking:10000,patience:6,room:1.6},
+  complex:{background:{model:tierInfo.complex.id,effort:'medium',thinking:24000,patience:6,room:1.6},
     live:{model:tierInfo.complex.id,effort:'low',thinking:4000,patience:1.5}},
 }
 /** How long the longest build chain may run, for the ledger and the browser. */
@@ -67,15 +67,16 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
       cacheWriteTokens:total.cacheWriteTokens+cacheWriteTokens,outputTokens:total.outputTokens+outputTokens})
   }
   // Check before each request, because a sent request is always billed. An answer
-  // may be shorter than planned. With less than a third it would only be cut off.
-  function affordable(model:string,source:string,wanted:number,cached=false){
+  // may be shorter than planned. With less than a third of an ordinary answer
+  // it would only be cut off. Extra room to think is a chance, not a need.
+  function affordable(model:string,source:string,wanted:number,cached=false,usual=wanted){
     if(!limit)return wanted
     const inputTokens=Math.ceil(new TextEncoder().encode(source).length/promptDensity)
     const price=(outputTokens:number)=>limit.cost([{model,inputTokens,cachedTokens:0,cacheWriteTokens:cached?inputTokens:0,outputTokens}])
     const input=price(0),long=price(100_000),used=limit.cost([...spent.values()])
     if(input===undefined||long===undefined||used===undefined)return wanted
     const tokens=Math.floor((limit.micros-used-input)*100_000/(long-input))
-    if(tokens<wanted/3)throw new PreviewError(422,'This game reached its AI cost limit.','budget')
+    if(tokens<usual/3)throw new PreviewError(422,'This game reached its AI cost limit.','budget')
     return Math.min(tokens,wanted)
   }
   const client=new Anthropic({apiKey:key,fetch:(url,init)=>send(url as string,init),
@@ -87,10 +88,36 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
     const body=JSON.parse(source) as Body
     if(!available||typeof body.input!=='string')return
     const shared=body.cache
-    const answerLimit=affordable(route.model,source,Math.ceil(body.max_output_tokens*scale)+route.thinking,!!shared)
-    const signal=AbortSignal.timeout(Math.max(1,timeout))
+    const code=Math.ceil(body.max_output_tokens*scale)
+    const room=()=>affordable(route.model,source,code+route.thinking,!!shared,code+Math.min(route.thinking,10_000))
+    const signal=AbortSignal.timeout(Math.max(1,timeout)),began=Date.now()
+    const left=()=>timeout-(Date.now()-began)
+    let message=await request(body,room(),signal,left())
+    if(!message)return
+    const total=report(message)
+    // The answer did not follow the schema and is of no use. The same request
+    // can succeed, so send it once more while there is money and time for it.
+    if((message.stop_reason as string)==='schema_enforcement_failed'&&left()>timeout/3){
+      let again:number|undefined
+      try{again=room()}catch{/* The first answer explains the stop. */}
+      const second=again&&await request(body,again,signal,left())
+      if(second){
+        message=second
+        const used=report(second)
+        for(const name of Object.keys(total) as (keyof typeof total)[])total[name]+=used[name]
+      }
+    }
+    onUsage?.(total)
+    const answer=read(message)
+    if(!shared||!answer.component||typeof answer.component!=='object')return answer
+    const {component,...rest}=answer
+    const {part:_part,...fields}=component as Record<string,unknown>
+    return {...rest,...fields}
+  }
+  /** Returns nothing when the request was refused before it started. */
+  async function request(body:Body,answerLimit:number,signal:AbortSignal,timeout:number){
+    const shared=body.cache
     let started=false
-    let message:Anthropic.Beta.BetaMessage
     try{
       const stream=client.beta.messages.stream({
         model:route.model,
@@ -100,14 +127,14 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
         system:shared?[{type:'text',text:scaleLimits(body.instructions.slice(0,shared.at),scale),cache_control:{type:'ephemeral'}},
           {type:'text',text:scaleLimits(body.instructions.slice(shared.at),scale)+
             '\nReturn this component with part "'+shared.part+'".'}]:scaleLimits(body.instructions,scale),
-        messages:[{role:'user',content:body.input}],
+        messages:[{role:'user',content:body.input as string}],
         output_config:{effort:route.effort,format:{type:'json_schema',
           schema:transformJSONSchema((shared?.schema??body.text.format.schema) as Parameters<typeof transformJSONSchema>[0]) as Record<string,unknown>}},
         // Haiku has no server-side fallback.
         ...(route.model===tierInfo.simple.id?{}:{betas:['server-side-fallback-2026-07-01'],fallbacks:'default' as const}),
       },{signal,timeout:Math.max(1,timeout)})
       stream.on('streamEvent',()=>{started=true})
-      message=await stream.finalMessage()
+      return await stream.finalMessage()
     }catch(error){
       if(signal.aborted)throw new PreviewError(502,'The model did not finish in time. Your draft is unchanged.','timeout')
       // Text that was already streaming may be billed. Leave it for the usage
@@ -122,14 +149,8 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
       if(status!==undefined&&status<500&&status!==429)available=false
       return
     }
-    report(message,onUsage)
-    const answer=read(message)
-    if(!shared||!answer.component||typeof answer.component!=='object')return answer
-    const {component,...rest}=answer
-    const {part:_part,...fields}=component as Record<string,unknown>
-    return {...rest,...fields}
   }
-  function report({model,usage}:Anthropic.Beta.BetaMessage,onUsage?:Report){
+  function report({model,usage}:Anthropic.Beta.BetaMessage){
     // A declined request can run on a second model. Each attempt is billed at
     // the rates of the model that ran it, and only iterations lists them all.
     const attempts=(usage.iterations??[]).flatMap(entry=>
@@ -144,7 +165,7 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
       input+=prompt;cached+=read;output+=entry.output_tokens
     }
     const answer=Math.max(0,output-(usage.output_tokens_details?.thinking_tokens??0))
-    onUsage?.({inputTokens:input,cachedTokens:cached,outputTokens:Math.ceil(answer/scale)})
+    return {inputTokens:input,cachedTokens:cached,outputTokens:Math.ceil(answer/scale)}
   }
   connected.set(transport,{patience:route.patience,ask,usage:()=>[...spent.values()],
     other:(body,onUsage)=>{
@@ -159,6 +180,7 @@ function read(message:Anthropic.Beta.BetaMessage):Record<string,unknown>{
   const reason=message.stop_reason
   if(reason==='refusal')throw new PreviewError(422,'The model declined this prompt. Try a different game idea.','declined')
   if(reason==='max_tokens')throw new OutputLimitError(502,'The model reached the output limit for this step.','incomplete')
+  if(reason!=='end_turn')console.warn('Claude stopped early',{reason})
   if(reason!=='end_turn')throw new ProviderResponseError(502,'The model returned an incomplete game. Try fewer objects or simpler rules.','incomplete')
   // Unfinished JSON can come before a fallback. The last text block is the answer.
   const text=message.content.flatMap(block=>block.type==='text'?[block.text]:[]).at(-1)

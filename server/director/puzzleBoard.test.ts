@@ -39,8 +39,8 @@ test('one sentence becomes a finished puzzle in two requests, without a paid che
   expect(output).toMatchObject({provisional:true,autoplay:{verdict:'clean'},playtest:{won:true}})
   expect(readPuzzle(output.config.creative)).toMatchObject({title:oven.title,puzzle:'guess',locale:'ro'})
 })
-test('the base is not offered for a complex order, for 3D or for another kind of game',async()=>{
-  for(const input of [{prompt:oven.prompt,rich:true},{prompt:oven.prompt,format:'3d' as const},{prompt:'A cat that chases butterflies in a garden.'}]){
+test('the base is not offered for 3D or for another kind of game',async()=>{
+  for(const input of [{prompt:oven.prompt,format:'3d' as const},{prompt:'A cat that chases butterflies in a garden.'}]){
     const {send,record,bodies}=mock({...design,assembly:'custom'})
     await designGame({...input,autoRoute:true},'test',send,record).catch(()=>undefined)
     expect(bodies[0].text.format.schema.properties.assembly?.enum??[]).not.toContain('puzzleBoard')

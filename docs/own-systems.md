@@ -1,0 +1,30 @@
+# Own systems: complex games on a tested base
+
+A paid test of nine complex orders on 29 December 2026 finished two of them. Each step was a full program written from nothing, for about $0.65 to $0.90. Three of the seven stops were answers that were cut off, one was an answer that the provider could not fit to its schema, and the others could not prove a rule or reached the cost limit.
+
+This page describes the change that followed.
+
+## Two steps
+
+1. **The base.** The planner chooses the action, puzzle or building base when the core of the request is what that base does. The first step is the whole game on it, as for a smaller order.
+2. **Own systems.** The model gets the rules of that finished game, about 16 to 27 KB, and writes one file with two or three systems that feed each other and the game. It cannot change any other file.
+
+`richBase` and `ownStep` in [design.ts](../server/director/design.ts) shape the plan. [ownSystems.ts](../server/director/ownSystems.ts) holds the request, the compiler and the checks. Every base leaves the file `twist` open and calls it at fixed moments, such as a defeated enemy, a right move or a new building.
+
+## What is checked, without AI
+
+- Each moment is one closed function, and helpers are only functions.
+- The project passes the usual validation.
+- The test player of the base wins the whole game with the new systems. When it cannot, the numbers of the game are made easier, up to five times.
+- A player who does nothing does not win.
+- The browser shows the game before it counts as finished.
+
+An answer that fails gets one correction with the exact reason inside the same step (`onBase` in [creative.ts](../server/creative.ts)). After that the build queue decides, as for every step. The finished first step is never lost.
+
+No AI reviews whether every wish of the order is in the game. In the measured batch those paid reviews used a third of the money and improved 3 of 76 games.
+
+## Answers that were cut off
+
+- The largest model has 24,000 tokens to think in a background build instead of 10,000, because its thoughts and its code share one limit ([claude.ts](../server/claude.ts)). Unused room costs nothing.
+- An answer that stopped with `schema_enforcement_failed` is sent once more, if money and a third of the time are left. Both answers are counted.
+- An unknown reason for a stop is written to the log.

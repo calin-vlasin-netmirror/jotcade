@@ -55,8 +55,8 @@ test('a 3D plan only offers 3D cameras',async()=>{
   expect(bodies[1].text.format.schema.properties.camera.enum).toEqual(['arena3d','scroll3d'])
   expect(output.config.creative?.format).toBe('3d')
 })
-test('the base is not offered for a complex game or for another kind of game',async()=>{
-  for(const input of [{prompt:idea,rich:true},{prompt:'A quiet puzzle about folding paper boats.'}]){
+test('the base is not offered for another kind of game',async()=>{
+  for(const input of [{prompt:'A quiet puzzle about folding paper boats.'}]){
     const {send,record,bodies}=mock({...design,assembly:'custom'})
     await designGame({...input,autoRoute:true},'test',send,record).catch(()=>undefined)
     expect(bodies[0].text.format.schema.properties.assembly?.enum??[]).not.toContain('waveAction')

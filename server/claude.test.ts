@@ -47,7 +47,7 @@ it('sends a complex build to Opus with the schema, effort and room to think',asy
   expect(url).toMatch(/^https:\/\/api\.anthropic\.com\/v1\/messages/)
   expect(JSON.stringify([...new Headers(init.headers)])).not.toContain('openai-key')
   // 1,000 tokens of code, counted by Claude, with room for a complex game and for reasoning.
-  expect(sent).toMatchObject({model:'claude-opus-5-6',max_tokens:12_080,stream:true,system:'Build a game.',fallbacks:'default',
+  expect(sent).toMatchObject({model:'claude-opus-5-6',max_tokens:26_080,stream:true,system:'Build a game.',fallbacks:'default',
     messages:[{role:'user',content:'{"request":"Pong"}'}],output_config:{effort:'medium',format:{type:'json_schema'}}})
   // Unsupported limits become guidance. The game validators still enforce them.
   expect(sent.output_config.format.schema.properties.lives).toEqual({type:'integer',description:'{minimum: 1, maximum: 9}'})
@@ -108,6 +108,23 @@ it.each([['refusal',{status:422,issue:'declined'}],['max_tokens',{status:502,iss
   const report=vi.fn()
   await expect(requestStructured(body,1000,'k',withClaude(network(()=>stream('{',{stop})).send,'fixture-key','complex',true),report)).rejects.toMatchObject(error)
   expect(report).toHaveBeenCalledOnce()
+})
+it('sends a request once more when the answer ignored the schema, and reports both',async()=>{
+  const {send,calls}=network(()=>stream('{"ti',{stop:'schema_enforcement_failed'}),()=>stream('{"title":"Pong","lives":3}'))
+  const route=withClaude(send,'fixture-key','complex',true),report=vi.fn()
+  expect(await requestStructured(body,60_000,'k',route,report)).toEqual({title:'Pong',lives:3})
+  expect(calls).toHaveLength(2)
+  expect(calls[1].body).toEqual(calls[0].body)
+  expect(report.mock.calls).toEqual([[{inputTokens:1800,cachedTokens:0,outputTokens:126}]])
+  expect(claudeRoute(route)!.usage()).toMatchObject([{inputTokens:1800,outputTokens:1060}])
+  // One more try is all. The build queue decides about the rest.
+  const again=network(...Array(3).fill(()=>stream('{',{stop:'schema_enforcement_failed'})))
+  await expect(requestStructured(body,60_000,'k',withClaude(again.send,'fixture-key','complex',true))).rejects.toMatchObject({issue:'incomplete'})
+  expect(again.calls).toHaveLength(2)
+  // Without money for another answer the first one explains the stop.
+  const poor=network(()=>stream('{',{stop:'schema_enforcement_failed',output:9000}))
+  await expect(requestStructured(body,60_000,'k',withClaude(poor.send,'fixture-key','complex',true,{micros:200_000,cost:modelCost}))).rejects.toMatchObject({issue:'incomplete'})
+  expect(poor.calls).toHaveLength(1)
 })
 it('bills every model that worked on a declined request',async()=>{
   const entry=(type:string,model:string,input:number,output:number)=>({type,model,input_tokens:input,output_tokens:output,cache_read_input_tokens:0,cache_creation_input_tokens:0})
@@ -183,7 +200,7 @@ it('never starts a request that could pass the cost limit of the game',async()=>
   // A complex request may write 12,080 tokens. At $20 for a million that is about $0.24.
   const {send,calls}=network(answer,answer,answer)
   await requestStructured(body,60_000,'k',withClaude(send,'fixture-key','complex',true,{micros:1_000_000,cost:modelCost}))
-  expect(calls[0].body.max_tokens).toBe(12_080)
+  expect(calls[0].body.max_tokens).toBe(26_080)
   const tight=withClaude(send,'fixture-key','complex',true,{micros:120_000,cost:modelCost})
   await requestStructured(body,60_000,'k',tight)
   const limit=calls[1].body.max_tokens

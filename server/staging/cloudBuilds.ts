@@ -579,6 +579,8 @@ function openNotes(issues?:string[]){
   const notes=issues?.filter(issue=>!/^(?:Specialist · |Simulation$|Review coverage$|Requirement \d)/.test(issue)).slice(0,4)
   return notes?.length?notes:undefined
 }
+// A complex order on a tested base: the base first, then its own systems.
+const baseSteps=(design?:GameDesign)=>!!design?.assembly&&design.assembly!=='lanePursuit'&&design.steps.length===2
 function validPreview(candidate:Candidate){
   const p=candidate.playtest,sample=candidate.responseProbe
   return candidate.provisional===true&&!candidate.needsChallengeRepair&&p?.status==='partial'&&
@@ -733,8 +735,11 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     const candidate=output.candidate
     const editPreview=task.previewEdit&&task.editing&&current&&task.kind==='build'&&task.index===0&&
       job.projectId&&!job.playableVersion&&job.mode==='autonomous'&&task.inferredPlan
+    // The own systems of a base game. The test player of that base has already
+    // won with them and lost without playing, so only the browser is left.
+    const own=!!candidate?.autoplay?.base&&candidate.autoplay.verdict==='clean'&&baseSteps(job.design)&&job.index===1&&!!current
     if(!candidate?.config||!job.design||!task.design||!isDesignMemory(candidate.memory)||candidate.memory.format!==job.design.format||
-       (candidate.provisional!==undefined?(!(editPreview||task.preview&&!job.projectId)||task.kind!=='build'||job.engine||!validPreview(candidate)):
+       (candidate.provisional!==undefined?(!(own||editPreview||task.preview&&!job.projectId)||task.kind!=='build'&&!own||job.engine||!validPreview(candidate)):
          !validSimulation(candidate,job,task.design)))
       return reject('Simulation did not confirm a playable step.')
     if(job.engine){
@@ -767,6 +772,16 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       // Separate committed transaction before any semantic review or repair.
       // Neither simulation nor browser approvals can be earned by this receipt.
       const sourceVersion=job.version
+      // A repair stays out of the way until the browser has seen it.
+      if(own&&task.kind==='repair'){
+        if(JSON.stringify(candidate.config)===JSON.stringify(task.base))
+          return reject('The repair repeated the same playable draft. Your saved game is unchanged.')
+        job.draft={...candidate,provisional:undefined}
+        job.browserOnly=true
+        job.phase='review'
+        job.repairs+=candidate.playtest.repairCount??Number(candidate.playtest.repaired)
+        return save(db,owner,job,now)
+      }
       const project=checkpoint(db,owner,job,candidate)
       if(!project)return reject('Could not save the playable draft. Check project capacity and version.')
       if(job.editing)job.editSourceVersion=sourceVersion
@@ -776,7 +791,8 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       // money and improved 3 of 76 games. The automatic player has tried this
       // one, so a paid repair needs a defect that the browser can show. A
       // complex game keeps its included AI check.
-      if(candidate.autoplay&&!editPreview&&!job.rich&&job.design.steps.length===1){
+      const finished=!!candidate.autoplay?.base&&baseSteps(job.design)
+      if(candidate.autoplay&&!editPreview&&(finished||!job.rich&&job.design.steps.length===1)){
         job.draft={...candidate,provisional:undefined}
         job.browserOnly=true
         delete job.pendingMechanics
@@ -786,7 +802,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         job.phase=job.pendingMechanics?'contract':'verify'
       }
       job.repairs+=candidate.playtest.repairCount??Number(candidate.playtest.repaired)
-      job.firstPlayable={version:job.version,elapsedMs:now-job.created,repairs:job.repairs,costMicros:job.costMicros,early:true}
+      job.firstPlayable??={version:job.version,elapsedMs:now-job.created,repairs:job.repairs,costMicros:job.costMicros,early:true}
       return save(db,owner,job,now)
     }
     const pendingChallenge=candidate.needsChallengeRepair===true

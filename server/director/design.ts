@@ -4,7 +4,7 @@ import {authorChecks} from '../../src/creative/authorChecks'
 import {readBrief} from '../../src/creative/brief'
 import {mechanicCatalog,usedMechanics} from '../../src/creative/free/mechanics'
 import {MAX_MECHANICS,MAX_MECHANIC_QUOTE,MAX_MECHANIC_RULE,mechanicControls,mechanicFieldPattern,mechanicOperators,stateEffects,isMechanics,type Mechanic} from '../../src/director/mechanics'
-import {MAX_BUILD_STEPS,MAX_CLOUD_BRIEF,MAX_PROOF_SCORE,MAX_PROOF_STAGES,proofControls,proofEffects,directorRoles,isDesignMemory,isGameDesign,stageChecks,type DesignMemory,type GameDesign} from '../../src/director/types'
+import {MAX_BUILD_STEPS,MAX_CLOUD_BRIEF,MAX_PROOF_SCORE,MAX_PROOF_STAGES,proofControls,proofEffects,directorRoles,isDesignMemory,isGameDesign,stageChecks,type DesignMemory,type DesignStep,type GameDesign} from '../../src/director/types'
 import type {WorldSpec} from '../../src/game2d/rules'
 import type {TokenUsage} from '../../src/admin-types'
 import {mechanicLabels,readComposition} from '../creativeComposition'
@@ -211,6 +211,12 @@ const richDirection=[
   'Every explicit request still has priority. Additions must fit its theme, camera, controls and exclusions. Start with a complete, playable core in step one. Use the later steps for the systems that build on it, never for polish alone.',
 ].join('\n')
 
+// A base is complete after one step. The second one makes the game deep.
+const richBase=[
+  'For this COMPLEX order the rules of the tested bases change. Start from a base whenever the core play of the request is what the base does, because it is finished and balanced. A fact that the base lacks is then no reason for custom: it belongs to step two. Choose custom only when the core play itself is another kind of game.',
+  'On a base plan exactly two steps, both with proofs=[] and check controls, and mechanics=[]. Step one is the complete game on the base: the world, characters, counts, pace, look and signature mechanic, with every explicit fact that the base supports. Step two adds two or three systems of its own that feed each other and the base, so that the player decides differently from minute to minute, and every explicit fact that is still missing. Describe their causes, numbers and effects in its prompt. Never plan a system that the base already has.',
+].join('\n')
+
 // The same order on a finished engine. Its rules are fixed, so the depth comes
 // from what the engine lets a creator change.
 const readyDirection=[
@@ -293,20 +299,23 @@ const buildingGuide=[
   'buildDefend is a tested base for building games, seen from above in 2D or on a 3D field: tower defense, a town, colony, farm or factory builder, or a settlement that also defends itself. It supplies a map with one or more ways, or an open field where the player builds a maze, a list of 3 to 8 buildings to place, upgrade and sell, money, up to three goods with production chains, rich ground, residents, towers with different attacks, up to six enemy kinds with flyers, a boss, up to 15 waves, a time goal, touch, mouse and keyboard, any theme, language and palette, drawn buildings and enemies, and one new mechanic written for this game only.',
   'Choose buildDefend when placing buildings or towers is the core of the request, also for one short sentence, and every explicit fact fits. One step, check controls, hazardGoal none, no proofs, mechanics=[]. Put the world, buildings, goods, enemies, look and an idea for the mechanic that only this game has in the step prompt. Choose custom when the request needs something else as its core: a hero who walks and fights, armies of units to command, first person, building freely with blocks, streets or conveyor belts to draw, physics, turns, cards, stories with choices, or two players.',
 ].join('\n')
+// A complex order may name more than its base does, because a second step adds
+// the rest. Only another kind of player or screen rules a base out then.
+const elsewhere=/\b(?:first.person|persoana (?:intai|1)|fps|moba|dota|league of legends|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op)\b/
 /** Offer the building base only when the words name such a game, and nothing asks for another kind. */
-export function buildingFits(t:string){
+export function buildingFits(t:string,rich=false){
   return /\b(?:tower.?defen[cs]e\w*|td game|towers?|turn(?:uri|urile|ul|uletele?)?|turrets?|turel\w*|(?:city|town|village|colony|base|settlement|factory|kingdom|empire|park).?(?:build\w*|manag\w*|sim\w*|tycoon)|build(?:ing)? (?:a|an|my|your|up|and defend)? ?(?:\w+ ){0,2}(?:city|town|village|colony|settlement|factory|farm|base|outpost|kingdom|station)|(?:constru\w*|cladit\w*|cladi\w*|ridic\w*) (?:\w+ ){0,3}(?:oras\w*|sat(?:ul|e)?|colon\w*|asezar\w*|fabric\w*|ferm\w*|baz[ae]|targ\w*|cetat\w*|regat\w*|statie|statia)|tycoon|factory|fabric[aii]\w*|colony|colonie\w*|settlers?|population|populati[ae]\w*|production chain\w*|lant\w* de productie|resource management|gestion\w* (?:de )?resurse\w*|stadtebau\w*|aufbauspiel\w*|turmverteidigung\w*|tour de defense|defensa de torres|constructor de ciudades)\b/.test(t)&&
-    !/\b(?:first.person|persoana (?:intai|1)|third.person|fps|moba|dota|league of legends|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|platform\w*|puzzle\w*|sudoku|quiz|trivia|chess|sah|card game|joc de carti|deck|turn.based|pe ture|racing|race|curse|cursa|visual novel|dialog\w*|metroidvania|dungeon\w*|rogue\w*|football|fotbal|soccer|minecraft|voxel\w*|blocks? world|sandbox|physics|fizica|rts|real.time strategy|command (?:an? )?(?:army|units|troops)|armata|idle game|clicker|falling|stack\w*|jenga|tower of hanoi|turnul din hanoi|jumps?|sar(?:e|i|itur\w*)?|climb\w*|catar\w*|open.world|survival craft\w*|pilot\w*|helicopter\w*)\b/.test(t)
+    !(rich?elsewhere:/\b(?:first.person|persoana (?:intai|1)|third.person|fps|moba|dota|league of legends|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|platform\w*|puzzle\w*|sudoku|quiz|trivia|chess|sah|card game|joc de carti|deck|turn.based|pe ture|racing|race|curse|cursa|visual novel|dialog\w*|metroidvania|dungeon\w*|rogue\w*|football|fotbal|soccer|minecraft|voxel\w*|blocks? world|sandbox|physics|fizica|rts|real.time strategy|command (?:an? )?(?:army|units|troops)|armata|idle game|clicker|falling|stack\w*|jenga|tower of hanoi|turnul din hanoi|jumps?|sar(?:e|i|itur\w*)?|climb\w*|catar\w*|open.world|survival craft\w*|pilot\w*|helicopter\w*)\b/).test(t)
 }
 /** Offer the puzzle base only when the words name such a puzzle, and nothing asks for another kind of game. */
-export function puzzleFits(t:string){
+export function puzzleFits(t:string,rich=false){
   return /\b(?:puzzle\w*|brain.?teaser\w*|logic\w*|wordle|word.?(?:game|search|hunt|puzzle|guess|wheel|connect)\w*|words?|cuvant\w*|cuvinte\w*|liter[ae]\w*|letters?|silab\w*|anagram\w*|crosswords?|rebus\w*|integram\w*|sudoku|quiz\w*|trivia|intrebar\w*|questions?|ghicit\w*|ghiceste|riddles?|connections|memory|perechi\w*|(?:matching )?pairs|2048|merge|match.?(?:3|three|tiles)|candy|bejeweled|sokoban|push(?:ing)? (?:boxes|crates)|(?:water|colou?r|ball|tube|bottle).?sort\w*|sort\w*|eprubet\w*|block.?(?:puzzle|blast)\w*|lights?.?out|pipes?|tevi\w*|conduct[ae]\w*|mirrors?|oglin\w*|kreuzwort\w*|ratsel\w*|worter|mots?|crucigrama\w*|palabras?|sopa de letras|adivina\w*|devin\w*|enigm\w*)\b/.test(t)&&
-    !/\b(?:3[ -]?d|first.person|third.person|fps|moba|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|platform\w*|shoot\w*|impusc\w*|enem(?:y|ies)|inamic\w*|dusman\w*|zombi\w*|monst\w*|boss\w*|val(?:uri|urile)|waves?|tower.defen[cs]e|turnuri|racing|race|curse|cursa|tetris|falling|cad(?:e|ere|erea)?|jigsaw|chess|sah|solitaire|minesweeper|poker|deck|hidden.object\w*|obiecte ascunse|escape.room\w*|physics|fizica|inventar\w*|inventory|craft\w*|npc\w*|dialog\w*|visual novel|detectiv\w*|farm\w*|ferma|tycoon|simulator|sandbox|metroidvania|dungeon\w*|rogue\w*|football|fotbal|soccer|endless runner|labirint\w*|maze|open.world|explor\w*|jumps?|sar(?:e|i|itur\w*)?)\b/.test(t)
+    !(rich?/\b3[ -]?d\b/:/\b(?:3[ -]?d|first.person|third.person|fps|moba|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|platform\w*|shoot\w*|impusc\w*|enem(?:y|ies)|inamic\w*|dusman\w*|zombi\w*|monst\w*|boss\w*|val(?:uri|urile)|waves?|tower.defen[cs]e|turnuri|racing|race|curse|cursa|tetris|falling|cad(?:e|ere|erea)?|jigsaw|chess|sah|solitaire|minesweeper|poker|deck|hidden.object\w*|obiecte ascunse|escape.room\w*|physics|fizica|inventar\w*|inventory|craft\w*|npc\w*|dialog\w*|visual novel|detectiv\w*|farm\w*|ferma|tycoon|simulator|sandbox|metroidvania|dungeon\w*|rogue\w*|football|fotbal|soccer|endless runner|labirint\w*|maze|open.world|explor\w*|jumps?|sar(?:e|i|itur\w*)?)\b/).test(t)
 }
 /** Offer the action base only when the words suggest a fight, and nothing asks for another kind of game. */
-export function actionFits(t:string){
+export function actionFits(t:string,rich=false){
   return /\b(?:waves?|val(?:uri|ul|urile)?|enem(?:y|ies)|inamic\w*|dusman\w*|monst\w*|zombi\w*|horde?\w*|hoard\w*|swarm\w*|roi(?:ul|uri)?|boss\w*|sef(?:i|ul|ii)?|shoot\w*|shmup|bullet\w*|impusc\w*|trag(?:e|i|em)? (?:in|cu)|gloant\w*|laser\w*|fight\w*|battle\w*|lupt\w*|bat(?:alie|alia|alii|aie)|surviv\w*|supraviet\w*|rogue\w*|arena|defend\w*|apar(?:a|i|am|are)?|invad\w*|alien\w*|extraterest\w*|robot\w*|vampir\w*|slash\w*|attack\w*|atac\w*|dodge|ferest\w*|enemig\w*|oleadas?|ennemi\w*|vagues?|gegner\w*|wellen|schiess\w*)\b/.test(t)&&
-    !/\b(?:first.person|persoana (?:intai|1)|fps|moba|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|puzzle\w*|sudoku|quiz|trivia|chess|sah|cards? game|joc de carti|deck|turn.based|pe ture|tower.defen[cs]e|turnuri|towers?|dota|league of legends|match.3|racing|race|curse|cursa|farm\w*|ferma|tycoon|simulator|sandbox|visual novel|dialog\w*|inventar\w*|inventory|craft\w*|labirint\w*|maze|metroidvania|dungeon rooms|football|fotbal|soccer|basket\w*|tennis|tenis|wasd|weapons? switch\w*|schimb\w* arma|no enemies|fara inamici)\b/.test(t)
+    !(rich?elsewhere:/\b(?:first.person|persoana (?:intai|1)|fps|moba|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|puzzle\w*|sudoku|quiz|trivia|chess|sah|cards? game|joc de carti|deck|turn.based|pe ture|tower.defen[cs]e|turnuri|towers?|dota|league of legends|match.3|racing|race|curse|cursa|farm\w*|ferma|tycoon|simulator|sandbox|visual novel|dialog\w*|inventar\w*|inventory|craft\w*|labirint\w*|maze|metroidvania|dungeon rooms|football|fotbal|soccer|basket\w*|tennis|tenis|wasd|weapons? switch\w*|schimb\w* arma|no enemies|fara inamici)\b/).test(t)
 }
 function courseConflict(t:string){
   return /\b(?:3[ -]?d|first.person|third.person|persoana|top.down|de sus|isometric|levels|niveluri|nivele|stages|stagii|power.ups?|collect\w*|colect\w*|shop|magazin|boss|shoot\w*|combat|weapons?|arme|invent\w*|multi.?player|endless|infinit\w*|without|no|not|never|fara|nu|puzzle|maze|labirint|sandbox|fps|moba|wasd|music|muzic\w*|soundtrack|ambien\w*|silent|silence|voice\w*)\b/.test(t)
@@ -355,9 +364,10 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   const fresh=!base&&!prior&&!revision&&!checks.tests.length&&(!requested||requested===1)
   // A compact ready-made course is the opposite of the complex game that was ordered.
   const chooseAssembly=fresh&&!input.rich&&format!=='3d'&&!courseConflict(normalized)
-  const chooseAction=fresh&&!input.rich&&actionFits(normalized)
-  const choosePuzzle=fresh&&!input.rich&&format!=='3d'&&puzzleFits(normalized)
-  const chooseBuilding=fresh&&!input.rich&&buildingFits(normalized)
+  // A tested base leaves the money of a complex order for what is new in it.
+  const chooseAction=fresh&&actionFits(normalized,input.rich)
+  const choosePuzzle=fresh&&format!=='3d'&&puzzleFits(normalized,input.rich)&&!(input.rich&&elsewhere.test(normalized))
+  const chooseBuilding=fresh&&buildingFits(normalized,input.rich)
   const integrated=chooseAssembly&&!input.directorBrief&&coupledChase(normalized)
   const automatic=!!(input.inferredPlan||input.autoRoute)&&!prior&&!revision
   const sources=automatic?planningSources(prompt):undefined
@@ -378,7 +388,7 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
     instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+(chooseAction&&!integrated?'\n'+actionGuide:'')+(choosePuzzle&&!integrated?'\n'+puzzleGuide:'')+(chooseBuilding&&!integrated?'\n'+buildingGuide:'')+nativeGuide(natives,ready)+
       (base?'\n'+editPlanGuide+'\n'+(editGuidance(prompt)??'Plan only the requested changes to the current game. Keep the existing game title, goals, controls and all unrelated features.'):'')+
       (base&&displayAddition(prompt)?'\nThis is a presentation-only HUD addition. Use outcome presentation and check play. Verify the label visually. No new objectives or simulated actions.':'')+
-      (automatic?'\n'+automaticDirection:'')+(input.rich?'\n'+(ready?readyDirection:richDirection):'')+(mechanics?'\n'+mechanicDirection(automatic):''),
+      (automatic?'\n'+automaticDirection:'')+(input.rich?'\n'+(ready?readyDirection:richDirection)+(!ready&&(chooseAction||choosePuzzle||chooseBuilding)?'\n'+richBase:''):'')+(mechanics?'\n'+mechanicDirection(automatic):''),
     input:JSON.stringify({request:prompt,language:base?undefined:briefLanguage(prompt),sourceStarts:sources&&sourceStarts(sources),format,exactBuildCount:count,suggestedAssembly:integrated?'lanePursuit':suggested,directorBrief:input.directorBrief,current:projectInventory(base),memory,prior,revision,creatorChecks:checks.tests}),
   })
   if(new TextEncoder().encode(body).length>40*1024)
@@ -560,6 +570,14 @@ export function gameTitle(prompt:string,title:string){
     .replace(/(?:\s+(?:an?|the|of|to|in|on|at|with|for|by|de|cu|la|în|in|pe|un|o|din|prin))+$/i,'')
   return name.length<4?title:name[0].toUpperCase()+name.slice(1)
 }
+/** The second step of a complex order on a base. The test player judges it, so it needs no planned proof. */
+function ownStep({architecture,steps:[first]}:GameDesign,later:DesignStep[]):DesignStep{
+  const [step]=later
+  const systems=(architecture?.systems??[]).map(({name,input,output})=>name+': '+input+' → '+output+'.').join(' ')
+  const prompt=later.map(item=>item.prompt).join(' ')||'Add the systems that belong only to this game. '+systems
+  return {title:step?.title??'Own systems',prompt:prompt.slice(0,900).trim(),acceptance:step?.acceptance??'The new systems are visible, answer to the player and change decisions.',
+    roles:step?.roles??first.roles,check:'controls',proofs:[{label:(step?.title??'Own systems').slice(0,120),control:'any',effect:'manual'}]}
+}
 const sizes=(value:unknown):unknown=>typeof value==='string'?value.length:Array.isArray(value)?value.map(sizes):
   value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,part])=>[key,sizes(part)])):value
 /** On its own engine a match needs no authored rules, tests or hazards. A leftover one must not send the order back to an empty file. */
@@ -615,9 +633,9 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
     prepared.choosePuzzle&&assembly==='puzzleBoard'&&design.format==='2d')&&!design.architecture?.conflicts.length){
     // The base brings its own rules, so planned proofs and extra steps would
     // only test guesses. Its test player wins and loses the finished game.
-    const [step]=design.steps
+    const [step,...later]=design.steps
     design.assembly=assembly
-    design.steps=[{...step,check:'controls',proofs:[{label:'Move',control:'right',effect:'change'}]}]
+    design.steps=[{...step,check:'controls',proofs:[{label:'Move',control:'right',effect:'change'}]},...input.rich?[ownStep(design,later)]:[]]
     return design
   }
   if(!('engine' in input)){

@@ -45,8 +45,8 @@ test('the plan decides between 2D and 3D',async()=>{
   const output=await buildStage({prompt:relay.prompt,design:plan,index:0,preview:true,components:true,inferredPlan:true},'test',send,record)
   expect(output.config.creative).toMatchObject({format:'3d'})
 })
-test('the base is not offered for a complex order or another kind of game',async()=>{
-  for(const input of [{prompt:orchard.prompt,rich:true},{prompt:'A cat that chases butterflies in a garden.'}]){
+test('the base is not offered for another kind of game',async()=>{
+  for(const input of [{prompt:'A cat that chases butterflies in a garden.'}]){
     const {send,record,bodies}=mock({...design,assembly:'custom'})
     await designGame({...input,autoRoute:true},'test',send,record).catch(()=>undefined)
     expect(bodies[0].text.format.schema.properties.assembly?.enum??[]).not.toContain('buildDefend')

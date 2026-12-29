@@ -12,9 +12,10 @@ import {interactionFailure} from '../interactionFailure'
 import {repairAdvice} from '../creativeBindings'
 import {missingItems,rememberFailure} from '../creativeRepair'
 import {playFree} from '../freePlayer'
-import {actionContract,actionRequest,actionResponse,playAction} from './waveAction'
-import {buildContract,buildRequest,buildResponse,playBuild} from './buildBoard'
-import {playPuzzle,puzzleContract,puzzleRequest,puzzleResponse} from './puzzleBoard'
+import {actionContract,actionRequest,actionResponse} from './waveAction'
+import {buildContract,buildRequest,buildResponse} from './buildBoard'
+import {puzzleContract,puzzleRequest,puzzleResponse} from './puzzleBoard'
+import {kitFor,playBase,systemsRequest,systemsResponse} from './ownSystems'
 import {PreviewError,type ChatHistory} from '../openai'
 import {prepareLocally,validateContext} from './design'
 import {checkpointMemory,recapProject,verifyGates} from './evidence'
@@ -104,10 +105,12 @@ function prepareStage(input:StageInput){
     rejectedPreviewFindings:repair,
     discardedAttempt:recovery,
   }
+  // The second step of a complex order on a base writes only its own systems.
+  const start=design.assembly&&design.assembly!=='lanePursuit'&&index===1&&!checks.tests.length&&kitFor(base?.creative)?base?.creative:undefined
   const course=!!design.assembly&&!base&&!index&&!checks.tests.length&&!repair&&(!recovery||input.retryAssembly===true)
   // Only an unedited, fresh assembly can have inferred defaults. Edited
   // plans clear assembly. Keep the complete handoff for authored builds.
-  const inferred=course&&!input.directorBrief
+  const inferred=(course||!!start)&&!input.directorBrief
   // Keep unattended design suggestions out of chat history. History feeds
   // both deterministic route detection and independent QA, including retries.
   const automatic=!!input.inferredPlan&&!inferred
@@ -152,7 +155,8 @@ function prepareStage(input:StageInput){
   // requested a single tuning adjustment. A visual repair needs file access.
   const tuning=base&&design.steps.length===1&&!repair&&!checks.tests.length?
     prepareCreative(prompt,base,history,format):undefined
-  const prepared=tuning?.precision?tuning:prepareCreative(intent,base,history,format)
+  // The whole project returns from the compiler, so nothing is patched here.
+  const prepared=tuning?.precision&&!start?tuning:prepareCreative(intent,start?undefined:base,history,format)
   const scopeHint=base&&intent!==prompt&&editGuidance(prompt)
   const instructions=[
     ...(scopeHint?[scopeHint]:[]),
@@ -226,12 +230,12 @@ function prepareStage(input:StageInput){
   // A full rebuild can still use ordinary Creative files if the requested
   // combination turns out to require custom systems. All gates stay pinned.
   const {assembly}=design
-  const build=(diagnostic?:object)=>course?
+  const build=(diagnostic?:object)=>start?systemsRequest(prompt,start,step,diagnostic??(repair||recovery?{diagnostic:repair??recovery}:undefined)):course?
     (assembly==='waveAction'?actionRequest:assembly==='puzzleBoard'?puzzleRequest:assembly==='buildDefend'?buildRequest:pursuitRequest)(prompt,design,diagnostic??(recovery?{diagnostic:recovery}:undefined)):enrich(prepared.build(diagnostic))
-  return {...prepared,creatorChecks:checks.tests,creatorScope:scope,components:input.components,
+  return {...prepared,ownSystems:!!start,onBase:!!start||course&&assembly!=='lanePursuit',creatorChecks:checks.tests,creatorScope:scope,components:input.components,
     verificationOnly:input.verificationOnly,checkBoost,checkAnimation,animationRepair,focusedRetry:input.editing&&!!input.recovery,
-    editing:(animationRepair||input.editing&&!repair)?prompt:undefined,victoryBrief,body:course?build():enrich(prepared.body),build,
-    compileBuild:course?(data:Record<string,unknown>)=>assembly==='waveAction'?actionResponse(data,design.title,design.format):
+    editing:(animationRepair||input.editing&&!repair)?prompt:undefined,victoryBrief,body:course||start?build():enrich(prepared.body),build,
+    compileBuild:start?(data:Record<string,unknown>)=>systemsResponse(data,start):course?(data:Record<string,unknown>)=>assembly==='waveAction'?actionResponse(data,design.title,design.format):
       assembly==='puzzleBoard'?puzzleResponse(data,design.title):assembly==='buildDefend'?buildResponse(data,design.title,design.format):compilePursuit(data,design.title):undefined}
 }
 
@@ -390,8 +394,8 @@ async function runStage(input:StageInput,key:string,send:typeof fetch,record:(u:
       needsChallengeRepair=outcome.needsChallengeRepair
       witnesses=outcome.witnesses
       return []
-    },request.compileBuild,{preview:input.preview,previewEdit:input.previewEdit,resume:input.resume,allowFinalReplay:input.allowFinalReplay,runs,
-      play:input.preview||input.previewEdit?game=>playAction(game)??playPuzzle(game)??playBuild(game)??playFree(game):undefined,
+    },request.compileBuild,{preview:input.preview||request.ownSystems,previewEdit:input.previewEdit,resume:input.resume,allowFinalReplay:input.allowFinalReplay,runs,
+      play:input.preview||input.previewEdit||request.ownSystems?game=>playBase(game)??playFree(game):undefined,
       measure:request.checkBoost||request.checkAnimation?game=>{
         speed=request.checkBoost?boostEvidence(game,input.prompt):undefined
         pose=request.checkAnimation?animationEvidence(game,input.prompt):undefined

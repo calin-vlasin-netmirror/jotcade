@@ -91,8 +91,8 @@ export type Balanced={spec:ActionSpec;project:CreativeProject;tries:number;fair:
  * enemies get weaker in small steps. When standing still is enough, there are
  * more of them. Throws only when the game itself stops with an error.
  */
-export function balanceAction(input:ActionSpec,most=5,budget=45_000):Balanced{
-  let spec=cleanAction(input),project=buildAction(spec),win:PilotResult|undefined,idle:PilotResult|undefined,left=budget
+export function balanceAction(input:ActionSpec,most=5,budget=45_000,make=buildAction):Balanced{
+  let spec=cleanAction(input),project=make(spec),win:PilotResult|undefined,idle:PilotResult|undefined,left=budget
   for(let tries=1;;tries++){
     const runs=[2,1].map(skill=>()=>flyAction(project,{skill,look:skill>1?15:0,limit:7500}))
     win=idle=undefined
@@ -103,6 +103,6 @@ export function balanceAction(input:ActionSpec,most=5,budget=45_000):Balanced{
     const t=spec.tune,scale=(value:number,by:number)=>Math.max(25,Math.min(400,Math.round(value*by)))
     spec={...spec,tune:win?{...t,foeCount:scale(t.foeCount,1.2),foeSpeed:scale(t.foeSpeed,1.08)}:
       {...t,damage:scale(t.damage,1.15),foeHealth:scale(t.foeHealth,.82),foeCount:scale(t.foeCount,.84),bossHealth:scale(t.bossHealth,.75),foeSpeed:scale(t.foeSpeed,.94)}}
-    project=buildAction(spec)
+    project=make(spec)
   }
 }
