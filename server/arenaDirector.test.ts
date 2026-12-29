@@ -186,7 +186,7 @@ describe('Arena director',()=>{
     for(const text of ['roads ["top","diagonal","bottom"]','towerHp 1400 (200–20000)','portrait','splash'])expect(data.instructions).toContain(text)
   })
   it('asks once more for a wish that was listed but not carried out',async()=>{
-    const wish=(want:string,at:string)=>({want,in:at})
+    const wish=(want:string,at:string,heroes:string[]=[])=>({want,in:at,heroes})
     const thin={supported:true,heroes:[{id:'cove',armor:40,tuning:[]}],items:[],terrain:[],
       wishes:[wish('arme cu efect','weaponPowers'),wish('armură +15','heroNumbers'),wish('mai multe trasee','routes'),wish('animale vorbitoare','unavailable')]}
     expect(wishes(thin).missed.map(w=>w.in)).toEqual(['weaponPowers','routes'])
@@ -198,6 +198,12 @@ describe('Arena director',()=>{
     expect(second.previousAnswer).toEqual(thin)
     expect(second.missing.map((w:{in:string})=>w.in)).toEqual(['weaponPowers','routes'])
     expect(second.request).toBe(JSON.parse(JSON.parse(fresh.body).input).request)
+    // Every hero that a wish names needs its change, also when the model files hero armor under the match rules.
+    for(const at of ['heroNumbers','match']){
+      const partly={...thin,rules:[{name:'towerArmor',value:15}],wishes:[wish('armură +15',at,['cove','reef'])]}
+      expect(wishes(partly).missed).toHaveLength(1)
+      expect(wishes({...partly,heroes:[...partly.heroes,{id:'reef',armor:27}]}).missed).toHaveLength(0)
+    }
     // A complete answer costs one call. A failed second call keeps the first answer.
     bodies.length=0
     expect(await completeAnswer(fresh.body,ask(full))).toBe(full)

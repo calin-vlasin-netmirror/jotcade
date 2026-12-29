@@ -56,25 +56,31 @@ const gear=object({id:identifier,name:displayName,color:hex,cost:integer(10,7500
 // looks for those changes in the answer, so a wish cannot be dropped in silence.
 type Answer=Record<string,unknown>
 const given=(...values:unknown[])=>values.some(v=>Array.isArray(v)?v.length>0:v!=null)
-const anyHero=(r:Answer,test:(hero:Answer,tuned:string[])=>boolean)=>
-  (r.heroes as Answer[]).some(h=>test(h,(h.tuning as Pair[]|undefined)?.map(t=>t.name)??[]))
 const weaponTuning=['crit','lifesteal','pierce','splash','shotSpeed','effectChance','effectSeconds']
-const carriers={
+const tuned=(h:Answer,weapon:boolean)=>((h.tuning as Pair[]|undefined)??[]).some(t=>weaponTuning.includes(t.name)===weapon)
+const carriers:Record<string,(r:Answer)=>boolean>={
   look:r=>given(r.art,r.theme),sky:r=>given(r.weather,r.timeOfDay),routes:r=>given(r.roads,r.bends,r.lanes),
   terrain:r=>given(r.terrain)||r.clearTerrain===true,names:r=>given(r.names,r.title),
   match:r=>given(r.rules,r.teamSize,r.minutes,r.difficulty,r.fog,r.towerPower,r.waveSeconds,r.startingGold,r.lanes),
-  heroNumbers:r=>anyHero(r,(h,tuned)=>given(h.hp,h.mana,h.damage,h.range,h.speed,h.armor,h.attackSpeed)||tuned.some(t=>!weaponTuning.includes(t))),
-  weaponPowers:r=>anyHero(r,(h,tuned)=>given(h.attackEffect)||tuned.some(t=>weaponTuning.includes(t))),
-  abilities:r=>anyHero(r,h=>given(h.abilities)),costumes:r=>anyHero(r,h=>given(h.design,h.appearance,h.color)),
-  portraits:r=>anyHero(r,h=>given(h.portrait)),roster:r=>given(r.roster,r.heroes),items:r=>given(r.items),
-} as const satisfies Record<string,(r:Answer)=>boolean>
-type Carrier=keyof typeof carriers
-export type Wish={want:string;in:Carrier|'saved'|'unavailable'}
-/** The wishes of an answer, those it left out, and those the engine cannot do. */
+  roster:r=>given(r.roster,r.heroes),items:r=>given(r.items),
+}
+const heroCarriers:Record<string,(h:Answer)=>boolean>={
+  heroNumbers:h=>given(h.hp,h.mana,h.damage,h.range,h.speed,h.armor,h.attackSpeed)||tuned(h,false),
+  weaponPowers:h=>given(h.attackEffect)||tuned(h,true),abilities:h=>given(h.abilities),
+  costumes:h=>given(h.design,h.appearance,h.color),portraits:h=>given(h.portrait),
+}
+export type Wish={want:string;in:string;heroes?:string[]}
+function carried(r:Answer,{in:at,heroes:ids=[]}:Wish){
+  const heroes=r.heroes as Answer[]
+  // A wish about certain heroes needs a change on each of them.
+  const change=heroCarriers[at]??(at==='match'?heroCarriers.heroNumbers:undefined)
+  if(change&&ids.length)return ids.every(id=>heroes.some(h=>h.id===id&&change(h)))
+  return heroCarriers[at]?heroes.some(heroCarriers[at]):carriers[at]?.(r)??true
+}
+/** The wishes of an answer that it left out, and those the engine cannot do. */
 export function wishes(r:Answer){
   const all=Array.isArray(r.wishes)?r.wishes as Wish[]:[]
-  return {all,missed:all.filter(w=>Object.hasOwn(carriers,w.in)&&!carriers[w.in as Carrier](r)),
-    unavailable:all.filter(w=>w.in==='unavailable')}
+  return {missed:all.filter(w=>!carried(r,w)),unavailable:all.filter(w=>w.in==='unavailable')}
 }
 /** Ask once more when a listed wish has no change behind it. The fuller answer wins. */
 export async function completeAnswer(body:string,ask:(body:string)=>Promise<Answer>):Promise<Answer>{
@@ -89,7 +95,7 @@ export async function completeAnswer(body:string,ask:(body:string)=>Promise<Answ
   }catch{return first}
 }
 const schema=object({
-  wishes:list(object({want:{...string,pattern:'^[^<>\\r\\n]{1,90}$'},in:{...string,enum:[...Object.keys(carriers),'saved','unavailable']}}),12),
+  wishes:list(object({want:{...string,pattern:'^[^<>\\r\\n]{1,90}$'},in:{...string,enum:[...Object.keys(carriers),...Object.keys(heroCarriers),'saved','unavailable']},heroes:list(identifier,10)}),12),
   art,supported:{type:'boolean'},title:optional(string),lanes:optional(integer(1,3)),
   teamSize:optional(integer(1,5)),minutes:optional(integer(...matchLimits.minutes)),
   theme:optional(choose('forest desert ice volcanic neon')),fog:optional({type:'boolean'}),
@@ -109,7 +115,7 @@ const guide=[
   'Neutral boss Crownmaw is supported in all solo arenas. Set art.boss for a neutral boss, art.bridges for destructible bridges, art.weatherEffects for slowing movement in storms and art.wildlife for animals. These are built-in toggles, never extra heroes or terrain. Use supported=true for combinations of these and custom hero designs.',
   'Square map (0,0 northwest to 1000,1000 southeast), bases southwest and northeast. 1, 2 or 3 lanes, one to three towers per team per lane, waves, camps and shops. Destroy every tower of one lane, then the rival core.',
   'Roads give each lane its route: top runs along the north and west edges, upper bends inside it, diagonal goes straight from core to core, winding is an S through the middle, windingTop and windingBottom are the same S in the upper and lower half, lower mirrors upper, bottom runs along the south and east edges. One diagonal lane and two along the edges = roads ["top","diagonal","bottom"]. Lanes that wind or snake (șerpuiesc, șerpuite) = roads ["windingTop","winding","windingBottom"]. Never use diagonal with winding or windingTop. In Romanian culoar/culoare on a map means lane, not colour. roads=null keeps the saved routes or those of the landscape. bends draws a lane by hand with 1–4 points from the southwest core to the northeast core. It crosses the river (x=y) once, 60 units away from the other crossings. Lane 1 is the most northwestern one.',
-  'rules is a list of {name,value} for changed match rules only. Name, ordinary value and limits: '+Object.entries(ruleLimits).map(([name,[usual,min,max]])=>name+' '+usual+' ('+min+'–'+max+')').join(', ')+'. Percentages of the ordinary strength: xpRate, goldRate, neutralPower, towerSpeed, creepHp, creepDamage, siegePower, creepGrowth, bossHp, bossDamage. backdoor is the percentage of hero damage that reaches towers and the core without friendly soldiers nearby. rangedCreeps counts the shooters in every four soldiers. siegePower is the late siege soldier, creepGrowth how fast waves grow. critPower is damage of a critical hit in percent, spellPierce the percentage of armor that abilities ignore, sellBack the percentage of the price. ultimateLevel unlocks the fourth ability. Times are seconds.',
+  'rules is a list of {name,value} for changed match rules only. Name, ordinary value and limits: '+Object.entries(ruleLimits).map(([name,[usual,min,max]])=>name+' '+usual+' ('+min+'–'+max+')').join(', ')+'. Percentages of the ordinary strength: xpRate, goldRate, neutralPower, towerSpeed, creepHp, creepDamage, siegePower, creepGrowth, bossHp, bossDamage. towerArmor and coreArmor belong to buildings, the armor of a hero is set in heroes. backdoor is the percentage of hero damage that reaches towers and the core without friendly soldiers nearby. rangedCreeps counts the shooters in every four soldiers. siegePower is the late siege soldier, creepGrowth how fast waves grow. critPower is damage of a critical hit in percent, spellPierce the percentage of armor that abilities ignore, sellBack the percentage of the price. ultimateLevel unlocks the fourth ability. Times are seconds.',
   'names renames the blue side, the red side and the boss.',
   'Each hero can have tuning, a list of {name,value}: '+Object.entries(tuning).map(([name,[min,max]])=>name+' '+min+'–'+max).join(', ')+'. growth is gained with every level (ordinarily hp 75, mana 19, damage 6, armor 2, attack speed 3%). regen is per second (3 health, 7 mana). crit, lifesteal and pierce (ignored armor) are percentages, splash a radius that deals half damage around the target, shotSpeed the speed of a ranged shot (360). attackEffect makes basic attacks stun, slow or poison with effectChance percent for effectSeconds. When weapons should have an own effect or power, give every hero of the roster a different one that fits its weapon: attackEffect with its chance, or crit, lifesteal, pierce or splash. Melee heroes have a range under 60: wardens and assassins, also when only one of them is named melee. portrait is the picture on the hero selection, drawn from the 3D costume: framing '+framings.join('/')+', light '+lights.join('/')+', frame '+frames.join('/')+', backdrop #rrggbb and angle -60 to 60. When better or separate portraits are requested, give every hero in the roster a portrait that fits its character. Painted or uploaded pictures are added by the creator in AI Art Studio, Hero portrait.',
   'Each ability can change seconds (stun, frost, poison, haste, shield), strength (frost: percent of speed lost up to 90, haste: percent gained, poison: damage per second up to '+strongest('poison')+') and also: a second effect with its amount. stun, slow, poison and haste in seconds ('+extraLimits.stun.join('–')+' for stun, up to 10–12 for the others), push and pull in distance ('+extraLimits.push.join('–')+'), heal and shield in points ('+extraLimits.heal.join('–')+'). mend, haste and shield only accept heal, shield or haste. On attacks, heal, shield and haste help the caster. Use kind none to remove it. Items can have up to three extra stats and a power for their active: heal percent '+itemPowerLimits.heal.join('–')+' (22), shield points '+itemPowerLimits.shield.join('–')+' (230), haste seconds '+itemPowerLimits.haste.join('–')+' (6).',
@@ -138,7 +144,7 @@ export function arenaChat(prompt:string,base:WorldSpec|undefined,history:ChatHis
 }
 export function arenaRequest(prompt:string,base:WorldSpec|undefined,history:ChatHistory){
   const instructions=guide+' '+[
-    'Start with wishes: every separate thing the creator asks for in this request, in a few words, with the part of the answer that carries it. look = art and theme, sky = weather and time of day, routes = roads, bends or lanes, match = rules, teams, minutes, gold, waves, bots, fog and tower power, heroNumbers = health, mana, damage, range, speed, armor, growth and regeneration, weaponPowers = attackEffect, crit, lifesteal, pierce, splash and shotSpeed. saved = the game already has it, unavailable = this engine cannot do it. Then fill in every part you named, for every hero the wish covers. A change by an amount (+15) starts from the hero’s current number.',
+    'Start with wishes: every separate thing the creator asks for in this request, in a few words, with the part of the answer that carries it. look = art and theme, sky = weather and time of day, routes = roads, bends or lanes, match = rules, teams, minutes, gold, waves, bots, fog and tower power, heroNumbers = health, mana, damage, range, speed, armor, growth and regeneration, weaponPowers = attackEffect, crit, lifesteal, pierce, splash and shotSpeed. saved = the game already has it, unavailable = this engine cannot do it. heroes lists the id of every hero the wish covers, [] when it is not about heroes. Example: "tancurile cu 200 de viață în plus, portret pentru fiecare" = heroNumbers with the id of every warden, portraits with the id of every hero. Then fill in every part you named, for every hero you listed. A change by an amount starts from the hero’s current number: armor 32 with 15 more is armor 47 in that hero.',
     'Compile a precise patch to the supplied arena. Follow the latest request. For build/apply follow-ups use the agreed design in history. Only change requested fields. Leave unrelated scalars null and lists empty. A value that nobody asked for stays out of rules, tuning, roads, bends and names. Give new games an original title up to 50 characters.',
     'Respect Romanian and English instructions. Example: "4v4, două culoare, pădure la apus cu ploaie" = teamSize 4, lanes 2, theme forest, timeOfDay dusk, weather rain. "un lane pe diagonală și două pe margini, turnuri mai rezistente" = lanes 3, roads top, diagonal, bottom and a higher towerHp. Frostveil inspiration alone implies ice, snow and dynamic lighting unless the creator specifies otherwise.',
     'Set art on creation. Design a visually coherent yet varied roster. Set design for each new hero with color accent #rrggbb, a weapon, armor, cape and scale. Honor specifics in the request. On edits only set changed fields in art and design; leave others null. Preserve other characters, art and rules. Keep the same hero ID for a costume change. Use short Latin IDs even if display names are localized.',
