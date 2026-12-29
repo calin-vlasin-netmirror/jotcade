@@ -1,0 +1,21 @@
+.model-swaps { display:grid; gap:.55rem }
+.model-picture { display:grid; place-content:center; width:2.6rem; aspect-ratio:1; flex:none; border-radius:.45rem; background-color:#26304a }
+.model-picture svg { width:1.2rem; height:1.2rem; color:#9fb0d3 }
+.model-cast { display:flex; flex-wrap:wrap; gap:.35rem; max-height:11.6rem; overflow:auto }
+.model-swaps button { border:1px solid #393f58; background:#1b1f30; color:#dde4f7; border-radius:.62rem; font-weight:600; font-size:.84rem }
+.model-cast button { display:flex; align-items:center; gap:.4rem; padding:3px .6rem 3px 3px; min-height:44px }
+.model-cast button > svg { width:.9rem; height:.9rem }
+.model-swaps button[aria-expanded=true],.model-swaps button[aria-pressed=true],.model-swaps button:hover:not(:disabled) { color:var(--lime); border-color:var(--lime); background:#bbff4222 }
+.model-swaps :focus-visible { outline:2px solid var(--lime); outline-offset:1px }
+.model-shelf { display:grid; gap:.5rem; border:1px solid #3c4258; border-radius:.75rem; background:#151927; padding:.6rem; min-width:0 }
+.model-search { display:flex; gap:.4rem }
+.model-search input { flex:1; min-width:0; min-height:44px; padding:.4rem .7rem; font-size:1rem; border:1px solid #525873; border-radius:.6rem; background:#171929; color:inherit }
+.model-search button { display:inline-flex; align-items:center; gap:.35rem; padding:.4rem .7rem; min-height:44px }
+.model-search svg { width:1rem; height:1rem }
+.model-search button:disabled { opacity:.5 }
+.model-groups { display:flex; flex-wrap:wrap; gap:.3rem }
+.model-groups button { padding:.3rem .65rem; min-height:36px }
+.model-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(5.2rem,1fr)); gap:.35rem; max-height:17rem; overflow:auto }
+.model-grid button { display:grid; justify-items:center; align-content:start; gap:.2rem; padding:4px 3px; font-size:.78rem; line-height:1.2; overflow-wrap:anywhere }
+.model-grid .model-picture { width:100%; max-width:5.4rem }
+@media(pointer:coarse) { .model-groups button { min-height:44px } }

@@ -4,6 +4,8 @@ import type {CreativeProject} from '../types'
 import {createFree} from './game'
 import {freeRenderer} from './render'
 import {constrain,coordinates,initialProp,layoutId,layoutText,layoutTextLimit,loadLayout,palette,position,propLimit,readLayer,withLayout,type Placement} from './layout'
+import {isLibraryKind,libraryGroups} from '../../models3d/names'
+import {groupLabels,groupOrder,modelLabel} from '../../models3d/labels'
 import {actionLabels,guessBinding,hudPositions,movingPosition,numericFields,type Action,type Binding,type Motion} from './propEvents'
 import './placement.css'
 
@@ -194,7 +196,9 @@ function Editor({project,apply,disabled}:Props){
   }
   if(stale||base.saved.issue)return <p role="alert">{stale?'Project changed. Close and reopen the layout editor to use the new version.':base.saved.issue}</p>
   const center=selected&&coordinates(format,selected)
-  const options=palette(format).map(name=><option key={name} value={name}>{name}</option>)
+  const own=palette(format).filter(name=>!isLibraryKind(name)).map(name=><option key={name} value={name}>{name}</option>)
+  const options=format==='3d'?<><optgroup label="Simple shapes">{own}</optgroup>{groupOrder.map(group=><optgroup key={group} label={groupLabels[group]}>
+    {libraryGroups[group].map(name=><option key={name} value={name}>{modelLabel(name)}</option>)}</optgroup>)}</>:own
   const {fields}=base.saved
   const actorOptions=[['0',0] as const,...fields].map(([path,value])=>
     <option key={path} value={path}>{path==='0'?'Fixed at zero':path+' · '+Number(value.toFixed(2))}</option>)

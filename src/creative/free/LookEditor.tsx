@@ -10,6 +10,9 @@ import {createFree} from './game'
 import {backdropKinds,surfaceKinds} from './api'
 import {changeLook,inspectLook,verifyLook,type Backdrop,type Swatch} from './look'
 import {paintSlot} from './palette'
+import ModelPicker from './ModelPicker'
+import {changeModels,modelSwaps,modelsIn} from './castModels'
+import type {Swaps} from './modelSwaps'
 import {fitOpening,originalView,type ViewChange} from './lookCamera'
 import './look.css'
 import {projectDirection,setDirection} from '../../graphicsDirector'
@@ -24,6 +27,8 @@ export default function LookEditor({project,artwork,close,preview}:Props){
   const [lighting,setLighting]=useState(()=>projectDirection(project))
   const [view,setView]=useState<ViewChange>(originalView)
   const [swatches,edit]=useState<Swatch[]>(look.groups)
+  const names=useMemo(()=>modelsIn(project),[project])
+  const [swaps,setSwaps]=useState<Swaps>(()=>modelSwaps(project))
   const [index,select]=useState(0)
   const [before,compare]=useState(false)
   const [locating,locate]=useState(false)
@@ -31,9 +36,9 @@ export default function LookEditor({project,artwork,close,preview}:Props){
   const [error,setError]=useState('')
   const images=useArtwork(artwork),canvas=useRef<HTMLCanvasElement>(null)
   const proposed=useMemo(()=>{
-    try{return {value:setDirection(changeLook(project,look,theme,swatches,look.camera?view:undefined),lighting)}}
+    try{return {value:setDirection(changeModels(changeLook(project,look,theme,swatches,look.camera?view:undefined),swaps),lighting)}}
     catch(e){return {error:message(e)}}
-  },[project,look,theme,swatches,view,lighting])
+  },[project,look,theme,swatches,view,lighting,swaps])
   const changed=proposed.value!==project
   const scene=before?project:proposed.value
   const swatch=swatches[index],group=look.groups[index]
@@ -136,6 +141,7 @@ export default function LookEditor({project,artwork,close,preview}:Props){
               </button>)}
             </div>
           </fieldset>:<p>{look.reason}</p>}
+          {!!names.length&&<ModelPicker names={names} swaps={swaps} change={next=>{revise();setSwaps(next)}}/>}
           {!!swatch&&<fieldset>
             <legend>Object colors</legend>
             {group.layer&&<button type="button" className="locate-swatch" aria-pressed={locating}
@@ -167,7 +173,7 @@ export default function LookEditor({project,artwork,close,preview}:Props){
       <footer>
         <small>No AI used. Review before saving.</small>
         <button type="button" className="outline" disabled={!changed}
-          onClick={()=>{revise();setTheme(look.sky?.kind);setLighting(projectDirection(project));edit(look.groups);setView(originalView)}}><RotateCcw aria-hidden="true"/>Reset</button>
+          onClick={()=>{revise();setTheme(look.sky?.kind);setLighting(projectDirection(project));setSwaps(modelSwaps(project));edit(look.groups);setView(originalView)}}><RotateCcw aria-hidden="true"/>Reset</button>
         <button type="button" className="primary" onClick={use} disabled={!images||!!issue||!changed||before||locating}>Preview changes</button>
       </footer>
     </div>

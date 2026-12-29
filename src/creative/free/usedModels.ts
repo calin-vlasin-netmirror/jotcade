@@ -1,6 +1,7 @@
 import type {CreativeProject} from '../types'
 import {assetKind} from './api'
 import {isLibraryKind} from '../../models3d/names'
+import {swapsOf} from './modelSwaps'
 
 /** The library models that a 3D program names in its model calls, read from the text without running it. */
 export function usedModels(project?:Pick<CreativeProject,'format'|'scripts'>){
@@ -14,5 +15,7 @@ export function usedModels(project?:Pick<CreativeProject,'format'|'scripts'>){
   }
   // A name kept in a variable can come from anywhere in the program.
   if(dynamic)add(code)
-  return [...found]
+  // Models chosen by hand take the place of the ones in the scripts.
+  const swaps=swapsOf(project.scripts.find(s=>s.id==='draw')?.source??'')
+  return [...new Set([...[...found].filter(kind=>!swaps.has(kind)),...swaps.values()])]
 }

@@ -14,7 +14,7 @@ const files=[]
 const walk=dir=>{for(const name of readdirSync(dir)){const path=join(dir,name).replaceAll('\\','/');if(statSync(path).isDirectory())walk(path);else if(/\.tsx$/.test(name)&&!skip.test('/'+path))files.push(path)}}
 walk(root)
 // Labels and messages that live outside the components.
-const shared=['catalog','coins','releaseReview','projects','studioFlow','studioJourney','modelTiers','useProgress','useReviews','GameIssue','reviewTypes','studioOffers','gameDirector','graphicsDirector','kits/index','kits/looks','kits/shared','campaigns/spec','campaigns/ready','campaigns/rules','market/shared','director/shared','progress','saves','discoveryBrowse','projectBrowse','creatorBrowse','library']
+const shared=['catalog','coins','releaseReview','projects','studioFlow','studioJourney','modelTiers','useProgress','useReviews','GameIssue','reviewTypes','studioOffers','gameDirector','models3d/labels','graphicsDirector','kits/index','kits/looks','kits/shared','campaigns/spec','campaigns/ready','campaigns/rules','market/shared','director/shared','progress','saves','discoveryBrowse','projectBrowse','creatorBrowse','library']
   .map(name=>'src/'+name+'.ts').filter(path=>existsSync(path))
 const answers=readdirSync('server/staging').filter(name=>/\.ts$/.test(name)&&!/\.test\.|^(?:admin|ai|screening|alerts|backup|operations|email)\.ts$/.test(name)).map(name=>'server/staging/'+name)
 const spoken=new Set(['aria-label','aria-description','aria-valuetext','placeholder','title','alt','label','hint','detail','description','note'])

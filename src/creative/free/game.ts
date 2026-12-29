@@ -1,5 +1,6 @@
 import {libraryPoses} from '../../models3d/names'
 import {paletteOf,recolor} from './palette'
+import {swapModel,swapsOf} from './modelSwaps'
 import {keyboardHint} from './keyboard'
 import {compile,type Fields,type Scope,type Value,type Phase,type SharedHelpers} from './language'
 import {assetKind,backdropKinds,surfaceKinds,drawApi,maxDrawCommands,modelKinds,spriteKinds,type FreeFrame,type DrawCommand,type DrawArg} from './api'
@@ -172,6 +173,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
   const events=new Map<string,EventValue>(snapshot?.events)
   let commands:DrawCommand[]=[],cue='',decorSeed=0,source:number[]|undefined
   const palette=paletteOf(p.scripts.find(f=>f.id==='draw')?.source??'')
+  const swaps=p.format==='3d'?swapsOf(p.scripts.find(f=>f.id==='draw')?.source??''):undefined
   const helpers:SharedHelpers=new Map()
   let resetCost=0,lastDrawCost=0
   const open:Origin=[]
@@ -182,6 +184,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
     if(name==='streamWorld'&&commands.some(c=>c.op===name))throw Error('Draw one streamed world per frame')
     const cmd=drawCommand(name,args,p.format==='3d')
     if(p.keyboard&&name==='text'&&typeof cmd.args[0]==='string')cmd.args[0]=keyboardHint(cmd.args[0],p.keyboard)
+    if(swaps?.size)swapModel(cmd,swaps)
     if(palette)recolor(cmd,palette)
     commands.push(cmd)
     origins?.push(open.slice())

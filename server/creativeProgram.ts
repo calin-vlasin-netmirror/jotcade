@@ -11,6 +11,7 @@ import { checkProject } from '../src/creative/project'
 import type { CreativeProject } from '../src/creative/types'
 import { requestedChange } from './artDirection'
 import {directAudio,soundGuide,audioToken} from '../src/creative/audioDesign'
+import {keepModels} from '../src/creative/free/castModels'
 import {directGraphics,projectDirection,directionToken,lightingEdit,visualEditOnly} from '../src/graphicsDirector'
 import { projectAudio } from './programAudio'
 import { noteText } from './creativeFiles'
@@ -252,7 +253,7 @@ export function applyProgram(raw:Record<string,unknown>,mode:Mode,current?:Creat
   }
   if(format==='2d'&&hiddenPlayfield(createFree(project).frame().commands))
     bad('An opaque rectangle hides the opening playfield. Move board backgrounds and borders BEFORE the loop drawing the tiles. Keep game pieces visible.')
-  const directed=directAudio(directGraphics(project,request,current),locked?'':request,current)
+  const directed=directAudio(directGraphics(keepModels(project,current),request,current),locked?'':request,current)
   if(current&&directionToken(projectDirection(directed))===directionToken(projectDirection(current))&&audioToken(directed)===audioToken(current)&&directed.audio===current.audio&&directed.scripts.length===current.scripts.length&&directed.scripts.every(({id,source})=>{
     const old=current.scripts.find(f=>f.id===id)?.source
     return old!==undefined&&(old===source||tokens(old)===tokens(source))
