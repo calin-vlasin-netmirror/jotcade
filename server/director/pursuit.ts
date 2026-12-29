@@ -5,10 +5,10 @@ import {buildContext,PreviewError,structuredBody} from '../openai'
 
 // The model designs a finite course. Compile its layout and controls to
 // standard, editable Creative files, with no client or runtime dependency.
-const record=(properties:Record<string,object>)=>({type:'object',properties,additionalProperties:false,required:Object.keys(properties)})
-const pick=(values:readonly string[])=>({type:'string',enum:values})
-const range=(minimum:number,maximum:number)=>({type:'integer',minimum,maximum})
-const copy=(limit:number)=>({type:'string',pattern:'^[^<>\\n\\r]{1,'+limit+'}$'})
+export const record=(properties:Record<string,object>)=>({type:'object',properties,additionalProperties:false,required:Object.keys(properties)})
+export const pick=(values:readonly string[])=>({type:'string',enum:values})
+export const range=(minimum:number,maximum:number)=>({type:'integer',minimum,maximum})
+export const copy=(limit:number)=>({type:'string',pattern:'^[^<>\\n\\r]{1,'+limit+'}$'})
 const gates=['arch','oasis','beacon'] as const
 const surfaces=['asphalt','ice','sand','metal'] as const
 const obstacles=['rock','chest','tree','mushroom','enemy','robot','ball','coral'] as const

@@ -120,13 +120,13 @@ export function drawFlat(ctx:CanvasRenderingContext2D,commands:DrawCommand[],col
   const plates=[...labels.values()].flatMap(l=>l.plate??[])
   let scene:((x:number,y:number)=>number|undefined)|undefined
   // An uploaded picture or a live 3D view behind the text has no known shade.
-  const behind=(command:DrawCommand,x:number,y:number)=>{
+  const behind=(command:DrawCommand,x:number,y:number,span:number)=>{
     if(!scene){
       const preset=overlay||artwork?.background?undefined:backdropLight(commands)
       const [top,bottom]=overlay||artwork?.background||preset?[]:background(commands,color).map(luminance)
       scene=preset??((_,y)=>top===undefined||bottom===undefined?undefined:top+(bottom-top)*y/height)
     }
-    return backing(commands,commands.indexOf(command),x,y,color,scene)
+    return backing(commands,commands.indexOf(command),x,y,color,scene,span)
   }
   if(overlay&&commands[0]?.op==='projectedLabel')placeMarkers(ctx,commands,labels,displayWidth)
   for(const command of commands){
@@ -173,7 +173,8 @@ export function drawFlat(ctx:CanvasRenderingContext2D,commands:DrawCommand[],col
         if(op==='projectedLabel'&&!label)continue
         const size=label?.size??Math.max(1,n(a[3],192,18))
         const own=color(a[4]),x=label?.x??n(a[1]),y=label?.y??n(a[2])
-        const under=op==='text'&&size<=64?behind(command,x+(a[5]==='left'?size:a[5]==='right'?-size:0),y):undefined
+        const under=op==='text'&&size<=64?behind(command,x+(a[5]==='left'?size:a[5]==='right'?-size:0),y,
+          Math.min(label?.limit??width,String(a[0]).length*size*.5)):undefined
         // Unknown surroundings: a dark letter needs light around it everywhere, a light one only a thin edge.
         if(label?.plate&&plates.length){
           ctx.fillStyle='rgba(9,14,30,0.66)'

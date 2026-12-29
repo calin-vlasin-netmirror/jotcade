@@ -2,6 +2,7 @@ import {parse,type AnyNode as Node,type CallExpression,type Comment,type Identif
 import {checkProject} from '../project'
 import {MAX_TICKS} from '../tape'
 import type {CreativeProject} from '../types'
+import {actionDials,applyActionDials} from '../../bases/action/quick'
 import {coreScripts,maxModules,moduleId,sourceBudget,sourceSize} from './modules'
 
 export type Dial={key:string;label:string;value:number;min:number;max:number;step:number;unit:string;inferred?:true}
@@ -254,11 +255,12 @@ function slots(project:CreativeProject):Slot[]{
 }
 
 export function readDials(project:CreativeProject):Dial[]{
-  try{return slots(project).map(slot=>slot.dial)}
+  try{return actionDials(project)??slots(project).map(slot=>slot.dial)}
   catch{return []}
 }
 
 export function applyDials(project:CreativeProject,edits:ReadonlyMap<string,number>):CreativeProject{
+  if(actionDials(project))return applyActionDials(project,edits)
   const changes=slots(project).filter(({dial})=>edits.has(dial.key))
   if(changes.length!==edits.size)throw Error('The available settings changed. Reopen the balance panel.')
   const scripts=project.scripts.slice()

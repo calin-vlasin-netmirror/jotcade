@@ -5,6 +5,8 @@
   "main": "server/staging/ai.ts",
   "compatibility_date": "2026-04-01",
   "compatibility_flags": ["nodejs_compat"],
+  // The automatic player tries every new game before a person does. The default is 30 seconds.
+  "limits": { "cpu_ms": 120000 },
   "browser": { "binding": "BROWSER" },
   "assets": {
     "directory": "./dist-qa", "binding": "QA_ASSETS",

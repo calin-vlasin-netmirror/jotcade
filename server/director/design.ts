@@ -100,13 +100,13 @@ function mechanicSchema(){
 }
 type PlanOptions={
   count?:number;engine?:DedicatedEngine;format?:GameDesign['format'];course?:boolean
-  natives?:DedicatedEngine[];mechanics?:boolean;sources?:string[];rich?:boolean
+  natives?:DedicatedEngine[];mechanics?:boolean;sources?:string[];rich?:boolean;action?:boolean
 }
-function planSchema({count,engine,format,course,natives=[],mechanics,sources,rich}:PlanOptions){
+function planSchema({count,engine,format,course,natives=[],mechanics,sources,rich,action}:PlanOptions){
   const sourceId=sources&&{type:'integer',minimum:1,maximum:sources.length}
   const automatic=!!sources&&!engine
   return record({
-    ...(course||natives.length?{assembly:choice(['custom',...course?['lanePursuit']:[],...natives])}:{}),
+    ...(course||action||natives.length?{assembly:choice(['custom',...course?['lanePursuit']:[],...action?['waveAction']:[],...natives])}:{}),
     ...(natives.length?{nativeGaps:list(prose(120),4,0)}:{}),
     result:choice(['design','rights','unsafe','unsupported']),
     ...(automatic?{outcome:choice(['finite','openEnded','passive','presentation'])}:{}),
@@ -268,6 +268,15 @@ const assemblyGuide=[
   'For lanePursuit defaults, use ONLY short sound effects on lane changes, jumps, hits and wins. No music, ambient loops, voices, or extra sounds. Keep audio and all role briefs consistent with these capabilities. Do not invent extra art, restrictions or acceptance criteria. Use custom for any request needing more.',
   'Use custom for other games, or when an explicit subject, mechanic, view, exclusion or binding is incompatible. A suggested assembly is a preference only. Never simplify the creator request to fit an assembly.',
 ].join('\n')
+const actionGuide=[
+  'waveAction is a tested base for action games about fighting, dodging or shooting many enemies: seen from above, side view with platforms, flying forward, or a 3D field. It supplies movement with arrows, a weapon that aims by itself (blaster, spread, beam, blades, swing, mines, boomerang, chain, seeker, pulse), one skill on Space, 2 to 12 growing rounds or a survival clock, defending a core, collecting relics, up to six enemy types with different behaviours, one boss, upgrade cards between rounds, drawn characters of any subject, any palette and language, and one new mechanic written for this game only.',
+  'Choose waveAction when the request is such a game, also for one short sentence, and every explicit fact fits. One step, check controls, hazardGoal none, no proofs, mechanics=[]. Put the world, characters, rhythm and an idea for the mechanic that only this game has in the step prompt. Choose custom when the request needs something else as its core: puzzles, races, stories with choices, building or placing towers, turns, cards, sports, first person, exploring a map with rooms, several different weapons to switch by hand, or two players.',
+].join('\n')
+/** Offer the action base only when the words suggest a fight, and nothing asks for another kind of game. */
+export function actionFits(t:string){
+  return /\b(?:waves?|val(?:uri|ul|urile)?|enem(?:y|ies)|inamic\w*|dusman\w*|monst\w*|zombi\w*|horde?\w*|hoard\w*|swarm\w*|roi(?:ul|uri)?|boss\w*|sef(?:i|ul|ii)?|shoot\w*|shmup|bullet\w*|impusc\w*|trag(?:e|i|em)? (?:in|cu)|gloant\w*|laser\w*|fight\w*|battle\w*|lupt\w*|bat(?:alie|alia|alii|aie)|surviv\w*|supraviet\w*|rogue\w*|arena|defend\w*|apar(?:a|i|am|are)?|invad\w*|alien\w*|extraterest\w*|robot\w*|vampir\w*|slash\w*|attack\w*|atac\w*|dodge|ferest\w*|enemig\w*|oleadas?|ennemi\w*|vagues?|gegner\w*|wellen|schiess\w*)\b/.test(t)&&
+    !/\b(?:first.person|persoana (?:intai|1)|fps|moba|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|puzzle\w*|sudoku|quiz|trivia|chess|sah|cards? game|joc de carti|deck|turn.based|pe ture|tower.defen[cs]e|turnuri|towers?|match.3|racing|race|curse|cursa|farm\w*|ferma|tycoon|simulator|sandbox|visual novel|dialog\w*|inventar\w*|inventory|craft\w*|labirint\w*|maze|metroidvania|dungeon rooms|football|fotbal|soccer|basket\w*|tennis|tenis|wasd|weapons? switch\w*|schimb\w* arma|no enemies|fara inamici)\b/.test(t)
+}
 function courseConflict(t:string){
   return /\b(?:3[ -]?d|first.person|third.person|persoana|top.down|de sus|isometric|levels|niveluri|nivele|stages|stagii|power.ups?|collect\w*|colect\w*|shop|magazin|boss|shoot\w*|combat|weapons?|arme|invent\w*|multi.?player|endless|infinit\w*|without|no|not|never|fara|nu|puzzle|maze|labirint|sandbox|fps|moba|wasd|music|muzic\w*|soundtrack|ambien\w*|silent|silence|voice\w*)\b/.test(t)
 }
@@ -313,6 +322,7 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   const fresh=!base&&!prior&&!revision&&!checks.tests.length&&(!requested||requested===1)
   // A compact ready-made course is the opposite of the complex game that was ordered.
   const chooseAssembly=fresh&&!input.rich&&format!=='3d'&&!courseConflict(normalized)
+  const chooseAction=fresh&&!input.rich&&actionFits(normalized)
   const integrated=chooseAssembly&&!input.directorBrief&&coupledChase(normalized)
   const automatic=!!(input.inferredPlan||input.autoRoute)&&!prior&&!revision
   const sources=automatic?planningSources(prompt):undefined
@@ -321,10 +331,10 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
     nativeOptions(normalized):{engines:[],suggested:undefined}
   const count=integrated?1:requested
   const body=structuredBody({
-    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,natives,sources,mechanics,rich:input.rich}),
+    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,action:chooseAction&&!integrated,natives,sources,mechanics,rich:input.rich}),
     // 40 KiB input and 4,000 output tokens still fit the plan reservation.
     maxOutput:mechanics?4000:count&&count<=4?2600:3600,
-    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+nativeGuide(natives)+
+    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+(chooseAction&&!integrated?'\n'+actionGuide:'')+nativeGuide(natives)+
       (base?'\n'+editPlanGuide+'\n'+(editGuidance(prompt)??'Plan only the requested changes to the current game. Keep the existing game title, goals, controls and all unrelated features.'):'')+
       (base&&displayAddition(prompt)?'\nThis is a presentation-only HUD addition. Use outcome presentation and check play. Verify the label visually. No new objectives or simulated actions.':'')+
       (automatic?'\n'+automaticDirection:'')+(input.rich?'\n'+richDirection:'')+(mechanics?'\n'+mechanicDirection(automatic):''),
@@ -332,7 +342,7 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   })
   if(new TextEncoder().encode(body).length>40*1024)
     throw new PreviewError(413,'Shorten the design notes or revision to leave room for the project inventory.','context')
-  return {body,format,count,integrated,chooseAssembly,natives,automatic,mechanics,sources}
+  return {body,format,count,integrated,chooseAssembly,chooseAction:chooseAction&&!integrated,natives,automatic,mechanics,sources}
 }
 
 // A rejected local request has a known zero cost. After dispatch, only
@@ -530,6 +540,14 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
     // authored check or a programmable proof to make a candidate fit.
     design.steps[0].check=nativeGate(assembly)
     design.engine=assembly
+    return design
+  }
+  if(!('engine' in input)&&'chooseAction' in prepared&&prepared.chooseAction&&assembly==='waveAction'&&!design.architecture?.conflicts.length){
+    // The base brings its own rules, so planned proofs and extra steps would
+    // only test guesses. Its test player wins and loses the finished game.
+    const [step]=design.steps
+    design.assembly='waveAction'
+    design.steps=[{...step,check:'controls',proofs:[{label:'Move',control:'right',effect:'change'}]}]
     return design
   }
   if(!('engine' in input)){

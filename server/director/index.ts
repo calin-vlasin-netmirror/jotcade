@@ -9,6 +9,7 @@ import {interactionFailure} from '../interactionFailure'
 import {repairAdvice} from '../creativeBindings'
 import {rememberFailure} from '../creativeRepair'
 import {playFree} from '../freePlayer'
+import {actionContract,actionRequest,actionResponse,playAction} from './waveAction'
 import {PreviewError,type ChatHistory} from '../openai'
 import {prepareLocally,validateContext} from './design'
 import {checkpointMemory,recapProject,verifyGates} from './evidence'
@@ -96,7 +97,7 @@ function prepareStage(input:StageInput){
     rejectedPreviewFindings:repair,
     discardedAttempt:recovery,
   }
-  const course=design.assembly==='lanePursuit'&&!base&&!index&&!checks.tests.length&&!repair&&(!recovery||input.retryAssembly===true)
+  const course=!!design.assembly&&!base&&!index&&!checks.tests.length&&!repair&&(!recovery||input.retryAssembly===true)
   // Only an unedited, fresh assembly can have inferred defaults. Edited
   // plans clear assembly. Keep the complete handoff for authored builds.
   const inferred=course&&!input.directorBrief
@@ -130,7 +131,7 @@ function prepareStage(input:StageInput){
     boostEvidence(prior,prompt)?.status==='measured'?animationEvidence(prior,prompt):undefined
   const animationRepair=missing?.status==='failed'?{diagnostic:missing.evidence,append:missing.missingPair}:
     graphicsRepair&&(checkAnimation||actionAnimation(prompt))&&repair?{diagnostic:repair}:undefined
-  const intent=inferred?[prompt,pursuitContract].join('\n'):graphicsRepair?[
+  const intent=inferred?[prompt,design.assembly==='waveAction'?actionContract:pursuitContract].join('\n'):graphicsRepair?[
     'Developer build. Repair the rendered game from the browser findings.',
     'Only edit visuals. Correct the draw file for the concrete symptoms in rejectedPreviewFindings. Preserve the mechanics, controls, scores, language and tests.',
   ].join('\n'):automatic?prompt:[
@@ -216,12 +217,13 @@ function prepareStage(input:StageInput){
   const victoryBrief=(automatic?[prompt,input.directorBrief]:[prompt,intent,input.directorBrief,JSON.stringify(handoff.approvedDesign)]).filter(Boolean).join('\n')
   // A full rebuild can still use ordinary Creative files if the requested
   // combination turns out to require custom systems. All gates stay pinned.
+  const wave=design.assembly==='waveAction'
   const build=(diagnostic?:object)=>course?
-    pursuitRequest(prompt,design,diagnostic??(recovery?{diagnostic:recovery}:undefined)):enrich(prepared.build(diagnostic))
+    (wave?actionRequest:pursuitRequest)(prompt,design,diagnostic??(recovery?{diagnostic:recovery}:undefined)):enrich(prepared.build(diagnostic))
   return {...prepared,creatorChecks:checks.tests,creatorScope:scope,components:input.components,
     verificationOnly:input.verificationOnly,checkBoost,checkAnimation,animationRepair,focusedRetry:input.editing&&!!input.recovery,
     editing:(animationRepair||input.editing&&!repair)?prompt:undefined,victoryBrief,body:course?build():enrich(prepared.body),build,
-    compileBuild:course?(data:Record<string,unknown>)=>compilePursuit(data,design.title):undefined}
+    compileBuild:course?(data:Record<string,unknown>)=>wave?actionResponse(data,design.title,design.format):compilePursuit(data,design.title):undefined}
 }
 
 function reviewSubject(message:string){
@@ -357,7 +359,7 @@ export async function buildStage(input:StageInput,key:string,send:typeof fetch,r
       witnesses=outcome.witnesses
       return []
     },request.compileBuild,{preview:input.preview,previewEdit:input.previewEdit,resume:input.resume,allowFinalReplay:input.allowFinalReplay,
-      play:input.preview||input.previewEdit?game=>playFree(game):undefined,
+      play:input.preview||input.previewEdit?game=>playAction(game)??playFree(game):undefined,
       measure:request.checkBoost||request.checkAnimation?game=>{
         speed=request.checkBoost?boostEvidence(game,input.prompt):undefined
         pose=request.checkAnimation?animationEvidence(game,input.prompt):undefined

@@ -529,8 +529,18 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const canPlan = creative && !search && !locked && (!!text || (planned && last.action==='discuss'))
   const localKeys=useMemo(()=>current?.creative?.format&&text&&!search&&!retry&&!overQuick&&!needsPlan(text)?
     remapControls(text,current.creative):undefined,[current,text,search,retry,overQuick])
-  const instant=useMemo(()=>localKeys??localLight??(current?.creative?.format&&text&&!search&&!retry&&!overQuick&&!needsPlan(text)?
-    audioEdit(current.creative,text):undefined),[localKeys,localLight,current,text,search,retry,overQuick])
+  // Numbers of a game from the action base. Its rules load only for such a game.
+  const [quick,setQuick]=useState<typeof import('./bases/action/quick')>()
+  const tuned=!!current?.creative?.scripts[0]?.source.startsWith('// @jotcade-base ')
+  useEffect(()=>{
+    let live=true
+    if(tuned)void import('./bases/action/quick').then(rules=>{if(live)setQuick(rules)}).catch(()=>{/* The request goes to the AI instead. */})
+    return ()=>{live=false}
+  },[tuned])
+  const localNumbers=useMemo(()=>tuned&&quick&&current?.creative&&text&&!search&&!retry&&!overQuick&&!needsPlan(text)?
+    quick.actionWords(current.creative,text):undefined,[tuned,quick,current,text,search,retry,overQuick])
+  const instant=useMemo(()=>localKeys??localLight??localNumbers?.project??(current?.creative?.format&&text&&!search&&!retry&&!overQuick&&!needsPlan(text)?
+    audioEdit(current.creative,text):undefined),[localKeys,localLight,localNumbers,current,text,search,retry,overQuick])
   const shortcut=current?.creative?.format&&!search&&!retry&&!overQuick?workspaceCommand(text,!!game?.live):undefined
   const guided=preferDeveloper&&!instant&&!shortcut
   // Size, model and price of the build that the main button starts.
@@ -778,7 +788,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       const updateHelp=localKeys&&current.creative&&current.instructions===creativeWorld(current.creative).instructions
       setCandidate({...game,config:{...current,creative:instant,...(updateHelp?{instructions:creativeWorld(instant).instructions}:{})}})
       setCandidateIntent(text);setLocalPreview(true);setPreviewReport(undefined);setError('')
-      setPrompt('');setTab('preview');setNotice(localKeys?'Controls preview ready. Only the key bindings changed. No AI used.':localLight?'Lighting preview ready. Your game rules are unchanged. No AI used.':'Audio preview ready. Your game rules are unchanged. No AI used.')
+      setPrompt('');setTab('preview');setNotice(localKeys?'Controls preview ready. Only the key bindings changed. No AI used.':localLight?'Lighting preview ready. Your game rules are unchanged. No AI used.':localNumbers?'Balance preview ready. '+localNumbers.done.join('. ')+'. No AI used.':'Audio preview ready. Your game rules are unchanged. No AI used.')
       return
     }
     if(action==='build')leaveCloud()
@@ -900,7 +910,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         }finally{setRestoring(false)}
       }
       if(!apply&&localPreview&&candidateIntent&&candidateIntent===candidateIntent.trim()&&
-        current?.creative&&(remapControls(candidateIntent,current.creative)||lightingEdit(current.creative,candidateIntent)||audioEdit(current.creative,candidateIntent)))setPrompt(candidateIntent)
+        current?.creative&&(remapControls(candidateIntent,current.creative)||lightingEdit(current.creative,candidateIntent)||quick?.actionWords(current.creative,candidateIntent)||audioEdit(current.creative,candidateIntent)))setPrompt(candidateIntent)
       setBuildOrigin(undefined)
       setRestored(false)
       setCandidate(undefined)
@@ -1281,7 +1291,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           </small>}
           {search && <p id="search-hint">{discussLabel} gets ideas with sources. {searchAction} builds the first idea using one chat and one generation.</p>}
           {showBuildHint &&
-            <p className="action-hint" id="build-hint">{shortcut?'Opens locally · No AI used':localKeys?'Only controls will change · Free preview':localLight?'Only lighting will change · Free preview':instant?'Only audio will change · Free preview':askFirst?'Ask for ideas without changing the game.':studioIntent(text)==='build'?
+            <p className="action-hint" id="build-hint">{shortcut?'Opens locally · No AI used':localKeys?'Only controls will change · Free preview':localLight?'Only lighting will change · Free preview':localNumbers?'Only these numbers will change · Free preview':instant?'Only audio will change · Free preview':askFirst?'Ask for ideas without changing the game.':studioIntent(text)==='build'?
                 (phone?'': 'Enter to build · ')+(game?'Review changes before saving':'Private draft'+(wallet===undefined?' · 1 generation':flatPrice?' · Up to '+amount(flatPrice):'')):
                 'Send to discuss or choose '+buildLabel+' to try it.'}</p>}
           {planned && !guided && !error && !working && !search && <p className="action-hint">{buildLabel} will use your conversation.
@@ -1297,7 +1307,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
             <button className={askFirst?'outline':'primary'} onClick={()=>guided?primary():void send('build')} disabled={guided?!canReview:!canBuild}
               title={shortcut?'Open Studio tool':instant?'Preview instantly without credits':directBuild?'Start in the background. Automatic repairs and reviews are included.':guided?'Review your brief and its price':game?'Try a playable change before saving':'Create a private, playable game'}
               aria-describedby={guided?'build-mode':search?'search-hint':showBuildHint?'build-hint':undefined}>
-              <Sparkles aria-hidden="true"/>{shortcut?workspaceTools[shortcut]:localKeys?'Preview controls':localLight?'Preview lighting':instant?'Preview audio':startingCloud?'Starting…':guided?directBuild?game?'Update game':'Build game':'Review build':retry?'Fix & retry':search ? searchAction : buildLabel}
+              <Sparkles aria-hidden="true"/>{shortcut?workspaceTools[shortcut]:localKeys?'Preview controls':localLight?'Preview lighting':localNumbers?'Preview balance':instant?'Preview audio':startingCloud?'Starting…':guided?directBuild?game?'Update game':'Build game':'Review build':retry?'Fix & retry':search ? searchAction : buildLabel}
             </button>
           </div>
         </div>}

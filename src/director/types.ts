@@ -29,11 +29,13 @@ export type Architecture={
   systems:{name:string;input:string;output:string}[]
   conflicts:{problem:string;resolution:string}[]
 }
+/** Tested foundations that a design can use. The result is still an editable Creative program. */
+export type Assembly='lanePursuit'|'waveAction'
 export type GameDesign = {
   /** Optional result of an automatic first-build route. Fixed engines live on the job. */
   engine?:DedicatedEngine
   /** An optional authoring strategy. The result is still an editable Creative program. */
-  assembly?:'lanePursuit'
+  assembly?:Assembly
   /** Automatic Creative plans only. Existing designs retain their original checks. */
   mechanics?:Mechanic[]
   architecture?:Architecture
@@ -101,7 +103,7 @@ export function isArchitecture(value:unknown):value is Architecture{
 export function isGameDesign(value:unknown):value is GameDesign{
   if(!object(value,['title','format','concept','controls','goal','art','audio','constraints','roles','steps','architecture','assembly','engine','mechanics']) ||
     (value.mechanics!==undefined&&(value.engine!==undefined||value.assembly!==undefined||!isMechanics(value.mechanics)))||
-    (value.assembly!==undefined&&(value.assembly!=='lanePursuit'||value.format!=='2d'||!Array.isArray(value.steps)||value.steps.length!==1))||
+    (value.assembly!==undefined&&(value.assembly!=='waveAction'&&(value.assembly!=='lanePursuit'||value.format!=='2d')||!Array.isArray(value.steps)||value.steps.length!==1))||
     (value.architecture!==undefined&&!isArchitecture(value.architecture))||
     !line(value.title,60)||!dimension(value.format)||!line(value.concept,420)||
     !line(value.controls,340)||!line(value.goal,340)||!line(value.art,340)||!line(value.audio,340)||

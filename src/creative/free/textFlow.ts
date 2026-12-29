@@ -48,6 +48,10 @@ export function settleText(ctx:CanvasRenderingContext2D,commands:DrawCommand[],l
       const [x,y,w,h]=args as number[]
       if(!(w>0&&h>0))continue
       const area={left:x,right:x+w,top:y,bottom:y+h}
+      // A large card hides the tiles and buttons below it.
+      const paint=String(args[4])
+      if(h>160&&(luminance(paint)!==undefined||(translucent(paint)?.[1]??0)>=.75))for(const list of [panels,bars])
+        for(let i=list.length;i--;)if(list[i].left>=x-1&&list[i].right<=x+w+1&&list[i].top>=y-1&&list[i].bottom<=y+h+1)list.splice(i,1)
       if(h>=14&&h<=160&&w>=30&&w<width*.75&&panels.length<60)panels.push(area)
       else if(h>=4&&h<14&&w>=40&&bars.length<20)bars.push(area)
       continue
@@ -133,26 +137,42 @@ export const contrast=(a:number,b:number)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.0
 export function readableInk(ink:string,behind:number|undefined){
   const own=luminance(ink)
   if(own===undefined||behind===undefined||contrast(own,behind)>=2.6)return ink
-  const light=contrast(1,behind)>=contrast(.004,behind)
+  // Stay on the author's side of the scene. Every line has an outline of the
+  // other side, so white on a sunlit wood reads better than sudden black.
+  const side=own>=behind,light=contrast(side?1:.004,behind)>=2.4?side:!side
   const n=parseInt(ink.slice(1),16),rgb=[n>>16,n>>8&255,n&255],goal=light?255:14
   for(let step=1;step<=10;step++){
     const mixed='#'+rgb.map(v=>Math.round(v+(goal-v)*step/10).toString(16).padStart(2,'0')).join('')
-    if(contrast(luminance(mixed)!,behind)>=Math.min(9,.85*contrast(light?1:.004,behind))||step===10)return mixed
+    if(contrast(luminance(mixed)!,behind)>=Math.min(12,.85*contrast(light?1:.004,behind))||step===10)return mixed
   }
   return ink
 }
 
 /** What a line of flat text stands on: the last solid shape under its middle, or the backdrop. */
-export function backing(commands:DrawCommand[],until:number,x:number,y:number,color:(v?:string|number)=>string,scene:(x:number,y:number)=>number|undefined){
+export function backing(commands:DrawCommand[],until:number,x:number,y:number,color:(v?:string|number)=>string,scene:(x:number,y:number)=>number|undefined,span=0){
+  // Glass over the scene darkens or lightens what the text really stands on.
+  const glass:[number,number][]=[]
+  let panel=false
+  const through=(luma:number|undefined)=>luma===undefined?glass.length&&glass[0][1]>=.7?glass[0][0]:undefined:
+    glass.reduceRight((behind,[own,part])=>(Math.sqrt(own)*part+Math.sqrt(behind)*(1-part))**2,luma)
   for(let i=until-1;i>=0;i--){
     const {op,args}=commands[i],a=args as number[]
-    if(op==='rect'&&x>=a[0]&&x<=a[0]+a[2]&&y>=a[1]&&y<=a[1]+a[3]){
-      const solid=luminance(color(args[4]))
-      if(solid!==undefined)return {luma:solid,panel:a[3]<=160}
-    }else if(op==='circle'&&Math.hypot(x-a[0],y-a[1])<=Math.abs(a[2])){
-      const solid=luminance(color(args[3]))
-      if(solid!==undefined)return {luma:solid,panel:false}
-    }
+    const plate=op==='rect'&&x>=a[0]&&x<=a[0]+a[2]&&y>=a[1]&&y<=a[1]+a[3]
+    if(!plate&&!(op==='circle'&&Math.hypot(x-a[0],y-a[1])<=Math.abs(a[2])))continue
+    // A paddle or a coin under one word does not decide the ink of a whole line.
+    if(span>40&&(plate?a[2]:a[2]*2)<span*.6)continue
+    const paint=color(args[plate?4:3]),solid=luminance(paint)
+    if(solid!==undefined)return {luma:through(solid),panel:panel||plate&&a[3]<=160&&!glass.length}
+    const layer=translucent(paint)
+    if(!layer||layer[1]<.12||glass.length>=6)continue
+    if(plate&&!glass.length&&layer[1]>=.6&&a[3]<=160)panel=true
+    glass.push(layer)
   }
-  return {luma:scene(x,y),panel:false}
+  return {luma:through(scene(x,y)),panel}
+}
+function translucent(paint:string):[number,number]|undefined{
+  const parts=/^rgba\((\d+), ?(\d+), ?(\d+), ?([\d.]+)\)$/.exec(paint)
+  if(!parts)return
+  const [r,g,b,alpha]=parts.slice(1).map(Number)
+  return [.2126*channel(r)+.7152*channel(g)+.0722*channel(b),alpha]
 }

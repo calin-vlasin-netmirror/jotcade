@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest'
 import type {DrawCommand} from './api'
 import {drawFlat} from './drawing'
-import {contrast,luminance,readableInk,settleText} from './textFlow'
+import {backing,contrast,luminance,readableInk,settleText} from './textFlow'
 
 // Every letter is half as wide as the font is tall, which is close to the real one.
 function setup(){
@@ -64,13 +64,39 @@ describe('text that a program placed badly',()=>{
       if(tick>1){expect(tag.label).toBeUndefined();expect(hud.label).toBeUndefined()}
     }
   })
+  it('forgets the tiles that a large card covers',()=>{
+    const tile=rect(440,120,60,60),title=text('A title that is wider than a tile',480,150,30)
+    expect(lines([tile,title])[0].label).toBeDefined()
+    expect(lines([tile,rect(170,96,620,330),title])[0].label).toBeUndefined()
+    expect(lines([tile,rect(170,96,620,330,'rgba(0,0,0,0.2)'),title])[0].label).toBeDefined()
+  })
   it('keeps a shadow under its text',()=>{
     const [,shadow,front]=lines([text('A long first line of text',480,40),text('Second line',482,46,22,'center','#000000'),text('Second line',480,44)])
     expect([shadow.x-front.x,shadow.y-front.y]).toEqual([-2,-2].map(Math.abs))
   })
+  it('reads what glass panels do to the scene behind a text',()=>{
+    const color=(v?:string|number)=>String(v),at=(luma:number|undefined,...list:DrawCommand[])=>backing(list,list.length,50,20,color,()=>luma)
+    const glass=rect(0,0,200,60,'rgba(5,6,12,0.88)')
+    expect(at(.9,glass).luma).toBeLessThan(.03)
+    expect(at(.9,glass).panel).toBe(true)
+    expect(at(undefined,glass).luma).toBeLessThan(.03)
+    // A light veil hardly changes a bright scene, and is no panel.
+    expect(at(.9,rect(0,0,200,60,'rgba(0,0,0,0.2)'))).toMatchObject({panel:false})
+    expect(at(.9,rect(0,0,200,60,'rgba(0,0,0,0.2)')).luma).toBeGreaterThan(.4)
+    expect(at(undefined,rect(0,0,200,60,'rgba(0,0,0,0.2)')).luma).toBeUndefined()
+    // A paddle under one word of a long line is not what the line stands on.
+    const paddle=rect(30,10,40,20,'#ffffff')
+    expect(backing([paddle],1,50,20,color,()=>.01,300).luma).toBe(.01)
+    expect(backing([paddle],1,50,20,color,()=>.01,60).luma).toBe(1)
+    // Glass over a solid card shows the card. Glass beside the text does nothing.
+    expect(at(.1,rect(0,0,200,60,'#ffffff'),rect(0,0,200,60,'rgba(0,0,0,0.3)')).luma).toBeGreaterThan(.3)
+    expect(at(.5,rect(300,0,200,60,'rgba(0,0,0,0.9)')).luma).toBe(.5)
+  })
   it('makes dark ink readable on a dark scene and keeps good colors',()=>{
     expect(readableInk('#ffd23f',.02)).toBe('#ffd23f')
     expect(readableInk('#123456',undefined)).toBe('#123456')
+    // A bright word on a sunlit wood gets brighter, never suddenly black.
+    expect(luminance(readableInk('#66e4ff',.33))!).toBeGreaterThan(.66)
     for(const [ink,behind] of [['#1a2440','#10182d'],['#ffffff','#f5f1dd'],['#777777','#808080']])
       expect(contrast(luminance(readableInk(ink,luminance(behind)))!,luminance(behind)!)).toBeGreaterThan(4)
     const {ctx,calls}=setup()
