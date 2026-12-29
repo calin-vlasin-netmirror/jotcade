@@ -2,7 +2,7 @@ import {backdropKinds} from '../../creative/free/api'
 import type {CreativeProject} from '../../creative/types'
 import {blend,choice,codeLines,compact,composition,changeSpec,folded,hex,light,marker,quote,readSpec,record,rgb,rows,visible,whole,words} from '../common'
 import {armStats,armsModule,heroModule,stageModule,type Plan} from './engine'
-import {figureCatalog,figureNames,ownFigures,readPart,spriteFigures,type Row} from './figures'
+import {figureCatalog,figureNames,flatDecor,flatName,libraryBody,libraryFigures,libraryScenery,ownFigures,readPart,spriteFigures,type Row} from './figures'
 import {actStats,chiefModule,flies,foesModule,isWeapon,roundsModule} from './foes'
 import {twistModule} from './twist'
 import {acts,bossMoves,cameras,cardIds,defaultTune,effects,fields,finishes,flatCamera,floors,goals,huds,levels,locales,moods,
@@ -10,7 +10,7 @@ import {acts,bossMoves,cameras,cardIds,defaultTune,effects,fields,finishes,flatC
 import {viewModules} from './views'
 
 export * from './types'
-export {figureCatalog,figureNames,sceneryFigures,spriteFigures} from './figures'
+export {figureCatalog,figureNames,libraryAdvice,libraryFigures,libraryScenery,sceneryFigures,spriteFigures} from './figures'
 export {twistApi} from './twist'
 
 export const hookLimits={lines:60,chars:2400}
@@ -20,7 +20,7 @@ const hooks=(value:unknown):Hooks|null=>codeLines(value,['init','step','kill','h
 export function cleanAction(value:unknown):ActionSpec{
   const o=record(value,'the game')
   const figures=ownFigures(o.figures)
-  const known=[...figures.map(item=>item.id),...figureNames,...spriteFigures]
+  const known=[...figures.map(item=>item.id),...figureNames,...spriteFigures,...libraryFigures]
   const figure=(v:unknown,name:string)=>choice(v,known,'a figure for '+name)
   const look=record(o.look,'the look'),hero=record(o.hero,'the player'),twist=record(o.twist,'the own mechanic'),relic=record(o.relic,'the relic')
   const goal=choice(o.goal,goals,'a goal'),camera=choice(o.camera,cameras,'a camera')
@@ -49,7 +49,7 @@ export function cleanAction(value:unknown):ActionSpec{
     look:{floor:choice(look.floor,floors,'a ground pattern'),finish:choice(look.finish,finishes,'a finish'),hud:choice(look.hud,huds,'a layout'),
       backdrop:choice(look.backdrop,backdropKinds,'a backdrop'),ground:hex(look.ground,'the ground'),pattern:hex(look.pattern,'the pattern'),
       ink:hex(look.ink,'the text'),accent:hex(look.accent,'the accent'),danger:hex(look.danger,'danger'),good:hex(look.good,'help'),
-      decor:rows(look.decor,0,4,'decorations').map(kind=>choice(kind,spriteFigures,'a decoration')),music:choice(look.music,moods,'music')},
+      decor:rows(look.decor,0,4,'decorations').map(kind=>choice(kind,[...spriteFigures,...libraryScenery],'a decoration')),music:choice(look.music,moods,'music')},
     hero:{name:words(hero.name,28,'the name of the player'),figure:figure(hero.figure,'the player'),color:hex(hero.color,'the player'),trim:hex(hero.trim,'the player'),
       hp:whole(hero.hp,1,12,'Player health'),speed:whole(hero.speed,1,5,'Player speed'),glide:hero.glide===true,
       weapon:choice(hero.weapon,weapons,'a weapon'),shot:hex(hero.shot,'the shots'),
@@ -119,8 +119,10 @@ function initFile(plan:Plan){
   const cards=spec.cards.filter(c=>c.id!=='pierce'||plan.arms.some(arm=>bulletArms.includes(arm)))
   for(const [id,name] of spare)if(cards.length<5&&!cards.some(c=>c.id===id))cards.push({id,name})
   const deck=cards.map(c=>({id:c.id,name:c.name,gain:isWeapon(c.id)?'★':gains[c.id as CardId],lv:0,top:['heal','pull','pierce'].includes(c.id)?2:isWeapon(c.id)?3:4}))
-  const forms=used.map(name=>{
-    const own=every(name)
+  const forms=used.map(id=>{
+    const mine=spec.figures.some(item=>item.id===id),lib=flat||mine?0:libraryBody(id)
+    if(lib)return {k:id,lib,turn:false,rows:[]}
+    const name=mine?id:flatName(id),own=every(name)
     if(!own)return {k:name,turn:['ship','car','fish','boat'].includes(name),rows:[]}
     const parts=own.parts.map(readPart)
     return {k:'',turn:own.turn,rows:flat?parts:deepen(parts,own.turn)}
@@ -151,7 +153,7 @@ function initFile(plan:Plan){
   const decor=look.decor.length?Array.from({length:walk?14:open?22:12},(_,k)=>{
     const kind=look.decor[k%look.decor.length],inner=open&&k>17,z=Math.round((walk?44:inner?26:48)+random()*(walk?34:inner?10:30))
     const at=walk?{x:Math.round((k+.5)*fw/14+random()*40),y:0}:rain?{x:Math.round(k%2?40+random()*110:810+random()*110),y:k*62}:inner?spread(130):rim(k)
-    return {k:kind,...at,z,c:blend(look.pattern,k%3?look.accent:look.good,.35+random()*.3)}
+    return {k:flat?flatDecor(kind):kind,...at,z,c:blend(look.pattern,k%3?look.accent:look.good,.35+random()*.3)}
   }):[]
   const arm=(id:Weapon)=>({d:armStats[id].damage,n:armStats[id].every})
   const stats=Object.fromEntries(plan.arms.map(id=>[id,arm(id)]))

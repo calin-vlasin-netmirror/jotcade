@@ -1,4 +1,5 @@
 import {modelKinds,spriteKinds} from '../../creative/free/api'
+import {isLibraryKind,libraryActor,libraryGroups,libraryKinds} from '../../models3d/names'
 import {record,rows} from '../common'
 import type {Figure} from './types'
 
@@ -37,6 +38,30 @@ export const figureNames=figureCatalog.map(item=>item.id)
 export const spriteFigures=spriteKinds.filter(kind=>modelKinds.includes(kind))
 /** Things that may stand in the background. A character or a pickup there would look like part of the fight. */
 export const sceneryFigures=spriteFigures.filter(kind=>['tree','rock','flower','cloud','lantern','mushroom','coral','sprout','lighthouse','boat'].includes(kind))
+
+/** Detailed models for games in 3D. In a flat game the nearest drawing takes their place. */
+export const libraryFigures=[...libraryKinds]
+const flatGroup:Record<string,string>={people:'knight',monsters:'mask',buildings:'house',vehicles:'car',nature:'rock',things:'chest',space:'saucer'}
+const flatTwin:Record<string,string>={skeletonmage:'witch',spruce:'tree',cypress:'tree',forest:'tree',grove:'tree',reeds:'sprout',lilypad:'flower',planter:'flower',
+  crops:'sprout',torch:'lantern',candle:'lantern',candles:'lantern',streetlight:'lantern',treasure:'chest',trunk:'chest',coins:'coin',keyring:'key',bottle:'potion',
+  trophy:'star',catapult:'tank',beacon:'crystal',redrock:'rock',rubble:'rock',watchtower:'lighthouse',castle:'shrine',roast:'mushroom'}
+const groupOf=new Map(Object.entries(libraryGroups).flatMap(([group,kinds])=>kinds.map(kind=>[kind,group] as const)))
+export const flatName=(name:string)=>isLibraryKind(name)&&!figureNames.includes(name)?flatTwin[name]??flatGroup[groupOf.get(name)!]:name
+/** Scenery of a flat game is made of sprites. */
+export const flatDecor=(name:string)=>spriteKinds.includes(flatName(name))?flatName(name):groupOf.get(name)==='buildings'?'tree':'rock'
+/** 1 turns with its own direction, 2 shows its front to the player. */
+export const libraryBody=(name:string)=>!isLibraryKind(name)?0:libraryActor(name)?1:2
+/** Tells the AI about the models in one paragraph. */
+export const libraryAdvice='In a 3D view these detailed, animated models are figure names too. Prefer them to a figure built from parts whenever one fits the subject: '+
+  Object.entries(libraryGroups).map(([group,kinds])=>group+': '+kinds.join(', ')).join('; ')+'. Their color dyes clothes, roofs, banners or car paint. People and monsters walk, run and flinch by themselves. In a flat view use the other names.'
+/** Houses beside a place look at the player. Everything else may turn freely. */
+export const hasFront=(name:string)=>libraryGroups.buildings.includes(name)
+/** Things of the library that may stand around a place without looking like a part of the game. */
+export const libraryScenery=['spruce','cypress','grove','forest','mountain','cliff','hill','boulder','rocks','reeds','redrock','logs','rubble','column','pillar','torch','streetlight',
+  'planter','house','cottage','church','windmill','watermill','watchtower','ruin','tent','pavilion','flats','townhouse','residence','bakery','highrise','watertower','shop',
+  'habitat','dome','solarpanel','turbine','beacon','cargo'].filter(isLibraryKind)
+/** Around a town nothing may look like a building of the player. */
+export const libraryNature=libraryScenery.filter(kind=>libraryGroups.nature.includes(kind))
 
 const shapes={circle:3,rect:5,triangle:6,line:5} as const
 const motions=['still','bob','flap','spin','pulse','step']

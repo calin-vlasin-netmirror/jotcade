@@ -1,6 +1,6 @@
 import type {CreativeProject} from '../../creative/types'
 import {blend,changeSpec,choice,compact,composition,folded,hex,marker,quote,readSpec,record,rows,visible,whole,words} from '../common'
-import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,runState,spriteFigures,tidy} from '../kit'
+import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,runState,decorFigures,tidy} from '../kit'
 import {flowModule,physicsModule,worldModule} from './engine'
 import {aimCatalog,aimNames} from './shapes'
 import {stageOf} from './stages'
@@ -22,7 +22,7 @@ export function cleanAim(value:unknown):AimSpec{
     base:'aim',...common,view:choice(o.view,views,'a view'),goal:choice(o.goal,goals,'a goal'),
     levels:whole(o.levels,1,5,'Stages'),shots:whole(o.shots,1,20,'Throws'),count:whole(o.count,1,20,'What a stage asks for'),hearts:whole(o.hearts,1,9,'Tries'),
     world:{floor:choice(world.floor,floors,'a ground'),ground:hex(world.ground,'the ground'),top:hex(world.top,'the edge'),pattern:hex(world.pattern,'the pattern'),wall:hex(world.wall,'the walls'),
-      decor:rows(world.decor,3,3,'decorations').map(kind=>choice(kind,spriteFigures,'a decoration')) as [string,string,string]},
+      decor:rows(world.decor,3,3,'decorations').map(kind=>choice(kind,decorFigures,'a decoration')) as [string,string,string]},
     hero:part(o.hero,'the player'),
     balls:rows(o.balls,1,4,'balls').map((item,k)=>({...part(item,'ball '+(k+1)),act:choice(record(item,'a ball').act,acts,'what ball '+(k+1)+' does')})),
     marks:rows(o.marks,1,4,'targets').map((item,k)=>part(item,'target '+(k+1))),rival,

@@ -1,16 +1,16 @@
 import {acts,bossActs,cleanPlatform,effects,floors,foeKinds,goals,hazards,leaps,pits,platformNames,readPlatform,rides,ruleHint,triggers,twistApi,views,wordKeys,
   type PlatformSpec} from '../../src/bases/platform'
-import {figureNames,spriteFigures} from '../../src/bases/action/figures'
+import {figureNames,libraryScenery,spriteFigures} from '../../src/bases/action/figures'
 import {balancePlatform,flyPlatform} from '../../src/bases/platform/pilot'
 import {array,boardPlayer,boardRequest,commonFields,copy,guideLines,headFields,hex,list,maybe,mendCommon,mendDecor,object,partFields,pick,plain,range,record,twistField,within,type Raw} from './boardKit'
 
 // The model describes a world, a hero, enemies and dangers, and adds one small
 // mechanic. The engine supplies running, jumping, levels, bosses, balance,
 // readouts and endings, as standard editable Creative files.
-const names=[...platformNames,...figureNames]
+const names=[...platformNames,...figureNames],decorNames=[...spriteFigures,...libraryScenery]
 const schema=record({
   ...headFields,view:pick(views),goal:pick(goals),levels:range(1,5),count:range(1,30),hearts:range(1,9),
-  world:record({floor:pick(floors),pit:pick(pits),ground:hex,top:hex,pattern:hex,pitColor:hex,decor:list(pick(spriteFigures),3,3)}),
+  world:record({floor:pick(floors),pit:pick(pits),ground:hex,top:hex,pattern:hex,pitColor:hex,decor:list(pick(decorNames),3,3)}),
   ...commonFields,
   hero:record({...partFields,ride:pick(rides)}),leap:pick(leaps),act:record({act:pick(acts),name:copy(16)}),
   foes:list(record({...partFields,kind:pick(foeKinds)}),0,4),
@@ -54,7 +54,7 @@ export function mendPlatform(raw:Raw,title:string,view:'2d'|'3d'):PlatformSpec{
     levels:within(raw.levels,1,5,3),count:within(raw.count,1,30,10),hearts:within(raw.hearts,1,9,4),
     leap:leaps.find(name=>name===raw.leap)??'double',hazards:[...new Set(array(raw.hazards))].filter(name=>hazards.includes(name as typeof hazards[number])),
     hero:{ride:'light',...named(raw.hero,'Hero','explorer')},prize:named(raw.prize??{color:'#ffd166',trim:'#ffffff'},'Prize','coin'),door:named(raw.door??{color:'#c98a3a',trim:'#ffe08a'},'Exit','door'),
-    world:{...world,decor:mendDecor(world.decor,spriteFigures,['tree','rock','flower'])}})
+    world:{...world,decor:mendDecor(world.decor,decorNames,['tree','rock','flower'])}})
 }
 export const {compile:compilePlatform,response:platformResponse,play:playPlatform,rest:restPlatform}=boardPlayer({
   mend:mendPlatform,read:readPlatform,hint:ruleHint,balance:balancePlatform,fly:flyPlatform,stages:run=>run.level+1,idle:7000,

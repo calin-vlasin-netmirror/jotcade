@@ -1,5 +1,5 @@
 import {compact,choice,hex,record,rows,whole,words,type Raw} from '../common'
-import {spriteFigures,wordBook,type Locale} from '../kit'
+import {decorFigures,wordBook,type Locale} from '../kit'
 import {floors,shapes,type RaceSpec} from './types'
 
 // A cup: two to four races on different tracks, points for every place, one
@@ -36,7 +36,7 @@ export function intakeCup(value:unknown):Cup{
       const raw=record(item,'track '+(k+2))
       return {name:name(raw,'the name of track '+(k+2)),shape:choice(raw.shape,shapes,'a track'),floor:choice(raw.floor,floors,'a ground'),ground:hex(raw.ground,'the ground'),
         pattern:hex(raw.pattern,'the pattern'),path:hex(raw.path,'the road'),kerb:hex(raw.kerb,'the kerb'),
-        decor:rows(raw.decor,3,3,'decorations').map(kind=>choice(kind,spriteFigures,'a decoration')) as Round['decor']}
+        decor:rows(raw.decor,3,3,'decorations').map(kind=>choice(kind,decorFigures,'a decoration')) as Round['decor']}
     }),
     points,shop:rows(o.shop,0,3,'improvements').map((item,k)=>{
       const raw=record(item,'improvement '+(k+1))

@@ -62,7 +62,7 @@ function sideGround(spec:AimSpec){
   surface('${materials[floor]}',12,-1.1,-1,60,2,9,l.ground);
   box(12,-0.12,-1,60,0.24,9.1,l.top);${floor==='grass'?`
   for(let k=0;k<22;k++)cone(k*1.15,0.14,1.4+k%3*0.5,0.09,0.4,l.top);`:''}
-  for(let q of s.decor)model(q[0],q[1],q[3]*0.62,-2.6,q[3]*1.4,q[4],q[3]);`}
+  for(let q of s.decor)model(q[0],q[1],q[3]*0.66,-2.6,q[3]*1.4,q[4],q[5]);`}
 }`
 }
 function sideScene(spec:AimSpec){

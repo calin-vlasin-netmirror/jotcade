@@ -2,7 +2,7 @@ import {amount} from './amounts'
 import {backdropKinds} from '../creative/free/api'
 import type {Dial} from '../creative/free/tuning'
 import type {CreativeProject} from '../creative/types'
-import {figureCatalog,figureNames as actionNames,ownFigures,readPart,spriteFigures} from './action/figures'
+import {figureCatalog,figureNames as actionNames,flatDecor,flatName,hasFront,libraryBody,libraryFigures,libraryScenery,ownFigures,readPart,spriteFigures} from './action/figures'
 import {deepen} from './action/index'
 import type {Figure} from './action/types'
 import {flatFigure,solidFigure} from './action/views'
@@ -27,7 +27,7 @@ export const hookLimits={lines:60,chars:2400}
 export function intake(o:Raw,extra:readonly string[]){
   const figures=ownFigures(o.figures)
   if(figures.some(item=>extra.includes(item.id)))throw Error('Name own figures with names that no other figure uses')
-  const known=[...figures.map(item=>item.id),...extra,...actionNames,...spriteFigures]
+  const known=[...figures.map(item=>item.id),...extra,...actionNames,...spriteFigures,...libraryFigures]
   const look=record(o.look,'the look')
   return {
     known,
@@ -81,6 +81,9 @@ export function cast(own:Figure[],catalogs:Figure[][],flat:boolean,solids:Solid=
   return {
     form(name:string){const at=used.indexOf(name);return at<0?used.push(name)-1:at},
     forms:()=>used.map(name=>{
+      const mine=own.some(item=>item.id===name),lib=flat||mine?0:libraryBody(name)
+      if(lib)return {k:name,lib,turn:false,rows:[],s:[]}
+      if(!mine&&!catalog.some(item=>item.id===name))name=flatName(name)
       const found=catalog.find(item=>item.id===name)
       if(!found)return {k:name,turn:false,rows:[],s:[]}
       const parts=found.parts.map(readPart),solid=flat||own.includes(found)?undefined:solids[name]
@@ -190,11 +193,13 @@ function stand(form,x,y,r,a,b,face,head,flash,room,lift){
   let h=lift||0;
   room=room||${room};
 ${plane==='floor'?`  cylinder(x,0.09,y,r*0.95,0.02,s.look.deep);
+  if(form.lib){model(form.k,x,h+r*1.25,y,r*2.5,a,form.lib===2?s.yaw+PI:-(head+PI/2),flash?'hit':'');return;}
   if(form.k){model(form.k,x,h+r*1.05,y,r*2.1,flash?'#ffffff':a,form.k==='car'||form.k==='ship'||form.k==='boat'?-(head+PI/2):s.yaw);return;}
   if(form.s.length){solid(form.s,x,h,y,r,-(head+PI/2),a,b,flash);return;}
   if(form.turn)figure(form.rows,x,y,r*1.15,a,b,face,head,1,flash,h+r*0.45,room);
   else upright(form.rows,x,h+r*1.1,y,r*1.1,a,b,face,s.yaw,flash,room);`:
-`  if(form.k){model(form.k,${at('x','y','0')},r*${2.1*zoom},flash?'#ffffff':a,face<0?0.5:-0.5);return;}
+`  if(form.lib){model(form.k,(x)*${zoom},r*${.15*zoom}-(y)*${zoom},0,r*${2.3*zoom},a,form.lib===2?PI:face<0?2.07:-2.07,flash?'hit':'');return;}
+  if(form.k){model(form.k,${at('x','y','0')},r*${2.1*zoom},flash?'#ffffff':a,face<0?0.5:-0.5);return;}
   upright(form.rows,${at('x','y','h')},r*${1.15*zoom},a,b,face,0,flash,room);`}
 }
 function disc(x,y,r,color){cylinder(${at('x','y',plane==='floor'?'0.12':'-0.3')},${size('r')},0.05,color${plane==='floor'?'':',0,PI/2,0'});}
@@ -330,4 +335,8 @@ export function dialsOf<T extends {tune:object}>(options:{
 export const tidy=(files:{id:string;source:string}[])=>files.map(({id,source})=>({id,source:source.replace(/[ \t]+$/gm,'').replace(/\n{2,}/g,'\n').trim()}))
 export const seeded=(text:string)=>{let seed=[...text].reduce((n,c)=>(n*31+c.codePointAt(0)!)%2147483647,7)||7;return ()=>(seed=seed*16807%2147483647)/2147483647}
 export const round=(value:number,places=2)=>Math.round(value*10**places)/10**places
-export {figureCatalog,spriteFigures}
+/** What may stand beside the way or in the background. */
+export const decorFigures=[...spriteFigures,...libraryScenery]
+export {figureCatalog,flatDecor,hasFront,spriteFigures}
+/** One decoration of a list as [kind, turn] for a flat game or a game in 3D. */
+export const decorAt=(kind:string,flat:boolean,turn:number):[string,number]=>[flat?flatDecor(kind):kind,hasFront(kind)?3.14:turn]

@@ -119,7 +119,7 @@ function ground(){
   }
 }
 function rear(){
-  for(let d of s.decor)if(abs(d[1]-s.cx)<17&&abs(d[2]-s.cy)<11)model(d[0],d[1],-d[2]+d[3]*0.62,-1.7,d[3]*1.3,d[4],d[3]);
+  for(let d of s.decor)if(abs(d[1]-s.cx)<17&&abs(d[2]-s.cy)<11)model(d[0],d[1],-d[2]+d[3]*0.62,-1.7,d[3]*1.3,d[4],d[5]);
 }${climb?`
 function flood(){${depth(spec,false).trim()}}`:''}`
 }

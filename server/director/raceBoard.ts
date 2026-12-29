@@ -1,16 +1,16 @@
 import {acts,cameras,cleanRace,cupKeys,edges,effects,flatCamera,floors,fuels,goals,lengths,moves,parts,readRace,rides,roads,ruleHint,shapes,styles,triggers,twistApi,vehicleNames,widths,wordKeys,
   type RaceSpec} from '../../src/bases/race'
-import {figureNames,sceneryFigures,spriteFigures} from '../../src/bases/action/figures'
+import {figureNames,libraryScenery,sceneryFigures,spriteFigures} from '../../src/bases/action/figures'
 import {balanceRace,flyRace} from '../../src/bases/race/pilot'
 import {array,boardPlayer,boardRequest,commonFields,copy,guideLines,headFields,hex,list,maybe,mendCommon,mendDecor,object,partFields,pick,plain,range,record,twistField,within,type Raw} from './boardKit'
 
 // The model describes a track, vehicles and powers, and adds one small
 // mechanic. The engine supplies driving, rivals, laps, traffic, powers,
 // balance, readouts and endings, as standard editable Creative files.
-const names=[...vehicleNames,...figureNames]
+const names=[...vehicleNames,...figureNames],decorNames=[...sceneryFigures,...libraryScenery]
 const schema=record({
   ...headFields,camera:pick(cameras),goal:pick(goals),laps:range(1,9),place:range(1,3),count:range(1,60),hearts:range(1,9),
-  track:record({shape:pick(shapes),length:pick(lengths),width:pick(widths),edge:pick(edges),floor:pick(floors),road:pick(roads),ground:hex,pattern:hex,path:hex,kerb:hex,decor:list(pick(sceneryFigures),3,3)}),
+  track:record({shape:pick(shapes),length:pick(lengths),width:pick(widths),edge:pick(edges),floor:pick(floors),road:pick(roads),ground:hex,pattern:hex,path:hex,kerb:hex,decor:list(pick(decorNames),3,3)}),
   ...commonFields,
   hero:record({...partFields,ride:pick(rides)}),
   rivals:list(record({...partFields,style:pick(styles)}),0,7),
@@ -19,7 +19,7 @@ const schema=record({
   prize:maybe(record(partFields)),
   pads:record({boost:range(0,3),slick:range(0,3),ramp:range(0,3)}),
   powers:list(record({act:pick(acts),name:copy(16)}),1,4),fuel:pick(fuels),
-  cup:maybe(record({races:range(2,4),firstTrack:copy(22),laterTracks:list(record({name:copy(22),shape:pick(shapes),floor:pick(floors),ground:hex,pattern:hex,path:hex,kerb:hex,decor:list(pick(sceneryFigures),3,3)}),1,3),
+  cup:maybe(record({races:range(2,4),firstTrack:copy(22),laterTracks:list(record({name:copy(22),shape:pick(shapes),floor:pick(floors),ground:hex,pattern:hex,path:hex,kerb:hex,decor:list(pick(decorNames),3,3)}),1,3),
     points:list(range(0,100),0,8),shop:list(record({name:copy(18),part:pick(parts),price:range(1,99),gain:range(2,40)}),0,3),levels:range(1,4),words:list(copy(44),0,cupKeys.length)})),
   twist:twistField(triggers,effects,{init:6,step:20,lap:8,prize:8,pass:6,hit:6,jump:6,draw:10}),
   words:list(copy(110),0,wordKeys.length),
@@ -55,7 +55,7 @@ function mendCup(value:unknown,title:string){
   const races=within(raw.races,2,4,Math.min(4,listed.length+1)),first=listed.length>=races?listed[0]:undefined,rounds=listed.slice(first?1:0,first?races:races-1)
   const points=array(raw.points).slice(0,8).map(n=>within(n,0,100,0)).sort((a,b)=>b-a),texts=array(raw.words)
   return {first,cup:{name:plain(first?.name??raw.firstTrack,22,title.slice(0,22)),levels:within(raw.levels,1,4,3),points:points[0]?points:[],
-    rounds:rounds.map((item,k)=>({...item,name:plain(item.name,22,'Track '+(k+2)),decor:mendDecor(item.decor,sceneryFigures,['tree','rock','flower'])})),
+    rounds:rounds.map((item,k)=>({...item,name:plain(item.name,22,'Track '+(k+2)),decor:mendDecor(item.decor,decorNames,['tree','rock','flower'])})),
     shop:array(raw.shop).slice(0,3).map(object).filter(item=>parts.some(name=>name===item.part)).map(item=>({part:item.part,name:plain(item.name,18,String(item.part)),price:within(item.price,1,99,5),gain:within(item.gain,2,40,8)})),
     words:texts.length===cupKeys.length?texts:[]}}
 }
@@ -78,7 +78,7 @@ export function mendRace(raw:Raw,title:string,view:'2d'|'3d'):RaceSpec{
     base:'race',goal,camera,rivals,traffic,prize,cup,
     blocks:goal==='survive'&&!rivals.length&&!traffic.length&&!blocks.length?[{name:'Barrel',figure:'barrel',color:'#c0392b',trim:'#ffffff'}]:blocks,
     laps:within(raw.laps,1,cup?Math.max(2,Math.floor(12/races)):9,cup?2:3),place:within(raw.place,1,Math.max(1,Math.min(3,rivals.length)),1),count:within(raw.count,1,60,10),hearts:within(raw.hearts,1,9,3),
-    hero:{ride:'grip',...named(raw.hero,'Racer','racer')},track:{...track,decor:mendDecor(track.decor,sceneryFigures,['tree','rock','flower'])},
+    hero:{ride:'grip',...named(raw.hero,'Racer','racer')},track:{...track,decor:mendDecor(track.decor,decorNames,['tree','rock','flower'])},
     powers:box?useful:[first],fuel:box?'box':raw.fuel==='prize'&&prize?'prize':'time'})
 }
 export const {compile:compileRace,response:raceResponse,play:playRace,rest:restRace}=boardPlayer({

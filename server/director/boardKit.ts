@@ -1,4 +1,5 @@
 import {drawings} from './figures'
+import {libraryAdvice,libraryFigures} from '../../src/bases/action/figures'
 import {finishes,hookLimits,levels,locales,moods,type Twist} from '../../src/bases/kit'
 import {backdropKinds,spriteKinds} from '../../src/creative/free/api'
 import type {CreativeProject} from '../../src/creative/types'
@@ -29,7 +30,7 @@ export const twistField=(triggers:readonly string[],effects:readonly string[],ho
 
 export const guideLines={
   facts:(words:readonly string[])=>'Return unsupported when an explicit rule, control, count or subject of the request cannot be expressed here. Never drop or replace an explicit fact. Use the creator language for every visible string with its proper diacritics. language names it when it is known, otherwise it is the language the prompt is written in. locale is that language when listed: en for English, ro for Romanian, and words is then []. Use custom only for a language that is not listed, and then give words in this order: '+words.join(', ')+'.',
-  figures:(names:readonly string[],sprites:readonly string[],turned:string)=>'figure is one of the built-in names or the id of one of your own figures. Built-in: '+names.join(', ')+'. Simple sprites: '+sprites.join(', ')+'. Draw your own figures for subjects that have no exact built-in match, above all the ones that make this world special. A figure is 4 to 8 bold parts painted back to front in a box from -1 to 1, up is negative y. Fill the whole box. Lines: "circle x y radius ink", "rect cx cy width height corner ink" with its middle at cx cy, "triangle x1 y1 x2 y2 x3 y3 ink", "line x1 y1 x2 y2 width ink". ink is body, trim, dark, light or #rrggbb. Append bob, flap, spin, pulse or step for motion. '+turned+' Things with different roles must differ in shape and colour at a glance.',
+  figures:(names:readonly string[],sprites:readonly string[],turned:string)=>'figure is one of the built-in names or the id of one of your own figures. Built-in: '+names.join(', ')+'. Simple sprites: '+sprites.join(', ')+'. Draw your own figures for subjects that have no exact built-in match, above all the ones that make this world special. A figure is 4 to 8 bold parts painted back to front in a box from -1 to 1, up is negative y. Fill the whole box. Lines: "circle x y radius ink", "rect cx cy width height corner ink" with its middle at cx cy, "triangle x1 y1 x2 y2 x3 y3 ink", "line x1 y1 x2 y2 width ink". ink is body, trim, dark, light or #rrggbb. Append bob, flap, spin, pulse or step for motion. '+turned+' Things with different roles must differ in shape and colour at a glance. '+libraryAdvice,
   twist:(moments:string)=>'twist is a small mechanic only this game has. rule is a cause and an effect that always works. Set code to null when the rule says everything. Otherwise code implements the full idea with plain JavaScript statements, one per line, for these moments: '+moments+'.',
   end:'Total code at most '+hookLimits.chars+' characters. hint tells the player in one short sentence how the mechanic works and must match what really happens. objective says how to win.',
 }
@@ -52,7 +53,7 @@ export const within=(value:unknown,min:number,max:number,spare:number)=>Math.max
 /** Small slips of the model are mended here for free. Only missing content costs another request. */
 export function mendCommon(raw:Raw,title:string,names:readonly string[],sprites:readonly string[],wordKeys:readonly string[],stands=false){
   const drawn=drawings(raw.figures,{names,stands})
-  const known=new Set([...drawn.map(item=>item.id),...names,...sprites]),twist=object(raw.twist)
+  const known=new Set([...drawn.map(item=>item.id),...names,...sprites,...libraryFigures]),twist=object(raw.twist)
   const worded=raw.locale!=='custom'||array(raw.words).length===wordKeys.length&&
     array(raw.words).filter((word,k)=>String(word).trim().toLowerCase()===wordKeys[k]).length<wordKeys.length/2
   return {

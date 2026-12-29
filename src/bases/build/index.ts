@@ -1,6 +1,6 @@
 import {backdropKinds,spriteKinds} from '../../creative/free/api'
 import type {CreativeProject} from '../../creative/types'
-import {figureCatalog,figureNames as actionNames,ownFigures,readPart,sceneryFigures,spriteFigures} from '../action/figures'
+import {figureCatalog,figureNames as actionNames,flatDecor,flatName,libraryBody,libraryFigures,libraryNature,ownFigures,readPart,sceneryFigures,spriteFigures} from '../action/figures'
 import {deepen} from '../action/index'
 import {blend,changeSpec,choice,codeLines,compact,composition,contrast,folded,hex,light,marker,quote,readSpec,record,rgb,rows,visible,whole,words} from '../common'
 import {fights,flowModule,foesModule,toolsModule,worksModule} from './engine'
@@ -25,12 +25,12 @@ export function cleanBuild(value:unknown):BuildSpec{
   if(o.base!=='build')throw Error('Use the building base')
   const figures=ownFigures(o.figures)
   if(figures.some(item=>buildingNames.includes(item.id)))throw Error('Name own figures with names that no other figure uses')
-  const known=[...figures.map(item=>item.id),...figureNames,...spriteFigures]
+  const known=[...figures.map(item=>item.id),...figureNames,...spriteFigures,...libraryFigures]
   const part=(raw:Record<string,unknown>,name:string)=>({name:words(raw.name,20,'the name of '+name),figure:choice(raw.figure,known,'a figure for '+name),
     color:hex(raw.color,name),trim:hex(raw.trim,'the trim of '+name)})
   const map=record(o.map,'the map'),look=record(o.look,'the look'),twist=record(o.twist,'the own mechanic'),rule=record(twist.rule,'the rule of the own mechanic'),tune=record(o.tune,'the balance')
   const goods=rows(o.goods,1,4,'goods').map((item,k)=>{const raw=record(item,'good '+(k+1));return {name:words(raw.name,14,'the name of good '+(k+1)),color:hex(raw.color,'good '+(k+1))}})
-  const list=rows(o.buildings,3,8,'buildings'),decor=rows(map.decor,2,2,'decorations').map(kind=>choice(kind,spriteFigures,'a decoration')) as [string,string]
+  const list=rows(o.buildings,3,8,'buildings'),decor=rows(map.decor,2,2,'decorations').map(kind=>choice(kind,[...spriteFigures,...libraryNature],'a decoration')) as [string,string]
   const buildings=list.map((item,k):Building=>{
     const raw=record(item,'building '+(k+1)),name='building '+(k+1)
     return {...part(raw,name),role:choice(raw.role,roles,'a role for '+name),price:whole(raw.price,1,3,'The price of '+name),
@@ -119,8 +119,11 @@ function initFile(spec:BuildSpec){
   const boss=spec.boss&&{name:spec.boss.name,kind:'boss',hp:430+spec.waves*34,speed:.5,size:.58,bite:8,pay:60,many:1,form:form(spec.boss.figure),a:visible(spec.boss.color,path,1.6),b:spec.boss.trim}
   const home={form:form(spec.core.figure),a:visible(spec.core.color,map.ground,1.5),b:spec.core.trim}
   const catalog=[...spec.figures,...buildingCatalog,...figureCatalog]
-  const forms=used.map(name=>{
+  const forms=used.map(id=>{
+    const mine=spec.figures.some(item=>item.id===id),lib=flat||mine?0:libraryBody(id),name=mine||catalog.some(item=>item.id===id)?id:flatName(id)
     const own=catalog.find(item=>item.id===name)
+    // The list below the map shows a detailed model as a drawing.
+    if(lib)return {k:id,lib,turn:false,rows:own?.parts.map(readPart)??[]}
     if(!own)return {k:name,turn:false,rows:[]}
     const parts=own.parts.map(readPart)
     return {k:'',turn:own.turn,rows:flat?parts:deepen(parts,own.turn)}
@@ -140,7 +143,7 @@ function initFile(spec:BuildSpec){
   if(!flat)for(const road of roads)for(const at of [0,1])road[at]=Math.max(.5,Math.min(at?8.5:14.5,road[at]))
   const at=(k:number)=>[k%cols+.5,Math.floor(k/cols)+.5]
   const lodes=plan.cells.flatMap((cell,k)=>cell===3?[at(k)]:[])
-  const decor=plan.cells.flatMap((cell,k)=>cell===2?[k]:[]).map((k,n)=>({k:map.decor[n%2],x:at(k)[0],y:at(k)[1],z:40+n*7%14,c:blend(map.pattern,n%3?look.good:look.accent,.25+n%4*.1)}))
+  const decor=plan.cells.flatMap((cell,k)=>cell===2?[k]:[]).map((k,n)=>({k:flat?flatDecor(map.decor[n%2]):map.decor[n%2],x:at(k)[0],y:at(k)[1],z:40+n*7%14,c:blend(map.pattern,n%3?look.good:look.accent,.25+n%4*.1)}))
   const ease={easy:.78,normal:1,hard:1.2}[level],purse={easy:190,normal:160,hard:140}[level]+(fight?0:60)
   const life=Math.max(1,Math.round({easy:25,normal:20,hard:15}[level]*spec.tune.core/100))
   const target=Math.max(3,Math.round(spec.minutes*(goal==='people'?fight?8:16:fight?10:28)*{easy:.75,normal:1,hard:1.2}[level]*spec.tune.target/100))
@@ -157,7 +160,7 @@ s.w=${compact(w)};
 s.look=${compact(colors)};
 // Goods, buildings and enemies.
 s.goods=${compact(goods)};s.have=${compact(goods.map((_,k)=>k?4:purse))};
-s.forms=${compact(forms)};${flat?'':`s.flat=${compact(forms.map(item=>item.k&&spriteKinds.includes(item.k)?1:0))};`}
+s.forms=${compact(forms)};${flat?'':`s.flat=${compact(forms.map((item,k)=>item.k&&spriteKinds.includes(item.k)?item.k:item.lib&&spriteKinds.includes(flatName(used[k]))?flatName(used[k]):''))};`}
 s.kinds=${compact(kinds)};
 s.sizes=${compact(nameSizes(spec))};s.step=${cardStep(spec)};s.riseSize=${Math.min(15,Math.floor(150/(w.upgrade.length+5)/.56))};
 s.breeds=${compact(foes)};

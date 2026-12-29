@@ -1,15 +1,15 @@
 import {acts,aimNames,cleanAim,effects,fitting,floors,goals,hazards,mostCount,readAim,ruleHint,triggers,twistApi,useful,views,wordKeys,type AimSpec} from '../../src/bases/aim'
-import {figureNames,spriteFigures} from '../../src/bases/action/figures'
+import {figureNames,libraryScenery,spriteFigures} from '../../src/bases/action/figures'
 import {balanceAim,flyAim} from '../../src/bases/aim/pilot'
 import {array,boardPlayer,boardRequest,commonFields,guideLines,headFields,hex,list,maybe,mendCommon,mendDecor,object,partFields,pick,range,record,twistField,within,copy,type Raw} from './boardKit'
 
 // The model describes what is thrown, what has to be hit and the place, and
 // adds one small mechanic. The engine supplies aiming, physics, stages,
 // balance, readouts and endings, as standard editable Creative files.
-const names=[...aimNames,...figureNames]
+const names=[...aimNames,...figureNames],decorNames=[...spriteFigures,...libraryScenery]
 const schema=record({
   ...headFields,view:pick(views),goal:pick(goals),levels:range(1,5),shots:range(1,20),count:range(1,20),hearts:range(1,9),
-  world:record({floor:pick(floors),ground:hex,top:hex,pattern:hex,wall:hex,decor:list(pick(spriteFigures),3,3)}),
+  world:record({floor:pick(floors),ground:hex,top:hex,pattern:hex,wall:hex,decor:list(pick(decorNames),3,3)}),
   ...commonFields,
   hero:record(partFields),balls:list(record({...partFields,act:pick(acts)}),1,4),marks:list(record(partFields),1,4),rival:maybe(record(partFields)),
   hazards:list(pick(hazards),0,6),
@@ -51,7 +51,7 @@ export function mendAim(raw:Raw,title:string,view:'2d'|'3d'):AimSpec{
     balls:(balls.length?balls:[{color:'#ffffff',trim:'#ffb52e'}]).map(item=>{const one=named(item,'Ball',ball);return {...one,act:useful[goal].find(name=>name===one.act)??'none'}}),
     marks:(marks.length?marks:[{color:'#ff5a4f',trim:'#ffffff'}]).map(item=>named(item,'Target',mark)),
     hazards:[...new Set(array(raw.hazards))].filter(name=>fitting[goal].includes(name as typeof hazards[number])),
-    world:{...world,decor:mendDecor(world.decor,spriteFigures,['tree','rock','flower'])}})
+    world:{...world,decor:mendDecor(world.decor,decorNames,['tree','rock','flower'])}})
 }
 export const {compile:compileAim,response:aimResponse,play:playAim,rest:restAim}=boardPlayer({
   mend:mendAim,read:readAim,hint:ruleHint,balance:balanceAim,fly:flyAim,stages:run=>run.level+1,idle:16_000,

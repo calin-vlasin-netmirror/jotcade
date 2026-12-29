@@ -1,5 +1,5 @@
 import {blend} from '../common'
-import {round,seeded} from '../kit'
+import {decorAt,round,seeded} from '../kit'
 import {motion,type PlatformSpec} from './types'
 
 // Levels from tested pieces. x goes right and y goes down, in units; a body
@@ -31,7 +31,10 @@ export function levelOf(spec:PlatformSpec,n:number):Level{
   const tints=[spec.look.good,spec.look.accent,world.top]
   const block=(w:number)=>{
     solid(0,x,y,w,deep)
-    for(let at=x+1.2;at<x+w-1;at+=3.6)if(random()<.6)level.decor.push([world.decor[Math.floor(random()*3)],round(at+random()),round(y),round(1.5+random()*1.5,1),blend(world.pattern,tints[level.decor.length%3],.3+random()*.45)])
+    for(let at=x+1.2;at<x+w-1;at+=3.6)if(random()<.6){
+      const chosen=world.decor[Math.floor(random()*3)],place=round(at+random()),scale=round(1.5+random()*1.5,1),[kind,turn]=decorAt(chosen,spec.view==='2d',scale)
+      level.decor.push([kind,place,round(y),scale,blend(world.pattern,tints[level.decor.length%3],.3+random()*.45),turn])
+    }
     const from=x
     x+=w
     return from

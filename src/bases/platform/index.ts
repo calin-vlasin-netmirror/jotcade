@@ -1,6 +1,6 @@
 import type {CreativeProject} from '../../creative/types'
 import {blend,changeSpec,choice,compact,composition,folded,hex,marker,quote,readSpec,record,rows,visible,whole,words} from '../common'
-import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,round,runState,spriteFigures,tidy} from '../kit'
+import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,round,runState,decorFigures,tidy} from '../kit'
 import {flowModule,foesModule,heroModule,worldModule} from './engine'
 import {levelOf} from './levels'
 import {platformCatalog,platformNames} from './shapes'
@@ -22,7 +22,7 @@ export function cleanPlatform(value:unknown):PlatformSpec{
     base:'platform',...common,view:choice(o.view,views,'a view'),goal:choice(o.goal,goals,'a goal'),
     levels:whole(o.levels,1,5,'Levels'),count:whole(o.count,1,30,'The number to collect'),hearts:whole(o.hearts,1,9,'Hearts'),
     world:{floor:choice(world.floor,floors,'a ground'),pit:choice(world.pit,pits,'a depth'),ground:hex(world.ground,'the ground'),top:hex(world.top,'the upper edge'),
-      pattern:hex(world.pattern,'the pattern'),pitColor:hex(world.pitColor,'the depth'),decor:rows(world.decor,3,3,'decorations').map(kind=>choice(kind,spriteFigures,'a decoration')) as [string,string,string]},
+      pattern:hex(world.pattern,'the pattern'),pitColor:hex(world.pitColor,'the depth'),decor:rows(world.decor,3,3,'decorations').map(kind=>choice(kind,decorFigures,'a decoration')) as [string,string,string]},
     hero:{...part(o.hero,'the hero'),ride:choice(record(o.hero,'the hero').ride,rides,'how the hero moves')},
     leap:choice(o.leap,leaps,'a jump'),act:{act:choice(act.act,acts,'an action'),name:words(act.name,16,'the name of the action')},
     foes:rows(o.foes,0,4,'enemies').map((item,k)=>({...part(item,'enemy '+(k+1)),kind:choice(record(item,'an enemy').kind,foeKinds,'how enemy '+(k+1)+' behaves')})),

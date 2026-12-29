@@ -1,6 +1,6 @@
 import type {CreativeProject} from '../../creative/types'
 import {blend,changeSpec,choice,compact,composition,contrast,folded,hex,light,marker,quote,readSpec,record,rows,visible,whole,words} from '../common'
-import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,round,runState,seeded,spriteFigures,tidy} from '../kit'
+import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,round,runState,seeded,decorFigures,flatDecor,hasFront,tidy} from '../kit'
 import {cupModule,cupState,floorsOf,intakeCup,onRound,pointsOf,roundFile} from './cup'
 import {driveModule,flowModule,has,othersModule,powerModule,trackModule} from './engine'
 import {vehicleCatalog,vehicleNames,vehicleSolids} from './shapes'
@@ -25,7 +25,7 @@ export function cleanRace(value:unknown):RaceSpec{
     laps:whole(o.laps,1,9,'Laps'),place:whole(o.place,1,3,'The place that wins'),count:whole(o.count,1,60,'The number to collect'),hearts:whole(o.hearts,1,9,'Hearts'),
     track:{shape:choice(track.shape,shapes,'a track'),length:choice(track.length,lengths,'a length'),width:choice(track.width,widths,'a width'),edge:choice(track.edge,edges,'an edge'),
       floor:choice(track.floor,floors,'a ground'),road:choice(track.road,roads,'a road'),ground:hex(track.ground,'the ground'),pattern:hex(track.pattern,'the pattern'),
-      path:hex(track.path,'the road'),kerb:hex(track.kerb,'the kerb'),decor:rows(track.decor,3,3,'decorations').map(kind=>choice(kind,spriteFigures,'a decoration')) as [string,string,string]},
+      path:hex(track.path,'the road'),kerb:hex(track.kerb,'the kerb'),decor:rows(track.decor,3,3,'decorations').map(kind=>choice(kind,decorFigures,'a decoration')) as [string,string,string]},
     hero:{...part(o.hero,'the vehicle'),ride:choice(record(o.hero,'the vehicle').ride,rides,'how it drives')},
     rivals:rows(o.rivals,0,7,'rivals').map((item,k)=>({...part(item,'rival '+(k+1)),style:choice(record(item,'a rival').style,styles,'how rival '+(k+1)+' drives')})),
     traffic:rows(o.traffic,0,3,'kinds of traffic').map((item,k)=>({...part(item,'traffic '+(k+1)),move:choice(record(item,'traffic').move,moves,'how traffic '+(k+1)+' moves')})),
@@ -85,8 +85,8 @@ export function layout(spec:RaceSpec,track:Track){
   const tints=[spec.look.good,spec.look.accent,spec.track.kerb]
   for(let d=0,n=0;d<length&&decor.length<64;d+=8.5)for(const side of [-1,1]){
     n++
-    const at=spot(track,d+random()*7,side*(width/2+4+random()**2*24)),big=random()
-    if(clear(at.x,at.y,3.4))decor.push({k:spec.track.decor[n*7%3],x:round(at.x,1),y:round(at.y,1),z:flat?Math.round(44+big*34):round(3+big*4.2,1),c:blend(spec.track.pattern,tints[n%3],.35+big*.4),r:round(random()*6.28,1)})
+    const along=d+random()*7,at=spot(track,along,side*(width/2+4+random()**2*24)),big=random(),turn=random()*6.28,middle=spot(track,along,0),kind=spec.track.decor[n*7%3]
+    if(clear(at.x,at.y,3.4))decor.push({k:flat?flatDecor(kind):kind,x:round(at.x,1),y:round(at.y,1),z:flat?Math.round(44+big*34):round(3+big*4.2,1),c:blend(spec.track.pattern,tints[n%3],.35+big*.4),r:round(hasFront(kind)?Math.atan2(at.x-middle.x,at.y-middle.y):turn,1)})
   }
   let last=-99
   if(!flat)for(let k=0;k<rows.length&&signs.length<9;k++){

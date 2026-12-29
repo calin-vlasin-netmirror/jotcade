@@ -47,6 +47,7 @@ function mark(c,color){let x=${plane.x}+c%${cols}*${plane.size},y=${plane.y}+flo
 function stand(form,x,y,r,a,b,face,head,flash,room,lift){
   let u=x-7.5,v=y-4.5,h=lift||0;
   cylinder(u,0.03,v,r*0.9,0.02,s.look.deep);
+  if(form.lib){model(form.k,u,h+r*1.3,v,r*2.6,a,form.lib===2?PI:-(head+PI/2),flash?'hit':'');return;}
   if(form.k){model(form.k,u,h+r,v,r*2.1,flash?'#ffffff':a,-(head+PI/2));return;}
   figure(form.rows,u,v,r*1.1,a,b,face,head,form.turn,flash,form.turn?h+r*0.7:h+0.04,room);
 }
@@ -92,7 +93,7 @@ function ground(){
     box(u,0.01,v,a+0.94,0.06,b+0.94,l.edge);box(u,0.025,v,a+0.78,0.06,b+0.78,l.path);
   }
   ${when(rich,`for(let q of s.lodes){let u=q[0]-7.5,v=q[1]-4.5;box(u,0.02,v,0.9,0.05,0.9,l.richDark);sphere(u-0.22,0.1,v+0.12,0.15,l.rich);sphere(u+0.2,0.08,v+0.06,0.12,l.rich);sphere(u,0.09,v-0.22,0.13,l.rich);}`)}
-  for(let q of s.decor)model(q.k,q.x-7.5,q.z*0.011,q.y-4.5,q.z*0.022,q.c);
+  for(let q of s.decor)model(q.k,q.x-7.5,q.z*0.011,q.y-4.5,q.z*0.022,q.c,PI);
 }`
 }
 
@@ -189,7 +190,7 @@ function panel(){
 function icon(q,x,y,r,room){
   let form=s.forms[q.form];
   ${spec.view==='2d'?"if(form.k)sprite(form.k,x,y,r*2.4,q.a);else figure(form.rows,x,y,r,q.a,q.b,1,-1.571,form.turn,0,0,room);":
-    "if(form.k&&s.flat[q.form])sprite(form.k,x,y,r*2.4,q.a);else if(form.k)circle(x,y,r,q.a);else picture(form.rows,x,y,r,q.a,q.b,1,-1.571,form.turn,0,0,room);"}
+    "if(s.flat[q.form])sprite(s.flat[q.form],x,y,r*2.4,q.a);else if(!form.rows.length)circle(x,y,r,q.a);else picture(form.rows,x,y,r,q.a,q.b,1,-1.571,form.turn,0,0,room);"}
 }
 // The line at the bottom: what is chosen, what it does and what it can become.
 function about(){

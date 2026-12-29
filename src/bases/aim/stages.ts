@@ -1,5 +1,5 @@
 import {blend} from '../common'
-import {round,seeded} from '../kit'
+import {decorAt,round,seeded} from '../kit'
 import {forces,mostCount,needOf,type AimSpec} from './types'
 
 // Lays out one stage. Everything is numbers, so a person can edit a stage and
@@ -29,7 +29,10 @@ export function stageOf(spec:AimSpec,n:number):Stage{
   const wall=(kind:number,x:number,y:number,w:number,h:number,ax=0,ay=0,f=0,q=0)=>walls.push([kind,x,y,w,h,ax,ay,f*pace,q].map(v=>round(v,3)))
   const zone=(kind:number,x:number,y:number,w:number,h:number,ax=0,ay=0)=>zones.push([kind,x,y,w,h,ax,ay].map(v=>round(v,4)))
   const mark=(x:number,y:number,radius:number,ax=0,ay=0,f=0,q=0)=>marks.push([marks.length%kinds.length,x,y,radius,ax,ay,f*pace,q].map(v=>round(v,3)))
-  const dress=(x:number,y:number,scale:number)=>decor.push([world.decor[Math.floor(random()*3)],round(x),round(y),round(scale,1),blend(world.pattern,[world.top,spec.look.good,spec.look.accent][decor.length%3],.3+random()*.4)])
+  const dress=(x:number,y:number,scale:number)=>{
+    const [kind,turn]=decorAt(world.decor[Math.floor(random()*3)],spec.view==='2d',round(scale,1))
+    decor.push([kind,round(x),round(y),round(scale,1),blend(world.pattern,[world.top,spec.look.good,spec.look.accent][decor.length%3],.3+random()*.4),turn])
+  }
   const windy=()=>{if(has('wind'))stage.wind=round(flip*(.35+hard*.65)*between(.5,1),3)}
 
   if(goal==='topple'){
