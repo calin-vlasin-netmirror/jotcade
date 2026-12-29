@@ -2,11 +2,14 @@
 // Swaps models of a 3D game in Studio. Only the loopback server and an
 // in-memory draft receive requests.
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {mkdir} from 'node:fs/promises'
 import react from '@vitejs/plugin-react'
 import {chromium} from 'playwright'
 import {createServer} from 'vite'
+
+const people=Object.values(JSON.parse(readFileSync('src/models3d/list.json','utf8'))).filter(model=>model.group==='people').length
 
 const server=await createServer({
   configFile:false,envDir:false,plugins:[react({jsxImportSource:'/src/i18n'})],cacheDir:'.tmp/model-picker-vite',
@@ -73,7 +76,7 @@ try{
     }
     await go(cast.filter({hasText:chosen}).first())
     const grid=dialog.locator('.model-grid button')
-    assert.equal(await grid.count(),5)
+    assert.equal(await grid.count(),people)
     await dialog.locator('.model-shelf').scrollIntoViewIfNeeded()
     await picture('people')
     await dialog.locator('input[type=search]').fill(phone?'tragator':search)

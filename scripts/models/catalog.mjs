@@ -7,7 +7,8 @@ const D='kaykit/KayKit-Dungeon-Remastered-1.0/addons/kaykit_dungeon_remastered/A
 const M='kaykit/KayKit-Medieval-Hexagon-Pack-1.0/addons/kaykit_medieval_hexagon_pack/Assets/gltf/'
 const O='kaykit/KayKit-Space-Base-Bits-1.0/addons/kaykit_space_base_bits/Assets/gltf/'
 const kay='KayKit',kenney='Kenney'
-const K='packs/k-castle/Models/GLB format/'
+const kit=(name,format='GLB')=>'packs/k-'+name+'/Models/'+format+' format/'
+const K=kit('castle'),G=kit('grave'),L=kit('survival'),F=kit('town'),T=kit('defense'),N=kit('nature','GLTF')
 const moves={idle:'Idle',walk:'Walking_A',run:'Running_A',jump:'Jump_Idle',hit:'Hit_A',die:'Death_A',cheer:'Cheer',block:'Blocking'}
 const sword={...moves,attack:'1H_Melee_Attack_Slice_Diagonal',cast:'2H_Melee_Attack_Spin'}
 const heavy={...moves,idle:'2H_Melee_Idle',attack:'2H_Melee_Attack_Chop',cast:'2H_Melee_Attack_Spin'}
@@ -33,7 +34,21 @@ const space=(id,name,more={})=>({id,group:'space',by:kay,file:O+name+'.gltf',...
 // Kenney builds along the X axis and in one blue that a game can dye.
 const siege=(id,name,moving=[],more={})=>({id,group:'vehicles',by:kenney,file:K+'siege-'+name+'.glb',turn:-90,...cloth([210,250,.35]),
   moving:[{part:/wheel/,round:true,axis:'z',poses:{run:{turn:-360,seconds:1.2}}},...moving],...more})
-const keep=(id,first,...stack)=>({id,group:'buildings',by:kenney,file:K+first+'.glb',stack:stack.map(name=>K+name+'.glb'),...cloth([210,250,.35])})
+const keep=(id,first,...stack)=>({turn:/^(wall|metal)/.test(first)?-90:/^bridge/.test(first)?90:0,id,group:'buildings',by:kenney,file:K+first+'.glb',stack:stack.map(name=>K+name+'.glb'),...cloth([210,250,.35])})
+const limbs={idle:'idle',walk:'walk',run:'sprint',jump:'fall',attack:'attack-melee-right',cast:'interact-right',block:'holding-both',hit:['emote-no',{to:.34}],die:'die',cheer:'emote-yes'}
+const grave=(id,group,name,more={})=>({id,group,by:kenney,file:G+name+'.glb',...more})
+const camp=(id,name,more={})=>({id,group:'things',by:kenney,file:L+name+'.glb',...more})
+const plaza=(id,group,name,more={})=>({id,group,by:kenney,file:F+name+'.glb',...more})
+const post=(id,group,first,stack=[],more={})=>({id,group,by:kenney,file:T+first+'.glb',stack:stack.map(name=>T+name+'.glb'),...more})
+const land=(id,name)=>({id,group:'terrain',by:kenney,file:T+name+'.glb'})
+const aim=(part,turn)=>({moving:[{part,axis:'x',poses:{attack:{turn,seconds:.6,once:true}}}]})
+const hover=dye=>({moving:[{part:/^enemy-ufo/,axis:'y',poses:{idle:{turn:360,seconds:8}}}],...cloth(dye)})
+const rolling={turn:180,moving:[{part:/^Group/,round:true,axis:'x',poses:{run:{turn:360,seconds:1.2}}}]}
+// The Nature Kit is teal and orange. These colors fit the greens and browns of the other packs.
+const colors={leafsGreen:'#6aa84f',leafsDark:'#417d4c',leafsFall:'#e08a3c',grass:'#73b257',wood:'#c08a5a',woodDark:'#946244',woodBark:'#94613f',woodBarkDark:'#7c4f38',woodInner:'#e3c79a',woodBirch:'#ece3d3',
+  stone:'#aeb7bd',stoneDark:'#87919a',dirt:'#b07f55',dirtDark:'#8f6343',corn:'#f0bf4c',water:'#8bd3ea',colorRed:'#d8434a',colorRedDark:'#b5343f',colorPurple:'#8f74e0',colorYellow:'#f2b63c',colorTan:'#e0b184'}
+const leaves=[70,165,.25],garden=(id,name,dye=[leaves],more={})=>({id,group:'nature',by:kenney,file:N+name+'.glb',colors,...(dye.length?cloth(...dye):{}),...more})
+const found=(id,name,dye=[],more={})=>garden(id,name,dye,{group:'things',...more}),ground=(id,name,turn=0)=>garden(id,name,[],{group:'terrain',turn})
 
 export const catalog=[
   person('knight','Knight','1H_Sword$|Rectangle_Shield|Helmet|Cape',sword,{paintNodes:/Cape|Shield/}),
@@ -50,7 +65,7 @@ export const catalog=[
   village('windmill','windmill',{moving:sails(/fan/)}),village('watermill','watermill',{moving:[{part:/wheel/,axis:'x',poses:{idle:{turn:360,seconds:6}}}]}),
   village('lumbermill','lumbermill',{moving:[{part:/saw/,axis:'x',poses:{idle:{turn:360,seconds:1}}}]}),village('mine','mine'),
   village('well','well'),village('archery','archeryrange'),village('watchtower','tower_A'),village('fort','tower_B'),village('catapult','tower_catapult',{moving:[{part:/arm/,axis:'x',poses:{attack:{turn:[0,-80,-20,0],seconds:.9,once:true}}}]}),
-  plain('ruin','building_destroyed'),plain('bridge','building_bridge_B'),plain('scaffold','building_stage_C'),plain('rampart','wall_straight'),plain('gatehouse','wall_straight_gate'),
+  plain('ruin','building_destroyed'),plain('bridge','building_bridge_B',{turn:30}),plain('scaffold','building_stage_C'),plain('rampart','wall_straight'),plain('gatehouse','wall_straight_gate'),
   plain('stonefence','fence_stone_straight'),plain('woodfence','fence_wood_straight'),plain('crops','building_grain'),wood('pavilion','tent',{group:'buildings',paint:[[25,50,.2,.6]]}),
   town('shop','building_A'),town('flats','building_B'),town('townhouse','building_C'),town('residence','building_D'),town('bakery','building_E'),
   town('apartments','building_F'),town('corner','building_G'),town('highrise','building_H'),town('watertower','watertower'),
@@ -75,5 +90,30 @@ export const catalog=[
   keep('keep','tower-square-base','tower-square-mid-windows','tower-square-top-roof-high-windows'),keep('spire','tower-hexagon-base','tower-hexagon-mid','tower-hexagon-roof'),
   keep('bastion','tower-base','tower-top'),keep('outpost','tower-square-base','tower-square-mid-open','tower-square-top-roof'),keep('guardhouse','tower-slant-roof'),
   keep('drawbridge','bridge-draw'),keep('portcullis','metal-gate'),keep('parapet','wall'),keep('archway','wall-narrow-gate'),
+  grave('ghost','monsters','character-ghost',{clips:limbs}),grave('zombie','monsters','character-zombie',{clips:limbs}),grave('vampire','monsters','character-vampire',{clips:limbs}),grave('gravekeeper','people','character-keeper',{clips:limbs}),
+  grave('crypt','buildings','crypt-large',{stack:[G+'crypt-large-roof.glb']}),grave('mausoleum','buildings','crypt'),grave('coffin','things','coffin',{moving:[{part:/lid/,axis:'z',at:[-.28,0,0],poses:{open:{turn:[0,105],seconds:.5,once:true}}}]}),
+  grave('tombstone','things','gravestone-round'),grave('gravecross','things','gravestone-cross-large'),grave('altar','things','altar-stone'),grave('pumpkin','nature','pumpkin'),grave('jackolantern','things','pumpkin-carved'),
+  grave('haybale','things','hay-bale-bundled'),grave('ironfence','buildings','iron-fence-border'),grave('irongate','buildings','iron-fence-border-gate'),grave('brickwall','buildings','brick-wall'),grave('lamppost','things','lightpost-double'),
+  grave('obelisk','things','pillar-obelisk'),grave('urn','things','urn-round'),grave('shovel','things','shovel'),grave('chalice','things','detail-chalice'),grave('deadtree','nature','trunk-long'),
+  camp('campfire','campfire-pit'),camp('bedroll','bedroll'),camp('carton','box'),camp('bucket','bucket'),camp('signpost','signpost'),camp('camptent','tent-canvas',cloth([30,55,.5])),camp('shelter','structure-canvas',{group:'buildings',...cloth([30,55,.5])}),
+  camp('axe','tool-axe'),camp('hammer','tool-hammer'),camp('pickaxe','tool-pickaxe'),camp('hoe','tool-hoe'),camp('anvil','workbench-anvil'),camp('grindstone','workbench-grind'),camp('workbench','workbench'),camp('oildrum','barrel',cloth([0,25,.55])),
+  camp('palisade','fence-fortified',{group:'buildings'}),camp('salmon','fish-large',{turn:90}),camp('goldfish','fish',{turn:90}),camp('log','tree-log',{group:'nature'}),camp('autumnspruce','tree-autumn',{group:'nature'}),camp('sandrock','rock-sand-a',{group:'nature'}),
+  plaza('cart','vehicles','cart',rolling),plaza('haycart','vehicles','cart-high',rolling),plaza('stall','buildings','stall-red',cloth([340,8,.5])),plaza('fountain','buildings','fountain-round-detail'),plaza('hedge','nature','hedge-large',cloth([120,175,.3])),
+  plaza('spiralstairs','buildings','stairs-stone-round'),
+  post('roundtower','buildings','tower-round-bottom-a',['tower-round-middle-a','tower-round-roof-a'],cloth([0,25,.55])),post('squaretower','buildings','tower-square-bottom-b',['tower-square-middle-a','tower-square-roof-a'],cloth([250,290,.35])),
+  post('crystaltower','buildings','tower-round-bottom-c',['tower-round-crystals'],cloth([0,25,.55])),post('guntower','buildings','tower-round-bottom-b',['tower-round-middle-c','weapon-turret'],cloth([0,25,.55])),
+  post('cannontower','buildings','tower-square-bottom-c',['tower-square-middle-a','weapon-cannon'],cloth([250,290,.35])),
+  post('cannon','things','weapon-cannon',[],aim(/barrel/,[0,-16,0])),post('turret','things','weapon-turret',[],{...aim(/barrel/,[0,-10,0]),...cloth([0,25,.55])}),post('launcher','things','weapon-catapult',[],aim(/^catapult/,[0,85,20,0])),post('bolter','things','weapon-ballista'),
+  post('gunsaucer','vehicles','enemy-ufo-a-weapon',[],hover([0,25,.55])),post('scoutsaucer','vehicles','enemy-ufo-b',[],hover([120,175,.3])),post('raidsaucer','vehicles','enemy-ufo-c-weapon',[],hover([250,290,.35])),
+  post('crystals','things','detail-crystal-large',[],cloth([280,320,.3])),post('spawnpad','things','spawn-round'),post('snowpine','nature','snow-detail-tree-large'),post('snowrock','nature','snow-detail-rocks-large'),
+  land('grasstile','tile'),land('grassramp','tile-slope'),land('pathtile','tile-straight'),land('pathbend','tile-corner-round'),land('pathcross','tile-crossing'),land('pathfork','tile-split'),land('pathend','tile-end-round'),
+  land('rivertile','tile-river-straight'),land('riverbend','tile-river-corner'),land('riverbridge','tile-river-bridge'),land('waterfall','tile-river-waterfall'),
+  land('snowtile','snow-tile'),land('snowramp','snow-tile-slope'),land('snowpath','snow-tile-straight'),land('snowbend','snow-tile-corner-round'),land('snowcross','snow-tile-crossing'),
+  ground('grassblock','cliff_block_rock'),ground('stoneblock','cliff_block_stone'),ground('cave','cliff_cave_rock'),ground('stonebridge','bridge_stoneRound',90),ground('footbridge','bridge_woodRound',90),ground('islet','platform_grass'),ground('sandbar','platform_beach'),
+  garden('oak','tree_oak'),garden('autumnoak','tree_oak_fall',[[15,45,.4]]),garden('poplar','tree_tall'),garden('palmtree','tree_palmDetailedTall'),garden('bentpalm','tree_palmBend'),garden('acacia','tree_plateau'),garden('tallpine','tree_pineTallA_detailed'),
+  garden('shrub','plant_bushLarge'),garden('fern','plant_bushDetailed'),garden('cactus','cactus_tall'),garden('bamboo','crops_bambooStageA'),garden('corn','crops_cornStageD',[]),garden('wheat','crops_wheatStageB',[]),garden('carrot','crop_carrot',[]),
+  garden('turnip','crop_turnip',[]),garden('melon','crop_melon',[]),garden('tulip','flower_redA',[[330,15,.4]]),garden('poppy','flower_redC',[[330,15,.4]]),garden('violet','flower_purpleC',[[230,290,.3]]),garden('daffodil','flower_yellowC',[[30,50,.5]]),
+  garden('toadstools','mushroom_redGroup',[[330,15,.4]]),garden('stump','stump_roundDetailed',[]),garden('tallgrass','grass_leafsLarge'),garden('crag','rock_tallB',[]),garden('monolith','stone_tallF',[]),garden('slab','stone_largeD',[]),
+  found('canoe','canoe'),found('paddle','canoe_paddle'),found('moai','statue_head',[],{turn:180}),found('stonering','statue_ring'),found('redtent','tent_detailedOpen',[[330,15,.4]]),
 ]
 export {A,S,C,D,M,O}

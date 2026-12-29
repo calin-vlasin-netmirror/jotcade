@@ -15,6 +15,7 @@ const hsv=([r,g,b])=>{
   return {h:h*60,s:max?d/max:0,v:max}
 }
 function shade(material,uv,color,size,i){
+  if(material.own)return material.own
   const c=[material.factor[0],material.factor[1],material.factor[2]].map(encoded)
   if(material.image&&uv){
     const {pixels,width,height}=material.image
@@ -33,7 +34,7 @@ function hub(mesh,frame){
   return frame.clone().setPosition(low.add(high).multiplyScalar(.5).applyMatrix4(frame))
 }
 /** Every visible part of a file as loose corners in the space of its bones. */
-function collect(model,{keep,drop,attach=[],moving=[]},turning=[],parts=[]){
+function collect(model,{keep,drop,attach=[],moving=[],clips},turning=[],parts=[]){
   const world=pose(model),skin=model.skins[0]
   const jointOf=new Map(skin?.joints.map((n,i)=>[n,i]))
   model.nodes.forEach((node,index)=>{
@@ -47,10 +48,11 @@ function collect(model,{keep,drop,attach=[],moving=[]},turning=[],parts=[]){
       joint=jointOf.get(up)
       frame=new Matrix4().copy(skin.inverse[joint]).invert().multiply(new Matrix4().copy(world[up]).invert()).multiply(world[index])
     }else if(skin)frame=new Matrix4()
+    else if(clips)joint=turning.push({node:index,rest:world[index]})-1 // Loose limbs without a skin.
     else if(moving.length){
       // Wheels, sails and lids turn on their own node, each around its own axle. Bone 0 stands still.
       const rule=moving.find(m=>m.part.test(node.name))
-      joint=rule?turning.push({...rule,pivot:rule.round?hub(model.meshes[node.mesh],world[index]):world[index]}):0
+      joint=rule?turning.push({...rule,pivot:rule.round?hub(model.meshes[node.mesh],world[index]):world[index].clone().multiply(new Matrix4().makeTranslation(...rule.at??[0,0,0]))}):0
     }
     parts.push(...model.meshes[node.mesh].map(p=>({...p,frame,joint,name:node.name})))
   })
@@ -109,6 +111,8 @@ function painter(paint){
 
 export async function convert(entry,file){
   const model=await readGltf(file(entry.file))
+  // Some packs come in colors that clash with the rest of the library.
+  for(const p of model.meshes.flat())if(entry.colors?.[p.material.name])p.material.own=[1,3,5].map(i=>parseInt(entry.colors[p.material.name].slice(i,i+2),16)/255)
   const attach=await Promise.all((entry.attach??[]).map(async([path,bone])=>({source:await readGltf(file(path)),bone})))
   const twin=entry.twin&&collect(await readGltf(file(entry.twin)),entry)
   const turning=[],parts=collect(model,{...entry,attach},turning),mark=painter(entry.paint),skin=model.skins[0]
@@ -148,13 +152,14 @@ export async function convert(entry,file){
     const from=options.from??0,to=Math.min(clip.length,options.to??clip.length),count=Math.max(2,Math.round((to-from)*FPS)+1)
     const frames=Array.from({length:count},(_,i)=>{
       const world=pose(model,clip,from+(to-from)*i/(count-1))
-      return skin.joints.map((node,j)=>world[node].clone().multiply(skin.inverse[j]))
+      return skin?skin.joints.map((node,j)=>world[node].clone().multiply(skin.inverse[j])):
+        turning.map(({node,rest})=>world[node].clone().multiply(rest.clone().invert()))
     })
     clips.push({name,seconds:to-from,loop:!!options.loop||['idle','walk','run','jump','block'].includes(name),frames})
   }
   for(const m of entry.moving??[])if(!turning.some(t=>t.part===m.part))throw Error('Nothing turns for '+m.part)
   if(entry.moving)clips.push(...turningClips(turning))
-  const living=!!skin
+  const living=!!skin||!!entry.clips
   // Measure the body as it stands, without a weapon that reaches beyond it.
   const rest=clips.find(c=>c.name==='idle')?.frames[0]
   const placed=corners.map(c=>rest&&c.pull.length?c.pull.reduce((sum,[j,w])=>sum.addScaledVector(c.at.clone().applyMatrix4(rest[j]),w),new Vector3()):c.at.clone())
