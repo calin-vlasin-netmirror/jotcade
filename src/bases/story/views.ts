@@ -183,7 +183,7 @@ function one(v){
     if(q.hp<q.max&&q.n>=0){beam(q.x-0.45,q.y-1.15,q.x+0.45,q.y-1.15,l.deep,6);beam(q.x-0.45,q.y-1.15,q.x-0.45+0.9*max(0,q.hp/q.max),q.y-1.15,l.danger,4);}`)}
   }else if(v.t===3){${when(crew,`
     let p=q;
-    if(p.id!==s.p.id)tag('P'+(p.id+1),p.x,p.y-${flat?'1.6':'0.1'},15,s.hues[p.id]);
+    tag(p.id===s.p.id?'▼':'P'+(p.id+1),p.x,p.y-${flat?'1.6':'0.1'},15,s.hues[p.id]);
     if(p.out){ring(p.x,p.y,1.1+0.08*sin(time*6),s.hues[p.id]);tag(ceil(p.out/30)+'',p.x,p.y${flat?'-0.9':'-0.9'},22,l.danger);put(s.hero.form,p.x,p.y,0.6,l.dark,l.soft,p.face,p.ang,0,8,0);return;}`)}
     if(p.guard>0)ring(p.x,p.y-${flat?'0.3':'0'},0.95+0.06*sin(time*8),l.accent);
     if(p.might>0)ring(p.x,p.y,0.7,l.danger);

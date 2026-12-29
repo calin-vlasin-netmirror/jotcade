@@ -118,7 +118,9 @@ function hero(){
   if(dx||dy){p.ang=atan2(dy,dx);if(dx)p.face=dx>0?1:-1;p.walk++;}
   if(p.fast>0)p.fast--;if(p.guard>0)p.guard--;if(p.safe>0)p.safe--;if(p.cool>0)p.cool--;if(p.swing>0)p.swing--;if(p.might>0)p.might--;
   p.x+=p.vx;p.y+=p.vy;
-  bump(p,0.38);
+  ${when(crew,`// Friends make room for each other.
+  for(let q of s.team)if(q!==p&&!q.out){let ax=p.x-q.x+(p.id-q.id)*0.01,ay=p.y-q.y,d=hypot(ax,ay);if(d<0.75&&d>0){p.x+=ax/d*0.05;p.y+=ay/d*0.05;}}
+  `)}bump(p,0.38);
   s.by=-1;
   let best=1.75;
   for(let q of s.at.folk){

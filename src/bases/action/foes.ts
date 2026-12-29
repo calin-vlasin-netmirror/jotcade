@@ -220,7 +220,7 @@ function opening(){
 function openWave(){
   s.wave++;stage(min(250,s.wave));
   s.tough=s.tuneFoeHealth/100*(1+0.17*(s.wave-1))${when(crew,'*'+(.85+.15*crew).toFixed(2))};
-  s.queue=round((${spec.rhythm==='duel'?'2.4+0.8*s.wave':spec.rhythm==='swarm'?'12+4*s.wave':'6+2.3*s.wave'})*s.tuneFoeCount/100${when(crew,'*'+(.65+.35*crew).toFixed(2))});s.gap=8;
+  s.queue=round((${spec.rhythm==='duel'?'2.4+0.8*s.wave':spec.rhythm==='swarm'?'12+4*s.wave':'6+2.3*s.wave'})*s.tuneFoeCount/100${when(crew,'*'+(goal==='defend'?.8+.2*crew:.65+.35*crew).toFixed(2))});s.gap=8;
   let last=${goal==='clear'||goal==='defend'?'s.wave===s.waves':'s.wave%4===0'};
   s.bossDue=last&&s.chief?1:0;
   if(s.bossDue)s.queue=round(s.queue*0.35);
