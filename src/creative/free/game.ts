@@ -156,7 +156,9 @@ function drawCommand(op:string,args:Value[],is3d:boolean):DrawCommand{
   return {op,args:values}
 }
 
-export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,paired=false,customDuo=false){
+/** The calls that led to a draw command, from the draw file inwards. Commands of one call share its object. */
+export type Origin={call:string}[]
+export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,paired=false,customDuo=false,origins?:Origin[]){
   if(!p.format||!validFreeTape(tape))throw Error('Invalid game or input')
   let seed=snapshot?.seed??123456789,prior=snapshot?.prior??packFree(0),phase:Phase='init'
   let priorPartner=snapshot?.priorPartner??(paired?packFree(0):undefined)
@@ -166,6 +168,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
   const palette=paletteOf(p.scripts.find(f=>f.id==='draw')?.source??'')
   const helpers:SharedHelpers=new Map()
   let resetCost=0,lastDrawCost=0
+  const open:Origin=[]
   const state:Omit<FreeFrame,'commands'>={tick:snapshot?.tick??0,score:snapshot?.score??0,status:'running'}
   function render(name:string,args:Value[]){
     if(commands.length>=maxDrawCommands)throw Error('Reduce draw calls to '+maxDrawCommands)
@@ -175,6 +178,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
     if(p.keyboard&&name==='text'&&typeof cmd.args[0]==='string')cmd.args[0]=keyboardHint(cmd.args[0],p.keyboard)
     if(palette)recolor(cmd,palette)
     commands.push(cmd)
+    origins?.push(open.slice())
   }
   const saved:Fields=snapshot?restore(snapshot.rows):Object.create(null)
   const world=worldMemory(snapshot?.hasWorld?saved.directory as Fields:undefined)
@@ -186,7 +190,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
   }
   if(snapshot?.track&&allowsMusic(p.audio))state.track=snapshot.track
   const typing=usesTyping(p),dated=usesToday(p)
-  const env:Scope={typed:'',today:snapshot?.day??0,s:snapshot?.hasWorld?saved.game as Fields:saved,i:input(prior,prior,priorPartner,priorPartner,customDuo),tick:state.tick,time:state.tick/HZ,
+  const env:Scope={...(origins?{trace(call){if(call===undefined)open.pop();else open.push({call})}}:{}),typed:'',today:snapshot?.day??0,s:snapshot?.hasWorld?saved.game as Fields:saved,i:input(prior,prior,priorPartner,priorPartner,customDuo),tick:state.tick,time:state.tick/HZ,
     // The script sees tick 0 during reset's init. Cooldowns, like ECS, need
     // the continuous replay clock so newly started timers keep their duration.
     simulationTick:()=>state.tick,
@@ -306,6 +310,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
   }
   function frame(viewer?:number):FreeFrame{
     commands=[]
+    if(origins)origins.length=0
     decorSeed=987654321
     phase='draw'
     env.i.viewer=customDuo&&(viewer===1||viewer===2)?viewer:0

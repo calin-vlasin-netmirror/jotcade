@@ -23,6 +23,8 @@ export type Scope={s:Fields;i:Fields;tick:number;time:number;emit:(name:string,a
   simulationTick?:()=>number
   /** The key typed in this tick, and the UTC day of the round. */
   typed?:string;today?:number
+  /** Studio only. Opens with the text of a helper or draw call and closes without one. */
+  trace?:(call?:string)=>void
   ecs?:(name:string,args:Value[],spend:(n:number)=>void)=>Value}
 
 function fail(reason:string):never{throw Error(reason)}
@@ -71,7 +73,7 @@ const operators:Record<string,(a:Value,b:Value)=>Value>={
 const constants:Fields={dt:1/30,PI:Math.PI,W:960,H:540,undefined}
 const allowedOps=['rand','score','sound','win','lose']
 export function compile(phase:Phase|'module',source:string,env:Scope,shared:SharedHelpers=new Map()){
-  const ast=parse(source,{ecmaVersion:2022,allowReturnOutsideFunction:true})
+  const ast=parse(source,{ecmaVersion:2022,allowReturnOutsideFunction:true,...(env.trace?{directSourceFile:source}:{})})
   // Only the declaration is shared. Compile used helpers in the caller's
   // scope with its own capabilities and budget, never capture startup locals.
   if(phase==='module'){
@@ -183,6 +185,11 @@ export function compile(phase:Phase|'module',source:string,env:Scope,shared:Shar
       }finally{active=false;callDepth--;returned=saved}
     }
   }
+  // Which line drew this? Only the point tool of the Studio asks.
+  function traced(n:Node,run:Eval):Eval{
+    const {trace}=env,text=trace&&(n as {sourceFile?:string}).sourceFile?.slice(n.start,n.end)
+    return trace&&text?()=>{trace(text);try{return run()}finally{trace()}}:run
+  }
   function call(n:Extract<Node,{type:'CallExpression'}>):Eval{
     const fn=n.callee
     if(n.arguments.length>32)fail('Too many arguments')
@@ -222,12 +229,12 @@ export function compile(phase:Phase|'module',source:string,env:Scope,shared:Shar
       name=fn.name
       for(let k=functions.length-1;k>=0;k--){
         const helper=functions[k].get(name)
-        if(helper)return ()=>helper.run!(args.map(f=>f()))
+        if(helper)return traced(n,()=>helper.run!(args.map(f=>f())))
       }
       if(shared.has(name)){
         const helper:{run?:Routine}={}
         functions[0].set(name,helper)
-        return ()=>helper.run!(args.map(f=>f()))
+        return traced(n,()=>helper.run!(args.map(f=>f())))
       }
       if(phase==='update'&&!args.length&&['reset','init','restart'].includes(name))return ()=>env.emit('reset',[])
       if(name==='String')return ()=>bounded(String(scalar(args[0]?.())))
@@ -364,13 +371,15 @@ export function compile(phase:Phase|'module',source:string,env:Scope,shared:Shar
       const visual=drawEffects.includes(name)
       if(phase==='draw'&&!visual&&(!readonlyScene.includes(name)||name==='stage'&&args.length))fail('Only update changes scenes')
       if(phase!=='draw'&&phase!=='module'&&visual)fail(name+' is a draw effect')
-      return ()=>{spend(name==='worldHeight'?64:visual?32:4);return env.emit(name,args.map(f=>f()))}
+      const run=()=>{spend(name==='worldHeight'?64:visual?32:4);return env.emit(name,args.map(f=>f()))}
+      return visual?traced(n,run):run
     }
     if(phase==='module'?!Object.hasOwn(drawApi,name)&&!allowedOps.includes(name):
       phase==='draw'?!Object.hasOwn(drawApi,name)&&name!=='rand'&&!(name==='score'&&!args.length):!allowedOps.includes(name))
       fail('Unsupported '+phase+' call '+name)
     if(name==='win'||name==='lose'||name==='score')hasGoal=true
-    return ()=>env.emit(name,args.map(f=>f()))
+    const run=()=>env.emit(name,args.map(f=>f()))
+    return Object.hasOwn(drawApi,name)?traced(n,run):run
   }
   function expr(n:Node):Eval{
     if(++depth>72)fail('Simplify nested expressions')

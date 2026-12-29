@@ -1,14 +1,14 @@
 import {Box3,Euler,Matrix4,PerspectiveCamera,Plane,Quaternion,Raycaster,Vector2,Vector3} from 'three'
 import type {CreativeProject} from '../types'
 import type {DrawCommand} from './api'
-import {createFree} from './game'
+import {createFree,type FreeSnapshot,type Origin} from './game'
 import {paintSlot,paletteHeader,paletteOf} from './palette'
 import {bounded as n} from './drawing'
 
 export type Point={x:number;y:number}
 export type Region=Point&{w:number;h:number}
 type Spatial={box:Box3;matrix:Matrix4}
-export type Selection={index:number}|{area:Region}
+export type Selection={index:number}|{area:Region}|{group:number[]}
 export type Pick={
   index:number;name:string;op:string;at:number[];bounds:Region;model?:Spatial;slot?:ReturnType<typeof paintSlot>
 }
@@ -97,25 +97,33 @@ function spatial({op,args:a}:DrawCommand,camera:PerspectiveCamera){
     model:{box,matrix},at:pos.toArray()}
 }
 
-export function pickScene(project:CreativeProject){
+// The renderer measures the real glyphs. An estimate is enough to tap a label.
+function labelBounds({args:a}:DrawCommand){
+  const size=n(a[3],400,24),w=Math.max(size,String(a[0]).length*size*.56),align=a[5]??'left'
+  return {x:n(a[1])-(align==='center'?w/2:align==='right'?w:0),y:n(a[2])-size*.9,w,h:size*1.15}
+}
+
+/** The parts of the opening frame, or of one moment of a round when its state is given. */
+export function pickScene(project:CreativeProject,snapshot?:FreeSnapshot,labels=false){
   if(!project.format)throw Error('Choose a programmable 2D or 3D project.')
   const file=project.scripts.find(s=>s.id==='draw')
   if(!file)throw Error('The project needs a draw file.')
   const palette=paletteOf(file.source)
   if(file.source.startsWith(paletteHeader)&&!palette)throw Error('Check the palette in Project files before editing.')
-  const frame=createFree(project).frame()
-  const raw=palette?createFree({...project,scripts:project.scripts.map(s=>s!==file?s:{...s,source:s.source.slice(s.source.indexOf('\n')+1)})}).frame():frame
+  const origins:Origin[]=[]
+  const frame=createFree(project,'',snapshot,false,false,labels?origins:undefined).frame()
+  const raw=palette?createFree({...project,scripts:project.scripts.map(s=>s!==file?s:{...s,source:s.source.slice(s.source.indexOf('\n')+1)})},'',snapshot).frame():frame
   const camera=project.format==='3d'?cameraFor(frame.commands):undefined
   const items:Pick[]=[]
   for(const [index,c] of frame.commands.entries()){
     const slot=paintSlot(raw.commands[index]),name=slot?.name??(c.op==='sprite'||c.op==='model'?String(c.args[0]):c.op)
     const solid=camera&&spatial(c,camera)
-    const bounds=solid?.bounds??flatBounds(c)
+    const bounds=solid?.bounds??flatBounds(c)??(labels&&c.op==='text'?labelBounds(c):undefined)
     if(!bounds||!onscreen(bounds))continue
     const center=midpoint(bounds)
     items.push({index,name,op:c.op,slot,bounds,at:solid?.at??[center.x,center.y],model:solid?.model})
   }
-  return {project,frame,raw,items,camera,palette}
+  return {project,frame,raw,items,camera,palette,snapshot,labels,origins}
 }
 
 export function hit(scene:Opening,p:Point){
@@ -148,14 +156,21 @@ export function anchor(scene:Opening,p:Point){
   return [round(at.x),0,round(at.z)]
 }
 
+export function around(all:Region[]){
+  if(!all.length)return
+  const x=Math.min(...all.map(r=>r.x)),y=Math.min(...all.map(r=>r.y))
+  return {x,y,w:Math.max(...all.map(r=>r.x+r.w))-x,h:Math.max(...all.map(r=>r.y+r.h))-y}
+}
 export function members(scene:Opening,selection?:Selection){
   if(!selection)return []
   if('index' in selection)return scene.items.filter(p=>p.index===selection.index)
+  if('group' in selection)return scene.items.filter(p=>selection.group.includes(p.index))
   return scene.items.filter(p=>inRect(midpoint(p.bounds),selection.area))
 }
 export function focus(scene:Opening,selection?:Selection){
   if(!selection)return
   if('area' in selection)return selection.area
+  if('group' in selection)return around(members(scene,selection).map(p=>cropped(p.bounds)))
   const item=scene.items.find(p=>p.index===selection.index)
   return item&&cropped(item.bounds)
 }

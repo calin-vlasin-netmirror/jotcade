@@ -8,7 +8,7 @@ import type {Callbacks} from '../session'
 import {HZ,MAX_TICKS} from '../tape'
 import type {FreeFrame} from './api'
 import {label,localizedFrame,preference,type Locale} from './rewards'
-import {packFree,validFreeTape} from './game'
+import {packFree,validFreeTape,type FreeSnapshot} from './game'
 import {keyboardBindings} from './keyboard'
 import {dayNumber,keyLetter,packDay,packLetter,usesToday,usesTyping} from './typing'
 import {freeRenderer} from './render'
@@ -16,7 +16,7 @@ import type {Outcome} from './daily'
 import type {LoadedArtwork} from '../../loadArtwork'
 
 type Handler=Callbacks&{onDialogue?:(line:string)=>void;onInput?:(mask:number)=>void;onOutcome?:(outcome:Outcome)=>void;phase:(paused:boolean)=>void;frame:(f:FreeFrame)=>void;fail:(error:string)=>void}
-type Reply=StageEvents&{frame:FreeFrame;inputs:string;error?:string;outcome?:Outcome}
+type Reply=StageEvents&{frame:FreeFrame;inputs:string;error?:string;outcome?:Outcome;look?:FreeSnapshot}
 export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,resumeTape:string,muted:boolean,events:Handler,artwork?:LoadedArtwork){
   const bindings=keyboardBindings(project.keyboard)
   // In a game that reads typed keys a letter is a letter, never a button.
@@ -30,6 +30,9 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
   const period=1000/HZ
   let pending=0,x=480,y=270,pointer:number|undefined
   let frame:FreeFrame|undefined,tape=resumeTape,last=tape.length
+  // Another picture of the same moment, while the creator tries a color.
+  let shown:FreeFrame|undefined
+  let final:FreeSnapshot|undefined,answer:((state?:FreeSnapshot)=>void)|undefined
   let locale=preference()
   let stopped=false,paused=false,waiting=true,request=0,sent=performance.now(),stamp=sent,count=0
   let lastInput=0,startHeld=false
@@ -56,9 +59,14 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
   function resume(){
     if(!paused||stopped)return
     paused=false;stamp=sent=performance.now()
+    if(shown)show()
     events.phase(false)
     canvas.focus({preventScroll:true})
     unlock()
+  }
+  function show(next?:FreeFrame){
+    shown=next
+    if(frame)view.draw(localizedFrame(shown??frame,locale))
   }
   function press(key:string,bits:number){
     if(!frame||paused||stopped)return
@@ -125,7 +133,7 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
   canvas.addEventListener('webglcontextlost',()=>fail('Graphics context lost. Try restarting.'),options)
   const observer=new ResizeObserver(()=>{
     if(!frame||!canvas.clientWidth)return
-    view.resize();view.draw(localizedFrame(frame,locale))
+    view.resize();show(shown)
   })
   observer.observe(canvas)
   function stop(){
@@ -163,6 +171,8 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
   worker.onmessage=({data}:MessageEvent<Reply>)=>{
     if(stopped)return
     if(data.error){fail('Game stopped. '+data.error);return}
+    if(!data.frame&&answer){answer(data.look);answer=undefined;return}
+    final=data.look
     const {frame:next,inputs}=data
     if(!waiting||!next||!validFreeTape(inputs)||!Number.isInteger(next.tick)||next.tick>MAX_TICKS||
       tape.length+inputs.length!==next.tick*4||inputs.length>count*4||(count>0&&!inputs.length)){
@@ -193,7 +203,18 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
   return {pause,resume,press,recording(maxTicks:number){
     if(!frame||!frame.tick||frame.tick>maxTicks)return
     return {tape,score:frame.score,status:frame.status}
-  },language(value:Locale){locale=value;if(frame)view.draw(localizedFrame(frame,locale))},
+  },language(value:Locale){locale=value;show(shown)},
+    show,tape:()=>tape,
+    /** The state behind the picture on the screen. */
+    look(){
+      if(stopped)return Promise.resolve(final)
+      return new Promise<FreeSnapshot|undefined>(resolve=>{
+        answer?.()
+        answer=resolve
+        worker.postMessage({look:true})
+        setTimeout(()=>{if(answer===resolve){answer=undefined;resolve(undefined)}},3000)
+      })
+    },
     mute(value:boolean){muted=value;if(muted)sound.suspend();else unlock()},
     dispose(){stop();observer.disconnect();sound.close();view.dispose()}}
 }

@@ -1,3 +1,4 @@
+import {UserRequest} from '../UserRequest'
 import {useCallback,useEffect,useMemo,useRef,useState,type MouseEvent} from 'react'
 import {Cloud,Play,Sparkles,X} from 'lucide-react'
 import type {BuildRecord} from './jobs'
@@ -58,7 +59,7 @@ export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:(
     job.status==='ready'?'Review the plan to continue.':
     reported?'Checking both arrows in the browser.':job.design?.steps[job.index]?.title
   return <>
-    {!saved&&<div className="turn user"><p dir="auto">{job.prompt}</p><small>Build request</small></div>}
+    {!saved&&<div className="turn user"><UserRequest text={job.prompt}/><small>Build request</small></div>}
     <div className="turn assistant build-turn">
       <div className="build-turn-head">
         <strong><Sparkles aria-hidden="true"/>Jotcade AI</strong>

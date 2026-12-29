@@ -29,7 +29,8 @@ import './studio-preview.css'
 const LookEditor=lazy(()=>import('./creative/free/LookEditor'))
 const PlayLab=lazy(()=>import('./creative/PlayLab'))
 
-type Props = { bench?:import('react').ReactNode; draft: Draft; hidden?: boolean; onStyle?:(style:ArtStyle)=>void; busy?:boolean; project?:PlayerProps['project']; playtest?:PlaytestReport
+type Pointing=import('./creative/free/PointTool').Pointing
+type Props = { bench?:import('react').ReactNode|((point:()=>void)=>import('react').ReactNode); pointing?:Pointing; draft: Draft; hidden?: boolean; onStyle?:(style:ArtStyle)=>void; busy?:boolean; project?:PlayerProps['project']; playtest?:PlaytestReport
   onOccupied?:(occupied:boolean)=>void
   onLook?:(next:import('./creative/types').CreativeProject)=>void; pinScope?:string; onReview?:(message:string)=>void; initialStage?:number; onStageChange?:(index:number)=>void; previewScenery?:boolean }
 
@@ -98,22 +99,32 @@ export function StudioPreview(props: Props) {
   const { config, art } = draft
   const valid = useMemo(() => isRunnerConfig(config) || isWorldSpec(config), [config])
   if (!valid) return <p role="alert">Fix the game settings to preview this draft.</p>
+  // A free change saves a new version. The round goes on from the same moment.
+  const carry=useRef<string|undefined>(undefined)
+  const {pointing}=props
+  const onward=useMemo(()=>pointing&&{...pointing,async keep(...change:Parameters<Pointing['keep']>){
+    carry.current=change[2]
+    const saved=await pointing.keep(...change)
+    if(!saved)carry.current=undefined
+    return saved
+  }},[pointing])
   // Keep the same simulation while typing and saving. A different game or a
   // modal releases the worker, canvas and input handlers, leaving the cover.
-  return <PreviewSession key={JSON.stringify([config, art, draft.artwork, draft.kit,props.pinScope])} {...props}/>
+  return <PreviewSession key={JSON.stringify([config, art, draft.artwork, draft.kit,props.pinScope])} {...props} pointing={onward} carry={carry}/>
 }
 
+type Carry={carry:{current:string|undefined}}
 type Capture={recording:{current:import('./creative/recording').Recording|undefined}}
-function PreviewSession(props:Props){
+function PreviewSession(props:Props&Carry){
   const recording=useRef<import('./creative/recording').Recording|undefined>(undefined)
   return <Panel key={props.hidden?'hidden':'visible'} {...props} recording={recording}/>
 }
 
-function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest, initialStage, onStageChange, previewScenery, pinScope, onReview, recording, onOccupied }: Props & Capture) {
+function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest, initialStage, onStageChange, previewScenery, pinScope, onReview, recording, onOccupied, pointing, carry }: Props & Capture & Carry) {
   const scope = useRef<HTMLElement>(null)
   const unlockAudio = usePreviewAudio(scope)
   const poster = useRef<HTMLButtonElement>(null)
-  const [session, setSession] = useState<{ id: number; game: Game }>()
+  const [session, setSession] = useState<{ id: number; game: Game; resume?: string; point?: boolean }>()
   const [styling,style]=useState(false)
   const [testing,test]=useState(false)
 
@@ -178,14 +189,21 @@ function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest,
     setExpanded(true)
   }
 
-  function play() {
+  function play(resume?: string, point?: boolean) {
     if (world && config.audio) unlockAudio()
     scope.current?.focus({ preventScroll: true })
     setSession(previous => ({
-      id: (previous?.id ?? 0) + 1,
+      id: (previous?.id ?? 0) + 1, resume, point,
       game: { title, description, config:solo && stage ? stage : startingMap??config, art, artwork:draft.artwork, kit, slug: 'studio-preview', preview: true },
     }))
   }
+
+  useEffect(()=>{
+    const tape=carry.current
+    if(tape===undefined)return
+    carry.current=undefined
+    play(tape)
+  },[])
 
   return <section className="studio-screen" aria-label="Game preview" ref={scope} tabIndex={-1}
     data-world={world} data-expanded={expanded} data-stages={!!stages} data-scene={!!scene||!!(world&&(config.creative||config.arena))}
@@ -210,7 +228,7 @@ function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest,
       {creative?.format&&!session&&!expanded&&<button className="lab-open" disabled={busy||hidden||testing}
         onClick={()=>test(true)}><FlaskConical aria-hidden="true"/>Test game</button>}
       {session && <>
-        <button className="icon" aria-label="Restart preview" title="Restart preview" onClick={play}>
+        <button className="icon" aria-label="Restart preview" title="Restart preview" onClick={()=>play()}>
           <RotateCcw aria-hidden="true" />
         </button>
         <button className="icon" aria-label="Stop preview" title="Stop preview" onClick={() => {
@@ -223,7 +241,7 @@ function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest,
         {expanded ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
       </button>
     </div>
-    {!session&&!expanded&&!styling&&!testing&&bench}
+    {!session&&!expanded&&!styling&&!testing&&(typeof bench==='function'?bench(()=>play(undefined,true)):bench)}
     {styling&&creative?.format&&onLook&&<Suspense fallback={<p role="status">Opening art direction…</p>}>
       <LookEditor project={creative} artwork={draft.artwork} close={()=>style(false)} preview={next=>{style(false);onLook(next)}}/>
     </Suspense>}
@@ -231,7 +249,7 @@ function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest,
       <PlayLab preview={onLook} recording={recording.current} pinScope={pinScope} onReview={onReview} project={creative} artwork={draft.artwork} close={()=>test(false)}/>
     </Suspense>}
     {!session && !expanded && playtest && <PlaytestPanel report={playtest} version={project?.version}/>}
-    {session ? <Player key={session.id} game={session.game} onRecording={clip=>{recording.current=clip}} embedded={scope} stagePreview={solo} project={project}/> : <>
+    {session ? <Player key={session.id} game={session.game} resume={session.resume} pointing={creative?.format&&pointing?{...pointing,start:session.point}:undefined} onRecording={clip=>{recording.current=clip}} embedded={scope} stagePreview={solo} project={project}/> : <>
       {world && stages && <StagePicker stages={stages} index={index} choose={i=>{choose(i);onStageChange?.(i)}}
         shop={config.shop} quests={config.quests} npcChat={config.npcChat} scene={scene}/>}
       {(atmosphere || previewScenery || maps) && <div className="spatial-preview">
@@ -248,7 +266,7 @@ function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest,
         {startingMap && <small>Isolated preview with fresh inventory. Choose Map 1 for the full game.</small>}
         {map && index>0 && !startingMap && <small>This map needs progress from earlier maps. The preview starts at Map 1.</small>}
       </div>}
-      <button className="screen-poster" ref={poster} aria-label={playLabel} onClick={play} disabled={hidden}
+      <button className="screen-poster" ref={poster} aria-label={playLabel} onClick={()=>play()} disabled={hidden}
         data-start-right={!scene && !!stages && stages[index].platforms[0][0]>(stages[index].mapWidth??800)/2}
         aria-describedby={world && config.audio ? 'preview-audio' : undefined}>
         <GameArt game={stage || startingMap ? {config:stage??startingMap!, artwork:draft.artwork} : draft} />

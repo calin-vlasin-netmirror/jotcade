@@ -24,7 +24,7 @@ import {useArtwork} from '../loadArtwork'
 import {Challenge,PlayTools} from '../Challenge'
 
 type Round={id:string;tape:string}
-export default function CreativeGame({game,onExit,save,embedded,onRecording}:PlayerProps<WorldSpec>){
+export default function CreativeGame({game,onExit,save,embedded,onRecording,pointing,resume}:PlayerProps<WorldSpec>){
   const project=game.config.creative!
   const artwork=useArtwork(game.artwork)
   const guide=useMemo(()=>!embedded&&!game.preview&&project.format?controlGuide(project):undefined,[embedded,game.preview,project])
@@ -32,7 +32,7 @@ export default function CreativeGame({game,onExit,save,embedded,onRecording}:Pla
   const {manager}=state
   const reviews=useReviews(game,manager.release)
   const finish=useRef<ReturnType<typeof reviews.beginReview>>(undefined)
-  const [round,setRound]=useState<Round|undefined>(()=>embedded?{id:crypto.randomUUID(),tape:''}:undefined)
+  const [round,setRound]=useState<Round|undefined>(()=>embedded?{id:crypto.randomUUID(),tape:resume??''}:undefined)
   const [problem,setProblem]=useState('')
   const [share,setShare]=useState(false)
   const [duo,openDuo]=useState(()=>typeof location!=='undefined'&&new URLSearchParams(location.search).has('duo'))
@@ -60,7 +60,7 @@ export default function CreativeGame({game,onExit,save,embedded,onRecording}:Pla
   const Engine=project.format?FreePlayer:CreativePlayer
   const engine=round&&(!artwork?<p role="status">Loading artwork…</p>:<Engine key={round.id} project={project} artwork={artwork} autoPlay resume={round.tape}
     {...(guide?{guide}:{})}
-    {...(project.format&&embedded&&game.preview?{onRecording}:{})}
+    {...(project.format&&embedded&&game.preview?{onRecording,pointing}:{})}
     {...(project.format&&state.player&&game.release&&game.creator&&!game.preview?{account:{slug:game.slug,release:game.release.number,playerId:state.player.id}}:{})}
     onStarted={()=>{
       if(started.current===round.id||round.tape||game.preview)return

@@ -11,6 +11,7 @@ import {ceilings,coins as amount,complexQuote,gameCeiling,quoteFor} from './coin
 import {CoinQuote} from './CoinQuote'
 import {SizeChoice} from './SizeChoice'
 import {complexityOf,modelName,requestText,sourceSize} from './modelTiers'
+import {UserRequest} from './UserRequest'
 import {conversationBrief,needsChoiceReview,studioIntent,needsPlan,asksForReview,seeds,freeAlternative,repairHint} from './studioFlow'
 import type {BuildRecord} from './director/jobs'
 import {BuildNotice,BuildTurn,useBuildNotices,playDuringBuild,openBuild,buildLabel as cloudLabel} from './director/BuildNotice'
@@ -54,7 +55,7 @@ import frostCover from './arena/frostveil/art/cover.webp'
 const Director=lazy(()=>import('./arena/studio/Director'))
 import {
   ArrowUpRight, Box, Check, ChevronDown, ChevronRight, CircleHelp, FolderOpen, Gamepad2, LoaderCircle, LockKeyhole,
-  MousePointer2, AudioLines, Gauge, ChartNoAxesColumn, Undo2, Users, WandSparkles, Maximize2, PencilLine, CircleAlert,
+  MousePointer2, MousePointerClick, AudioLines, Gauge, ChartNoAxesColumn, Undo2, Users, WandSparkles, Maximize2, PencilLine, CircleAlert,
   ClipboardList, Layers, Globe, MessageCircle, Palette, Plus, Send, SlidersHorizontal, Sparkles, Trees,
 } from 'lucide-react'
 import { api, type Draft, type Project } from './projects'
@@ -485,6 +486,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const pending = useRef(false)
   const leaving = useRef(false)
   const [desk,setDesk]=useState<WorkspaceTool>()
+  const [order,placeOrder]=useState<string>()
   const blocked = startingCloud || !!desk || !!cloudOpen || restoring || visualOpen || developer || !!working || !!candidate || artOpen || environmentOpen || directorOpen || sceneOpen || reviewFrame!==undefined || directorFrame!==undefined
   const regression=useMemo(()=>game&&candidate&&directorChecks(game.config,candidate.config,candidateIntent,previewReport),
     [game,candidate,candidateIntent,previewReport])
@@ -1008,6 +1010,35 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   function discussChange(request:string){
     setSceneOpen(false);showTeam(undefined);setTab('chat');choosePrompt(request)
   }
+  async function keepPointed(next:CreativeProject,note:string){
+    if(!game||!save||pending.current)return false
+    pending.current=true;setError('')
+    try{
+      const saved=await save({...game,config:creativeWorld(next)},undefined,{prompt:note,after:cursor})
+      if(!saved)return false
+      leaveCloud()
+      setNotice('Saved to your private draft. No AI used.')
+      return true
+    }catch{return false}
+    finally{pending.current=false}
+  }
+  const live=useRef({keepPointed,discussChange,balance,config:game?.config})
+  live.current={keepPointed,discussChange,balance,config:game?.config}
+  // The same object for the whole session, so a new price never restarts the game.
+  const pointing=useMemo(()=>({
+    keep:(next:CreativeProject,note:string)=>live.current.keepPointed(next,note),
+    ask(request:string){live.current.discussChange(request);placeOrder(request)},
+    quote(request:string){
+      const {balance,config}=live.current
+      return balance&&quoteFor(complexityOf(request,sourceSize(config)),balance,cloudEligible)
+    },
+  }),[cloudEligible])
+  // A request from the game goes the same way as one from the button below the chat.
+  useEffect(()=>{
+    if(order===undefined||prompt!==order||loading)return
+    placeOrder(undefined)
+    primary()
+  },[order,prompt,loading])
   if (hidden) return null
   const reason = unavailable || (loading ? '' : !balance?.enabled ? 'AI is unavailable right now.' :
     balance.unlimited ? '' : cursor>=200 ? 'This conversation has reached its limit of 100 requests.' :
@@ -1176,7 +1207,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
               </summary>
               <StudioReply message={message} disabled={blocked || !!busy || loading} onChoose={addSuggestion}/>
             </details> : <StudioReply message={message} disabled={blocked || !!busy || loading} onChoose={addSuggestion}/>
-            : <p dir="auto">{message.text}</p>}
+            : <UserRequest text={message.text}/>}
           {message.role==='user' && message.action==='build' && <small>Generation request{message.version && ' · from v'+message.version}</small>}
         </div>)}
         {chatBuild&&savedTurn<0&&<BuildTurn job={chatBuild} saved={false} open={()=>openCloud('status')}/>}
@@ -1184,7 +1215,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           <p>Build starts from your maze layout. Review the new rules before saving a Creative version.</p>
           {!text && !planned && <button onClick={()=>choosePrompt(powerPrompt)}><Sparkles aria-hidden="true"/>Add a backup generator</button>}
         </div>}
-        {sending && <div className="turn user"><p dir="auto">{sending}</p></div>}
+        {sending && <div className="turn user"><UserRequest text={sending}/></div>}
         {working && (working==='build' && sending.startsWith('Environment [') ?
           <p className="chat-progress"><LoaderCircle aria-hidden="true" className="chat-spin"/>Preparing the environment preview…</p> :
           creative || recommended ? <CreativeProgress key={working} action={working} search={search}/> :
@@ -1341,7 +1372,9 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       {showing ? <>
         {livePreview&&<BuildPreviewStatus game={livePreview} job={cloudJob} editor={!game} load={loadPreview} open={()=>openCloud(cloudJob?'status':'advanced')}/>}
         <StudioPreview onOccupied={setPreviewOccupied} onLook={game&&project?.format&&!blocked&&!busy?previewProject:undefined} pinScope={pinScope} draft={showing} hidden={!!desk || visualOpen || !!help || reviewFrame!==undefined || directorFrame!==undefined || sceneOpen || directorOpen || artOpen || environmentOpen || suspended || (phone&&!mobilePreview)}
-          bench={game&&project?.format&&!candidate&&<div className="studio-bench" role="group" aria-label="Quick edits">
+          pointing={game&&save&&project?.format&&!blocked&&!busy&&!attaching?pointing:undefined}
+          bench={point=>game&&project?.format&&!candidate&&<div className="studio-bench" role="group" aria-label="Quick edits">
+            <button disabled={blocked||!!busy||attaching} onClick={point}><MousePointerClick/>Point and change</button>
             <button disabled={blocked||!!busy} onClick={()=>setDesk('canvas')}><MousePointer2/>Edit scene</button>
             <button disabled={blocked||!!busy} onClick={()=>setDesk('audio')}><AudioLines/>Audio</button>
             <button disabled={blocked||!!busy} onClick={()=>setDesk('checkup')}><Gauge/>Performance</button>

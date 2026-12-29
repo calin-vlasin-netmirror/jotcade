@@ -1,4 +1,5 @@
 import type {GameDesign} from './director/types'
+import {saidIn} from './pin'
 
 // Jotcade picks the model from the size of the request. The Studio shows the
 // same choice before a build, so keep this file free of server-only code.
@@ -48,7 +49,7 @@ const requirements=(text:string)=>text.split(/[\n;.!?]+|,|\s(?:and|then|plus|si|
 
 /** A pure function of the request, so the browser and the ledger always agree. */
 export function complexityOf(prompt:string,sourceBytes=0):Tier{
-  const text=plain(prompt)
+  const text=plain(saidIn(prompt))
   const editing=sourceBytes>0
   let score=systems.reduce((n,[pattern,weight])=>pattern.test(text)?n+weight:n,0)
   const parts=requirements(text)

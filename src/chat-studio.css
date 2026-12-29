@@ -96,6 +96,8 @@
   background: #292d39; padding: .65em .95em;
 }
 .turn small { color: var(--muted); font-size: .78em }
+.turn .pin-note { display:flex; align-items:center; gap:.35em; margin-top:.3em; color:var(--lime) }
+.pin-note svg { width:1.1em; height:1.1em; flex:none }
 .turn strong { color: var(--iris); font-size: .9em; margin-bottom: .3em }
 .turn strong svg { width: 1.1em }
 .build-turn-head {display:flex; align-items:center; justify-content:space-between; gap:.4rem; flex-wrap:wrap}

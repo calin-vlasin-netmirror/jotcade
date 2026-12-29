@@ -187,6 +187,10 @@ export type PlayerProps<C extends Game['config'] = Game['config']> = {
   game: Game<C>
   /** Studio-only capture of a short preview, held in memory until the panel closes. */
   onRecording?:(clip?:import('./creative/recording').Recording)=>void
+  /** Studio only. The creator taps something in the running game and changes it. */
+  pointing?:import('./creative/free/FreePlayer').StudioPointing
+  /** Studio only. Continues a round after a free change. */
+  resume?:string
   /** Only a saved project can use its private guide conversation in Studio. */
   project?: {projectId:string;version:number}
   /** A single-stage test is a standalone Studio preview, never a release. */
@@ -196,12 +200,12 @@ export type PlayerProps<C extends Game['config'] = Game['config']> = {
   /** The Studio panel owns focus and navigation. Only previews start on mount. */
   embedded?: React.RefObject<HTMLElement | null>
 }
-export function Player({ game, onExit, save, embedded, stagePreview, project, onRecording }: PlayerProps) {
+export function Player({ game, onExit, save, embedded, stagePreview, project, onRecording, pointing, resume }: PlayerProps) {
   if(worldGame(game.config)&&game.config.arena)return <Suspense fallback={<p>Loading arena…</p>}>
     <ArenaPlayer spec={game.config.arena} artwork={game.artwork} title={game.title} release={game.release&&!game.preview?game.slug:undefined} releaseNumber={game.release?.number} onExit={onExit}/>
   </Suspense>
   if(worldGame(game.config)&&game.config.creative)return <Suspense fallback={<p>Loading Creative…</p>}>
-    <CreativeGame onRecording={onRecording} game={game as Game<import('./game2d/rules').WorldSpec>} onExit={onExit} save={save} embedded={embedded}/>
+    <CreativeGame onRecording={onRecording} pointing={pointing} resume={resume} game={game as Game<import('./game2d/rules').WorldSpec>} onExit={onExit} save={save} embedded={embedded}/>
   </Suspense>
   if(worldGame(game.config)) return <Suspense fallback={<div className="page" role="status">Loading game…</div>}>
     <WorldPlayer game={game as Game<import('./game2d/rules').WorldSpec>} onExit={onExit} save={save} embedded={embedded} stagePreview={stagePreview} project={project}/>

@@ -1,0 +1,26 @@
+.point-layer { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; touch-action:manipulation; z-index:1 }
+.point-layer rect,.point-layer circle { fill:#c8ff4618; stroke:#c8ff46; stroke-width:3px; pointer-events:none }
+.free-player[data-pointing=true] .creative-touch { display:none }
+.point-sheet { display:grid; gap:.6rem; margin-top:.6rem; padding:.75rem; text-align:left; background:#171b2e; border:1px solid #3c435c; border-radius:14px }
+.point-sheet p { margin:0; font-size:.9rem; overflow-wrap:anywhere }
+.point-sheet p[role=alert] { color:#ffd298 }
+.point-sheet p[role=status] { color:var(--lime) }
+.point-head { display:flex; align-items:center; gap:.5rem; min-width:0 }
+.point-head>svg { color:var(--lime); width:1.2rem; flex:none }
+.point-head strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.point-head i { width:1rem; height:1rem; border-radius:50%; border:1px solid #fff8; flex:none }
+.point-head { flex-wrap:wrap }
+.point-head strong { flex:0 1 auto }
+.point-head .icon { min-width:44px; height:44px; flex:none }
+.point-head select { flex:0 1 15rem; min-width:0; margin-left:auto; min-height:44px; font:inherit; font-size:.9rem; color:inherit; background:#202330; border:1px solid #3a4053; border-radius:.6rem; padding:.4rem .6rem }
+.point-tones { display:flex; flex-wrap:wrap; gap:.4rem }
+.point-tones button { width:44px; height:44px; min-width:0; padding:0; border-radius:50%; border:2px solid #4d5672 }
+.point-tones button[aria-pressed=true] { border-color:var(--lime); box-shadow:0 0 0 2px #c5fe4d55 }
+.point-sheet textarea { width:100%; min-height:4.2rem; resize:vertical; font:inherit; font-size:1rem; line-height:1.4; color:inherit; background:#12141e; border:1px solid #3a4053; border-radius:.6rem; padding:.6rem .7rem }
+.point-actions { display:flex; flex-wrap:wrap; gap:.5rem }
+.point-actions button { min-height:44px; flex:1 1 auto }
+@media (max-width:640px) {
+  .point-head select { order:9; flex:1 0 100%; margin:0 }
+  .point-head select[data-chosen] { display:none }
+  .point-head .icon { margin-left:auto }
+}

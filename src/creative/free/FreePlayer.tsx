@@ -1,7 +1,7 @@
-import {useEffect,useId,useMemo,useRef,useState,type CSSProperties} from 'react'
+import {lazy,Suspense,useEffect,useId,useMemo,useRef,useState,type CSSProperties} from 'react'
 import {flushSync} from 'react-dom'
 import type {LoadedArtwork} from '../../loadArtwork'
-import {Gamepad2,Play,Pause,RotateCcw,Volume2,VolumeX,Star} from 'lucide-react'
+import {Gamepad2,MousePointerClick,Play,Pause,RotateCcw,Volume2,VolumeX,Star} from 'lucide-react'
 import type {CreativeProject} from '../types'
 import type {Callbacks} from '../session'
 import {freeSession} from './session'
@@ -19,7 +19,10 @@ import {TouchControls} from './TouchControls'
 import {ShareResult} from './ShareResult'
 import type {Outcome} from './daily'
 
-type Props=Callbacks&{/** Starts in this language without changing the visitor's saved choice. */language?:Locale;onRecording?:(clip?:import('../recording').Recording)=>void;project:CreativeProject;guide?:ControlGuide;account?:AwardAccount;artwork?:LoadedArtwork;autoPlay?:boolean;resume?:string;onRestart?:()=>void;onExit?:()=>void}
+const PointTool=lazy(()=>import('./PointTool'))
+/** Only the Studio can point. `start` opens the tool at the first picture. */
+export type StudioPointing=import('./PointTool').Pointing&{start?:boolean}
+type Props=Callbacks&{pointing?:StudioPointing;/** Starts in this language without changing the visitor's saved choice. */language?:Locale;onRecording?:(clip?:import('../recording').Recording)=>void;project:CreativeProject;guide?:ControlGuide;account?:AwardAccount;artwork?:LoadedArtwork;autoPlay?:boolean;resume?:string;onRestart?:()=>void;onExit?:()=>void}
 type Phase='loading'|'running'|'paused'|'won'|'lost'|'error'
 // Falls once behind the result. Plain styles, so a won game costs no canvas.
 const confetti=Array.from({length:36},(_,i)=>({
@@ -52,6 +55,8 @@ export default function FreePlayer(props:Props){
   const [synced,setSynced]=useState(false)
   const tracker=useRef<ReturnType<typeof awardSession>>(undefined)
   const [recent,announce]=useState(0)
+  const screen=useRef<HTMLDivElement>(null)
+  const [aiming,aim]=useState<{state?:import('./game').FreeSnapshot;tape:string}>()
   const localized=copy[locale]
   useEffect(()=>{
     const session=awardSession(rewardKey(project),props.account,(mask,cloud)=>{updateAwards(mask);setSynced(cloud)})
@@ -64,6 +69,14 @@ export default function FreePlayer(props:Props){
     if(props.language)return
     try{localStorage.setItem(localeKey,value)}catch{/* optional preference */}
   }
+  async function point(){
+    const control=controller.current
+    if(!control)return
+    control.pause()
+    const state=await control.look()
+    if(controller.current===control)aim({state,tape:control.tape()})
+  }
+  function resume_(){aim(undefined);controller.current?.resume()}
   useEffect(()=>{
     if(!recent)return
     const timer=setTimeout(()=>announce(0),5000)
@@ -80,12 +93,16 @@ export default function FreePlayer(props:Props){
     setPressed(0)
     setOutcome(undefined)
     showHelp(false)
+    aim(undefined)
     let previous:FreeFrame|undefined
     announce(0)
     try{
       const control=freeSession(project,canvas.current!,run?'':resume??'',muted,{
         onInput:setPressed,onDialogue:caption,onOutcome:setOutcome,
-        onStarted(){setPhase('running');listeners.current.onStarted?.()},
+        onStarted(){
+          setPhase('running');listeners.current.onStarted?.()
+          if(!run&&!resume&&listeners.current.pointing?.start)queueMicrotask(()=>void point())
+        },
         phase(paused){setPhase(paused?'paused':'running')},
         frame(frame){
           setScore(frame.score)
@@ -114,35 +131,42 @@ export default function FreePlayer(props:Props){
     try{localStorage.setItem('jotcade.muted',String(!muted))}catch{/* optional */}
   }
   const running=phase==='running',paused=phase==='paused'
-  return <div className="creative-player free-player" data-phase={phase}>
+  const canPoint=!!props.pointing&&phase!=='loading'&&phase!=='error'
+  return <div className="creative-player free-player" data-phase={phase} data-pointing={!!aiming||undefined}>
     <div className="creative-bar">
       <b dir="auto">{project.title}</b>
       <span data-testid="free-score"><Star fill="currentColor"/>{score}</span>
       {guide&&(paused||running)&&<button className="icon" aria-label={howTo[locale]} title={howTo[locale]} aria-haspopup="dialog"
         onClick={()=>{controller.current?.pause();showHelp(true)}}><Gamepad2/></button>}
+      {canPoint&&!aiming&&<button className="icon" aria-label="Point and change" title="Point and change" onClick={()=>void point()}><MousePointerClick/></button>}
       {project.audio!=='silent'&&<button className="icon" onClick={e=>{
         toggle()
         if(e.detail&&running)canvas.current?.focus({preventScroll:true})
       }} aria-label={muted?localized.unmute:localized.mute}>{muted?<VolumeX/>:<Volume2/>}</button>}
       <button className="icon" aria-label={paused?localized.continue:localized.pause} aria-keyshortcuts="P" disabled={!paused&&!running}
-        onClick={()=>paused?controller.current?.resume():controller.current?.pause()}>{paused?<Play/>:<Pause/>}</button>
+        onClick={()=>paused?resume_():controller.current?.pause()}>{paused?<Play/>:<Pause/>}</button>
     </div>
-    <div className="creative-screen">
+    <div className="creative-screen" ref={screen}>
       <canvas key={project.format+'-'+run} ref={canvas} tabIndex={0} className="creative-board" role="img"
         aria-label={project.title} aria-describedby={objectiveId} data-pointer={!!(controls.mask&pointer)} data-testid="free-play"/>
-      {phase==='won'&&<div className="creative-confetti" aria-hidden="true">{confetti.map((style,i)=><i key={i} style={style}/>)}</div>}
-      {!running&&<div className="creative-overlay" role="status">
+      {phase==='won'&&!aiming&&<div className="creative-confetti" aria-hidden="true">{confetti.map((style,i)=><i key={i} style={style}/>)}</div>}
+      {!running&&!aiming&&<div className="creative-overlay" role="status">
         <strong>{phase==='error'?error:paused?localized.paused:phase==='won'?localized.won:phase==='lost'?localized.lost:localized.loading}</strong>
         {(phase==='won'||phase==='lost')&&<>{localized.score} {score}</>}
         {(phase==='won'||phase==='lost')&&outcome&&<ShareResult title={project.title} name={rewardKey(project)} outcome={outcome} locale={locale}/>}
         {phase!=='loading'&&<div>
           {paused&&<button className="primary" onClick={()=>controller.current?.resume()}><Play/>{localized.resume}</button>}
           <button className={paused?'outline':'primary'} onClick={props.onRestart??(()=>setRun(v=>v+1))}><RotateCcw/>{paused?localized.restart:localized.again}</button>
+          {canPoint&&<button className="outline" onClick={()=>void point()}><MousePointerClick/>Point and change</button>}
           {onExit&&<button className="outline" onClick={onExit}>{paused?localized.save:localized.exit}</button>}
         </div>}
       </div>}
     </div>
-    {paused&&project.format==='3d'&&<AdaptiveResolution locale={locale}/>}
+    {aiming&&props.pointing&&screen.current&&<Suspense fallback={<p role="status">Opening tool…</p>}>
+      <PointTool project={project} state={aiming.state} tape={aiming.tape} screen={screen.current} pointing={props.pointing}
+        show={frame=>controller.current?.show(frame)} close={()=>aim(undefined)}/>
+    </Suspense>}
+    {paused&&!aiming&&project.format==='3d'&&<AdaptiveResolution locale={locale}/>}
     {guide&&help&&paused&&<Modal title={howTo[locale]} close={()=>showHelp(false)}>
       <div className="control-help" lang={locale}>
         <div className="control-reference">

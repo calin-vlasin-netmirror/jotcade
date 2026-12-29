@@ -20,7 +20,7 @@ export function checked(scene:Opening,project:CreativeProject){
   const draw=project.scripts.find(s=>s.id==='draw')!
   if(draw.source===scene.project.scripts.find(s=>s.id==='draw')!.source)throw Error('That look is already applied.')
   if(draw.source.length>8000)throw Error('The draw file is full. Undo an edit or try fewer props.')
-  const next=pickScene(verifyLook(project))
+  const next=pickScene(verifyLook(project),scene.snapshot,scene.labels)
   if(next.frame.score!==scene.frame.score||next.frame.status!==scene.frame.status)throw Error('This edit affected the opening game state. Try another edit.')
   return next
 }
@@ -44,7 +44,7 @@ function literalTargets(scene:Opening){
   if(changes.length){
     try{
       const probe=rewrite(scene.project,s=>replace(s,changes))
-      const commands=createFree(probe).frame().commands
+      const commands=createFree(probe,'',scene.snapshot).frame().commands
       if(commands.length!==scene.frame.commands.length)return found
       for(const [i,c] of commands.entries()){
         const info=probes.get(paintSlot(c)?.color??'')
