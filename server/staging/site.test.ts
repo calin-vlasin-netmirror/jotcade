@@ -162,7 +162,7 @@ test('Frostveil preview opens behind the staging gate and serves the built image
     expect(await response.text()).toBe(origin+'/index.html')
     expect(response.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'")
   }
-  for(const path of ['/assets/portraits-f75.png','/assets/strike-A1.wav']){
+  for(const path of ['/assets/portraits-f75.webp','/assets/strike-A1.aac']){
     expect(await (await get(path,'')).text()).toBe(origin+path)
   }
   for(const path of ['/frostveil/other','/assets/strike-A1.dat','/assets/private/cover.png','/cover.png']){
