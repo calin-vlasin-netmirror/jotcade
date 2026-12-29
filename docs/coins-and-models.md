@@ -60,6 +60,12 @@ Studio reads the request, and the current game for an edit, and gives it a size 
 - Without a Claude key, or when Claude refuses the key or is busy, OpenAI builds the game. Sonnet and Opus requests also allow Anthropic's own fallback to another Claude model after a refusal.
 - Claude Opus 5.6 requires 30-day data retention at Anthropic.
 
+### A complex game
+
+Next to the button, **Size of the game** offers two choices ([src/SizeChoice.tsx](../src/SizeChoice.tsx)). **Auto** uses the table above. **Complex game** asks for the strongest model and more code written for the idea, up to 600 coins for the whole game. In a change to an existing game the choice is called **Complex change**. Both prices are visible before the start, and the server checks them again. When the balance is too small, Studio offers the strongest model it covers.
+
+A complex game never starts from a ready [game base](action-base.md).
+
 ## Setting it up
 
 1. Create a key in the [Claude Console](https://platform.claude.com/settings/keys) and set a monthly spend limit there. Run `./scripts/anthropic-key.ps1` in PowerShell and paste the key into the hidden prompt. The script checks the key for free and stores it as the `ANTHROPIC_API_KEY` secret of the staging AI service.

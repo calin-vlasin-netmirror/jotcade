@@ -21,7 +21,7 @@ try {
   const origin = new URL(server.resolvedUrls.local[0]).origin
   const { creativeWorld } = await server.ssrLoadModule('/src/creative/project.ts')
 
-  browser = await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+  browser = await chromium.launch({executablePath:process.env.JOTCADE_CHROMIUM,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
   await mkdir('local-report/playlab',{recursive:true})
   for(const example of ['arhiva-zorilor','cloud-circuit']){
     const config = creativeWorld(JSON.parse(await readFile('docs/examples/'+example+'.json','utf8')))

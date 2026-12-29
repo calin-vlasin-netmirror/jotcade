@@ -23,6 +23,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   import {createFree} from './src/creative/free/game'
   import {freeRenderer} from './src/creative/free/render'
   import {gameFont,layoutHUD} from './src/creative/free/hud'
+  import {settleText} from './src/creative/free/textFlow'
   const brush=document.createElement('canvas').getContext('2d')
   brush.textBaseline='middle'
   window.paint=({name,input})=>{
@@ -32,7 +33,11 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
     document.body.replaceChildren(canvas)
     const view=freeRenderer(canvas,project.format,false,undefined,project)
     view.draw(frame)
-    const measure=()=>layoutHUD(brush,frame.commands,canvas.clientWidth)
+    const measure=()=>{
+      const labels=layoutHUD(brush,frame.commands,canvas.clientWidth)
+      settleText(brush,frame.commands,labels)
+      return labels
+    }
     const hud=measure(),rects=[]
     for(const command of frame.commands){
       if(command.op!=='text')continue
@@ -67,7 +72,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
   }
 `},bundle:true,format:'iife',write:false,platform:'browser',define:{'import.meta.env':'{"MODE":"portable","SSR":false}'}})
 const font=set=>readFileSync('node_modules/@fontsource-variable/dm-sans/files/dm-sans-'+set+'-wght-normal.woff2').toString('base64')
-const browser=await chromium.launch(hardware?hardwareLaunch:{args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']})
+const browser=await chromium.launch(hardware?hardwareLaunch:{executablePath:process.env.JOTCADE_CHROMIUM,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']})
 const failed=[]
 try{
   const page=await browser.newPage({serviceWorkers:'block'})
