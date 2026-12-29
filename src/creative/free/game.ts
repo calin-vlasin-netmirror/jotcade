@@ -1,3 +1,4 @@
+import {libraryPoses} from '../../models3d/names'
 import {paletteOf,recolor} from './palette'
 import {keyboardHint} from './keyboard'
 import {compile,type Fields,type Scope,type Value,type Phase,type SharedHelpers} from './language'
@@ -147,9 +148,14 @@ function drawCommand(op:string,args:Value[],is3d:boolean):DrawCommand{
     const name=spec.args[i]
     if(name==='text'&&v!=null&&typeof v!=='object')return String(v)
     if(name==='kind'&&typeof v==='string'&&(op==='model'?modelKinds:spriteKinds).includes(v))return v
+    if(name==='pose'&&typeof v==='string'){
+      const pose=v.toLowerCase()
+      if(!pose||libraryPoses.includes(pose))return pose
+      throw Error('Invalid model pose '+v.slice(0,20)+'. Choose '+libraryPoses.join(', ')+' or an empty text')
+    }
     if(name==='align'&&typeof v==='string'&&['left','right','center'].includes(v))return v
     if(/color$/i.test(name)&&typeof v==='string'&&v.length<=80&&/^(#[0-9a-f]{3,8}|[a-z]+|(?:rgb|hsl)a?\([\d,.%\s/+\-]+\))$/i.test(v))return v
-    if(typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1000000&&!/color$|kind|align/i.test(name))return v
+    if(typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1000000&&!/color$|kind|align|pose/i.test(name))return v
     throw Error('Invalid '+op+' argument '+name+' (#'+(i+1)+', got '+typeof v+'). Expected '+op+'('+drawApi[op as keyof typeof drawApi]+')'+
       (name==='kind'?'. Allowed kinds: '+(op==='model'?modelKinds:spriteKinds).join(', '):''))
   })

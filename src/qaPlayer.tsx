@@ -8,6 +8,8 @@ import './studio-preview.css'
 import {Player} from './Player'
 import {worldGame,type Game} from './catalog'
 import {loadArtwork} from './loadArtwork'
+import {loadModels} from './models3d/library'
+import {usedModels} from './creative/free/usedModels'
 import {comparePlayfield} from './qaResponse'
 import {measureDirections} from './qaDirections'
 import type {CreativeProject} from './creative/types'
@@ -68,6 +70,7 @@ window.mountJotcadeTest=async({title,description,config,art,artwork,kit})=>{
   const loaded=artwork?await loadArtwork(artwork):undefined
   if(artwork&&loaded&&Object.keys(artwork).some(slot=>!Object.hasOwn(loaded,slot)))throw new Error('A required artwork asset could not be loaded.')
   const project=spec?.creative
+  await loadModels(usedModels(project),15000)
   if(project?.format){
     window.jotcadeResponse=probe=>comparePlayfield(project,probe,loaded)
     window.jotcadeDirections=(prior,left,right)=>measureDirections(project,prior,left,right,loaded)

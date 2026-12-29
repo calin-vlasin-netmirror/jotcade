@@ -1,6 +1,9 @@
-import {strToU8,unzipSync,zipSync} from 'fflate'
+import {strFromU8,strToU8,unzipSync,zipSync} from 'fflate'
 import {worldGame,type Game} from './catalog'
 import {isModelSlot,artUrl,type ArtSlot} from './artwork'
+import {usedModels} from './creative/free/usedModels'
+import {modelCredits,modelFiles} from './models3d/travel'
+import {modelFile} from './models3d/library'
 
 export function publicFiles(source:Game){
   const {title,description,config,slug,art,kit,release,origin}=source
@@ -54,6 +57,9 @@ export async function gameBundle(source:Game,get:typeof fetch=fetch){
     game.artwork??={}
     game.artwork[slot as ArtSlot]=name
   }
+  const kinds=worldGame(game.config)?usedModels(game.config.creative):[]
+  for(const [kind,bytes] of Object.entries(await modelFiles(kinds,get)))root[modelFile(kind).replace(/^\.?\//,'')]=new Uint8Array(bytes)
+  if(kinds.length)root['NOTICES.txt']=strToU8([strFromU8(root['NOTICES.txt']??new Uint8Array()),modelCredits(kinds)].filter(Boolean).join('\n\n'))
   const {title,slug}=game
   root['sdk.js']=strToU8(`// Public, local-only game events for integrations in index.html.
 export function onRound(listener){

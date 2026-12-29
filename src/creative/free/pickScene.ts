@@ -4,6 +4,7 @@ import type {DrawCommand} from './api'
 import {createFree,type FreeSnapshot,type Origin} from './game'
 import {paintSlot,paletteHeader,paletteOf} from './palette'
 import {bounded as n} from './drawing'
+import {library} from '../../models3d/library'
 
 export type Point={x:number;y:number}
 export type Region=Point&{w:number;h:number}
@@ -78,12 +79,13 @@ function flatHit(item:Pick,c:DrawCommand,p:Point){
 function spatial({op,args:a}:DrawCommand,camera:PerspectiveCamera){
   if(!['model','box','cylinder','cone','sphere'].includes(op))return
   const model=op==='model',cube=op==='box',size=n(a[model?4:3],10000)
-  const w=cube?size:model?size*1.13:size*2
-  const h=model?size*1.3:op==='sphere'?w:n(a[4],10000),d=cube?n(a[5],10000):w
+  const known=model?library[String(a[0])]?.box:undefined
+  const w=cube?size:known?size*known[0]:model?size*1.13:size*2
+  const h=known?size*known[1]:model?size*1.3:op==='sphere'?w:n(a[4],10000),d=cube?n(a[5],10000):known?size*known[2]:w
   if(Math.min(w,h,d)<.00001)return
-  const start=model?1:0,pos=new Vector3(n(a[start]),n(a[start+1]),n(a[start+2]))
+  const start=model?1:0,pos=new Vector3(n(a[start]),n(a[start+1])-(known?(1-known[1])*size/2:0),n(a[start+2]))
   const k=cube?7:6
-  const rotation=new Euler(n(a[k+1]),n(a[k]),n(a[k+2]),'YXZ')
+  const rotation=new Euler(model?0:n(a[k+1]),n(a[k]),model?0:n(a[k+2]),'YXZ')
   const matrix=new Matrix4().compose(pos,new Quaternion().setFromEuler(rotation),new Vector3(1,1,1))
   const box=new Box3(new Vector3(-w/2,-h/2,-d/2),new Vector3(w/2,h/2,d/2))
   const points:Point[]=[]

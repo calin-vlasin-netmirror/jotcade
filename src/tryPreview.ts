@@ -41,7 +41,9 @@ export async function tryPreview(canvas:HTMLCanvasElement, flight:Flight, projec
     canvas.dataset.renderer='atlas'
   }catch{
     if(signal.aborted)return
-    const [{freeRenderer},{createFree}]=await Promise.all([import('./creative/free/render'),import('./creative/free/game')])
+    const [{freeRenderer},{createFree},{usedModels},{loadModels}]=await Promise.all([import('./creative/free/render'),import('./creative/free/game'),
+      import('./creative/free/usedModels'),import('./models3d/library')])
+    await loadModels(usedModels(project))
     if(signal.aborted)return
     const view=freeRenderer(canvas,'3d',true,undefined,project)
     try{view.draw(createFree(project).frame())}finally{view.dispose()}

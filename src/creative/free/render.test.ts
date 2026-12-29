@@ -3,7 +3,8 @@ import {expect,test} from 'vitest'
 import {modelKinds,spriteKinds,type DrawCommand} from './api'
 import {drawFlat} from './drawing'
 import {modelParts} from './models'
-import {makeScene} from './scene'
+import {makeScene,standIn} from './scene'
+import {isLibraryKind} from '../../models3d/names'
 import {backdropMap} from '../../game3d/artwork'
 import type {ModelSpec} from '../../modelSpec'
 
@@ -85,12 +86,13 @@ test('all approved models fit the instance pools, even the most complex combinat
   const scene=makeScene(false)
   try{
     for(const kind of modelKinds){
-      if(kind!=='ball')expect(modelParts(kind).length).toBeGreaterThan(1)
+      const parts=modelParts(isLibraryKind(kind)?standIn.get(kind)!:kind).length
+      if(kind!=='ball')expect(parts).toBeGreaterThan(1)
       const frames:DrawCommand[]=Array.from({length:600},(_,i)=>({op:'model',args:[kind,i,0,0,1,'white']}))
       scene.update(frames,color,blue)
       const batches=Object.values(scene.batches)
       expect(batches).toHaveLength(6)
-      expect(batches.reduce((sum,b)=>sum+b.count,0)).toBe(600*modelParts(kind).length)
+      expect(batches.reduce((sum,b)=>sum+b.count,0)).toBe(600*parts)
       for(const b of batches){
         expect(b.count).toBeLessThanOrEqual(b.instanceMatrix.count)
         expect(b.instanceMatrix.array.every(Number.isFinite)).toBe(true)

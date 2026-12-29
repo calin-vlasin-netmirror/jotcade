@@ -5,6 +5,8 @@ import {Gamepad2,MousePointerClick,Play,Pause,RotateCcw,Volume2,VolumeX,Star} fr
 import type {CreativeProject} from '../types'
 import type {Callbacks} from '../session'
 import {freeSession} from './session'
+import {usedModels} from './usedModels'
+import {loadModels,readyModel} from '../../models3d/library'
 import {HZ} from '../tape'
 import {AdaptiveResolution} from '../../game3d/AdaptiveResolution'
 import {badges,copy,earned,label,languages,localeKey,preference,rewardKey,type Locale} from './rewards'
@@ -103,10 +105,12 @@ export default function FreePlayer(props:Props){
     setOutcome(undefined)
     showHelp(false)
     aim(undefined)
-    let previous:FreeFrame|undefined
+    let previous:FreeFrame|undefined,control:ReturnType<typeof freeSession>|undefined,gone=false
     announce(0)
+    const begin=()=>{
+    if(gone)return
     try{
-      const control=freeSession(project,canvas.current!,run?'':resume??'',muted,{
+      control=freeSession(project,canvas.current!,run?'':resume??'',muted,{
         onInput:setPressed,onDialogue:caption,onOutcome:setOutcome,
         onStarted(){
           setPhase('running');listeners.current.onStarted?.()
@@ -125,13 +129,20 @@ export default function FreePlayer(props:Props){
       },artwork)
       controller.current=control
       control.language(speaking.current)
-      return ()=>{
-        controller.current=undefined
-        listeners.current.onRecording?.(control.recording(20*HZ))
-        control.dispose()
-      }
     }catch{
       setPhase('error');setError(project.format==='3d'?'This game needs WebGL 2. Check hardware acceleration.':'The game could not load.')
+    }
+    }
+    // Library models arrive before the first tick, so nobody meets a placeholder.
+    const missing=usedModels(project).filter(kind=>!readyModel(kind))
+    if(missing.length)void loadModels(missing).then(begin)
+    else begin()
+    return ()=>{
+      gone=true
+      if(!control)return
+      controller.current=undefined
+      listeners.current.onRecording?.(control.recording(20*HZ))
+      control.dispose()
     }
   },[project,artwork,run,resume])
   function toggle(){

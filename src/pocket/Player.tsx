@@ -8,6 +8,8 @@ import {controlGuide} from '../creative/free/controlGuide'
 import type {FreeFrame} from '../creative/free/api'
 import {freeRenderer} from '../creative/free/render'
 import {label,localizedFrame,preference} from '../creative/free/rewards'
+import {loadModels,packModels} from '../models3d/library'
+import {usedModels} from '../creative/free/usedModels'
 import './player.css'
 
 // A single immutable URL shared with freeSession for this document's lifetime.
@@ -28,12 +30,13 @@ function Poster({project}:{project:CreativeProject}){
       worker.onerror=worker.onmessageerror=fail
       worker.onmessage=({data}:MessageEvent<{frame?:FreeFrame}>)=>{
         stop()
-        if(!data.frame){fail();return}
-        try{
+        const {frame}=data
+        if(!frame){fail();return}
+        void loadModels(usedModels(project)).then(()=>{try{
           const view=freeRenderer(canvas,project.format!,true,undefined,project)
-          try{view.draw(localizedFrame(data.frame,preference()))}
+          try{view.draw(localizedFrame(frame,preference()))}
           finally{view.dispose()}
-        }catch{fail()}
+        }catch{fail()}})
       }
       worker.postMessage({project,resume:''})
     }catch{fail()}
@@ -83,9 +86,10 @@ const root=createRoot(document.getElementById('root')!)
 try{
   const encoded=document.getElementById('game')!.textContent!
   const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))
-  const {attribution,...project}:CreativeProject&{attribution?:unknown}=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
+  const {attribution,models,...project}:CreativeProject&{attribution?:unknown;models?:Record<string,string>}=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
   if(!project||!['2d','3d'].includes(project.format!)||!Array.isArray(project.scripts)||
     typeof project.title!=='string'||typeof project.objective!=='string')throw Error('Invalid game')
+  if(models)packModels(models)
   document.title=project.title+' · Jotcade'
   root.render(<Player project={project} attribution={typeof attribution==='string'?attribution:undefined}/>)
 }catch{

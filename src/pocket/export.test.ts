@@ -5,6 +5,8 @@ import {creativeWorld} from '../creative/project'
 import {pearlbound} from '../creative/free/pearlbound'
 import {lighthouse} from '../creative/free/lighthouse'
 import type {Game} from '../catalog'
+import {readFileSync} from 'node:fs'
+import {modelFile} from '../models3d/library'
 
 const title='Șarpe mărgăritar 🔮 </script><svg>'
 const sample=(p=pearlbound):Game=>({
@@ -34,6 +36,22 @@ describe('single file release',()=>{
     expect(stored).toMatchObject({title,format:game.format,memory:'',scripts:game.scripts,attribution:'Remixed from @test-remix / r v8'})
     expect(JSON.stringify(stored)).not.toMatch(/test-id|test-creator|Private instructions/)
     expect(project).toEqual(before)
+  })
+  test('carries the models that the game draws, with their credits',async()=>{
+    const project=structuredClone(lighthouse)
+    project.scripts[2].source+="\nmodel('well',0,1,0,2,'#ffffff')"
+    const seen:string[]=[]
+    const load:typeof fetch=async path=>{
+      seen.push(String(path))
+      return String(path).startsWith('/models/')?new Response(new Uint8Array(readFileSync('public'+path))):get()()
+    }
+    const html=await standalone(sample(project),load)
+    const stored=decode(html.match(/stream">([a-z0-9+/=]+)<\/script>/i)![1])
+    expect(Object.keys(stored.models)).toEqual(['well'])
+    expect(Buffer.from(stored.models.well,'base64')).toEqual(readFileSync('public'+modelFile('well')))
+    expect(stored.modelCredits).toContain('CC0')
+    expect(seen.filter(path=>path.startsWith('/models/'))).toHaveLength(1)
+    await expect(standalone(sample(project),async path=>String(path).startsWith('/models/')?new Response(null,{status:404}):get()())).rejects.toThrow(/well/)
   })
   test('blocks games requiring online services, third party assets or a different engine before loading any template',async()=>{
     for(const change of [{release:undefined},{shopEnabled:true},{premiumEdition:1},{preview:true},

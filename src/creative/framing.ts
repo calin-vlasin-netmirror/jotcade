@@ -1,4 +1,5 @@
 import type {DrawCommand} from './free/api'
+import {libraryActor} from '../models3d/names'
 
 // A few deliberately conservative hints, never a publication or gameplay gate.
 // Rendering can adapt margins and custom models can use different proportions.
@@ -24,9 +25,9 @@ export function framingNotes(commands:DrawCommand[]){
       const [x,y,z,w,h,d]=a.map(Number)
       if(h>0&&w>=4*h&&d>=4*h)floors.push({x,z,y:y+h/2,w,d})
     }
-    if(op==='model'&&actors.length<24&&['car','robot','hero','enemy'].includes(String(a[0]))){
+    if(op==='model'&&actors.length<24&&(['car','robot','hero','enemy'].includes(String(a[0]))||libraryActor(String(a[0])))){
       const [,x,y,z,size]=a.map(Number)
-      actors.push({x,y,z,h:size*(a[0]==='car'?.195:.48)})
+      actors.push({x,y,z,h:size*(a[0]==='car'?.195:libraryActor(String(a[0]))?.5:.48)})
     }
   }
   if(actors.some(p=>p.h>0&&floors.some(f=>Math.abs(f.x-p.x)<f.w/2&&Math.abs(f.z-p.z)<f.d/2&&

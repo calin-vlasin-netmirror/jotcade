@@ -5,6 +5,8 @@ import {highlightReplay} from './highlight'
 import type {Recording} from './recording'
 import {HZ} from './tape'
 import type {CreativeProject} from './types'
+import {usedModels} from './free/usedModels'
+import {loadModels} from '../models3d/library'
 
 const sizeLimit=16*1024*1024
 
@@ -14,6 +16,8 @@ export async function captureHighlight(
   project:CreativeProject,images:LoadedArtwork,clip:Recording,mimeType:string,
   signal:AbortSignal,progress:(percent:number)=>void,
 ){
+  const models=usedModels(project)
+  if(models.length)await loadModels(models)
   if(signal.aborted||document.hidden)throw Error('Export cancelled')
   const replay=highlightReplay(project,clip)
   const canvas=document.createElement('canvas')

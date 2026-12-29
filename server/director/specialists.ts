@@ -5,6 +5,7 @@ import type {PlaytestReport} from '../../src/creative/playtest'
 import type {CreativeProject} from '../../src/creative/types'
 import type {DirectorRole,GameDesign} from '../../src/director/types'
 import {PreviewError} from '../openai'
+import {libraryGroups} from '../../src/models3d/names'
 
 // These same responsibilities travel to the engineer and independent model
 // reviewer. Evidence below comes from the VM, never from the role's prose.
@@ -27,7 +28,7 @@ export function assignments(design:GameDesign,index:number){
 
 function enemyPositions(commands:DrawCommand[]){
   return commands.flatMap(({op,args})=>
-    (op==='model'||op==='sprite')&&(args[0]==='enemy'||args[0]==='wolf')?[args.slice(1,op==='model'?4:3).join(',')]:[]).sort()
+    (op==='model'||op==='sprite')&&(args[0]==='enemy'||args[0]==='wolf'||libraryGroups.monsters.includes(String(args[0])))?[args.slice(1,op==='model'?4:3).join(',')]:[]).sort()
 }
 
 // Sample only when these roles own part of this build. Work is bounded

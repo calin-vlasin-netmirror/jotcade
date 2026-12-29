@@ -10,6 +10,8 @@ import {actorPool} from '../../game3d/actorRig'
 import type {LoadedArtwork} from '../../loadArtwork'
 import type {ModelTargets} from '../modelTargets'
 import {modelBatches} from './modelBatches'
+import {libraryActors} from './libraryActors'
+import {isLibraryKind,libraryGroups} from '../../models3d/names'
 import {materialLayer} from './surfaces'
 import type {ArtDirection} from '../../graphicsDirector'
 import {contactLayer} from './contacts'
@@ -27,12 +29,17 @@ function broadFace(args:DrawCommand['args']){
   return x&&y||x&&z||y&&z
 }
 
+// A library model that has not arrived yet is stood in for by a simple shape.
+const standIns:Record<string,string>={people:'hero',monsters:'enemy',buildings:'tower',vehicles:'car',nature:'rock',things:'crate',space:'crate'}
+export const standIn=new Map(Object.entries(libraryGroups).flatMap(([group,kinds])=>kinds.map(kind=>[kind,standIns[group]??'crate'] as const)))
+
 // One batch per geometry, including compound models. Grow only the instance
 // buffers required by this game, bounded by the per-frame command budget.
 export function makeScene(compact:boolean,poster=false){
   const world=new Scene()
   const camera=new PerspectiveCamera(55,16/9,.035,2000)
   const generated=modelBatches(world,camera)
+  const bodies=libraryActors(world,camera)
   const finishes=materialLayer(world)
   const contacts=contactLayer(world,camera)
   const rigPool=actorPool(world,true)
@@ -173,7 +180,7 @@ export function makeScene(compact:boolean,poster=false){
     batch.setColorAt(batch.count++,color)
   }
   function update(commands:DrawCommand[],color:ColorReader,horizon:Color,texture?:HTMLImageElement,
-    art?:LoadedArtwork,targets?:ModelTargets,seconds=0,scenery?:Scenery,look?:ArtDirection,allowHaze=false){
+    art?:LoadedArtwork,targets?:ModelTargets,seconds=0,scenery?:Scenery,look?:ArtDirection,allowHaze=false,lines=720){
     setSurface(texture,scenery)
     cursor=0;stable=reader===color
     reader=color
@@ -193,7 +200,7 @@ export function makeScene(compact:boolean,poster=false){
         finish.surface.needsUpdate=true
       }
     }
-    const parts=(name:string)=>scenery && name==='tree'?scenery.trees:modelParts(name)
+    const parts=(name:string)=>scenery && name==='tree'?scenery.trees:modelParts(standIn.get(name)??name)
     const cam=commands.findLast(c=>c.op==='camera')?.args??[0,9,13,0,0,0]
     camera.position.set(n(cam[0]),n(cam[1]),n(cam[2]))
     target.set(n(cam[3]),n(cam[4]),n(cam[5]))
@@ -201,6 +208,7 @@ export function makeScene(compact:boolean,poster=false){
     camera.fov=Math.max(10,n(cam[6],135,55))
     camera.updateProjectionMatrix()
     generated.start(art,targets,seconds,level==='High'||level==='Ultra')
+    bodies.start(seconds,level,lines)
     rigPool.begin()
     let actors=0
     contacts.update(commands,poster||level==='Low'?24:level==='Medium'?48:96,key.castShadow)
@@ -236,7 +244,7 @@ export function makeScene(compact:boolean,poster=false){
     for(const {op,args,material:finishKind} of commands){
       if(finishKind)continue
       if(op==='model'){
-        if(generated.models.has(String(args[0])))continue
+        if(generated.models.has(String(args[0]))||bodies.ready(String(args[0])))continue
         const role=args[0]
         if(role==='hero'||role==='enemy'||role==='robot')crowd[role]++
         for(const part of parts(String(args[0])))needed[part.shape]++
@@ -252,6 +260,10 @@ export function makeScene(compact:boolean,poster=false){
       if(op==='model'){
         const size=n(a[4],10000)
         if(size<=0)continue
+        if(isLibraryKind(String(a[0]))&&bodies.ready(String(a[0]))){
+          bodies.put(a,color(a[5]))
+          continue
+        }
         parent.position.set(n(a[1]),n(a[2]),n(a[3]))
         parent.scale.setScalar(size)
         parent.rotation.set(0,n(a[6]),0)
@@ -333,6 +345,7 @@ export function makeScene(compact:boolean,poster=false){
     instances.length=cursor
     priorActors.length=actors
     generated.finish()
+    bodies.finish()
     for(const kind of kinds){
       const batch=batches[kind]
       if(!batch)continue
@@ -350,6 +363,7 @@ export function makeScene(compact:boolean,poster=false){
   return {camera,world,lights:{ambient,key,rim},update,batches,setShadows(on:boolean){cast=on;key.castShadow=on},dispose(){
     rigPool.dispose()
     generated.dispose()
+    bodies.dispose()
     contacts.dispose()
     finishes.dispose()
     shadow.dispose()

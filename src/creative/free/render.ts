@@ -13,6 +13,8 @@ import {makeScene} from './scene'
 import {projectBursts,sceneOverlay} from './worldLabels'
 import {stageFeel,type Feel} from './feel'
 import {modelTargets,type ModelTargets} from '../modelTargets'
+import {loadModels,readyModel} from '../../models3d/library'
+import {usedModels} from './usedModels'
 import type {CreativeProject} from '../types'
 import type {LoadedArtwork} from '../../loadArtwork'
 import {backdropMap} from '../../game3d/artwork'
@@ -181,7 +183,7 @@ function makeThree(canvas:HTMLCanvasElement,compact:boolean,poster:boolean){
     }
     light.update(!image&&!scenery&&!override&&!top.equals(bottom)&&graphicsLevel(compact)!=='Low',top,bottom,frame.tick/30)
     update(frame.commands,solid,bottom,env?undefined:artwork?.texture,artwork,targets,frame.tick/30,scenery,
-      look,!terrainArgs&&!stage&&!image)
+      look,!terrainArgs&&!stage&&!image,canvas.height)
     if(feel?.shake){
       const reach=.012*camera.position.length()*feel.shake
       camera.position.x+=Math.sin(frame.tick*2.9)*Math.min(.25,reach)
@@ -257,6 +259,7 @@ function paintPoster(canvas:HTMLCanvasElement,frame:FreeFrame,artwork?:LoadedArt
   metrics(canvas,frame.tick,calls,triangles)
 }
 
+const pictures=new WeakMap<HTMLCanvasElement,FreeFrame>()
 export function freeRenderer(canvas:HTMLCanvasElement,format:Format,poster=false,artwork?:LoadedArtwork,project?:CreativeProject,look=projectDirection(project)){
   const calm=poster||matchMedia('(prefers-reduced-motion: reduce)').matches
   const light=scoreLight(!!look&&!calm)
@@ -281,8 +284,20 @@ export function freeRenderer(canvas:HTMLCanvasElement,format:Format,poster=false
     },dispose(){}}
   }
   const targets=project&&modelTargets(project)
+  const models=usedModels(project)
   const env=spatialFor(project)
-  if(poster)return {resize(){},draw(frame:FreeFrame,_cue?:string,_source?:number[]){paintPoster(canvas,frame,artwork,targets,env,project?.studio,look);return ''},dispose(){}}
+  if(poster){
+    return {resize(){},draw(frame:FreeFrame,_cue?:string,_source?:number[]){
+      const paint=()=>paintPoster(canvas,frame,artwork,targets,env,project?.studio,look)
+      paint()
+      // A still picture is drawn again once its library models have arrived,
+      // unless the canvas shows something newer by then.
+      pictures.set(canvas,frame)
+      if(models.some(kind=>!readyModel(kind)))void loadModels(models).then(()=>{if(pictures.get(canvas)===frame)paint()})
+      return ''
+    },dispose(){}}
+  }
+  void loadModels(models)
 
   const compact=matchMedia('(pointer:coarse)').matches||innerWidth<760
   const view=makeThree(canvas,compact,false)

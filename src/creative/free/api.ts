@@ -1,3 +1,5 @@
+import {libraryKinds} from '../../models3d/names'
+
 export type Format = '2d'|'3d'
 export type DrawArg=number|string
 export type DrawCommand={op:string;args:DrawArg[];material?:SurfaceKind}
@@ -20,13 +22,13 @@ export const drawApi={
   box:'x,y,z,width,height,depth,color[,yaw,pitch,roll]',
   sphere:'x,y,z,radius,color',cylinder:'x,y,z,radius,height,color[,yaw,pitch,roll]',
   cone:'x,y,z,radius,height,color[,yaw,pitch,roll]',
-  model:'kind,x,y,z,size,color[,yaw]',sky:'skyColor,groundColor',
+  model:'kind,x,y,z,size,color[,yaw,pose]',sky:'skyColor,groundColor',
 } as const
 // Shared by the sprite and model renderers so a design can change dimension.
 export const expeditionKinds=['boat','lighthouse','lantern','chest','fish','mushroom','key','door','diver','coral','sprout','potion'] as const
 const faunaKinds=['rabbit','wolf'] as const
 export const spriteKinds=['star','ship','car','hero','robot','tree','gem','heart','coin','enemy','rock','flower','cloud','ball',...expeditionKinds,...faunaKinds]
-export const modelKinds=['tree','car','ship','hero','robot','gem','coin','rock','crate','tower','cloud','enemy','flower','ball',...expeditionKinds,...faunaKinds]
+export const modelKinds=['tree','car','ship','hero','robot','gem','coin','rock','crate','tower','cloud','enemy','flower','ball',...expeditionKinds,...faunaKinds,...libraryKinds]
 export const maxDrawCommands=600
 const assetAliases:Record<string,string>={
   crystal:'gem',diamond:'gem',jewel:'gem',ruby:'gem',emerald:'gem',player:'hero',character:'hero',

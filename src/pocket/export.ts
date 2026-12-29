@@ -2,6 +2,8 @@ import {strFromU8,strToU8,unzipSync} from 'fflate'
 import {worldGame,type Game} from '../catalog'
 import {hasCustomDuo} from '../creative/duo/custom'
 import type {CreativeProject} from '../creative/types'
+import {usedModels} from '../creative/free/usedModels'
+import {modelCredits,modelFiles} from '../models3d/travel'
 
 export function eligible(game:Game){
   if(!game.release||!Number.isSafeInteger(game.release.number)||game.release.number<1||
@@ -15,7 +17,7 @@ export function eligible(game:Game){
 
 // Never put the API response, a draft, chat messages, account details, or a
 // JavaScript program in the template. Only the interpreter reads project data.
-export function packData(project:CreativeProject,title=project.title,origin?:Game['origin']){
+export function packData(project:CreativeProject,title=project.title,origin?:Game['origin'],models?:Record<string,Uint8Array>){
   const {version,format,objective,scripts,audio,environments,studio,keyboard}=project
   // Without the keyboard setting the file would bring back keys the creator turned off.
   const data={version,format,title,objective,audio,environments,studio,keyboard,
@@ -23,6 +25,11 @@ export function packData(project:CreativeProject,title=project.title,origin?:Gam
     ...(origin?{attribution:'Remixed from @'+origin.owner+' / '+origin.slug+' v'+origin.release}:{})}
   const bytes=strToU8(JSON.stringify(data))
   if(bytes.length>1024*1024)throw Error('This release is too large for one file. Choose the ZIP instead.')
+  if(!models||!Object.keys(models).length)return text64(bytes)
+  const packed=Object.fromEntries(Object.entries(models).map(([kind,file])=>[kind,text64(file)]))
+  return text64(strToU8(JSON.stringify({...data,models:packed,modelCredits:modelCredits(Object.keys(models))})))
+}
+function text64(bytes:Uint8Array){
   let binary=''
   for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192))
   return btoa(binary)
@@ -32,10 +39,12 @@ const marker='__JOTCADE_PROJECT_BASE64__'
 const invalid=()=>Error('The offline player is unavailable. Please try again or download the ZIP.')
 export async function standalone(game:Game,get:typeof fetch=fetch){
   if(!eligible(game)||!worldGame(game.config)||!game.config.creative)throw Error('This release needs the full ZIP player.')
-  return fill(packData(game.config.creative,game.title,game.origin),get)
+  const project=game.config.creative
+  return fill(packData(project,game.title,game.origin,await modelFiles(usedModels(project),get)),get)
 }
 /** One offline file from a project that has no account data, artwork or licences. */
-export const standaloneProject=(project:CreativeProject,get:typeof fetch=fetch)=>fill(packData(project),get)
+export const standaloneProject=async(project:CreativeProject,get:typeof fetch=fetch)=>
+  fill(packData(project,project.title,undefined,await modelFiles(usedModels(project),get)),get)
 async function fill(encoded:string,get:typeof fetch){
   const res=await get('/pocket-runtime.zip',{credentials:'omit',redirect:'error'})
   if(!res.ok)throw invalid()

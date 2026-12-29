@@ -38,8 +38,9 @@ function openingBounds(commands:DrawCommand[],target:Vector3){
     const height=model||op==='sphere'?width:h
     const depth=op==='box'?d:width
     if(Math.min(width,height,depth)<=0)continue
-    const at=op==='box'?7:6
-    const rotation=new Euler(Number(args[at+1]??0),Number(args[at]??0),Number(args[at+2]??0),'YXZ')
+    // The square envelope of a model covers it at any yaw.
+    const at=op==='box'?7:6,turn=(k:number)=>model?0:Number(args[at+k]??0)
+    const rotation=new Euler(turn(1),turn(0),turn(2),'YXZ')
     const center=new Vector3(x,y,z).sub(target)
     for(let n=0;n<8;n++){
       const point=new Vector3(n&1?width:-width,n&2?height:-height,n&4?depth:-depth)

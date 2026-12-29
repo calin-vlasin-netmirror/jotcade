@@ -40,7 +40,7 @@ export async function resource(url:string,method:string,{game,files,assets}:Pick
     if(!match||!files||!Object.hasOwn(files,id))return
     return {body:Buffer.from(files[id],'base64'),contentType:isModelSlot(match[0])?'application/json':'image/webp'}
   }
-  if(!/^\/(?:(?:assets|art|brand)\/[a-zA-Z0-9%_./@-]+|qa-player\.html|jotcade\.svg)$/.test(u.pathname))return
+  if(!/^\/(?:(?:assets|art|brand|models)\/[a-zA-Z0-9%_./@-]+|qa-player\.html|jotcade\.svg)$/.test(u.pathname))return
   const res=await assets.fetch(new Request(origin+u.pathname))
   if(!res.ok)return
   return {contentType:res.headers.get('content-type')??'application/octet-stream',body:new Uint8Array(await res.arrayBuffer())}

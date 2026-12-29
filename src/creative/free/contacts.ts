@@ -4,6 +4,7 @@ import {
 } from 'three'
 import {maxDrawCommands,type DrawCommand} from './api'
 import {bounded as n} from './drawing'
+import {library} from '../../models3d/library'
 
 // Contact projections use only the boxes and objects present in a frame.
 // No raycasts, extra light passes or changes to the playable geometry.
@@ -18,6 +19,11 @@ const footprint:Record<string,readonly [number,number,number]>={
   door:[.6,.32,.5],diver:[.3,.36,.5],coral:[.48,.39,.5],sprout:[.33,.33,.5],potion:[.36,.36,.5],
 }
 const actors=new Set(['hero','robot','enemy','car','ship','boat','diver','rabbit','wolf'])
+// Library models stand on their feet and know their own size. Flat ones lie on the floor.
+for(const [kind,{box,group}] of Object.entries(library)){
+  if(box[1]>.12)footprint[kind]=[Math.min(.62,box[0]*.56),Math.min(.62,box[2]*.56),.5]
+  if(group==='people'||group==='monsters'||group==='vehicles')actors.add(kind)
+}
 const stride=7
 export function contactLayer(world:Scene,camera:PerspectiveCamera){
   const receivers=new Float32Array(maxDrawCommands*stride)

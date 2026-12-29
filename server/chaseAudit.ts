@@ -1,4 +1,5 @@
 import type {FreeFrame} from '../src/creative/free/api'
+import {libraryActor} from '../src/models3d/names'
 
 // Check actual frame commands from the forward-input run. A chase shot can
 // scroll the landscape past a stationary vehicle or move both through it.
@@ -15,7 +16,7 @@ export function chaseAudit(intent:string){
     const view=commands.findLast(c=>c.op==='camera')?.args
     if(!view)return
     const [cx,cy,cz]=view.map(Number)
-    const actors=commands.filter(c=>c.op==='model'&&['ship','car','hero','robot'].includes(String(c.args[0])))
+    const actors=commands.filter(c=>c.op==='model'&&(['ship','car','hero','robot'].includes(String(c.args[0]))||libraryActor(String(c.args[0]))))
     if(actors.length!==1)return
     const [kind,px,py,pz]=actors[0].args
     const x=Number(px),y=Number(py),z=Number(pz)

@@ -1,20 +1,21 @@
 import {describe,expect,it} from 'vitest'
 import {createFree} from './game'
 import {orbit,rally} from './examples'
-import {coordinates,initialProp,layoutId,palette,position,readLayout,withLayout} from './layout'
+import {coordinates,initialProp,layoutId,palette,position,propLimit,readLayout,withLayout} from './layout'
 import {tide} from './tide'
 
 describe('Creative placement layers',()=>{
   for(const p of [orbit,rally,tide]){
     it('round-trips '+p.title+' with the same simulation and no in-place edits',()=>{
       const f=p.format!,original=structuredClone(p),item=initialProp(f)
-      const list=palette(f).map((kind,i)=>({...item,kind,angle:i-4,x:f==='2d'?i*30:i-Math.floor(palette(f).length/2)}))
+      const kinds=palette(f).slice(0,propLimit)
+      const list=kinds.map((kind,i)=>({...item,kind,angle:i-4,x:f==='2d'?i*30:i-Math.floor(kinds.length/2)}))
       const edited=withLayout(p,list)
       expect(readLayout(edited)).toEqual(list)
       expect(edited.scripts.at(-1)?.id).toBe(layoutId)
       const sim=createFree(edited)
       const before=createFree(p)
-      expect(sim.frame().commands.slice(-list.length).map(c=>c.args[0])).toEqual(palette(f))
+      expect(sim.frame().commands.slice(-list.length).map(c=>c.args[0])).toEqual(kinds)
       expect(sim.frame().commands.slice(0,-list.length)).toEqual(before.frame().commands)
       for(let n=0;n<30;n++){sim.step(2);before.step(2)}
       expect(sim.snapshot()).toEqual(before.snapshot())
