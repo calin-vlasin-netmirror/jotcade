@@ -9,7 +9,7 @@
   // Keep the private bucket bound across deployments. Earlier SQLite images remain readable.
   "r2_buckets": [{ "binding": "ART_BUCKET", "bucket_name": "jotcade-art-staging" }
     // Daily copies start once this private bucket exists and the line below is active. No page or creator route reads it.
-    // , { "binding": "BACKUP_BUCKET", "bucket_name": "jotcade-backup-staging" }
+    , { "binding": "BACKUP_BUCKET", "bucket_name": "jotcade-backup-staging" }
   ],
   "preview_urls": false,
   "limits": { "cpu_ms": 120000 },
