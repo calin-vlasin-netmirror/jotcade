@@ -1,9 +1,10 @@
-import {Fragment,lazy,Suspense,useState} from 'react'
+import {lazy,Suspense,useState} from 'react'
 import {Copy,RotateCcw,Trash2} from 'lucide-react'
 import {appearances,attackEffects,defaultGrowth,extraEffects,type Ability,type ArenaSpec,type Hero,type Portrait,type WeaponPower} from '../types'
 import {arenaHeroes,heroes} from '../catalog'
 import {abilityLimits,extraLimits,fitAbility,frames,framings,growthLimits,hasStrength,helps,heroLimits,lasts,lights,regenLimits,spellLimits,strongest,weaponLimits} from '../spec'
 import {ordinaryEffect,weaponFacts} from '../facts'
+import {Facts} from '../ui/Facts'
 import {ordinarySpell} from '../kit'
 import {Choice,Group,NumberField,TextField,compact} from './controls'
 import {Costume} from './Costume'
@@ -77,7 +78,7 @@ function Weapon({hero,change}:{hero:Hero;change:(h:Hero)=>void}){
         <NumberField label="Effect lasts (s)" value={w.seconds??(w.effect==='stun'?.5:2)} usual={w.effect==='stun'?.5:2} step={.1} range={weaponLimits.seconds} change={seconds=>set({seconds})}/>
       </>}
     </div>
-    {weaponFacts(hero)&&<p>{weaponFacts(hero).split(' · ').map((fact,i)=><Fragment key={i}>{i>0&&' · '}<span>{fact}</span></Fragment>)}</p>}
+    {weaponFacts(hero)&&<p><Facts text={weaponFacts(hero)}/></p>}
   </>
 }
 const framingNames={face:'Face',bust:'Half figure',full:'Full figure'} as const

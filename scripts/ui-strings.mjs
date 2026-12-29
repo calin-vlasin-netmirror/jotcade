@@ -72,7 +72,10 @@ else for(const [text,paths] of all)console.log(paths[0]+' | '+text)
 if(process.argv.includes('--split')){
   const play=/\/(?:Home|GameLibrary|Player|Account|AuthFields|AuthAction|PlayerAccount|PersonalBar|Discovery|Reviews|Rating|Challenge|GameIssue|SocialPanel|Support|SizeChoice|CoinQuote|main|Hosted|EmbeddedGame|ui|AppVersion|PromoCard|GameArt|FamilyArcade|Discussion|Shell|Links|FormatStrip|CreativeGame|CreativePlayer|MissionIntro|TimeTrial|FreePlayer|ControlHelp|TouchControls|ShareResult|HighlightExport|WorldPlayer|DuoPlayer|CupPanel|VoiceChannel|Match|ArenaPlayer|Shop|OnlineTeams|QuestPanel|QuestChain|NpcChat|RunShop|MazeHud|catalog|coins|useProgress|useReviews|progress|saves|games|reviews|identity|providers|social|discover|player)\.tsx?$/
   // Short names a player sees that are built from data.
-  const shown=new Set(['Terms','Privacy','Staging','3D racing','3D MOBA · 5v5 · Online & solo','Play Frostveil','# games','# game','Show password','Hide password','Tundra','Castle',...readFileSync('src/kits/names.ts','utf8').matchAll(/\['[a-z]+','([^']+)'\]/g)].map(name=>shape(Array.isArray(name)?name[1]:name)))
+  // Facts about weapons, abilities and items, from src/arena/facts.ts.
+  const facts=['#% critical hits','#% lifesteal','Ignores #% armor','Splash #','#% chance to stun','#% chance to slow','#% chance to poison','Stun #s','Slow #s','Poison #s','Haste #s',
+    'Push #','Pull #','Heal #','Shield #','Heals #%','# damage per second','-#% speed','+#% speed','+#% attack speed','+#% spell power','+#% lifesteal','+#% critical chance','+# health','+# mana','+# attack','+# armor','+# speed','+# health per second']
+  const shown=new Set([...facts,'Terms','Privacy','Staging','3D racing','3D MOBA · 5v5 · Online & solo','Play Frostveil','# games','# game','Show password','Hide password','Tundra','Castle',...readFileSync('src/kits/names.ts','utf8').matchAll(/\['[a-z]+','([^']+)'\]/g)].map(name=>shape(Array.isArray(name)?name[1]:name)))
   for(const path of [...files,...shared,...answers])if(play.test(path))for(const [text,parts] of collect(path))for(const t of [text,...parts??[]])shown.add(shape(t))
   const out=[{},{}]
   for(const key of Object.keys(words).sort((a,b)=>a<b?-1:1))out[shown.has(shape(key))?0:1][key]=words[key]

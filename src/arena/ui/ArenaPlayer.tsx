@@ -4,7 +4,8 @@ import {supportsFrost} from '../frostveil/compatible'
 import {ArrowLeft,Check,ChevronRight,Copy,DoorOpen,Eye,Gamepad2,Play,Radio,RotateCcw,Swords,Trophy,Users,X} from 'lucide-react'
 import {arenaHeroes,getHero} from '../catalog'
 import {teamNames} from '../world'
-import {abilityFacts} from '../facts'
+import {abilityFacts,weaponFacts} from '../facts'
+import {Facts} from './Facts'
 import {HeroPictures} from '../pictures'
 import {api} from '../../projects'
 import {useArenaNet} from '../net/client'
@@ -191,12 +192,13 @@ function Arena({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Prop
           <div className="rf-hero">
             <HeroTile hero={selected}/>
             <div><small>{selected.role}</small><h3>{selected.name}</h3>
-              <p>{selected.hp} HP · {selected.damage} ATK · {selected.range} range</p></div>
+              <p>{selected.hp} HP · {selected.damage} ATK · {selected.range} range</p>
+              {weaponFacts(selected)&&<p className="rf-effect"><Facts text={weaponFacts(selected)}/></p>}</div>
           </div>
           <div className="rf-skills">
             {selected.abilities.map((a,i)=><div key={i} title={a.description+' · '+a.mana+' mana'}>
               <span><Spell ability={a}/></span>
-              <div><b>{a.name}</b><p>{a.description}</p><p className="rf-ability-cost">{a.mana} MP · {a.cooldown}s cooldown</p>{abilityFacts(a)&&<p className="rf-ability-cost">{abilityFacts(a)}</p>}</div>
+              <div><b>{a.name}</b><p>{a.description}</p><p className="rf-ability-cost">{a.mana} MP · {a.cooldown}s cooldown</p>{abilityFacts(a)&&<p className="rf-effect"><Facts text={abilityFacts(a)}/></p>}</div>
             </div>)}
           </div>
           <div className="rf-stats">

@@ -43,7 +43,8 @@
 .fv-face strong{position:absolute;bottom:-5px;left:50%;transform:translateX(-50%);display:grid;place-items:center;border:1px solid var(--gold);border-radius:50%;width:24px;height:24px;font-weight:600;font-size:13px;color:var(--gold);background:var(--deep)}
 .fv-vitals{width:clamp(125px,11vw,210px);display:grid;gap:4px;font-size:13px}
 .fv-vitals>div:first-child{display:flex;align-items:center;justify-content:space-between;color:#d6e4f6}
-.fv-vitals b{font:400 18px var(--font);color:var(--gold)}
+.fv-vitals b{font:400 18px var(--font);color:var(--gold);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fv-vitals small{flex:none;margin-left:6px}
 .fv-meter{display:grid;position:relative;text-align:center;background:#010d16;font-size:11px;line-height:16px;height:16px;border-radius:2px;overflow:hidden;text-shadow:0 1px 3px #001722;font-weight:600}
 .fv-meter i{position:absolute;height:100%;background:linear-gradient(#53c688,#298962)}
 .fv-meter span{position:relative}

@@ -1,10 +1,11 @@
-import {Fragment,useRef,useState} from 'react'
+import {useRef,useState} from 'react'
 import {Plus,RotateCcw,Trash2,X} from 'lucide-react'
 import type {ArenaSpec,Item} from '../types'
 import {arenaItems,items as standard} from '../catalog'
 import {itemLimits,itemPowerLimits} from '../spec'
 import {itemPower} from '../units'
 import {itemFacts} from '../facts'
+import {Facts} from '../ui/Facts'
 import {Choice,NumberField,TextField} from './controls'
 
 const stats=[['hp','Health'],['mana','Mana'],['damage','Attack damage'],['armor','Armor value'],['speed','Movement speed'],['attackSpeed','Attack speed (%)'],
@@ -14,7 +15,6 @@ const powerNames={heal:'Heals health (%)',shield:'Shield points',haste:'Haste la
 const limit=(e:{stat:Item['stat'];amount:number})=>({stat:e.stat,amount:Math.min(itemLimits(e.stat)[1],e.amount)})
 
 /** Every fact on its own, so each one can be translated. */
-const Facts=({item}:{item:Item})=><>{itemFacts(item).split(' · ').map((fact,i)=><Fragment key={i}>{i>0&&' · '}<span>{fact}</span></Fragment>)}</>
 
 export function ShopPanel({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
   const top=useRef<HTMLDivElement>(null)
@@ -57,7 +57,7 @@ export function ShopPanel({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void})
     </div>
     {!own&&custom.length>=20?<p>All twenty custom items are in use. Restore or delete one to change another.</p>:<div className="rd-spell">
       <b style={{color:item.color}}>{item.name}</b>
-      <p><Facts item={item}/></p>
+      <p><Facts text={itemFacts(item)}/></p>
       <div className="rd-grid">
         <TextField label="Item name" value={item.name} max={38} change={name=>change({name})}/>
         <NumberField label="Price" value={item.cost} usual={base?.cost} range={[Math.max(10,parts+1),7500]} change={price=>change({cost:price})}/>
@@ -81,6 +81,6 @@ export function ShopPanel({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void})
         onClick={()=>change({recipe:item.recipe.filter((_,n)=>n!==i)})}>{shop.find(x=>x.id===id)?.name??id}<X size={14}/></button>)}</div>}
     </div>}
     <div className="rd-list">{shop.map(i=><button key={i.id} aria-pressed={i.id===item.id} onClick={()=>{pick(i.id);top.current?.scrollIntoView({block:'start'})}}><b style={{color:i.color}}>{i.name} · {i.cost} gold</b>
-      <small><Facts item={i}/></small>{i.recipe.length>0&&<small>Requires {i.recipe.map(id=>shop.find(x=>x.id===id)?.name??id).join(' + ')}</small>}</button>)}</div>
+      <small><Facts text={itemFacts(i)}/></small>{i.recipe.length>0&&<small>Requires {i.recipe.map(id=>shop.find(x=>x.id===id)?.name??id).join(' + ')}</small>}</button>)}</div>
   </div>
 }

@@ -62,6 +62,8 @@
   color:var(--r-accent);border-radius:10px;width:36px;height:36px;flex:none}
 .rf .rf-skills p,.rf .rf-hero p{font-size:clamp(12px,1.45cqw,14px)}
 .rf .rf-skills .rf-ability-cost{font-size:12px;color:#8fc7ef}
+.rf .rf-effect{font-size:12px;color:#ffd58a}
+.rf .rf-effect .rf-fact{display:inline;width:auto;height:auto;padding:0;background:none;color:inherit}
 .rf .rf-stats{margin-top:auto;display:flex;gap:6px;justify-content:space-around;text-align:center;font-size:12px;color:#b4bfda;
   border-top:1px solid var(--r-line);padding-top:13px}
 .rf .rf-stats b{display:block;font-size:17px;color:#f4f9ff}

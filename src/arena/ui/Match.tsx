@@ -6,6 +6,7 @@ import {Coins,Crosshair,Expand,Focus,HelpCircle,Heart,Leaf,Lock,Pause,Play,Shiel
 import {createArena,getHero,getItem,HZ,stepArena,viewArena,type ArenaState,type ArenaSpec,type ArenaInput,type Ability,type Point} from '../index'
 import {bossName} from '../boss'
 import {abilityFacts} from '../facts'
+import {Facts} from './Facts'
 import {teamNames,towersPerLane} from '../world'
 import {ultimateLevel} from '../units'
 import type {ConnectMode} from '../net/protocol'
@@ -349,7 +350,7 @@ export function Match({spec:initialSpec,heroId,online,mode,leave,three,setThree,
           {online&&<p>Room <code>{online.room}</code></p>}
           {hero&&<><p>Tap a skill or press Q W E R. Aim on the field or tap the skill again to cancel. Your fourth skill unlocks at level {ultimate}.</p>
             <p>Press B for the shop. Trade near base or gold diamonds. Use active items with keys 1–6.</p>
-            {hero.abilities.map((a,i)=><p key={i}><b>{spellKeys[i]} · {a.name}</b> {a.description}{abilityFacts(a)&&<small> · {abilityFacts(a)}</small>}</p>)}</>}
+            {hero.abilities.map((a,i)=><p key={i}><b>{spellKeys[i]} · {a.name}</b> {a.description}{abilityFacts(a)&&<small> · <Facts text={abilityFacts(a)}/></small>}</p>)}</>}
           {online&&<small>The match continues while this view is open.</small>}
           <button className="rf-btn rf-cta" onClick={()=>modal(null)}>{online?'Close':'Resume'}</button>
         </>}
