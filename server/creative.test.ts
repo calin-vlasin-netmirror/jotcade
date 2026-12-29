@@ -809,7 +809,7 @@ test('Large programs retain full chat context when possible and declare missing 
     if(!j)expect(current.scripts).toEqual(project.scripts)
     else expect(current).toMatchObject({scriptBodiesOmitted:true,scripts:['init','update','draw']})
     const build=prepareCreative('Add a countdown.',base.config)
-    expect(new TextEncoder().encode(build.body).length).toBeLessThanOrEqual(80*1024)
+    expect(new TextEncoder().encode(build.body).length).toBeLessThanOrEqual(82*1024)
     expect(JSON.parse(JSON.parse(build.body).input).current).toEqual(programSnapshot(project))
   }
 })

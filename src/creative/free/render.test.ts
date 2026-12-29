@@ -85,7 +85,9 @@ test('camera, mesh poses and material tints follow the generated frame and reset
 test('all approved models fit the instance pools, even the most complex combination',()=>{
   const scene=makeScene(false)
   try{
-    for(const kind of modelKinds){
+    // Library models wait behind a simple shape, so one kind per shape is enough.
+    const shapes=new Map(modelKinds.map(kind=>[isLibraryKind(kind)?'wait '+standIn.get(kind):kind,kind]))
+    for(const kind of shapes.values()){
       const parts=modelParts(isLibraryKind(kind)?standIn.get(kind)!:kind).length
       if(kind!=='ball')expect(parts).toBeGreaterThan(1)
       const frames:DrawCommand[]=Array.from({length:600},(_,i)=>({op:'model',args:[kind,i,0,0,1,'white']}))
