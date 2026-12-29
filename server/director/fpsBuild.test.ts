@@ -69,7 +69,7 @@ test('an FPS visual repair can change the environment but cannot rewrite the tes
 test('no game is accepted from a cosmetic rename, invalid output, unsupported mode or wrong base',async()=>{
   const base=mazeAdventure({...bunkerScene,maze:{size:15,keys:2,enemies:3,ammo:48,behavior:'patrol'}})
   await expect(build({...plan,base,index:1},model(result))).rejects.toMatchObject({issue:'no_change',status:422})
-  await expect(build(plan,model({...result,seed:0}))).rejects.toMatchObject({issue:'rules',status:422})
+  await expect(build(plan,model({...result,seed:'first'}))).rejects.toMatchObject({issue:'rules',status:422})
   await expect(build(plan,model({...result,result:'unsupported'}))).rejects.toMatchObject({issue:'maze_options'})
   const send=model(result)
   await expect(build({...plan,base:moonlitAdventure()},send)).rejects.toMatchObject({status:400})

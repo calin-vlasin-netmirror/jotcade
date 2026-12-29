@@ -15,6 +15,8 @@ A request for a fight can start from a finished engine in [src/bases/action](../
 
 **Every game gets its own rule.** The model writes a short function, for example lanterns that burn shadows or a magnet that lifts robots. The program checks it, runs it in simulated play and falls back to a simple ready rule when it fails.
 
+**The start screen explains the rule that runs.** When the program has to use the simple rule, or the hint names a key that the rule does not use, `ruleHint` in [twist.ts](../src/bases/action/twist.ts) writes the hint in the language of the game. A long goal or hint takes two lines. Scenery never uses the figures of heroes and enemies.
+
 **Every game is tuned before the creator sees it.** [pilot.ts](../src/bases/action/pilot.ts) plays the game and adjusts the numbers until the test player wins and a player who stands still loses. In a run of 180 random combinations, 172 passed. In the other 8 the test player did not win, or a player who stood still won too. A game that the test player cannot win takes the usual paid checks.
 
 **When the base is used.** `actionFits` in [design.ts](../server/director/design.ts) offers it for a new game whose words suggest a fight. The planner can refuse it. A complex game never uses it, so that its whole program is written for the idea.

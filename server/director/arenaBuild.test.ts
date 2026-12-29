@@ -99,10 +99,22 @@ test('MOBA rejects no-op patches and identifies invalid modules for a bounded re
   const stage={...input,base:arenaWorld(),index:1}
   for(const proposal of [{...patch,title:'Rename'},{...patch,timeOfDay:'dynamic',weather:'dynamic',rules:{creeps:4}}])
     await expect(service(proposal).run(stage)).rejects.toMatchObject({status:422,issue:'no_change'})
-  const broken=service({...patch,items:[{...gear,cost:0}]})
+  const broken=service({...patch,items:[{...gear,color:'polar'}]})
   await expect(broken.run(stage)).rejects.toMatchObject({status:422,issue:'rules',message:expect.stringContaining('item')})
   expect(broken.record).toHaveBeenCalledTimes(1)
 })
+test('an answer that passes its limits by a little is brought back instead of being paid for twice',async()=>{
+  const long='Lancea aurorei care străpunge gheața veche și cheamă furtuna'
+  const kit=[{kind:'bolt',name:long,power:900,cooldown:0,range:400,radius:null,mana:200},'dash','nova','meteor']
+  const game=await service({...patch,teamSize:9,minutes:60,roster:['aurora','nobody','aurora'],
+    heroes:[{id:'aurora',role:'mage',name:'Aurora <Regina>',hp:4000,abilities:kit}],
+    items:[{...gear,amount:600},{...gear,id:'crown',cost:300,recipe:['polar']},{...gear,id:'orb',cost:1200,recipe:['missing']},{...gear,id:'halo',cost:1500,recipe:['polar']}]}).run(input)
+  const {arena}=game.config as {arena:any}
+  expect(arena).toMatchObject({teamSize:5,minutes:45,heroes:['aurora']})
+  expect(arena.customHeroes[0]).toMatchObject({name:'Aurora Regina',hp:1800,abilities:[{name:'Lancea aurorei care străpunge gheața',power:500,cooldown:1,range:220,mana:120},{},{},{}]})
+  expect(arena.customItems.map((i:any)=>[i.id,i.amount,i.recipe])).toEqual([['polar',150,[]],['crown',25,[]],['orb',25,[]],['halo',25,['polar']]])
+  expect(validArena(arena)).toBe(true)
+},60000)
 test('MOBA replays high-density 5v5 starts with custom heroes and identical evidence',async()=>{
   const proposal={...patch,teamSize:5,lanes:3,rules:{creeps:12},heroes:[{id:'flicker',role:'mage',name:'Flicker',
     abilities:['shield','frost','nova','drain']}]}

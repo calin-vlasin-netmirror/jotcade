@@ -9,7 +9,7 @@ import {acts,bossMoves,cameras,cardIds,defaultTune,effects,fields,finishes,flatC
 import {viewModules} from './views'
 
 export * from './types'
-export {figureCatalog,figureNames,spriteFigures} from './figures'
+export {figureCatalog,figureNames,sceneryFigures,spriteFigures} from './figures'
 export {twistApi} from './twist'
 
 const unsafe=/[<>\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ud800-\udfff]/u
@@ -80,7 +80,7 @@ export function cleanAction(value:unknown):ActionSpec{
     for(const key of tuneKeys)if(raw[key]!==undefined)tune[key]=whole(raw[key],25,400,key)
   }
   const locale=choice(o.locale,locales,'a language')
-  return {base:'action',title:words(o.title,40,'Title'),objective:words(o.objective,110,'Objective'),locale,camera,goal,
+  return {base:'action',title:words(o.title,46,'Title'),objective:words(o.objective,110,'Objective'),locale,camera,goal,
     rhythm:choice(o.rhythm,rhythms,'a rhythm'),field:choice(o.field,fields,'a field'),
     waves:whole(o.waves,2,12,'Waves'),seconds:whole(o.seconds,45,240,'Seconds'),level:choice(o.level,levels,'a difficulty'),
     look:{floor:choice(look.floor,floors,'a ground pattern'),finish:choice(look.finish,finishes,'a finish'),hud:choice(look.hud,huds,'a layout'),
@@ -134,6 +134,13 @@ function deepen(list:Row[],turn:boolean):Row[]{
   })
 }
 const quote=(value:unknown)=>JSON.stringify(value).replace(/[\u2028\u2029]/g,' ')
+/** One line of the title card, or two of about the same length. */
+function folded(line:string){
+  if(line.length<=54)return [line]
+  const spaces=[...line].flatMap((letter,k)=>letter===' '?[k]:[])
+  const cut=spaces.sort((a,b)=>Math.abs(a-line.length/2)-Math.abs(b-line.length/2))[0]
+  return cut?[line.slice(0,cut),line.slice(cut+1)]:[line]
+}
 const compact=(value:unknown)=>quote(value).replace(/"([a-zA-Z_]\w*)":/g,'$1:')
 
 function initFile(plan:Plan){
@@ -216,8 +223,8 @@ s.tuneFoeCount=${Math.round(spec.tune.foeCount*{easy:.82,normal:1,hard:1.12}[spe
 s.tuneBossHealth=${spec.tune.bossHealth};
 // Words and colours.
 s.title=${quote(spec.title)};
-s.goalLine=${quote(spec.objective)};
-s.hint=${quote(spec.twist.hint)};
+s.goalLine=${compact(folded(spec.objective))};
+s.hint=${compact(folded(spec.twist.hint))};
 s.w=${compact(wordsFor(spec))};
 s.look=${compact(colors)};
 s.heroColor=${quote(visible(hero.color,ground,flat&&!walk?2.2:1.4))};s.heroTrim=${quote(hero.trim)};

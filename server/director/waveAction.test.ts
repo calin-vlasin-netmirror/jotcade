@@ -104,3 +104,20 @@ test('the report of the test player is reused for exactly the same game',()=>{
   expect(playAction(project)).toBe(report)
   expect(playAction({...project,scripts:project.scripts.slice(1)})).toBeUndefined()
 })
+test('keeps characters out of the scenery and replaces labels that were never translated',()=>{
+  const answer={...bees.answer,locale:'custom',words:['wave','boss','choose','start','core','time','won','lost','level','move','pick','incoming'],
+    look:{...bees.answer.look as object,decor:['cloud','hero','enemy','flower']}}
+  const spec=readAction(compileAction(answer,bees.title).project)!
+  expect(spec.look.decor).toEqual(['cloud','flower'])
+  expect(spec).toMatchObject({locale:'en',words:[]})
+})
+test('a mechanic without its code explains the rule that really runs',()=>{
+  const twist={...bees.answer.twist as object,rule:{on:'gather',every:3,effect:'nova'},hint:'Strânge coji, apoi apasă E ca să eliberezi o undă.'}
+  const empty=readAction(compileAction({...bees.answer,twist:{...twist,code:null}},bees.title).project)!
+  expect(empty.twist.hint).toBe('La fiecare 3 obiecte adunate: o undă lovește tot în jur.')
+  const broken=compileAction({...bees.answer,twist:{...twist,hint:'Strânge coji pentru o undă.',code:{init:[],step:['missing(1)'],kill:[],hurt:[],wave:[],draw:[]}}},bees.title)
+  expect(broken.codeError).toBeTruthy()
+  expect(readAction(broken.project)!.twist.hint).toContain('La fiecare 3 obiecte')
+  const fine=readAction(compileAction({...bees.answer,twist:{...twist,hint:'Strânge trei coji pentru o undă.',code:null}},bees.title).project)!
+  expect(fine.twist.hint).toBe('Strânge trei coji pentru o undă.')
+})

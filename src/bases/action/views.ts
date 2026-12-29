@@ -305,12 +305,15 @@ function panel(){
 function titleCard(){
   let l=s.look;
   rect(170,96,620,330,l.deep,30);rect(170,96,620,8,l.accent,4);
-  text(s.title,480,148,${spec.title.length>24?34:42},l.accent);
-  text(s.goalLine,480,196,20,l.ink);
+  text(s.title,480,148,${spec.title.length>36?27:spec.title.length>24?34:42},l.accent);
+  lines(s.goalLine,196,19,l.ink);
   text(s.w.move+' · ${spec.camera==='side2d'?'↑ ↑ · ':''}'+${JSON.stringify(spec.hero.skillName)}+' (Space)',480,240,18,l.soft);
   text(${JSON.stringify(spec.twist.name)},480,284,22,l.good);
-  text(s.hint,480,314,18,l.ink);
+  lines(s.hint,316,17,l.ink);
   rect(300,350,360,46,l.accent,23);text(s.w.start,480,373,18,l.deep);
+}
+function lines(rows,y,size,color){
+  for(let k=0;k<rows.length;k++)text(rows[k],480,y+(k-(rows.length-1)/2)*(size+4),size,color);
 }
 function cards(){
   let l=s.look,n=s.offer.length;

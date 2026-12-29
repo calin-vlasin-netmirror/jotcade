@@ -60,6 +60,8 @@ Studio reads the request, and the current game for an edit, and gives it a size 
 - Without a Claude key, or when Claude refuses the key or is busy, OpenAI builds the game. Sonnet and Opus requests also allow Anthropic's own fallback to another Claude model after a refusal.
 - One step may take up to 115 seconds with Haiku, 195 with Sonnet and 690 with Opus (`patience` in [server/claude.ts](../server/claude.ts)). The step runs inside one Durable Object alarm, which Cloudflare ends after 15 minutes.
 - When Claude refuses a request as invalid, the AI service log holds the reason (`Claude request not started`), without the prompt or the key.
+- Haiku refuses the schema of a game plan (`The compiled grammar is too large`), before anything is billed. OpenAI writes the plan of a small or medium game instead, for about $0.01. Haiku still builds small games.
+- Claude reads lengths, number ranges and list sizes as advice, while OpenAI enforces them. [fitAnswer.ts](../server/fitAnswer.ts) brings a plan, a 3D arena or a maze back to its limits, so one long sentence does not lose a paid answer. A plan that is still rejected leaves the sizes of its fields in the log (`Plan rejected`).
 - Claude Opus 5.6 requires 30-day data retention at Anthropic.
 
 ### A complex game

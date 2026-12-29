@@ -1,10 +1,12 @@
 import type {TokenUsage} from '../../src/admin-types'
 import type {WorldSpec} from '../../src/game2d/rules'
-import {createArena,defaultRules,stepArena,validArena,type ArenaSpec} from '../../src/arena'
+import {createArena,defaultArena,defaultRules,getHero,stepArena,validArena,type ArenaSpec,type Item} from '../../src/arena'
+import {getItem} from '../../src/arena/catalog'
 import {direction} from '../../src/arena/direction'
 import {sq} from '../../src/arena/world'
 import {arenaRequest,buildArena} from '../arenaDirector'
 import {allowTime} from '../claude'
+import {answerSchema,fitAnswer} from '../fitAnswer'
 import {PreviewError,requestStructured} from '../openai'
 import type {DedicatedInput,DedicatedResult} from './dedicatedTypes'
 import {autoBalance,balanceRequested} from './autoBalance'
@@ -80,6 +82,19 @@ function focusedPatch(change:string,patch:Record<string,unknown>){
   const focused={...patch}
   for(const [field,pattern] of Object.entries(scopes))if(!pattern.test(text))delete focused[field]
   return focused
+}
+// Limits that the schema cannot state. A price or one unknown id should not
+// cost a second build of the whole roster.
+function settle(patch:Record<string,unknown>,saved:ArenaSpec=defaultArena()){
+  const {items,heroes,roster}=patch as {items?:Item[];heroes?:{id:string}[];roster?:string[]|null}
+  if(!Array.isArray(items)||!Array.isArray(heroes))return patch
+  const shop={...saved,customItems:[...items,...saved.customItems??[]]}
+  const known=Array.isArray(roster)?[...new Set(roster)].filter(id=>heroes.some(h=>h.id===id)||getHero(saved,id)):[]
+  return {...patch,...(known.length?{roster:known}:{}),items:items.map(item=>({...item,
+    // Only hp and mana go past 150.
+    amount:item.stat==='hp'||item.stat==='mana'?item.amount:Math.min(150,item.amount),
+    // Without its parts an item can still be bought at full price.
+    recipe:Array.isArray(item.recipe)&&item.recipe.reduce((sum,part)=>sum+(getItem(shop,part)?.cost??Infinity),0)>=item.cost?[]:item.recipe}))}
 }
 function compile(request:ReturnType<typeof arenaRequest>,patch:Record<string,unknown>,title:string){
   if(patch.supported===false)throw new PreviewError(422,'This step needs rules outside the MOBA engine.','unsupported')
@@ -172,7 +187,7 @@ function exercise(spec:ArenaSpec,report:DedicatedResult['playtest']){
 
 export async function buildArenaStep(input:DedicatedInput,key:string,send:typeof fetch,onUsage:(usage:TokenUsage)=>void):Promise<DedicatedResult>{
   const request=prepare(input)
-  const patch=await requestStructured(request.body,allowTime(send,60000),key,send,onUsage)
+  const patch=settle(fitAnswer(answerSchema(request.body),await requestStructured(request.body,allowTime(send,60000),key,send,onUsage)),request.base?.arena)
   const intent=input.repair??input.design.steps[input.index].prompt
   const title=request.base?.title??input.design.title
   let built:ReturnType<typeof compile>

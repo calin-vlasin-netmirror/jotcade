@@ -9,8 +9,10 @@ import type {WorldSpec} from '../../src/game2d/rules'
 import type {TokenUsage} from '../../src/admin-types'
 import {mechanicLabels,readComposition} from '../creativeComposition'
 import {parseInteraction} from '../creativeInteractions'
+import {briefLanguage} from '../creativeLanguage'
 import {programCapabilities} from '../creativeProgram'
 import {allowTime} from '../claude'
+import {answerSchema,fitAnswer} from '../fitAnswer'
 import {buildContext,PreviewError,requestStructured,structuredBody} from '../openai'
 import {pursuitCatalog} from './pursuit'
 import {nativeOptions} from './routing'
@@ -168,7 +170,7 @@ const directorPreamble=[
 ]
 const commonDirection=[
   ...directorPreamble,
-  'All descriptions in the creator’s language including Romanian. Keep any exact game title. Preserve explicit quantities, bindings, timing, exclusions, style, number of playable levels, alternatives and causal relationships. constraints lists concrete must-haves and exclusions. Do not add a scoring system, time limit, combat, sound or other feature just to make a test easier.',
+  'Write the title and all descriptions in the language of the request, which language names when it is known. A name the creator gave stays exact. Otherwise title is an original name of one to five words, like the name on a box, never the request or its beginning. Preserve explicit quantities, bindings, timing, exclusions, style, number of playable levels, alternatives and causal relationships. constraints lists concrete must-haves and exclusions. Do not add a scoring system, time limit, combat, sound or other feature just to make a test easier.',
   'For a new game, infer the simplest complete playable loop from the intent in any language, even if the creator gave only a scene. Identify the player, motivation and challenge. Fill gaps in format, camera, controls, feedback, pacing, style and outcomes with coherent genre defaults. Put those decisions in the relevant design fields, never in creator constraints. Omitted details are not conflicts. Keep sandbox or passive experiences open-ended. Never override an explicit detail or ask the creator to supply missing defaults.',
   'For edits use current as evidence. Keep the working loop, art, controls and mechanics unless the request changes them. memory.verified is historical evidence only. A revision updates the previous plan according to the latest decision while preserving unrelated decisions. Use the required format if supplied. A first-person camera needs 3d.',
   'memory.architecture is earlier approved design intent, never proof of implemented features. Preserve its relevant systems and relationships unless current files, the new request or the latest revision supersede them.',
@@ -357,7 +359,7 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
       (base?'\n'+editPlanGuide+'\n'+(editGuidance(prompt)??'Plan only the requested changes to the current game. Keep the existing game title, goals, controls and all unrelated features.'):'')+
       (base&&displayAddition(prompt)?'\nThis is a presentation-only HUD addition. Use outcome presentation and check play. Verify the label visually. No new objectives or simulated actions.':'')+
       (automatic?'\n'+automaticDirection:'')+(input.rich?'\n'+(ready?readyDirection:richDirection):'')+(mechanics?'\n'+mechanicDirection(automatic):''),
-    input:JSON.stringify({request:prompt,sourceStarts:sources&&sourceStarts(sources),format,exactBuildCount:count,suggestedAssembly:integrated?'lanePursuit':suggested,directorBrief:input.directorBrief,current:projectInventory(base),memory,prior,revision,creatorChecks:checks.tests}),
+    input:JSON.stringify({request:prompt,language:base?undefined:briefLanguage(prompt),sourceStarts:sources&&sourceStarts(sources),format,exactBuildCount:count,suggestedAssembly:integrated?'lanePursuit':suggested,directorBrief:input.directorBrief,current:projectInventory(base),memory,prior,revision,creatorChecks:checks.tests}),
   })
   if(new TextEncoder().encode(body).length>40*1024)
     throw new PreviewError(413,'Shorten the design notes or revision to leave room for the project inventory.','context')
@@ -529,10 +531,21 @@ function requireDesign(result:unknown){
   if(result!=='design')throw new PreviewError(422,'The planner did not return a design. Retry planning.','format')
 }
 
+/** A title that only repeats the start of the request is not a name. Its subject reads better than a sentence cut in the middle. */
+export function gameTitle(prompt:string,title:string){
+  const flat=(text:string)=>text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+  if(title.length<32||!flat(prompt).startsWith(flat(title)))return title
+  const subject=prompt.trim().replace(/^[^:.!?\n]{0,60}:\s*/,'').split(/[,.;:!?\n]|\s(?:and|that|where|și|si|care|unde)\s/i)[0].trim().replace(/^(?:an?|the|un|o)\s+/i,'')
+  const name=(subject.length<=36?subject:subject.slice(0,37).replace(/\s+\S*$/,''))
+    .replace(/(?:\s+(?:an?|the|of|to|in|on|at|with|for|by|de|cu|la|în|in|pe|un|o|din|prin))+$/i,'')
+  return name.length<4?title:name[0].toUpperCase()+name.slice(1)
+}
+const sizes=(value:unknown):unknown=>typeof value==='string'?value.length:Array.isArray(value)?value.map(sizes):
+  value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,part])=>[key,sizes(part)])):value
 /** On its own engine a match needs no authored rules, tests or hazards. A leftover one must not send the order back to an empty file. */
 function onEngine({route,...answer}:Record<string,any>,engine:DedicatedEngine):Record<string,any>{
   if(route?.assembly!==engine)return {...answer,assembly:'custom',nativeGaps:route?.nativeGaps}
-  return {...answer,assembly:engine,nativeGaps:[],hazardGoal:'none',mechanics:[],
+  return {...answer,assembly:engine,format:nativeDimension(engine),nativeGaps:[],hazardGoal:'none',mechanics:[],
     ...(answer.architecture&&typeof answer.architecture==='object'?{architecture:{...answer.architecture,conflicts:[]}}:{}),
     steps:Array.isArray(answer.steps)?answer.steps.map((step:object)=>step&&typeof step==='object'?{...step,proofs:[]}:step):answer.steps}
 }
@@ -542,16 +555,20 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
   const prepared=prepareLocally(()=>prepareDesign(input,model),recordUsage)
   const {body,format,count}=prepared
   const request=input.base?withProjectContext(body,input.priorRequests,40):body
-  const answer=await requestStructured(request,allowTime(send,65_000),key,send,recordUsage)
+  const answer=fitAnswer(answerSchema(body),await requestStructured(request,allowTime(send,65_000),key,send,recordUsage),{whole:['steps'],ranges:false})
   const {result,hazardGoal,assembly,nativeGaps,outcome,mechanics,...design}='ready' in prepared&&prepared.ready?onEngine(answer,prepared.ready):answer
   requireDesign(result)
+  if(!input.base&&typeof design.title==='string')design.title=gameTitle(input.prompt,design.title)
   // Expand only references from this call. Preserve legacy exact highlights,
   // never promote model prose or prior suggestions to creator constraints.
   if(prepared.sources&&Array.isArray(design.constraints))
     design.constraints=creatorConstraints(input.prompt,design.constraints,prepared.sources)
   alignAssignments(design)
-  if(Object.hasOwn(design,'engine')||!isGameDesign(design))
+  if(Object.hasOwn(design,'engine')||!isGameDesign(design)){
+    // Sizes only. The plan itself belongs to the creator.
+    console.warn('Plan rejected',JSON.stringify(sizes(design)).slice(0,1200))
     throw new PreviewError(422,'The planner returned an invalid brief, step or role assignment. Retry planning.','format')
+  }
   if(count&&count!==design.steps.length)
     throw new PreviewError(422,'The plan did not match the requested number of build steps. Retry planning.','format')
   if(/[<>]/.test(design.title))
@@ -686,7 +703,7 @@ export async function repairMechanics(prompt:string,design:GameDesign,key:string
       throw new PreviewError(413,'The design exceeds the gameplay check budget.','context')
     return {body,sources}
   },recordUsage)
-  const {result,mechanics}=await requestStructured(body,allowTime(send,65_000),key,send,recordUsage)
+  const {result,mechanics}=fitAnswer(answerSchema(body),await requestStructured(body,allowTime(send,65_000),key,send,recordUsage),{ranges:false})
   requireDesign(result)
   const updated={...design}
   const rows=mechanics&&typeof mechanics==='object'&&Object.keys(mechanics).length===2&&

@@ -5,6 +5,8 @@ import {readComposition} from '../../../server/creativeComposition'
 import {checkProject} from '../../creative/project'
 import {sourceBudget,sourceSize} from '../../creative/free/modules'
 import {buildAction,changeAction,cleanAction,effects,flatCamera,hookLimits,readAction,triggers,type ActionSpec} from './index'
+import {ruleHint} from './twist'
+import {locales} from './types'
 import {balanceAction,flyAction} from './pilot'
 
 vi.setConfig({testTimeout:30_000})
@@ -76,4 +78,18 @@ test.each([
   [raw({hero:{...bees.hero,figure:'nobody'}}),'player'],[raw({twist:{...bees.twist,code:{...bees.twist.code,step:['let a=1;'.repeat(hookLimits.chars)]}}}),''],[null,''],[[],''],
 ])('refuses a wrong description %#',(input,word)=>{
   expect(()=>buildAction(cleanAction(input))).toThrow(word||undefined)
+})
+test('every simple rule has a hint that fits the title card',()=>{
+  for(const locale of locales)for(const on of triggers)for(const effect of effects){
+    const hint=ruleHint(locale,{on,every:30,effect})
+    expect(hint.length,hint).toBeLessThanOrEqual(80)
+    expect(hint).not.toContain('#')
+  }
+})
+test('a long goal takes two lines of the title card',()=>{
+  const goal='Apără grădina: supraviețuiește valurilor de melci uriași și învinge șeful final.'
+  const project=buildAction(raw({objective:goal}) as ActionSpec)
+  expect(project.scripts[0].source).toContain('s.goalLine=["Apără grădina: supraviețuiește valurilor","de melci uriași și învinge șeful final."];')
+  expect(checkProject(project)).toEqual([])
+  expect(readAction(project)?.objective).toBe(goal)
 })

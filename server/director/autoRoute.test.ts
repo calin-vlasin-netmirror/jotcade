@@ -1,7 +1,7 @@
 import {expect,test,vi} from 'vitest'
 import {isGameDesign} from '../../src/director/types'
 import {nativeDimension,nativeGate,nativePlan,type DedicatedEngine} from '../../src/director/engines'
-import {designGame,type DesignInput} from './design'
+import {designGame,gameTitle,type DesignInput} from './design'
 
 const mechanics=(quote:string)=>[{quote,rule:'Move the player',effect:'change',control:'any',field:'s.x'}]
 function response(engine:DedicatedEngine,prompt:string){
@@ -133,6 +133,22 @@ test('a complex order for a MOBA starts from the ready engine instead of an empt
   }
 })
 
+test('one sentence over its limit does not lose the plan',async()=>{
+  const reply=complexReply(dota,{assembly:'arena'})
+  const long=(limit:number)=>('Fiecare echipă apără un cristal și împinge valurile pe culoar. '.repeat(20)).slice(0,limit+90)
+  const part={name:long(70),input:long(140),output:long(140)}
+  const {design}=await route({prompt:dota,autoRoute:true,rich:true},{...reply,format:'2d',concept:long(420),controls:long(340),goal:long(340),art:long(340),audio:long(340),
+    architecture:{actors:long(220),layout:long(220),progression:long(220),economy:long(220),systems:Array(10).fill(part),conflicts:[]},
+    roles:[{role:'gameplay',brief:long(300)},{role:'art',brief:long(300)}],
+    steps:[{...reply.steps[0],title:long(90),prompt:long(900),acceptance:long(300)}]})
+  expect(design.engine).toBe('arena')
+  expect(design.format).toBe('3d')
+  expect(isGameDesign(design)).toBe(true)
+  expect(design.architecture?.systems).toHaveLength(8)
+  // A cut text ends with a whole sentence.
+  for(const text of [design.concept,design.art,design.steps[0].prompt])expect(text).toMatch(/culoar\.$/)
+})
+
 test('a complex MOBA written from scratch keeps the reason with its plan',async()=>{
   const prompt='Joc gen Dota în care eroii construiesc ziduri pe culoare.'
   const {design}=await route({prompt,autoRoute:true,rich:true},
@@ -149,4 +165,14 @@ test('a complex order never shrinks to the small ready games, and an unsupported
     expect(options).toEqual([])
     expect(design.engine).toBeUndefined()
   }
+})
+
+test('a title that repeats the request becomes a short name',()=>{
+  const frog='A simple one-button game: a frog jumps between lily pads and the pads sink after each landing.'
+  expect(gameTitle(frog,'A simple one-button game: a frog jumps between lily pads and')).toBe('Frog jumps between lily pads')
+  const owl='3D winter flight: an owl with a lantern clears a valley of ice spirits in 2 minutes.'
+  expect(gameTitle(owl,'3D winter flight: an owl with a lantern clears a valley of ')).toBe('Owl with a lantern clears a valley')
+  const kept='Lone Ranger 1'
+  expect(gameTitle('Lone Ranger 1 is a duel in the desert.',kept)).toBe(kept)
+  expect(gameTitle(frog,'Lily Leap')).toBe('Lily Leap')
 })

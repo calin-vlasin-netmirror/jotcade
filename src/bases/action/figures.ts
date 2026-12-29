@@ -34,6 +34,8 @@ export const figureCatalog:Figure[]=[
 ]
 export const figureNames=figureCatalog.map(item=>item.id)
 export const spriteFigures=spriteKinds.filter(kind=>modelKinds.includes(kind))
+/** Things that may stand in the background. A character or a pickup there would look like part of the fight. */
+export const sceneryFigures=spriteFigures.filter(kind=>['tree','rock','flower','cloud','lantern','mushroom','coral','sprout','lighthouse','boat'].includes(kind))
 
 const shapes={circle:3,rect:5,triangle:6,line:5} as const
 const motions=['still','bob','flap','spin','pulse','step']
