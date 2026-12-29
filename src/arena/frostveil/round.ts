@@ -1,9 +1,9 @@
-import {type ArenaInput,type ArenaSpec,type Unit,type Point,HZ} from '../types'
+import {type ArenaInput,type ArenaSpec,type Unit,type Point,HZ,rule} from '../types'
 import {getHero,getItem} from '../catalog'
 import {stepArena} from '../simulation'
-import {viewArena,point,towards,sq,lineClear,laneNames} from '../world'
+import {viewArena,point,towards,sq,lineClear,laneNames,teamNames} from '../world'
 import {draftFrost} from './spec'
-import {buyItem,sellItem} from '../units'
+import {buyItem,sellItem,ultimateLevel} from '../units'
 import {supportsFrost} from './compatible'
 import {bossName} from '../boss'
 import {gateAt} from '../tunnels'
@@ -46,7 +46,7 @@ export class Round {
     this.seed=seed
     this.lane=lane
     this.lanes=laneNames(spec)
-    this.factions=supportsFrost(spec)?['Frostguard','Emberfall']:['Tide','Ember']
+    this.factions=teamNames(spec,supportsFrost(spec)?['Frostguard','Emberfall']:undefined)
     this.source=source
     this.state=draftFrost(id,lane,seed,spec)
     this.me=this.state.units[0]
@@ -124,7 +124,7 @@ export class Round {
   ready(i:number){
     const a=this.hero.abilities[i],u=this.me
     if(u.hp<=0||u.stun)this.tell(u.stun?'Stunned':'Waiting to respawn')
-    else if(i===3&&u.level<3)this.tell('Ultimate unlocks at level 3')
+    else if(i===3&&u.level<ultimateLevel(this.state.spec))this.tell('Ultimate unlocks at level '+ultimateLevel(this.state.spec))
     else if(u.cooldowns[i])this.tell(a.name+' · '+Math.ceil(u.cooldowns[i]/HZ)+'s remaining')
     else if(u.mana<a.mana)this.tell('Not enough mana')
     else return true
@@ -181,14 +181,14 @@ export class Round {
     if(command?.cast!==undefined&&!this.me.cooldowns[command.cast])this.tell('Cast missed · try again')
     if(this.me.hp<=0){this.aim=-1;this.queue.length=0;this.pushing=false}
     else if(wasDead)this.resetView()
-    else if(this.me.level>oldLevel)this.tell(this.me.level===3?'Level 3 · Ultimate unlocked':'Level '+this.me.level)
+    else if(this.me.level>oldLevel)this.tell(this.me.level===ultimateLevel(s.spec)?'Level '+this.me.level+' · Ultimate unlocked':'Level '+this.me.level)
     this.feed=this.feed.filter(f=>f.until>s.tick)
     const boss=s.advanced?.boss
-    if(boss?.spawnAt===s.tick)this.feed.unshift({message:bossName+' awakens · Find the crown',team:2,until:s.tick+48})
-    if(boss&&boss.spawnAt===s.tick+90*HZ){
+    if(boss?.spawnAt===s.tick)this.feed.unshift({message:bossName(s.spec)+' awakens · Find the crown',team:2,until:s.tick+48})
+    if(boss&&boss.spawnAt===s.tick+rule(s.spec,'bossRespawn')*HZ){
       const mob=s.units.find(u=>u.id===boss.unitId)
       const team=s.units.find(h=>h.id===mob?.lastBy)?.team
-      this.feed.unshift({message:bossName+' fell · Team gold, XP & shields',team:team??2,until:s.tick+48})
+      this.feed.unshift({message:bossName(s.spec)+' fell · Team gold, XP & shields',team:team??2,until:s.tick+48})
     }
     for(const u of before)if(u.hp<=0){
       const k=s.units.find(t=>t.id===u.lastBy)

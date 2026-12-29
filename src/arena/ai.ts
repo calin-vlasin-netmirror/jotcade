@@ -1,6 +1,6 @@
 import {HZ,type ArenaState,type Unit} from './types'
 import {getHero,getItem} from './catalog'
-import {sq,walk,homeBase,inShop,lineClear} from './world'
+import {guardedTower,sq,walk,homeBase,inShop,lineClear} from './world'
 import {buyItem,useItem} from './units'
 import {attack,cast,structure} from './combat'
 import {near} from './spatial'
@@ -11,7 +11,7 @@ export function closest(s:ArenaState,u:Unit,range:number,includeNeutral=false){
   for(const t of near(s,u)){
     if(t.team===u.team||t.hp<=0||(t.team===2&&!includeNeutral))continue
     const d=sq(u,t)
-    if(d>(range+t.radius)**2||s.advanced&&!lineClear(s,u,t))continue
+    if(d>(range+t.radius)**2||s.advanced&&!lineClear(s,u,t)||guardedTower(s,t))continue
     let priority=d
     // Towers focus waves unless a hero attacks an ally near the tower.
     if(structure(u)&&t.kind==='hero'){

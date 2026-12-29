@@ -3,6 +3,8 @@ import {createPortal} from 'react-dom'
 import {supportsFrost} from '../frostveil/compatible'
 import {ArrowLeft,Check,ChevronRight,Copy,DoorOpen,Eye,Gamepad2,Play,Radio,RotateCcw,Swords,Trophy,Users,X} from 'lucide-react'
 import {arenaHeroes,getHero} from '../catalog'
+import {teamNames} from '../world'
+import {abilityFacts} from '../facts'
 import {api} from '../../projects'
 import {useArenaNet} from '../net/client'
 import type {ArenaSpec,Hero} from '../types'
@@ -46,7 +48,7 @@ function Roster({net,spec,mode}:{net:Net;spec:ArenaSpec;mode:ConnectMode}){
       {quick&&!spectator&&<Queue net={net} seats={spec.teamSize*2}/>}
       <div className="rf-teams">
         {[0,1].map(team=><div key={team} style={tint(teams[team])}>
-          <small>{team?'Ember':'Tide'}</small>
+          <small>{teamNames(spec)[team]}</small>
           {Array.from({length:spec.teamSize},(_,i)=>{
             const person=net.people.find(p=>p.seat===team*spec.teamSize+i)
             const hero=person&&getHero(spec,person.hero)
@@ -179,7 +181,7 @@ export default function ArenaPlayer({spec,artwork,release,releaseNumber,title,on
           <div className="rf-skills">
             {selected.abilities.map((a,i)=><div key={i} title={a.description+' · '+a.mana+' mana'}>
               <span><Spell ability={a}/></span>
-              <div><b>{a.name}</b><p>{a.description}</p><p className="rf-ability-cost">{a.mana} MP · {a.cooldown}s cooldown</p></div>
+              <div><b>{a.name}</b><p>{a.description}</p><p className="rf-ability-cost">{a.mana} MP · {a.cooldown}s cooldown</p>{abilityFacts(a)&&<p className="rf-ability-cost">{abilityFacts(a)}</p>}</div>
             </div>)}
           </div>
           <div className="rf-stats">

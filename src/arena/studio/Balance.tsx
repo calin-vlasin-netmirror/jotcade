@@ -1,15 +1,17 @@
 import {useEffect,useRef,useState} from 'react'
 import type {ArenaSpec} from '../types'
 import {getHero} from '../catalog'
+import {teamNames} from '../world'
 import {estimate,summary,type Snapshot} from './balanceReport'
 import './balance.css'
 
 function Results({r,spec}:{r:Snapshot;spec:ArenaSpec}){
   const [order,sort]=useState('pairs')
   const bluePercent=Math.round(100*r.blue/r.done)
+  const [blue,red]=teamNames(spec)
   const side=estimate(r.pairs+r.blueSweeps-r.redSweeps,r.pairs)
   const rows=[...r.results]
-  const red=r.done-r.blue
+  const lost=r.done-r.blue
   if(order==='rate')rows.sort((a,b)=>(b.pairs?b.pairedWins/b.pairs:-1)-(a.pairs?a.pairedWins/a.pairs:-1))
   if(order==='name')rows.sort((a,b)=>getHero(spec,a.id)!.name.localeCompare(getHero(spec,b.id)!.name))
   const notes:string[]=[]
@@ -17,7 +19,7 @@ function Results({r,spec}:{r:Snapshot;spec:ArenaSpec}){
   else {
     if(r.pairs<10)notes.push('Early sample. Use 100 matches before making a balance decision.')
     if(side&&(side.low>50||side.high<50))
-      notes.push('Check the '+(side.low>50?'Tide':'Ember')+' advantage. Compare tower coverage, camp access and routes on both sides.')
+      notes.push('Check the '+(side.low>50?blue:red)+' advantage. Compare tower coverage, camp access and routes on both sides.')
     if(!rows.some(h=>h.pairs))notes.push('The same heroes appeared on both teams. Expand the roster to compare individual heroes.')
     if(r.decisions>r.done/2)notes.push('Most matches reached the timer. Test longer matches or lower tower health.')
   }
@@ -26,16 +28,16 @@ function Results({r,spec}:{r:Snapshot;spec:ArenaSpec}){
     <div data-testid="balance-results" className="rb-results">
       <div className="rb-line"><b>{r.done} / {r.rounds} matches</b><span data-testid="balance-pairs">{r.pairs} mirrored {r.pairs===1?'pair':'pairs'}</span></div>
       <progress aria-label="Matches simulated" value={r.done} max={r.rounds}/>
-      <div className="rb-line rb-sides"><b>Tide · {r.blue} {r.blue===1?'win':'wins'}</b><b>{red} {red===1?'win':'wins'} · Ember</b></div>
-      <div className="rb-share" aria-label={'Tide '+bluePercent+'%, Ember '+(100-bluePercent)+'%'}><i style={{width:bluePercent+'%'}}/></div>
+      <div className="rb-line rb-sides"><b>{blue} · {r.blue} {r.blue===1?'win':'wins'}</b><b>{lost} {lost===1?'win':'wins'} · {red}</b></div>
+      <div className="rb-share" aria-label={blue+' '+bluePercent+'%, '+red+' '+(100-bluePercent)+'%'}><i style={{width:bluePercent+'%'}}/></div>
       <div className="rb-totals">
-        <div><b>{bluePercent}%</b><small>Tide win rate</small></div>
+        <div><b>{bluePercent}%</b><small>{blue} win rate</small></div>
         <div><b>{Math.floor(r.seconds/60)}m {r.seconds%60}s</b><small>Mean duration</small></div>
         <div><b>{r.decisions}</b><small>At time limit</small></div>
       </div>
       {side&&<div className="rb-drafts">
-        <p>Tide swept {r.blueSweeps} of {r.pairs} pairs. Ember swept {r.redSweeps}. The same lineup won on both sides in {r.pairs-r.blueSweeps-r.redSweeps} of {r.pairs} pairs.</p>
-        <small>Estimated Tide win rate across completed pairs · {side.percent}% ({side.low}–{side.high}%)</small>
+        <p>{blue} swept {r.blueSweeps} of {r.pairs} pairs. {red} swept {r.redSweeps}. The same lineup won on both sides in {r.pairs-r.blueSweeps-r.redSweeps} of {r.pairs} pairs.</p>
+        <small>Estimated {blue} win rate across completed pairs · {side.percent}% ({side.low}–{side.high}%)</small>
       </div>}
     </div>
     <div className="rb-notes">{notes.map(n=><p key={n}>{n}</p>)}</div>

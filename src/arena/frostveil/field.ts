@@ -333,7 +333,7 @@ export function mountField(game:Round|OnlineRound,canvas:HTMLCanvasElement,overl
     if(!hero&&u.kind==='creep'&&u.hp===u.maxHp&&u.id!==me.target)return
     const box=silhouette(u)
     const [x,top]=box?[box.x,box.top-5]:project(u===me&&localPose?localPose:u,u.boss?66:height[u.kind]+5)
-    if(u.boss)text(bossName+(u.hp<u.maxHp*.4?' · Enraged':''),x,top-6,'#ffe7ac',12)
+    if(u.boss)text(bossName(game.state.spec)+(u.hp<u.maxHp*.4?' · Enraged':''),x,top-6,'#ffe7ac',12)
     let y=top
     const wide=hero?(width<900?47:68):u.boss?96:u.kind==='core'?96:u.kind==='tower'?72:u.kind==='neutral'?42:26
     if(hero){

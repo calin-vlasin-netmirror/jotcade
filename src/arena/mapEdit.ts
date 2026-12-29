@@ -1,6 +1,6 @@
 import {crossings} from './bridges'
 import type {ArenaSpec,Point,Terrain} from './types'
-import {arenaBases,arenaMap,laneDistanceSq,laneNames,point,sq,towerPosition} from './world'
+import {arenaBases,arenaMap,laneDistanceSq,laneNames,point,sq,towerPosition,towersPerLane} from './world'
 
 export type MapObject=Point & {id:string;kind:Terrain['kind']|'tower'|'core'|'waypoint';label:string}
 export type MapChange=
@@ -21,9 +21,10 @@ export function mapObjects(spec:ArenaSpec):MapObject[]{
   for(const team of teams){
     const side=team?'Red':'Blue'
     result.push({...homes[team],kind:'core',label:side+' core',id:'core-'+team})
-    for(const [lane,path] of paths.entries()){
-      result.push({...towerPosition(spec,path,team,lane),kind:'tower',
-        label:side+' '+names[lane].toLowerCase()+' tower',id:'tower-'+team+'-'+lane})
+    for(const [lane,path] of paths.entries())for(let step=0;step<towersPerLane(spec);step++){
+      result.push({...towerPosition(spec,path,team,lane,step),kind:'tower',
+        label:side+' '+names[lane].toLowerCase()+(step?' inner':'')+' tower'+(step>1?' '+step:''),
+        id:'tower-'+team+'-'+lane+(step?'-'+step:'')})
     }
   }
   for(const [lane,path] of paths.entries())for(let i=1;i<path.length-1;i++){
@@ -36,13 +37,13 @@ export function mapObjects(spec:ArenaSpec):MapObject[]{
 
 // Called by validArena on untrusted game saves after validating all other map fields.
 export function mapIssue(spec:ArenaSpec):string|undefined{
-  const edits=spec.mapEdits
-  if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.keys(edits).length>20)return 'Invalid map positions.'
+  const edits=spec.mapEdits===undefined?{}:spec.mapEdits
+  if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.keys(edits).length>32)return 'Invalid map positions.'
   const allowed=new Set(['core-0','core-1'])
   for(const [key,p] of Object.entries(edits)){
     if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).length!==2||!Object.hasOwn(p,'x')||!Object.hasOwn(p,'y')
       ||!Number.isInteger(p.x)||!Number.isInteger(p.y)||!inside(p,24))return 'Keep objects at least 24 units from the edge.'
-    if(!/^(core-[01]|tower-[01]-[0-2]|waypoint-[0-2]-[1-4])$/.test(key))return 'Unknown map position.'
+    if(!/^(core-[01]|tower-[01]-[0-2](-[12])?|waypoint-[0-2]-[1-4])$/.test(key))return 'Unknown map position.'
   }
   const homes=arenaBases(spec),{paths,terrain}=arenaMap(spec)
   const towers:Point[]=[]
@@ -59,12 +60,12 @@ export function mapIssue(spec:ArenaSpec):string|undefined{
       if(prev.x>=prev.y&&p.x<=p.y)return 'Each lane must cross the river only once.'
     }
     if(lane&&spans[lane]-spans[lane-1]<55)return 'Keep neighboring bridge crossings separate.'
-    for(const team of teams){
-      allowed.add('tower-'+team+'-'+lane)
-      const pos=towerPosition(spec,path,team,lane)
+    for(const team of teams)for(let step=0;step<towersPerLane(spec);step++){
+      allowed.add('tower-'+team+'-'+lane+(step?'-'+step:''))
+      const pos=towerPosition(spec,path,team,lane,step)
       if((pos.y-pos.x)*(team?-1:1)<35||!path.slice(1).some((p,i)=>laneDistanceSq(pos,path[i],p)<=92**2))
         return 'Move the tower closer to its lane on its own side of the river.'
-      if(homes.some(p=>sq(pos,p)<90**2)||towers.some(p=>sq(pos,p)<62**2))return 'Leave more space between towers and cores.'
+      if(homes.some(p=>sq(pos,p)<90**2)||towers.some(p=>sq(pos,p)<(step?42:62)**2))return 'Leave more space between towers and cores.'
       if(terrain.some(p=>sq(pos,p)<30**2))return 'Move the terrain feature away from the tower.'
       towers.push(pos)
     }
@@ -112,7 +113,7 @@ export function editMap(spec:ArenaSpec,change:MapChange):ArenaSpec{
       if(!arenaMap(next).terrain.includes(placed))throw new Error('Leave space around lanes, cores and other features.')
     }
   }
-  const issue=next.mapEdits&&mapIssue(next)
+  const issue=(next.mapEdits||next.roads||towersPerLane(next)>1)&&mapIssue(next)
   if(issue)throw new Error(issue)
   return next
 }

@@ -1,4 +1,4 @@
-import {HZ,type Point,type ArenaSpec,type ArenaState,type Team,type Terrain,type Unit} from './types'
+import {HZ,rule,type Point,type ArenaSpec,type ArenaState,type Road,type Team,type Terrain,type Unit} from './types'
 import {relocated} from './spatial'
 import {riverSpeed,shoulder} from './bridges'
 
@@ -14,10 +14,40 @@ export function homeBase(s:ArenaState,team:number){
 }
 export const VISION=155
 export const SHOP_RANGE=100
+const byCount=(lanes:number)=>lanes===1?['Mid']:lanes===2?['Top','Bottom']:['Top','Mid','Bottom']
 export function laneNames(spec:ArenaSpec){
-  return spec.lanes===1?['Mid']:spec.lanes===2?['Top','Bottom']:['Top','Mid','Bottom']
+  if(!spec.roads)return byCount(spec.lanes)
+  // A route is named after the place where it crosses the river.
+  const names=spec.roads.map(road=>{
+    const at=roadCrossing(road)
+    return at<187?'Top':at<400?'Upper':at<=600?'Mid':at<=813?'Lower':'Bottom'
+  })
+  return new Set(names).size===names.length?names:byCount(spec.lanes)
 }
+/** The names of the two sides, chosen by the creator or the ordinary ones. */
+export const teamNames=(spec:ArenaSpec,usual:readonly [string,string]=['Tide','Ember']):[string,string]=>
+  [spec.names?.blue??usual[0],spec.names?.red??usual[1]]
 export const sq=(a:Point,b:Point)=>(a.x-b.x)**2+(a.y-b.y)**2
+
+const mirror=(points:Point[])=>points.map(p=>({x:1000-p.y,y:1000-p.x}))
+const top:Point[]=[{x:62,y:347},{x:77,y:149},{x:149,y:77},{x:347,y:62}]
+const upper:Point[]=[{x:207,y:375},{x:224,y:296},{x:296,y:224},{x:375,y:207}]
+// Bends between the two cores. The edge routes are two straight sides with a short corner.
+const routes:Record<Exclude<Road,Point[]>,Point[]>={
+  top,upper,diagonal:[{x:500,y:500}],winding:[{x:443,y:717},{x:457,y:543},{x:543,y:457},{x:717,y:443}],
+  lower:mirror(upper),bottom:mirror(top),
+}
+export const roadBends=(road:Road)=>typeof road==='string'?routes[road]:road
+/** Where the route meets the river, from 0 (top left) to 1000 (bottom right). */
+export function roadCrossing(road:Road){
+  const path=[bases[0],...roadBends(road),bases[1]]
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i],start=a.x-a.y,end=b.x-b.y
+    if(start<0&&end>=0)return a.x+(b.x-a.x)*start/(start-end)
+  }
+  return 500
+}
+export const sortRoads=(roads:Road[])=>[...roads].sort((a,b)=>roadCrossing(a)-roadCrossing(b))
 export const point=(p:Point):Point=>({x:p.x,y:p.y})
 export function towards(from:Point,to:Point,length:number):Point{
   const a=Math.min(1,length/(Math.sqrt(sq(from,to))||1))
@@ -42,7 +72,8 @@ export function arenaMap(spec:ArenaSpec):{paths:Point[][];terrain:Terrain[]}{
   const r=layout==='crossing'?28.5:36
   const top=[a,{x,y},{x:cross-r,y:cross+r},{x:cross+r,y:cross-r},{x:y,y:x},b]
   const bottom=top.map((p,i)=>i===0?a:i===top.length-1?b:{x:1000-p.y,y:1000-p.x})
-  const paths=spec.lanes===1?[mid]:spec.lanes===2?[top,bottom]:[top,mid,bottom]
+  const paths=spec.roads?spec.roads.map(road=>[a,...roadBends(road).map(point),b])
+    :spec.lanes===1?[mid]:spec.lanes===2?[top,bottom]:[top,mid,bottom]
   if(spec.mapEdits)for(const [lane,path] of paths.entries())for(let i=1;i<path.length-1;i++){
     path[i]=spec.mapEdits['waypoint-'+lane+'-'+i]??path[i]
   }
@@ -68,15 +99,56 @@ export function arenaMap(spec:ArenaSpec):{paths:Point[][];terrain:Terrain[]}{
     }
     for(const v of [cross+65,935-cross])place({x:v,y:v,kind:'shop'})
   }
+  // Other routes can cover the usual places. Find a clear one, in mirrored pairs.
+  if(spec.roads){
+    if(!terrain.some(t=>t.kind==='shop'))for(const v of [375,325,200,430,140]){
+      place({x:v,y:v,kind:'shop'});place({x:1000-v,y:1000-v,kind:'shop'})
+      if(terrain.some(t=>t.kind==='shop'))break
+    }
+    for(const [x,y] of [[265,435],[310,560],[168,377],[330,690],[400,470],[150,560]]){
+      if(terrain.filter(t=>t.kind==='camp').length>=4)break
+      place({x,y,kind:'camp'});place({x:1000-x,y:1000-y,kind:'camp'})
+    }
+  }
   for(const [x,y] of [[235,324],[270,285],[185,465],[329,497],[349,423],[447,365],[494,279],[345,225],[710,175],[630,337],[573,200],[225,580],[180,659],[389,155],[304,390],[715,308],[54,415],[360,54],[42,771],[67,233],[574,76],[375,325]]){
     const kind=(x+y)%3===0?'rock':'tree'
     place({x,y,kind});place({x:1000-x,y:1000-y,kind})
   }
   return {paths,terrain}
 }
-export function towerPosition(spec:ArenaSpec,path:Point[],team:Team,lane:number){
+/** Step 0 is the outer tower. The others stand between it and the core. */
+export function towerPosition(spec:ArenaSpec,path:Point[],team:Team,lane:number,step=0):Point{
   const start=team?path.length-1:0,first=path[start+(team?-1:1)]
-  return spec.mapEdits?.['tower-'+team+'-'+lane]??towards(path[start],first,path.length>3?495:389)
+  const outer=spec.mapEdits?.['tower-'+team+'-'+lane]??towards(path[start],first,path.length>3?495:389)
+  if(!step)return outer
+  const own=spec.mapEdits?.['tower-'+team+'-'+lane+'-'+step]
+  if(own)return own
+  // Measure along the lane, because a creator can move the outer tower past a bend.
+  const way=team?[...path].reverse():path
+  let walked=0,total=0,best=Infinity
+  for(let i=1;i<way.length;i++){
+    const a=way[i-1],b=way[i],length=Math.sqrt(sq(a,b)),d=laneDistanceSq(outer,a,b)
+    if(d<best){best=d;total=walked+Math.max(0,Math.min(length,((outer.x-a.x)*(b.x-a.x)+(outer.y-a.y)*(b.y-a.y))/length))}
+    walked+=length
+  }
+  let left=total*(1-step/towersPerLane(spec))
+  for(let i=1;i<way.length;i++){
+    const length=Math.sqrt(sq(way[i-1],way[i]))
+    if(left<=length)return towards(way[i-1],way[i],left)
+    left-=length
+  }
+  return outer
+}
+export const towersPerLane=(spec:ArenaSpec)=>rule(spec,'towersPerLane')
+/** An inner tower cannot be hurt while the one in front of it stands. */
+export function guardedTower(s:ArenaState,t:Unit){
+  return t.kind==='tower'&&towersPerLane(s.spec)>1
+    &&s.units.some(o=>o.kind==='tower'&&o.team===t.team&&o.lane===t.lane&&o.id<t.id&&o.hp>0)
+}
+/** The core opens once every tower of one lane has fallen. */
+export function coreOpen(s:ArenaState,team:Unit['team']){
+  if(towersPerLane(s.spec)===1)return s.units.some(t=>t.team===team&&t.kind==='tower'&&t.hp<=0)
+  return s.paths.some((_,lane)=>s.units.every(t=>t.kind!=='tower'||t.team!==team||t.lane!==lane||t.hp<=0))
 }
 export function inShop(s:ArenaState,u:Unit){
   return u.hp>0&&u.team!==2&&(sq(u,homeBase(s,u.team))<=SHOP_RANGE**2||s.terrain.some(t=>t.kind==='shop'&&sq(u,t)<=SHOP_RANGE**2))
@@ -207,7 +279,7 @@ function route(map:Terrain[],u:Point,dest:Point):Point[]{
 export function walk(s:ArenaState,u:Unit,dest:Point){
   if(u.windup)return
   const river=Math.abs(u.x-u.y)<40
-  const speed=u.speed*(u.haste?1.4:1)*(u.slow?0.48:1)*(river?riverSpeed(s,u):weatherSpeed(s,u))/(s.hz??HZ)
+  const speed=u.speed*(u.haste?u.hasteBy??1.4:1)*(u.slow?u.slowBy??0.48:1)*(river?riverSpeed(s,u):weatherSpeed(s,u))/(s.hz??HZ)
   dest=shoulder(s,u,dest)
   if(u.destination&&sq(u.destination,dest)>44**2)u.route=undefined
   const way=u.route?.at(-1)

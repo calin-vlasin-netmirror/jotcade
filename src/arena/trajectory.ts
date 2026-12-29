@@ -1,4 +1,5 @@
 import {HZ,type ArenaState,type Point,type Projectile,type Unit,type Windup} from './types'
+import {getHero} from './catalog'
 import {coverHit,hitFraction,point,sq,towards} from './world'
 import {near} from './spatial'
 
@@ -6,7 +7,7 @@ export function releaseShot(s:ArenaState,u:Unit,w:Windup){
   const kind=w.kind==='attack'?undefined:w.kind
   s.projectiles.push({
     ...point(u),origin:point(u),aim:w.aim,height:0,from:u.id,target:w.target,team:u.team,
-    damage:w.power,speed:kind?340:420,kind,slot:w.slot,
+    damage:w.power,speed:kind?340:u.kind==='hero'?getHero(s.spec,u.hero)?.attack?.shotSpeed??420:420,kind,slot:w.slot,
   })
 }
 

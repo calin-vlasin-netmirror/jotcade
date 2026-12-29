@@ -1,8 +1,8 @@
-import {HZ,stepTicks,type ArenaState,type Point,type Unit,type Windup} from './types'
+import {HZ,rule,stepTicks,type ArenaSpec,type ArenaState,type Point,type Unit,type Windup} from './types'
 import {lineClear,point,sq} from './world'
 import {gainXP,goldEarned,unit} from './units'
 
-export const bossName='Crownmaw'
+export const bossName=(spec:ArenaSpec)=>spec.names?.boss??'Crownmaw'
 export const bossRadius=38
 const center={x:500,y:500}
 
@@ -28,11 +28,11 @@ export function initBoss(s:ArenaState){
   if(!s.advanced||!s.spec.art?.boss||s.advanced.boss)return
   const mob=s.units.filter(u=>u.kind==='neutral').sort((a,b)=>sq(a,center)-sq(b,center))[0]
     ??unit(s,'neutral',2,lair(s),1,1,1,0,26)
-  const difficulty=(s.spec.rules?.neutralPower??100)/100
+  const difficulty=rule(s.spec,'neutralPower')/100
   mob.boss=true
-  mob.maxHp=Math.round((720+215*s.spec.teamSize)*difficulty)
-  mob.hp=0;mob.respawn=30*HZ
-  mob.damage=Math.round(83*difficulty)
+  mob.maxHp=Math.round((720+215*s.spec.teamSize)*difficulty*(rule(s.spec,'bossHp')/100))
+  mob.hp=0;mob.respawn=rule(s.spec,'bossSpawn')*HZ
+  mob.damage=Math.round(83*difficulty*(rule(s.spec,'bossDamage')/100))
   mob.armor=20;mob.radius=26;mob.range=155;mob.speed=0
   s.advanced.boss={...point(mob),unitId:mob.id,spawnAt:s.tick+mob.respawn-stepTicks(s)}
 }
@@ -63,16 +63,17 @@ export function resolveBossBlast(s:ArenaState,u:Unit,w:Windup,hurt:(s:ArenaState
 }
 
 export function defeatBoss(s:ArenaState,u:Unit,killer:Unit){
-  u.respawn=90*HZ
+  u.respawn=rule(s.spec,'bossRespawn')*HZ
+  const gold=rule(s.spec,'bossGold'),shield=rule(s.spec,'bossShield')
   u.attackCd=0
   if(s.advanced?.boss)s.advanced.boss.spawnAt=s.tick+u.respawn
   for(let i=0;i<s.spec.teamSize*2;i++){
     const hero=s.units[i]
     if(hero.team!==killer.team)continue
-    hero.gold+=goldEarned(s,hero.id===killer.id?320:150)
+    hero.gold+=goldEarned(s,hero.id===killer.id?gold:Math.round(gold*15/32))
     gainXP(s,hero,95)
-    if(hero.hp){
-      hero.shield=Math.max(hero.shield,145)
+    if(hero.hp&&shield){
+      hero.shield=Math.max(hero.shield,shield)
       hero.ward=Math.max(hero.ward,18*HZ)
     }
   }

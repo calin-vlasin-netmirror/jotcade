@@ -1,5 +1,7 @@
 import {useState} from 'react'
 import {Coins,Feather,Heart,Gem,Shield,Sword,Flame,Wind,Leaf,Sparkles,Zap,ArrowUp,X} from 'lucide-react'
+import {rule} from '../types'
+import {itemFacts,ownItem} from '../facts'
 import {arenaItems,getItem,itemPrice,inShop,type Item,type Unit,type ArenaInput,type ArenaState} from '../index'
 
 const icons={hp:Heart,mana:Gem,damage:Sword,armor:Shield,speed:Feather,attackSpeed:Wind,regen:Leaf,spell:Sparkles,lifesteal:Flame,crit:Zap}
@@ -40,6 +42,7 @@ export function Shop({s,me,send,close}:Props){
           <div>
             <b>{i.name}</b>
             <p>{i.description}</p>
+            {ownItem(s.spec,i)&&<p className="rf-from">{itemFacts(i)}</p>}
             {!!i.recipe.length&&<p className="rf-from">From {i.recipe.map(k=>getItem(s.spec,k)?.name).join(' + ')}</p>}
           </div>
           <strong>{upgrade?<ArrowUp/>:<Coins/>}{price}</strong>
@@ -51,7 +54,7 @@ export function Shop({s,me,send,close}:Props){
       {me.items.length?me.items.map((id,i)=>{
         const item=getItem(s.spec,id)!
         return <button className="rf-btn" key={i} title={item.name+' · '+item.description} disabled={!ok}
-          aria-label={'Sell '+item.name} onClick={()=>send({sell:i})}><Relic item={item}/>Sell {Math.floor(item.cost*.6)}</button>
+          aria-label={'Sell '+item.name} onClick={()=>send({sell:i})}><Relic item={item}/>Sell {Math.floor(item.cost*rule(s.spec,'sellBack')/100)}</button>
       }):<p>Six free slots</p>}
     </div>
   </div>

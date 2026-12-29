@@ -4,6 +4,10 @@ import type {Artwork} from '../../artwork'
 import {Layers,Map as MapIcon} from 'lucide-react'
 import {Coins,Crosshair,Expand,Focus,HelpCircle,Heart,Leaf,Lock,Pause,Play,Shield,Skull,Snowflake,Sparkles,Swords,Wind,Zap,CloudLightning,Orbit,Flame,Droplet,Minus,Plus,ArrowLeft,Volume2,VolumeX} from 'lucide-react'
 import {createArena,getHero,getItem,HZ,stepArena,viewArena,type ArenaState,type ArenaSpec,type ArenaInput,type Ability,type Point} from '../index'
+import {bossName} from '../boss'
+import {abilityFacts} from '../facts'
+import {teamNames,towersPerLane} from '../world'
+import {ultimateLevel} from '../units'
 import type {ConnectMode} from '../net/protocol'
 import type {useArenaNet} from '../net/client'
 import {arenaPainter,Camera} from './draw'
@@ -65,6 +69,7 @@ export function Match({spec:initialSpec,heroId,online,mode,leave,three,setThree,
   const controls=useRef<FieldControls|null>(null)
   const view=useRef<HTMLDivElement>(null)
   const {muted,toggle,sound}=useTones()
+  const sides=teamNames(initialSpec),perLane=towersPerLane(initialSpec),ultimate=ultimateLevel(initialSpec)
   const [panel,show]=useState<'pause'|'help'|'shop'|'exit'|'teams'|null>(null)
   const [cast,aim]=useState<number>()
   const [topDown,setTopDown]=useState(false)
@@ -128,7 +133,7 @@ export function Match({spec:initialSpec,heroId,online,mode,leave,three,setThree,
     if(!three)sound(input.buy||input.sell!==undefined?622:input.cast!==undefined?392:191)
   }
   function spell(slot:number){
-    if(!alive||!hero||!me||me.stun||me.cooldowns[slot]||slot===3&&me.level<3)return
+    if(!alive||!hero||!me||me.stun||me.cooldowns[slot]||slot===3&&me.level<ultimate)return
     const a=hero.abilities[slot]
     if(a.mana>me.mana)return
     if(a.target==='self'){send({cast:slot});aim(undefined)}
@@ -295,12 +300,12 @@ export function Match({spec:initialSpec,heroId,online,mode,leave,three,setThree,
         <div className="rf-meter" title={me.xp+' / '+me.nextXp+' XP'}><i style={{width:Math.min(100,me.xp/me.nextXp*100)+'%'}}/></div>
       </div>
       <div className="rf-skillbar">{hero.abilities.map((a,i)=>{
-        const lock=i===3&&me.level<3
+        const lock=i===3&&me.level<ultimate
         const cd=me.cooldowns[i]
         return <button key={i} aria-label={a.name} aria-pressed={cast===i} title={a.name+' · '+a.description+' · '+a.mana+' MP · '+a.cooldown+'s'}
           style={{color:spellColors[i]}} disabled={!alive||!!me.stun||!!cd||lock||me.mana<a.mana} onClick={()=>spell(i)}>
           {three?<Suspense fallback={<Spell ability={a}/>}><SpellTile spell={a}/></Suspense>:<Spell ability={a}/>}<span>{spellKeys[i]}</span>
-          {cd?<strong>{Math.ceil(cd/HZ)}</strong>:lock?<strong><Lock/>3</strong>:<em>{a.mana}</em>}
+          {cd?<strong>{Math.ceil(cd/HZ)}</strong>:lock?<strong><Lock/>{ultimate}</strong>:<em>{a.mana}</em>}
         </button>
       })}</div>
       <div className="rf-loadout">
@@ -323,8 +328,8 @@ export function Match({spec:initialSpec,heroId,online,mode,leave,three,setThree,
     {(panel||ended)&&<div className="rf-veil">
       {!ended&&panel==='shop'&&me?<Shop s={s} me={me} send={send} close={()=>modal(null)}/>:<div className="rf-pop rf-dialog">
         {ended?<><small>Match complete</small>
-          <h2>{me?(s.winner===me.team?'Victory':'Defeat'):(s.winner===0?'Tide':'Ember')+' wins'}</h2>
-          <p>Tide {s.kills[0]} · Ember {s.kills[1]} · {clock(Math.floor(s.tick/HZ))}</p>
+          <h2>{me?(s.winner===me.team?'Victory':'Defeat'):sides[s.winner??0]+' wins'}</h2>
+          <p>{sides[0]} {s.kills[0]} · {sides[1]} {s.kills[1]} · {clock(Math.floor(s.tick/HZ))}</p>
           {me&&<p>{me.kills} kills · {me.deaths} deaths · {me.assists} assists</p>}
           {me&&online?.matchmaking&&<RatingResult info={online.matchmaking}/>}
           {online&&<p>Room <code>{online.room}</code></p>}
@@ -338,13 +343,13 @@ export function Match({spec:initialSpec,heroId,online,mode,leave,three,setThree,
           <div className="rf-line"><button className="rf-btn" onClick={()=>modal(null)}>Stay</button><button className="rf-btn rf-cta" data-testid="arena-confirm" onClick={leave}>Leave</button></div>
         </>:<>
           <h2>{panel==='pause'?'Paused':'How to play'}</h2>
-          <p>Tap a destination or enemy. Your hero attacks nearby foes when idle. Push alongside your wave and destroy a tower to unlock the enemy core.</p>
+          <p>Tap a destination or enemy. Your hero attacks nearby foes when idle. Push alongside your wave and destroy {perLane>1?'every tower of one lane':'a tower'} to unlock the enemy core.</p>
           <p>Tap the minimap to scout and press <Focus/> or Space to follow your hero. {three?'Switch to 2D for a lighter view of the same battle.':'Toggle top-down view with V.'}</p>
-          {s.advanced&&<p>Trees block sight. Chop one to clear a path.{spec.art?.bridges?' A meteor can break a bridge for 18 seconds.':''}{spec.art?.boss?' Find Crownmaw at the crown marker for a team reward.':''}</p>}
+          {s.advanced&&<p>Trees block sight. Chop one to clear a path.{spec.art?.bridges?' A meteor can break a bridge for 18 seconds.':''}{spec.art?.boss?' Find '+bossName(spec)+' at the crown marker for a team reward.':''}</p>}
           {online&&<p>Room <code>{online.room}</code></p>}
-          {hero&&<><p>Tap a skill or press Q W E R. Aim on the field or tap the skill again to cancel. Your fourth skill unlocks at level 3.</p>
+          {hero&&<><p>Tap a skill or press Q W E R. Aim on the field or tap the skill again to cancel. Your fourth skill unlocks at level {ultimate}.</p>
             <p>Press B for the shop. Trade near base or gold diamonds. Use active items with keys 1–6.</p>
-            {hero.abilities.map((a,i)=><p key={i}><b>{spellKeys[i]} · {a.name}</b> {a.description}</p>)}</>}
+            {hero.abilities.map((a,i)=><p key={i}><b>{spellKeys[i]} · {a.name}</b> {a.description}{abilityFacts(a)&&<small> · {abilityFacts(a)}</small>}</p>)}</>}
           {online&&<small>The match continues while this view is open.</small>}
           <button className="rf-btn rf-cta" onClick={()=>modal(null)}>{online?'Close':'Resume'}</button>
         </>}

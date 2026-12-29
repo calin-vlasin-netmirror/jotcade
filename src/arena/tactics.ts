@@ -1,6 +1,6 @@
 import {HZ,type ArenaState,type Team,type Point,type Unit} from './types'
 import {getHero} from './catalog'
-import {homeBase,canSee,lineClear,point,sq,towards,laneNames} from './world'
+import {homeBase,canSee,coreOpen,guardedTower,lineClear,point,sq,towards,laneNames} from './world'
 
 // All decisions survive a JSON checkpoint. Contacts contain only values sampled
 // while visible. A missing rival's ID may identify a report, never a live target.
@@ -75,7 +75,7 @@ function chooseCall(s:ArenaState,team:Team,allies:Unit[],contacts:Contact[]){
     const own=t.team===team,core=t.kind==='core'
     // The intact ring protects the core. Avoid sending an army on an
     // impossible siege, even when a friendly wave has slipped behind a tower.
-    if(core&&fortifications.every(b=>b.team!==t.team||b.hp>0))continue
+    if(core?!coreOpen(s,t.team):guardedTower(s,t))continue
     if(own){
       const attackers=threats(t,180)
       if(s.tick-t.lastHit<2*HZ||attackers.length>=2||core&&attackers.length){

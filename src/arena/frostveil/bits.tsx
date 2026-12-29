@@ -1,9 +1,11 @@
 import {useState,type ReactNode} from 'react'
 import {Heart,Diamond,Shield,Swords,Wind,Crosshair,Leaf,WandSparkles,Droplet,Zap,X,Coins,Check,Maximize,Minimize,MousePointer2,Castle,Map,ScrollText} from 'lucide-react'
-import {type Item,type Hero,type Ability,type ArenaSpec,HZ} from '../types'
+import {type Item,type Hero,type Ability,type ArenaSpec,HZ,rule} from '../types'
 import {arenaItems,getHero,getItem} from '../catalog'
-import {inShop} from '../world'
-import {itemPrice} from '../units'
+import {inShop,towersPerLane} from '../world'
+import {itemPrice,ultimateLevel} from '../units'
+import {bossName} from '../boss'
+import {abilityFacts,itemFacts,ownItem} from '../facts'
 import {type Round,hotkeys,colors} from './round'
 import {HeroPortrait} from './HeroPortrait'
 import {isFrostHero} from './appearance'
@@ -38,7 +40,8 @@ export function SpellTile({spell}:{spell:Ability}){
 }
 export function Spell({spell,i,game,run}:{spell:Ability;i:number;game?:Round;run?:()=>void}){
   const cd=game?game.me.cooldowns[i]/HZ:0
-  const locked=!!game&&i===3&&game.me.level<3
+  const ultimate=game?ultimateLevel(game.state.spec):3
+  const locked=!!game&&i===3&&game.me.level<ultimate
   const weak=game&&game.me.mana<spell.mana
   const [expanded,set]=useState(false)
   return <button type="button" className={'fv-spell'+(game?.aim===i?' aiming':'')+(locked||cd?' spent':'')+(weak?' weak':'')+(expanded?' expanded':'')}
@@ -46,9 +49,9 @@ export function Spell({spell,i,game,run}:{spell:Ability;i:number;game?:Round;run
     <SpellTile spell={spell}/>
     <kbd>{hotkeys[i]}</kbd>
     {game&&<small>{spell.mana}</small>}
-    {(locked||!!cd)&&<strong>{locked?'Lv 3':Math.ceil(cd)}</strong>}
-    <span className="fv-tip"><b>{spell.name}</b><em>{i===3?'Ultimate · Lv 3 · ':''}{spell.target} · {spell.mana} mana · {spell.cooldown}s</em>
-    {spell.description}{spell.range>0&&<em>Range {spell.range}{spell.radius?' · Area '+spell.radius:''}</em>}</span>
+    {(locked||!!cd)&&<strong>{locked?'Lv '+ultimate:Math.ceil(cd)}</strong>}
+    <span className="fv-tip"><b>{spell.name}</b><em>{i===3?'Ultimate · Lv '+ultimate+' · ':''}{spell.target} · {spell.mana} mana · {spell.cooldown}s</em>
+    {spell.description}{abilityFacts(spell)&&<em>{abilityFacts(spell)}</em>}{spell.range>0&&<em>Range {spell.range}{spell.radius?' · Area '+spell.radius:''}</em>}</span>
   </button>
 }
 export function Screen(){
@@ -69,19 +72,20 @@ export function Modal({close,children,wide=false}:{close?:()=>void;children:Reac
     </section>
   </div>
 }
-export function Guide({close,minutes}:{close:()=>void;minutes:number}){
+export function Guide({close,spec}:{close:()=>void;spec:ArenaSpec}){
+  const {minutes}=spec
   return <Modal close={close} wide>
     <div className="fv-cap">Field manual</div><h2>How to play</h2>
     <div className="fv-guide">
-      <section><Castle/><h3>Break the core</h3><p>Push any lane behind your soldiers. Destroy a red tower to expose the enemy core in the northeast. Structures resist heroes without a friendly wave nearby.</p>
+      <section><Castle/><h3>Break the core</h3><p>Push any lane behind your soldiers. Destroy {towersPerLane(spec)>1?'every tower of one lane':'a red tower'} to expose the enemy core in the northeast. Structures resist heroes without a friendly wave nearby.</p>
       <p>At {minutes} minutes, remaining core health weighs most, followed by towers, kills and hero strength.</p></section>
       <section><MousePointer2/><h3>Command your hero</h3><p>Click or tap the ground to move, or an enemy to chase and attack. Stand still to attack nearby threats. Use <kbd>S</kbd> to stop or <kbd>B</kbd> to walk home and heal.</p>
-      <p>Press <kbd>Q W E R</kbd> or tap a spell, then aim on the field. Dodge red circles and interrupt windups with a stun. Right-click or Esc cancels aim. Unlock R at level 3.</p></section>
+      <p>Press <kbd>Q W E R</kbd> or tap a spell, then aim on the field. Dodge red circles and interrupt windups with a stun. Right-click or Esc cancels aim. Unlock R at level {ultimateLevel(spec)}.</p></section>
       <section><Shield/><h3>Use cover</h3><p>Trees and rocks block shots and limit vision when fog of war is on. Tap a tree to chop it down. A meteor can clear a whole stand.</p><p>Watch the team call for help, ambushes and pushes. A warning ring fills as a spell lands.</p></section>
       <section><Zap/><h3>Chain spells</h3><p>Shatter a slowed target with a bolt, stun or meteor. Hit poisoned foes with nova or meteor to spread Wildfire. Dash or drain a stunned enemy for Rupture.</p></section>
       <section><Map/><h3>Scout the pass</h3><p>Click the minimap to travel. Right-click the map, use arrows or Shift-drag to scout. Scroll to zoom and press Space to follow. Enemies disappear outside allied vision.</p>
-      <p>Press <kbd>A</kbd> to advance and attack. Click the ground to take over. Purple gates link tunnels. A crown marks Crownmaw, a neutral boss that awards gold and a team shield. Dodge the expanding ring.</p></section>
-      <section><ScrollText/><h3>Build your loadout</h3><p>Open the shop with <kbd>I</kbd>. Trade at your core or a gold diamond on the map. Owned components reduce upgrade prices. Tap an active item or press <kbd>1–6</kbd>. Actives share an 18s cooldown.</p>
+      <p>Press <kbd>A</kbd> to advance and attack. Click the ground to take over. Purple gates link tunnels. A crown marks {bossName(spec)}, a neutral boss that awards gold and a team shield. Dodge the expanding ring.</p></section>
+      <section><ScrollText/><h3>Build your loadout</h3><p>Open the shop with <kbd>I</kbd>. Trade at your core or a gold diamond on the map. Owned components reduce upgrade prices. Tap an active item or press <kbd>1–6</kbd>. Actives share a {rule(spec,'itemCooldown')}s cooldown.</p>
       <p><kbd>Tab</kbd> scores &nbsp; <kbd>P</kbd> pause &nbsp; <kbd>H</kbd> help. Menus pause this solo battle.</p></section>
     </div>
     <button className="fv-gold" onClick={close}>Got it <Check/></button>
@@ -113,17 +117,17 @@ export function Shop({game,close,update}:{game:Round;close:()=>void;update:()=>v
     .sort((a,b)=>price(a)-price(b)||a.name.localeCompare(b.name))
   return <Modal close={close} wide>
     <div className="fv-cap">Battle paused</div><h2>Relic shop <small><Coins/>{u.gold}</small></h2>
-    <p>{open?'Buy equipment or sell it for 60% of its value. Components are traded in automatically.':'Browsing only. Return to your core or a gold diamond on the minimap to trade.'}</p>
+    <p>{open?'Buy equipment or sell it for '+rule(spec,'sellBack')+'% of its value. Components are traded in automatically.':'Browsing only. Return to your core or a gold diamond on the minimap to trade.'}</p>
     <div className="fv-tabs">{tabs.map(t=><button key={t} className={t===category?'chosen':''} onClick={()=>choose(t)}>{t}</button>)}</div>
     <div className="fv-stock" key={category}>{filtered.map(i=><button key={i.id} disabled={!open||price(i)>u.gold} onClick={()=>{
         note(game.trade(i.id)?'Equipped '+i.name:'Inventory full. Sell an item or choose an upgrade.');update()
     }}>
-      <Gear item={i}/><span><b>{i.name}</b><small>{i.description}</small>{!!i.recipe.length&&<small>Uses {i.recipe.map(id=>getItem(spec,id)!.name).join(' + ')}</small>}</span><em>{price(i)}g</em>
+      <Gear item={i}/><span><b>{i.name}</b><small>{i.description}</small>{ownItem(spec,i)&&<small>{itemFacts(i)}</small>}{!!i.recipe.length&&<small>Uses {i.recipe.map(id=>getItem(spec,id)!.name).join(' + ')}</small>}</span><em>{price(i)}g</em>
     </button>)}</div>
     <div className="fv-cap">Inventory · {u.items.length}/6</div>
     <div className="fv-inventory">{u.items.map((id,k)=>{
       const i=getItem(spec,id)!
-        return <button key={k} disabled={!open} onClick={()=>{if(game.trade(k))note('Sold '+i.name);update()}}><Gear item={i}/>{i.name}<small>Sell {Math.floor(i.cost*.6)}g</small></button>
+        return <button key={k} disabled={!open} onClick={()=>{if(game.trade(k))note('Sold '+i.name);update()}}><Gear item={i}/>{i.name}<small>Sell {Math.floor(i.cost*rule(spec,'sellBack')/100)}g</small></button>
     })}</div>
     <div className="fv-between"><p role="status">{feedback||'Items marked with a dot have an active power.'}</p><button className="fv-gold" onClick={close}>Back to battle</button></div>
   </Modal>

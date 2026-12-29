@@ -138,7 +138,7 @@ function worldMarkers(c:Brush,s:ArenaState,mini:boolean){
     const active=boss.spawnAt<=s.tick
     const up=!mini&&active&&s.units.some(u=>u.id===boss.unitId&&u.hp>0)
     if(!up)crown(c,boss.x,boss.y,mini?2.35:1,active)
-    if(!mini)badge(c,boss,up?-82:-26,active?bossName:bossName+' · '+left(boss.spawnAt),'#ffe394')
+    if(!mini)badge(c,boss,up?-82:-26,active?bossName(s.spec):bossName(s.spec)+' · '+left(boss.spawnAt),'#ffe394')
   }
   for(const gate of tunnelGates(s.spec)){
     dot(c,'#240d47',gate.x,gate.y,mini?28:18)

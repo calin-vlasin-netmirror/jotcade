@@ -1,8 +1,8 @@
 import {HZ,type ArenaState,type Unit,type Point,type Item,type Hero} from './types'
 import {getHero,getItem} from './catalog'
 import {attack,cast,foe,structure} from './combat'
-import {buyItem,useItem,itemPrice} from './units'
-import {inShop,lineClear,towards,point,sq,homeBase,walk} from './world'
+import {buyItem,useItem,itemPrice,ultimateLevel} from './units'
+import {coreOpen,guardedTower,inShop,lineClear,towards,point,sq,homeBase,walk} from './world'
 import {near} from './spatial'
 import {coordinate,rejoinLane,type Order,type TeamTactics} from './tactics'
 
@@ -70,7 +70,7 @@ function chooseTarget(s:ArenaState,u:Unit,role:Hero['role'],job:Order|undefined)
       if(t.id===job?.target)score+=1.4
       if(job?.kind==='rescue'&&sq(job.at,t)<100**2)score+=2
     }else if(structure(t)){
-      if(t.kind==='core'&&!s.units.some(v=>v.kind==='tower'&&v.team===t.team&&!v.hp))continue
+      if(t.kind==='core'?!coreOpen(s,t.team):guardedTower(s,t))continue
       if(!siegeReady(s,u,t)&&health(t)>.085)continue
       score+=t.kind==='core'?6:job?.kind==='push'?3:.25
     }else if(t.kind==='creep'){
@@ -90,7 +90,7 @@ function spells(s:ArenaState,u:Unit,hero:Hero,target:Unit|undefined,job:Order|un
   const duel=enemy?.kind==='hero',home=homeBase(s,u.team)
   const choices:{slot:number;priority:number;aim:Point}[]=[]
   for(const [slot,a] of hero.abilities.entries()){
-    if(u.cooldowns[slot]||u.mana<a.mana||slot===3&&(u.level<3||s.spec.difficulty==='easy'))continue
+    if(u.cooldowns[slot]||u.mana<a.mana||slot===3&&(u.level<ultimateLevel(s.spec)||s.spec.difficulty==='easy'))continue
     let priority=0,aim:Point=enemy??u
     if(a.kind==='mend'||a.kind==='shield'||a.kind==='haste'){
       for(const v of allies){

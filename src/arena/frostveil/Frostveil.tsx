@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState,useReducer} from 'react'
 import {CircleHelp,Coins,Shield,Swords,Target,Pause,ListOrdered,Play,House,ChevronRight,Check,Minus,Plus,Crosshair,ArrowRight,RotateCcw} from 'lucide-react'
-import {type ArenaSpec,HZ} from '../types'
+import {type ArenaSpec,HZ,rule} from '../types'
 import {getHero,getItem} from '../catalog'
-import {inShop,homeBase,point,laneNames} from '../world'
+import {coreOpen,inShop,homeBase,point,laneNames,towersPerLane} from '../world'
 import {frostSpec,lore,preferredLane} from './spec'
 import {appearanceOf,isFrostHero} from './appearance'
 import {supportsFrost} from './compatible'
@@ -143,7 +143,7 @@ export default function Frostveil({spec=frostSpec,artwork,title=supportsFrost(sp
           <VoiceOption sound={sound}/>
           <button className="fv-gold" onClick={()=>configure(false)}>Done <Check/></button>
         </Modal>}
-        {manual&&<Guide minutes={spec.minutes} close={()=>guide(false)}/>}
+        {manual&&<Guide spec={spec} close={()=>guide(false)}/>}
         {showcase&&<HeroStage hero={hero} spec={spec} skins={skins??undefined} close={()=>inspect(false)}/>}
       </div>}
   </div>
@@ -229,7 +229,7 @@ function Match({title,game,back,again,fail,sound,audioButton,quality,choose,swap
     return ()=>{stop();window.removeEventListener('keydown',key);document.removeEventListener('visibilitychange',autoPause)}
   },[game,quality])
   const ability=hero.abilities[game.aim]
-  const enemyTowers=s.units.filter(t=>t.team===1&&t.kind==='tower'&&t.hp>0).length
+  const open=coreOpen(s,1)
   const core=s.units.find(t=>t.team===1&&t.kind==='core')!
   const hint=game.noticeUntil>s.tick?game.notice:ability?ability.name+' · '+(ability.target==='enemy'?'Choose a foe':'Choose a position')
     :s.tick<95?'Click to move or attack  ·  '+lanes[u.lane]+' lane  ·  I to shop':''
@@ -254,7 +254,7 @@ function Match({title,game,back,again,fail,sound,audioButton,quality,choose,swap
       <button title="Zoom in" className="fv-icon" onClick={()=>game.zoom=bound(game.zoom/1.2,.62,1.85)}><Plus/></button>
       <Screen/>
     </div>
-    <div className="fv-objective"><Target/> {enemyTowers===s.spec.lanes?'Destroy a tower':'Enemy core  ·  '+Math.ceil(core.hp/core.maxHp*100)+'%'}</div>
+    <div className="fv-objective"><Target/> {!open?towersPerLane(s.spec)>1?'Destroy every tower of one lane':'Destroy a tower':'Enemy core  ·  '+Math.ceil(core.hp/core.maxHp*100)+'%'}</div>
     {team&&!game.source&&<div className="fv-order"><Flag size={13}/>{team}</div>}
     {game.source?<div className="fv-replay">
       <b><Clapperboard size={17}/>{game.ended?'Replay ended':'Replay'} · {clock(s.tick)} / {clock(game.source.state.tick)}</b>
@@ -282,7 +282,7 @@ function Match({title,game,back,again,fail,sound,audioButton,quality,choose,swap
         <div><b>{hero.name}</b><small>{u.kills} / {u.deaths} / {u.assists}</small></div>
         <div className="fv-meter"><i style={{width:u.hp/u.maxHp*100+'%'}}/><span>{Math.ceil(u.hp)} / {u.maxHp}</span></div>
         <div className="fv-meter mp"><i style={{width:u.mana/u.maxMana*100+'%'}}/><span>{Math.ceil(u.mana)} / {u.maxMana}</span></div>
-        <div className="fv-meter xp"><i style={{width:u.level===20?'100%':u.xp/u.nextXp*100+'%'}}/></div>
+        <div className="fv-meter xp"><i style={{width:u.level>=rule(s.spec,'maxLevel')?'100%':u.xp/u.nextXp*100+'%'}}/></div>
         <div className="fv-values"><Swords/>{u.damage}<Shield/>{u.armor}<Target/>{u.range}</div>
       </div>
       <div className="fv-spells">{hero.abilities.map((a,i)=><Spell key={i} spell={a} i={i} game={game} run={()=>{game.skill(i);update()}}/>)}</div>
@@ -299,7 +299,7 @@ function Match({title,game,back,again,fail,sound,audioButton,quality,choose,swap
     {hint&&!game.source&&(s.tick>=29||game.noticeUntil>s.tick||ability)&&<div role="status" className="fv-hint">{hint}{ability&&<button onClick={()=>{game.aim=-1;update()}}>Cancel</button>}</div>}
     {u.hp<=0&&!finished&&<div className="fv-dead">Respawning in {Math.ceil(u.respawn/HZ)}s</div>}
     {game.panel==='shop'&&<Shop game={game} close={close} update={update}/>}
-    {game.panel==='guide'&&<Guide minutes={s.spec.minutes} close={close}/>}
+    {game.panel==='guide'&&<Guide spec={s.spec} close={close}/>}
     {finished&&s.winner===0&&<div className="fv-triumph" aria-hidden>
       {Array.from({length:56},(_,i)=><i key={i} style={{left:(i*47%100)+'%',animationDelay:-(i*.61%5)+'s',animationDuration:3+(i%7)/2+'s'}}/>)}
     </div>}

@@ -1,6 +1,7 @@
 import type {ArenaState,Point} from '../types'
 import type {SoundScene} from './cues'
 import {sq} from '../world'
+import {ultimateLevel} from '../units'
 import {heroPattern} from './appearance'
 import {teamCall} from '../tactics'
 import {crossings} from '../bridges'
@@ -24,7 +25,7 @@ export function lineFor(game:SoundScene,previous:{alive:boolean;level:number;kil
   if(me.hp<=0||game.source||game.state.winner!==null)return ''
   if(me.kills>previous.kills)return ['One down. Keep moving.','Their line breaks.','The way is clear.'][heroPattern(me.hero)%3]
   if(!previous.alive)return 'Back in the fight.'
-  if(me.level===3&&previous.level<3)return game.hero.abilities[3].name+' is ready.'
+  if(me.level>=ultimateLevel(game.state.spec)&&previous.level<ultimateLevel(game.state.spec))return game.hero.abilities[3].name+' is ready.'
   if(game.state.tick%260===0)return teamCall(game.view,me.team===1?1:0)??''
   return ''
 }

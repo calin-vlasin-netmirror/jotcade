@@ -1,5 +1,5 @@
 import type {Ability, ArenaInput, ArenaSpec, Hero, Item, Point} from './types'
-import {appearances,timesOfDay,weathers,artStyles,landscapes,settlements,armorStyles,weapons} from './types'
+import {appearances,timesOfDay,weathers,artStyles,landscapes,settlements,armorStyles,weapons,attackEffects,extraEffects,roadNames,ruleLimits,type RuleName} from './types'
 import {heroes, getHero, getItem, arenaItems} from './catalog'
 
 export function defaultArena():ArenaSpec {
@@ -18,8 +18,36 @@ const id=(s:unknown)=>typeof s==='string'&&/^[a-z][a-zA-Z0-9_-]{0,23}$/.test(s)
 const text=(s:unknown,n=38)=>typeof s==='string'&&s.trim().length>0&&s.length<=n&&!/[\u0000-\u001f<>]/.test(s)
 const color=(s:unknown)=>typeof s==='string'&&/^#[a-f\d]{6}$/i.test(s)
 const validPoint=(p:unknown,terrain=false):p is Point=>fields(p,terrain?'x y kind':'x y')&&num(p.x,0,1000)&&num(p.y,0,1000)
+/** The limits of a second effect: seconds, health or distance. */
+export const extraLimits={stun:[.2,4],slow:[.5,10],poison:[1,12],haste:[1,12],push:[10,160],pull:[10,160],heal:[10,600],shield:[10,600]} as const
+function validExtra(v:unknown,friendly:boolean){
+  if(!fields(v,'kind amount'))return false
+  const kind=extraEffects.find(k=>k===v.kind)
+  if(!kind||friendly&&!one(kind,'heal shield haste'))return false
+  const [min,max]=extraLimits[kind]
+  return min>=10?int(v.amount,min,max):num(v.amount,min,max)
+}
+export const growthLimits={hp:[0,250],mana:[0,100],damage:[0,30],armor:[0,10],attackSpeed:[0,15]} as const
+export const weaponLimits={crit:[0,60],lifesteal:[0,50],pierce:[0,100],splash:[0,80],shotSpeed:[150,900],chance:[1,100],seconds:[.2,4]} as const
+const within=(v:Record<string,unknown>,limits:Record<string,readonly [number,number]>)=>
+  Object.keys(limits).every(k=>!(k in v)||num(v[k],limits[k][0],limits[k][1]))
+const validGrowth=(g:unknown)=>fields(g,Object.keys(growthLimits).join(' '))&&within(g,growthLimits)
+const validRegen=(r:unknown)=>fields(r,'hp mana')&&within(r,{hp:[0,40],mana:[0,40]})
+function validWeapon(w:unknown){
+  return fields(w,Object.keys(weaponLimits).join(' ')+' effect')&&within(w,weaponLimits)
+    &&(!('effect' in w)||attackEffects.some(e=>e===w.effect))&&('effect' in w||!('chance' in w||'seconds' in w))
+}
+export const framings=['face','bust','full'] as const,lights=['studio','sunset','moon','magic'] as const,frames=['none','gold','silver','arcane'] as const
+function validPortrait(p:unknown){
+  return fields(p,'framing angle light backdrop frame')&&(!('framing' in p)||framings.some(v=>v===p.framing))
+    &&(!('angle' in p)||int(p.angle,-60,60))&&(!('light' in p)||lights.some(v=>v===p.light))
+    &&(!('backdrop' in p)||color(p.backdrop))&&(!('frame' in p)||frames.some(v=>v===p.frame))
+}
 function ability(a:unknown):a is Ability{
-  if(!fields(a,'name description kind target range radius power mana cooldown'))return false
+  if(!fields(a,'name description kind target range radius power mana cooldown seconds strength also'))return false
+  if('seconds' in a&&!(one(a.kind,'stun frost poison haste shield')&&num(a.seconds,.2,15)))return false
+  if('strength' in a&&!(one(a.kind,'frost haste poison')&&int(a.strength,5,a.kind==='frost'?90:150)))return false
+  if('also' in a&&!validExtra(a.also,one(a.kind,'mend haste shield')))return false
   const target=one(a.kind,'blink dash frost meteor')?'point':one(a.kind,'bolt stun poison drain')?'enemy':'self'
   return text(a.name)&&text(a.description,160)&&one(a.kind,'blink dash frost meteor bolt stun poison drain nova shield haste mend')
     &&a.target===target&&int(a.range,target==='self'?0:20,220)&&int(a.radius,0,160)
@@ -37,7 +65,9 @@ function validDesign(d:unknown){
     &&weapons.some(v=>v===d.weapon)&&color(d.accent)&&typeof d.cape==='boolean'&&num(d.scale,.85,1.2)
 }
 export function validHero(h:unknown):h is Hero{
-  return fields(h,'id name color role hp mana damage range speed armor attackSpeed abilities appearance design')
+  return fields(h,'id name color role hp mana damage range speed armor attackSpeed abilities appearance design growth regen attack portrait')
+    &&(!('growth' in h)||validGrowth(h.growth))&&(!('regen' in h)||validRegen(h.regen))
+    &&(!('attack' in h)||validWeapon(h.attack))&&(!('portrait' in h)||validPortrait(h.portrait))
     &&(!('design' in h)||validDesign(h.design))
     &&(!('appearance' in h)||appearances.some(a=>a===h.appearance))
     &&id(h.id)&&text(h.name)&&color(h.color)&&one(h.role,'warden ranger mage assassin support')
@@ -45,17 +75,25 @@ export function validHero(h:unknown):h is Hero{
     &&int(h.speed,35,85)&&int(h.armor,0,90)&&num(h.attackSpeed,0.5,2.5)
     &&Array.isArray(h.abilities)&&h.abilities.length===4&&h.abilities.every(ability)
 }
+const itemStat=(v:Record<string,unknown>)=>one(v.stat,'hp mana damage armor speed attackSpeed regen spell lifesteal crit')
+  &&int(v.amount,1,one(v.stat,'hp mana')?1200:150)
+export const itemPowerLimits={heal:[5,100],shield:[20,1500],haste:[1,15]} as const
+function validPower(i:Record<string,unknown>){
+  const limits=itemPowerLimits[i.active as keyof typeof itemPowerLimits]
+  return !!limits&&int(i.power,limits[0],limits[1])
+}
 export function validItem(i:unknown):i is Item{
-  return fields(i,'id name cost description color recipe stat amount active')&&id(i.id)&&text(i.name)
+  return fields(i,'id name cost description color recipe stat amount active extra power')&&id(i.id)&&text(i.name)
     &&text(i.description,160)&&color(i.color)&&int(i.cost,10,7500)&&Array.isArray(i.recipe)
-    &&i.recipe.length<=3&&i.recipe.every(id)&&one(i.stat,'hp mana damage armor speed attackSpeed regen spell lifesteal crit')
-    &&int(i.amount,1,one(i.stat,'hp mana')?1200:150)&&(!('active' in i)||one(i.active,'heal shield haste'))
+    &&i.recipe.length<=3&&i.recipe.every(id)&&itemStat(i)&&(!('active' in i)||one(i.active,'heal shield haste'))
+    &&(!('extra' in i)||Array.isArray(i.extra)&&i.extra.length<=3&&i.extra.every(e=>fields(e,'stat amount')&&itemStat(e)))
+    &&(!('power' in i)||validPower(i))
 }
 import {validStudioScene} from '../studio3d/scene'
 import {mapIssue} from './mapEdit'
 import {validVisuals} from './visualEdits'
 export function validArena(v:unknown):v is ArenaSpec {
-  if(!fields(v,'lanes teamSize minutes theme fog difficulty towerPower waveSeconds startingGold heroes terrain customHeroes customItems rules removed weather timeOfDay art modelSlots studio mapEdits visualEdits sculpt meshEdits')
+  if(!fields(v,'lanes teamSize minutes theme fog difficulty towerPower waveSeconds startingGold heroes terrain customHeroes customItems rules removed weather timeOfDay art modelSlots studio mapEdits visualEdits sculpt meshEdits roads names')
     ||!validVisuals(v)
     ||'studio' in v&&!validStudioScene(v.studio)
     ||'art' in v&&!validArt(v.art)
@@ -68,18 +106,18 @@ export function validArena(v:unknown):v is ArenaSpec {
   if('removed' in v&&(!Array.isArray(v.removed)||v.removed.length>64||!v.removed.every(p=>validPoint(p))))return false
   if('rules' in v){
     const r=v.rules
-    if(!fields(r,'towerHp coreHp creeps xpRate goldRate respawnSeconds neutralPower')
-      ||'towerHp' in r&&!int(r.towerHp,500,5000)||'coreHp' in r&&!int(r.coreHp,1000,10000)
-      ||'creeps' in r&&!int(r.creeps,1,12)||'xpRate' in r&&!int(r.xpRate,25,300)
-      ||'goldRate' in r&&!int(r.goldRate,25,300)||'respawnSeconds' in r&&!int(r.respawnSeconds,3,60)
-      ||'neutralPower' in r&&!int(r.neutralPower,25,300))return false
+    if(!fields(r,Object.keys(ruleLimits).join(' '))
+      ||!Object.entries(r).every(([k,n])=>int(n,ruleLimits[k as RuleName][1],ruleLimits[k as RuleName][2])))return false
   }
+  if('roads' in v&&(!Array.isArray(v.roads)||v.roads.length!==v.lanes||!v.roads.every(road=>roadNames.some(k=>k===road)
+    ||Array.isArray(road)&&road.length>0&&road.length<=4&&road.every(p=>validPoint(p)&&int(p.x,24,976)&&int(p.y,24,976)))))return false
+  if('names' in v&&(!fields(v.names,'blue red boss')||!Object.values(v.names).every(n=>text(n,18))))return false
   if('customHeroes' in v&&(!Array.isArray(v.customHeroes)||v.customHeroes.length>10
     ||!v.customHeroes.every(validHero)||new Set(v.customHeroes.map(h=>h.id)).size!==v.customHeroes.length))return false
   if('customItems' in v&&(!Array.isArray(v.customItems)||v.customItems.length>20
     ||!v.customItems.every(validItem)||new Set(v.customItems.map(i=>i.id)).size!==v.customItems.length))return false
   const spec=v as ArenaSpec
-  if('mapEdits' in v&&mapIssue(spec))return false
+  if(('mapEdits' in v||'roads' in v||(spec.rules?.towersPerLane??1)>1)&&mapIssue(spec))return false
   if('modelSlots' in v){
     if(!fields(v.modelSlots,'modelHero modelEnemy modelProp'))return false
     const ids=Object.values(v.modelSlots)

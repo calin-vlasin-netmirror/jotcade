@@ -19,11 +19,38 @@ export type HeroDesign={
   armor:typeof armorStyles[number];weapon:typeof weapons[number];accent:string;cape:boolean;scale:number
 }
 export type Terrain = Point & {kind:'tree'|'rock'|'camp'|'shop'}
-export type ArenaRules = {
-  towerHp:number; coreHp:number; creeps:number; xpRate:number
-  goldRate:number; respawnSeconds:number; neutralPower:number
-}
-export const defaultRules:ArenaRules={towerHp:1400,coreHp:2400,creeps:4,xpRate:100,goldRate:100,respawnSeconds:6,neutralPower:100}
+// Every match rule with its ordinary value and limits. All of them are whole
+// numbers and optional in a saved game: leaving one out plays the ordinary value,
+// so games made before a rule existed never change.
+export const ruleLimits={
+  towerHp:[1400,500,5000],coreHp:[2400,1000,10000],creeps:[4,1,12],xpRate:[100,25,300],
+  goldRate:[100,25,300],respawnSeconds:[6,3,60],neutralPower:[100,25,300],
+  // Towers and core. Backdoor is the share of hero damage that lands without a wave nearby.
+  towersPerLane:[1,1,3],towerArmor:[12,0,90],towerRange:[136,90,200],towerSpeed:[100,40,250],backdoor:[22,0,100],
+  coreArmor:[20,0,90],coreDamage:[86,0,300],
+  // Soldiers. Percentages of the ordinary soldier. Ranged ones out of every four.
+  creepHp:[100,25,400],creepDamage:[100,25,400],creepSpeed:[39,25,70],creepArmor:[0,0,90],rangedCreeps:[1,0,4],
+  siegePower:[100,0,300],creepGrowth:[100,0,300],
+  // Camps and the river boss
+  neutralRespawn:[45,15,180],bossHp:[100,25,400],bossDamage:[100,25,400],bossSpawn:[30,10,600],bossRespawn:[90,30,600],
+  bossGold:[320,0,2000],bossShield:[145,0,600],
+  // Gold for each kind of kill, before the overall gold rate
+  passiveGold:[3,0,20],killGold:[240,0,1000],creepGold:[44,0,200],towerGold:[160,0,1000],campGold:[135,0,600],
+  deathGold:[40,0,500],sellBack:[60,0,100],
+  // Levels, critical hits and items
+  maxLevel:[20,1,30],ultimateLevel:[3,1,15],respawnPerLevel:[1,0,5],critPower:[200,110,400],spellPierce:[0,0,100],
+  itemCooldown:[18,3,90],
+} as const satisfies Record<string,readonly [number,number,number]>
+export type RuleName=keyof typeof ruleLimits
+export type ArenaRules=Record<RuleName,number>
+export const defaultRules=Object.fromEntries(Object.entries(ruleLimits).map(([k,v])=>[k,v[0]])) as ArenaRules
+export const rule=(spec:{rules?:Partial<ArenaRules>},key:RuleName)=>spec.rules?.[key]??defaultRules[key]
+
+// Named lane routes. Each one is mirrored across the river, so both teams walk the same distance.
+export const roadNames=['top','upper','diagonal','winding','lower','bottom'] as const
+export type Road=typeof roadNames[number]|Point[]
+/** Shown instead of the ordinary names. */
+export type ArenaNames={blue?:string;red?:string;boss?:string}
 export type ArenaSpec = {
   /** Sparse native map overrides in arena units. Terrain uses terrain and removed. */
   mapEdits?:Record<string,Point>
@@ -40,12 +67,34 @@ export type ArenaSpec = {
   towerPower:number; waveSeconds:number; startingGold:number
   heroes:string[]; terrain:Terrain[]; customHeroes?:Hero[]; customItems?:Item[]
   rules?:Partial<ArenaRules>; removed?:Point[]
+  /** One route for each lane, from the top left to the bottom right. */
+  roads?:Road[]
+  names?:ArenaNames
 }
 export type ArenaInput = {move?:Point;target?:number;cast?:number;aim?:Point;buy?:string;sell?:number;use?:number;chop?:Point}
 export type Ability = {
   name:string; description:string
   kind:'bolt'|'dash'|'nova'|'mend'|'frost'|'stun'|'haste'|'poison'|'meteor'|'drain'|'shield'|'blink'
   target:'self'|'point'|'enemy'; range:number; radius:number; power:number; mana:number; cooldown:number // seconds
+  /** How long its stun, slow, poison, haste or shield lasts. */
+  seconds?:number
+  /** Frost: percent of speed lost. Haste: percent gained. Poison: damage each second. */
+  strength?:number
+  also?:{kind:typeof extraEffects[number];amount:number}
+}
+export const attackEffects=['slow','poison','stun'] as const
+export const extraEffects=['stun','slow','poison','push','pull','heal','shield','haste'] as const
+/** What a hero gains with every level. */
+export type Growth={hp:number;mana:number;damage:number;armor:number;attackSpeed:number}
+export const defaultGrowth:Growth={hp:75,mana:19,damage:6,armor:2,attackSpeed:3}
+/** How the basic weapon behaves, besides damage, range and speed. */
+export type WeaponPower={
+  crit?:number;lifesteal?:number;pierce?:number;splash?:number;shotSpeed?:number
+  effect?:typeof attackEffects[number];chance?:number;seconds?:number
+}
+export type Portrait={
+  framing?:'face'|'bust'|'full';angle?:number;light?:'studio'|'sunset'|'moon'|'magic';backdrop?:string
+  frame?:'none'|'gold'|'silver'|'arcane'
 }
 export type Hero = {
   design?:HeroDesign
@@ -53,11 +102,20 @@ export type Hero = {
   id:string; name:string; color:string; role:'warden'|'ranger'|'mage'|'assassin'|'support'
   hp:number; mana:number; damage:number; range:number; speed:number; armor:number; attackSpeed:number
   abilities:Ability[]
+  growth?:Partial<Growth>
+  /** Health and mana that come back every second. */
+  regen?:{hp?:number;mana?:number}
+  attack?:WeaponPower
+  portrait?:Portrait
 }
 export type Item = {
   id:string; name:string; cost:number; description:string; color:string; recipe:string[]
   stat:'hp'|'mana'|'damage'|'armor'|'speed'|'attackSpeed'|'regen'|'spell'|'lifesteal'|'crit'
   amount:number; active?:'heal'|'haste'|'shield'
+  /** Further stats of the same item. */
+  extra?:{stat:Item['stat'];amount:number}[]
+  /** Strength of the active: percent of health, shield points or seconds of haste. */
+  power?:number
 }
 export type Unit = Point & {
   boss?:boolean
@@ -71,6 +129,8 @@ export type Unit = Point & {
   poisonBy:number; lastHit:number; lastBy:number; home:Point; waypoint:number
   route?:Point[]; destination?:Point; recent?:{id:number;tick:number}[]
   windup?:Windup; chop?:Point
+  // Only set by abilities and weapons with their own strength
+  slowBy?:number; hasteBy?:number; poisonPower?:number
 }
 export type Windup = {
   kind:'attack'|Ability['kind']; aim:Point; target:number; start:number; until:number

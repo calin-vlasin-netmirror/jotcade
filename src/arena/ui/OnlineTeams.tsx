@@ -1,6 +1,7 @@
 import {memo} from 'react'
 import {EyeOff} from 'lucide-react'
 import {getHero} from '../catalog'
+import {teamNames} from '../world'
 import type {ArenaSpec,ArenaState,Hero} from '../types'
 import type {Person} from '../net/protocol'
 import {Portrait} from '../frostveil/bits'
@@ -41,7 +42,7 @@ export default function OnlineTeams({spec,seat,state,side,people,expanded}:Props
       kda={expanded&&actor?actor.kills+' / '+actor.deaths+' / '+actor.assists:undefined}/>
   })
   return expanded?<div className="rf-breakdown">
-    <div className="rf-line"><strong style={{color:teams[side]}}>{side?'Ember':'Tide'} · {state.kills[side]}</strong> K / D / A</div>
+    <div className="rf-line"><strong style={{color:teams[side]}}>{teamNames(spec)[side]} · {state.kills[side]}</strong> K / D / A</div>
     {icons}
   </div>:<span aria-hidden className="rf-members">{icons}</span>
 }
