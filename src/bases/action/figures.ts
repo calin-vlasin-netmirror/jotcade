@@ -60,6 +60,11 @@ export const hasFront=(name:string)=>libraryGroups.buildings.includes(name)
 export const libraryScenery=['spruce','cypress','grove','forest','mountain','cliff','hill','boulder','rocks','reeds','redrock','logs','rubble','column','pillar','torch','streetlight',
   'planter','house','cottage','church','windmill','watermill','watchtower','ruin','tent','pavilion','flats','townhouse','residence','bakery','highrise','watertower','shop',
   'habitat','dome','solarpanel','turbine','beacon','cargo'].filter(isLibraryKind)
+/** What stands around a field in 3D: a place shows one windmill, buildings behind the action and only low things in front of it. */
+const landmarks=['castle','church','windmill','watermill','watchtower','watertower','highrise','lighthouse','dome','turbine','beacon','ruin','pavilion','mountain','ship']
+const greens=['tree','bush','grass','sprout','palm','pine']
+export const sceneryRole=(kind:string)=>({once:landmarks.includes(kind),building:hasFront(kind)||landmarks.includes(kind),
+  bulky:hasFront(kind)||landmarks.includes(kind)||['forest','grove','cliff','hill','boat','cloud','flats','habitat','cargo'].includes(kind),green:greens.includes(kind),own:libraryGroups.nature.includes(kind)})
 /** Around a town nothing may look like a building of the player. */
 export const libraryNature=libraryScenery.filter(kind=>libraryGroups.nature.includes(kind))
 

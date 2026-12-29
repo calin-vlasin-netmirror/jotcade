@@ -123,3 +123,18 @@ describe('project art direction',()=>{
     expect(still(3,20)).toBe(0)
   })
 })
+
+it('lights a place for the hour the creator asks for',()=>{
+  expect(suggestDirection('A knight defends a medieval village')).toMatchObject({id:'keep',light:'#ffc98a'})
+  const dusk=suggestDirection('A knight defends a medieval village from skeletons at dusk')!
+  expect(dusk).toMatchObject({id:'keep',sky:'castle',shadow:'#34246a',light:'#e07f45'})
+  expect(artStyle(directionToken(dusk))).toMatchObject({id:'keep',light:'#e07f45'})
+  expect(suggestDirection('Un cavaler apără satul medieval la apus')).toMatchObject({id:'keep',light:'#e07f45'})
+  expect(suggestDirection('O fermă în zori')).toMatchObject({id:'day',light:'#ffc6a0'})
+  expect(suggestDirection('Un castel noaptea, plin de fantome')).toMatchObject({id:'keep',light:'#9fb8ff'})
+  expect(suggestDirection('A castle, not at night')).toMatchObject({id:'keep',light:'#ffc98a'})
+  // These already have their own hour, and named colors win.
+  expect(suggestDirection('A neon city at night')).toEqual(artStyles[0])
+  expect(suggestDirection('A desert race at sunset')).toEqual(artStyles[2])
+  expect(suggestDirection('A castle at dusk, light: #ff0000')).toMatchObject({id:'keep',light:'#ff0000'})
+})

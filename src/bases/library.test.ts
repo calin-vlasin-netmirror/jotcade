@@ -59,3 +59,21 @@ test.each(Object.keys(bases) as (keyof typeof bases)[])('the %s base draws libra
     else expect(drawn.size).toBeGreaterThan(1)
   }
 })
+
+test('a 3D arena stands in a place: one landmark, buildings behind the fence, only low things in front and inside',()=>{
+  const {title,answer}=waveSamples[0],a=answer as Raw
+  for(const list of [['house','windmill','torch','tree'],['watchtower','church'],['spruce','boulder']])for(const floor of ['tufts','tiles']){
+    const project=buildAction(mendAction({...a,camera:'arena3d',look:{...a.look as Raw,floor,decor:list}},title,'3d'))
+    const init=project.scripts[0].source,decor=JSON.parse(/s\.decor=(\[.*?\]);/.exec(init)![1].replace(/(\w+):/g,'"$1":')) as {k:string;x:number;y:number;z:number;a:number;c:string}[]
+    const [width,height]=[/s\.fw=(\d+)/,/s\.fh=(\d+)/].map(find=>Number(find.exec(init)![1]))
+    expect(new Set(decor.map(d=>d.k))).toEqual(new Set(list))
+    if(list.length>2)expect(decor.filter(d=>d.k==='windmill')).toHaveLength(1)
+    for(const d of decor){
+      const tall=['house','windmill','watchtower','church'].includes(d.k),inside=d.x>0&&d.x<width&&d.y>0
+      if(tall)expect(inside,d.k).toBe(false)
+      if(d.y>height)expect(d.z).toBeLessThan(60)
+      if(d.k==='spruce')expect(d.c).toBe('#ffffff')
+    }
+    expect(createFree(project).frame().commands.length).toBeGreaterThan(20)
+  }
+})

@@ -84,6 +84,14 @@ const cues:Record<DirectionId,RegExp>={
   stands:/\b(stadiums?|stadion\w*|football|fotbal\w*|soccer|tennis|tenis|basketball|baschet|hockey|hochei\w*|handball|handbal|volleyball|volei|rugby|squash)\b/,
   void:/\b(solar eclipse|orbital|galaxy|galaxi\w*|outer space|cosmic\w*|spati[au]\w*|outerspace)\b/,
 }
+// The hour changes the light of any place: a castle at dusk stays a castle.
+const hours:[RegExp,{shadow:string;light:string}][]=[
+  [/\b(dusk|twilight|nightfall|evening|sunset|amurg\w*|inserar\w*|asfintit\w*|apus\w*|seara)\b/,{shadow:'#34246a',light:'#e07f45'}],
+  [/\b(dawn|sunrise|daybreak|zori\w*|rasarit\w*)\b/,{shadow:'#3d4a86',light:'#ffc6a0'}],
+  [/\b(night|midnight|moonlit|moonlight|noapte\w*|noptii|miezul noptii|lumina lunii)\b/,{shadow:'#16204a',light:'#9fb8ff'}],
+]
+// These already are a time of day.
+const timed:DirectionId[]=['neon','polar','sunset','void','stands']
 const normalize=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 const explicit=/\b(?:art direction|visual\w*|art style|style|theme|themed|lights?|lighting|atmosphere|palette|mood|grade|look|stil\w*|lumina\w*|ilumin\w*|vizual\w*|tem[ae]|atmosfer\w*|palet\w*|grafi[ck]\w*|aspect\w*)\b/
 const preserve=/\b(?:preserve|keep|unchanged|pastreaza|mentine|nu modifica|nu schimba|fara sa schimbi)\b.{0,55}\b(?:visual\w*|lighting|palette|style|art|graphics|grafi\w*|palet\w*|stil\w*|ilumina\w*|aspect\w*|vizual\w*)\b/
@@ -124,14 +132,17 @@ export function suggestDirection(brief:string,project?:CreativeProject){
   const custom=lightColors(text)
   const painted=Object.keys(custom).length>0
   if(project&&!explicit.test(text)&&!painted)return prior
-  const found=artStyles.filter(style=>{
-    const hit=cues[style.id].exec(text)
-    return hit&&!/\b(?:not|avoid|fara|evita|nu|no|without|remove|elimina)\s+(?:(?:any|more|the|un|o|stil|style|efect|efecte|lighting)\s+){0,3}$/.test(text.slice(0,hit.index))
-  })
+  const wanted=(cue:RegExp)=>{
+    const hit=cue.exec(text)
+    return hit&&!/\b(?:not|avoid|fara|evita|nu|no|without|remove|elimina)\s+(?:(?:any|more|the|at|in|during|la|pe|un|o|stil|style|efect|efecte|lighting)\s+){0,3}$/.test(text.slice(0,hit.index))
+  }
+  const found=artStyles.filter(style=>wanted(cues[style.id]))
   if(found.length>1&&/\b(?:stages?|levels?|worlds?|first|second|then|nivel\w*|lumi|prima|doua|apoi)\b/.test(text))return prior
   // Snowy mountains by day also match the polar night. The place decides.
-  const picked=found.find(style=>style.id==='alpine')??found[0]??prior
-  if(!painted)return picked
+  const hour=hours.find(([cue])=>wanted(cue))?.[1]
+  const place=hour&&found[0]?.id==='sunset'?found.find(style=>!timed.includes(style.id)):undefined
+  const picked=found.find(style=>style.id==='alpine')??place??found[0]??prior
+  if(!painted)return picked&&hour&&!timed.includes(picked.id)?{...picked,...hour}:picked
   return {...(picked??artStyles[1]),...custom}
 }
 

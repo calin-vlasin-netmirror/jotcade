@@ -177,7 +177,7 @@ function ground(){
 }`
   const camera=scroll(spec)?
     'camera(landX(p.x)*0.78+s.jx*0.02,7.6+s.jy*0.02,landZ(470)+6.4,landX(p.x)*0.78,0.4,landZ(215),54);':
-    'camera(landX(p.x)+s.jx*0.02,9.6+s.jy*0.02,landZ(p.y)+8.4,landX(p.x),0.3,landZ(p.y)-0.9,52);'
+    'camera(landX(p.x)+s.jx*0.02,13.6+s.jy*0.02,landZ(p.y)+10.9,landX(p.x),0.3,landZ(p.y)-2.2,37);'
   return `// The camera, the ground and the things standing on it.
 function ground(){
   let l=s.look,p=s.p;
@@ -191,11 +191,12 @@ ${scroll(spec)?`  surface('${materials[look.floor]}',0,-0.25,-24,30,0.5,84,l.gro
   }
   box(-12.4,0.14,-24,0.24,0.28,84,l.accent);box(12.4,0.14,-24,0.24,0.28,84,l.accent);`:
 `  let w=s.fw*0.025,h=s.fh*0.025;
-  surface('${materials[look.floor]}',0,-0.25,0,w,0.5,h,l.ground);
+  surface('${materials[look.floor]}',0,-0.25,0,w+13,0.5,h+13,l.ground);
   ${look.floor==='rings'?"for(let k=5;k>0;k--)cylinder(0,0.006*(7-k),0,k*2.6,0.02,k%2?l.pattern:l.ground);":
     look.floor==='tiles'||look.floor==='streets'?"for(let c=0;c<8;c++)for(let r=0;r<5;r++)if((c+r)%2===0)box((c-3.5)*w/8,0.01,(r-2)*h/5,w/8-0.12,0.03,h/5-0.12,l.pattern);":
+    look.floor==='tufts'?"box(0,0.01,0,w,0.03,2.3,l.path);box(0,0.012,0,2.3,0.03,h,l.path);cylinder(0,0.02,0,3.1,0.03,l.path);for(let k=0;k<30;k++){let x=(k*37%100/100-0.49)*w*0.96,z=(k*61%100/100-0.49)*h*0.94;if(abs(x)>1.5&&abs(z)>1.5){cone(x,0.15,z,0.07,0.34,l.leaf);cone(x+0.14,0.1,z+0.05,0.06,0.24,l.leaf);}}":
     "for(let k=1;k<10;k++)box((k-5)*w/10,0.01,0,0.07,0.03,h,l.pattern);for(let k=1;k<7;k++)box(0,0.01,(k-3.5)*h/7,w,0.03,0.07,l.pattern);"}
-  for(let d of s.decor)model(d.k,landX(d.x),d.z*0.017,landZ(d.y),d.z*0.034,d.c,PI);
+  for(let d of s.decor)model(d.k,landX(d.x),d.z*0.017,landZ(d.y),d.z*0.034,d.c,d.a);
   box(0,0.25,-h/2,w,0.5,0.3,l.accent);box(0,0.12,h/2,w,0.24,0.3,l.accent);box(-w/2,0.25,0,0.3,0.5,h,l.accent);box(w/2,0.25,0,0.3,0.5,h,l.accent);`}
 }`
 }
@@ -209,7 +210,7 @@ function scene(){
   for(let b of s.rocks){cylinder(landX(b.x),0.9,landZ(b.y),b.r*0.025,1.8,l.pattern);cylinder(landX(b.x),1.84,landZ(b.y),b.r*0.028,0.12,l.accent);}`)}${when(field==='shrinking'&&!side(spec),`
   mark(s.fw/2,s.fh/2,s.ring,l.danger);`)}
   for(let z of s.zones){
-    if(z.k==='mark'){mark(z.x,z.y,z.r,l.danger);orb(z.x,z.y,z.r*z.t/z.n*0.5,l.danger+'${flat?'70':''}',0);}
+    if(z.k==='mark'){mark(z.x,z.y,z.r,l.danger);${flat?"orb(z.x,z.y,z.r*z.t/z.n*0.5,l.danger+'70',0);":'glow(z.x,z.y,z.r*z.t/z.n*0.8,l.danger);'}}
     else if(z.k==='pool'){${flat?"circle(seenX(z.x),seenY(z.y),z.r,l.danger+'66');circle(seenX(z.x)+sin(time*2)*6,seenY(z.y),z.r*0.66,l.danger+'99');":"cylinder(landX(z.x),0.05,landZ(z.y),z.r*0.025,0.06,l.danger);"}}
     else if(z.k==='fire'){orb(z.x,z.y,z.r*(0.5+0.2*sin(time*14+z.t)),l.danger,6);orb(z.x,z.y,z.r*0.3,l.accent,10);}
     else if(z.k==='well'){mark(z.x,z.y,z.r*(1-z.t%20/26),l.accent);orb(z.x,z.y,18,l.deep,0);}
