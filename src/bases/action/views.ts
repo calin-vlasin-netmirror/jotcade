@@ -66,31 +66,8 @@ function figure(rows,x,y,r,a,b,face,head,turn,flash,edge,room){
   }
 }
 `
-/** Draws a body from its parts, the same data in both dimensions. */
-function castModule(spec:ActionSpec){
-  if(flatCamera(spec.camera))return `${flatFigure}// room is how many parts may be drawn, so a full field stays fast.
-function actor(form,x,y,r,a,b,face,head,flash,room){
-  room=room||20;
-  x=seenX(x);y=seenY(y);
-  if(x<-90||x>1050||y<-90||y>630)return;
-${{neon:"  if(room>8){circle(x,y,r*2.1,a+'1f');circle(x,y,r*1.65,a+'30');}",flat:"  circle(x,y+r*0.95,r*0.8,'#00000030');",
-    ink:'',shade:"  circle(x+r*0.34,y+r*0.76,r*1.15,'#00000038');"}[spec.look.finish]}
-  if(form.k){sprite(form.k,x,y,r*3,flash?'#ffffff':a,form.turn?head+PI/2:0);return;}
-${when(spec.look.finish==='ink','  if(room>15)figure(form.rows,x,y,r*1.32,a,b,face,head,form.turn,0,3,room);\n')}  figure(form.rows,x,y,r*1.32,a,b,face,head,form.turn,flash,0,room);
-}
-function orb(x,y,r,color,lift){
-  x=seenX(x);y=seenY(y)-(lift||0);
-  ${when(spec.look.finish==='neon',"if(color.length<8)circle(x,y,r*2,color+'38');")}circle(x,y,r,color);
-}
-function glow(x,y,r,color){circle(seenX(x),seenY(y),r,color+'66');}
-function mark(x,y,r,color){
-  x=seenX(x);y=seenY(y);
-  let n=r>150?22:r>62?12:8;
-  for(let k=0;k<n;k++)line(x+cos(k*6.283/n)*r,y+sin(k*6.283/n)*r,x+cos((k+0.7)*6.283/n)*r,y+sin((k+0.7)*6.283/n)*r,color,3);
-}
-function tether(x1,y1,x2,y2,color,width){line(seenX(x1),seenY(y1),seenX(x2),seenY(y2),color,width||3);}
-function tag(words,x,y,size,color){text(words,clamp(seenX(x),40,920),max(96,seenY(y)),size,color);}`
-  return `// Bodies in s.forms: rows of [shape, motion, colour, numbers, depth].
+/** The same body in 3D. The building base uses it too. */
+export const solidFigure=`// Bodies in s.forms: rows of [shape, motion, colour, numbers, depth].
 function figure(rows,x,z,r,a,b,face,head,turn,flash,lift,room){
   let t=time*9+x,yaw=turn?-(head+PI/2):0,c=cos(-yaw),n=sin(-yaw);
   for(let j=0;j<rows.length&&j<room;j++){
@@ -121,7 +98,32 @@ function figure(rows,x,z,r,a,b,face,head,turn,flash,lift,room){
     }
   }
 }
-// room is how many parts may be drawn, so a full field stays fast.
+`
+/** Draws a body from its parts, the same data in both dimensions. */
+function castModule(spec:ActionSpec){
+  if(flatCamera(spec.camera))return `${flatFigure}// room is how many parts may be drawn, so a full field stays fast.
+function actor(form,x,y,r,a,b,face,head,flash,room){
+  room=room||20;
+  x=seenX(x);y=seenY(y);
+  if(x<-90||x>1050||y<-90||y>630)return;
+${{neon:"  if(room>8){circle(x,y,r*2.1,a+'1f');circle(x,y,r*1.65,a+'30');}",flat:"  circle(x,y+r*0.95,r*0.8,'#00000030');",
+    ink:'',shade:"  circle(x+r*0.34,y+r*0.76,r*1.15,'#00000038');"}[spec.look.finish]}
+  if(form.k){sprite(form.k,x,y,r*3,flash?'#ffffff':a,form.turn?head+PI/2:0);return;}
+${when(spec.look.finish==='ink','  if(room>15)figure(form.rows,x,y,r*1.32,a,b,face,head,form.turn,0,3,room);\n')}  figure(form.rows,x,y,r*1.32,a,b,face,head,form.turn,flash,0,room);
+}
+function orb(x,y,r,color,lift){
+  x=seenX(x);y=seenY(y)-(lift||0);
+  ${when(spec.look.finish==='neon',"if(color.length<8)circle(x,y,r*2,color+'38');")}circle(x,y,r,color);
+}
+function glow(x,y,r,color){circle(seenX(x),seenY(y),r,color+'66');}
+function mark(x,y,r,color){
+  x=seenX(x);y=seenY(y);
+  let n=r>150?22:r>62?12:8;
+  for(let k=0;k<n;k++)line(x+cos(k*6.283/n)*r,y+sin(k*6.283/n)*r,x+cos((k+0.7)*6.283/n)*r,y+sin((k+0.7)*6.283/n)*r,color,3);
+}
+function tether(x1,y1,x2,y2,color,width){line(seenX(x1),seenY(y1),seenX(x2),seenY(y2),color,width||3);}
+function tag(words,x,y,size,color){text(words,clamp(seenX(x),40,920),max(96,seenY(y)),size,color);}`
+  return `${solidFigure}// room is how many parts may be drawn, so a full field stays fast.
 function actor(form,x,y,r,a,b,face,head,flash,room){
   room=room||20;
   let u=landX(x),v=landZ(y),e=r*${scroll(spec)?.046:.04};

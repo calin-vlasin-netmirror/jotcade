@@ -3,6 +3,7 @@ import {checkProject} from '../project'
 import {MAX_TICKS} from '../tape'
 import type {CreativeProject} from '../types'
 import {actionDials,applyActionDials} from '../../bases/action/quick'
+import {applyBuildDials,buildDials} from '../../bases/build/quick'
 import {applyPuzzleDials,puzzleDials} from '../../bases/puzzle/quick'
 import {coreScripts,maxModules,moduleId,sourceBudget,sourceSize} from './modules'
 
@@ -256,13 +257,14 @@ function slots(project:CreativeProject):Slot[]{
 }
 
 export function readDials(project:CreativeProject):Dial[]{
-  try{return actionDials(project)??puzzleDials(project)??slots(project).map(slot=>slot.dial)}
+  try{return actionDials(project)??puzzleDials(project)??buildDials(project)??slots(project).map(slot=>slot.dial)}
   catch{return []}
 }
 
 export function applyDials(project:CreativeProject,edits:ReadonlyMap<string,number>):CreativeProject{
   if(actionDials(project))return applyActionDials(project,edits)
   if(puzzleDials(project))return applyPuzzleDials(project,edits)
+  if(buildDials(project))return applyBuildDials(project,edits)
   const changes=slots(project).filter(({dial})=>edits.has(dial.key))
   if(changes.length!==edits.size)throw Error('The available settings changed. Reopen the balance panel.')
   const scripts=project.scripts.slice()

@@ -102,16 +102,16 @@ function mechanicSchema(){
 }
 type PlanOptions={
   count?:number;engine?:DedicatedEngine;format?:GameDesign['format'];course?:boolean
-  natives?:DedicatedEngine[];mechanics?:boolean;sources?:string[];rich?:boolean;action?:boolean;puzzle?:boolean
+  natives?:DedicatedEngine[];mechanics?:boolean;sources?:string[];rich?:boolean;action?:boolean;puzzle?:boolean;building?:boolean
   /** The engine a complex order starts from, unless the planner names a fact it cannot do. */
   ready?:DedicatedEngine
 }
-function planSchema({count,engine,format,course,natives=[],mechanics,sources,rich,action,puzzle,ready}:PlanOptions){
+function planSchema({count,engine,format,course,natives=[],mechanics,sources,rich,action,puzzle,building,ready}:PlanOptions){
   const sourceId=sources&&{type:'integer',minimum:1,maximum:sources.length}
   const automatic=!!sources&&!engine
   return record({
     ...(ready?{route:{anyOf:[record({assembly:choice([ready])}),record({assembly:choice(['custom']),nativeGaps:list(prose(120),4,1)})]}}:{}),
-    ...(!ready&&(course||action||puzzle||natives.length)?{assembly:choice(['custom',...course?['lanePursuit']:[],...action?['waveAction']:[],...puzzle?['puzzleBoard']:[],...natives])}:{}),
+    ...(!ready&&(course||action||puzzle||building||natives.length)?{assembly:choice(['custom',...course?['lanePursuit']:[],...action?['waveAction']:[],...puzzle?['puzzleBoard']:[],...building?['buildDefend']:[],...natives])}:{}),
     ...(!ready&&natives.length?{nativeGaps:list(prose(120),4,0)}:{}),
     result:choice(['design','rights','unsafe','unsupported']),
     ...(automatic?{outcome:choice(['finite','openEnded','passive','presentation'])}:{}),
@@ -289,6 +289,15 @@ const puzzleGuide=[
   'puzzleBoard is a tested 2D base for puzzle, word and quiz games: guessing a hidden word with coloured letters, word search, crossword with clues, sorting 16 words into groups, building words from letters in a circle, quiz with four answers, finding pairs of cards, turning pipes, mirrors with a beam, switching lights, pushing things to their places, sorting things in tubes, merging equal tiles like 2048, laying block shapes on a board, sudoku, and match three with orders. It supplies solvable boards, growing rounds, limits by time, moves or mistakes, hints, undo, a puzzle of the day, touch, mouse and keyboard, any theme, language and palette, its own words or drawn pieces, and one new mechanic written for this game only.',
   'Choose puzzleBoard when ONE of these puzzles is the core of the request, also for one short sentence, and every explicit fact fits. A general wish for a logic or word game fits too: pick the puzzle that suits its theme best. One step, format 2d, check controls, hazardGoal none, no proofs, mechanics=[]. Put the puzzle, theme, words or pieces, look and an idea for the mechanic that only this game has in the step prompt. Choose custom when the request needs something else as its core: several different puzzles in one game, falling pieces, a character who walks or jumps between puzzles, physics, stories, enemies, chess, card games such as solitaire, jigsaws from a photo, 3D or two players.',
 ].join('\n')
+const buildingGuide=[
+  'buildDefend is a tested base for building games, seen from above in 2D or on a 3D field: tower defense, a town, colony, farm or factory builder, or a settlement that also defends itself. It supplies a map with one or more ways, or an open field where the player builds a maze, a list of 3 to 8 buildings to place, upgrade and sell, money, up to three goods with production chains, rich ground, residents, towers with different attacks, up to six enemy kinds with flyers, a boss, up to 15 waves, a time goal, touch, mouse and keyboard, any theme, language and palette, drawn buildings and enemies, and one new mechanic written for this game only.',
+  'Choose buildDefend when placing buildings or towers is the core of the request, also for one short sentence, and every explicit fact fits. One step, check controls, hazardGoal none, no proofs, mechanics=[]. Put the world, buildings, goods, enemies, look and an idea for the mechanic that only this game has in the step prompt. Choose custom when the request needs something else as its core: a hero who walks and fights, armies of units to command, first person, building freely with blocks, streets or conveyor belts to draw, physics, turns, cards, stories with choices, or two players.',
+].join('\n')
+/** Offer the building base only when the words name such a game, and nothing asks for another kind. */
+export function buildingFits(t:string){
+  return /\b(?:tower.?defen[cs]e\w*|td game|towers?|turn(?:uri|urile|ul|uletele?)?|turrets?|turel\w*|(?:city|town|village|colony|base|settlement|factory|kingdom|empire|park).?(?:build\w*|manag\w*|sim\w*|tycoon)|build(?:ing)? (?:a|an|my|your|up|and defend)? ?(?:\w+ ){0,2}(?:city|town|village|colony|settlement|factory|farm|base|outpost|kingdom|station)|(?:constru\w*|cladit\w*|cladi\w*|ridic\w*) (?:\w+ ){0,3}(?:oras\w*|sat(?:ul|e)?|colon\w*|asezar\w*|fabric\w*|ferm\w*|baz[ae]|targ\w*|cetat\w*|regat\w*|statie|statia)|tycoon|factory|fabric[aii]\w*|colony|colonie\w*|settlers?|population|populati[ae]\w*|production chain\w*|lant\w* de productie|resource management|gestion\w* (?:de )?resurse\w*|stadtebau\w*|aufbauspiel\w*|turmverteidigung\w*|tour de defense|defensa de torres|constructor de ciudades)\b/.test(t)&&
+    !/\b(?:first.person|persoana (?:intai|1)|third.person|fps|moba|dota|league of legends|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|platform\w*|puzzle\w*|sudoku|quiz|trivia|chess|sah|card game|joc de carti|deck|turn.based|pe ture|racing|race|curse|cursa|visual novel|dialog\w*|metroidvania|dungeon\w*|rogue\w*|football|fotbal|soccer|minecraft|voxel\w*|blocks? world|sandbox|physics|fizica|rts|real.time strategy|command (?:an? )?(?:army|units|troops)|armata|idle game|clicker|falling|stack\w*|jenga|tower of hanoi|turnul din hanoi|jumps?|sar(?:e|i|itur\w*)?|climb\w*|catar\w*|open.world|survival craft\w*|pilot\w*|helicopter\w*)\b/.test(t)
+}
 /** Offer the puzzle base only when the words name such a puzzle, and nothing asks for another kind of game. */
 export function puzzleFits(t:string){
   return /\b(?:puzzle\w*|brain.?teaser\w*|logic\w*|wordle|word.?(?:game|search|hunt|puzzle|guess|wheel|connect)\w*|words?|cuvant\w*|cuvinte\w*|liter[ae]\w*|letters?|silab\w*|anagram\w*|crosswords?|rebus\w*|integram\w*|sudoku|quiz\w*|trivia|intrebar\w*|questions?|ghicit\w*|ghiceste|riddles?|connections|memory|perechi\w*|(?:matching )?pairs|2048|merge|match.?(?:3|three|tiles)|candy|bejeweled|sokoban|push(?:ing)? (?:boxes|crates)|(?:water|colou?r|ball|tube|bottle).?sort\w*|sort\w*|eprubet\w*|block.?(?:puzzle|blast)\w*|lights?.?out|pipes?|tevi\w*|conduct[ae]\w*|mirrors?|oglin\w*|kreuzwort\w*|ratsel\w*|worter|mots?|crucigrama\w*|palabras?|sopa de letras|adivina\w*|devin\w*|enigm\w*)\b/.test(t)&&
@@ -348,6 +357,7 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   const chooseAssembly=fresh&&!input.rich&&format!=='3d'&&!courseConflict(normalized)
   const chooseAction=fresh&&!input.rich&&actionFits(normalized)
   const choosePuzzle=fresh&&!input.rich&&format!=='3d'&&puzzleFits(normalized)
+  const chooseBuilding=fresh&&!input.rich&&buildingFits(normalized)
   const integrated=chooseAssembly&&!input.directorBrief&&coupledChase(normalized)
   const automatic=!!(input.inferredPlan||input.autoRoute)&&!prior&&!revision
   const sources=automatic?planningSources(prompt):undefined
@@ -362,10 +372,10 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   const ready=input.rich&&!checks.tests.length?suggested:undefined
   const count=integrated?1:requested
   const body=structuredBody({
-    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,action:chooseAction&&!integrated,puzzle:choosePuzzle&&!integrated,natives,sources,mechanics,rich:input.rich,ready}),
+    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,action:chooseAction&&!integrated,puzzle:choosePuzzle&&!integrated,building:chooseBuilding&&!integrated,natives,sources,mechanics,rich:input.rich,ready}),
     // 40 KiB input and 4,000 output tokens still fit the plan reservation.
     maxOutput:mechanics?4000:count&&count<=4?2600:3600,
-    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+(chooseAction&&!integrated?'\n'+actionGuide:'')+(choosePuzzle&&!integrated?'\n'+puzzleGuide:'')+nativeGuide(natives,ready)+
+    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+(chooseAction&&!integrated?'\n'+actionGuide:'')+(choosePuzzle&&!integrated?'\n'+puzzleGuide:'')+(chooseBuilding&&!integrated?'\n'+buildingGuide:'')+nativeGuide(natives,ready)+
       (base?'\n'+editPlanGuide+'\n'+(editGuidance(prompt)??'Plan only the requested changes to the current game. Keep the existing game title, goals, controls and all unrelated features.'):'')+
       (base&&displayAddition(prompt)?'\nThis is a presentation-only HUD addition. Use outcome presentation and check play. Verify the label visually. No new objectives or simulated actions.':'')+
       (automatic?'\n'+automaticDirection:'')+(input.rich?'\n'+(ready?readyDirection:richDirection):'')+(mechanics?'\n'+mechanicDirection(automatic):''),
@@ -373,7 +383,7 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   })
   if(new TextEncoder().encode(body).length>40*1024)
     throw new PreviewError(413,'Shorten the design notes or revision to leave room for the project inventory.','context')
-  return {body,format,count,integrated,chooseAssembly,chooseAction:chooseAction&&!integrated,choosePuzzle:choosePuzzle&&!integrated,natives,ready,automatic,mechanics,sources}
+  return {body,format,count,integrated,chooseAssembly,chooseAction:chooseAction&&!integrated,choosePuzzle:choosePuzzle&&!integrated,chooseBuilding:chooseBuilding&&!integrated,natives,ready,automatic,mechanics,sources}
 }
 
 // A rejected local request has a known zero cost. After dispatch, only
@@ -601,6 +611,7 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
     return design
   }
   if(!('engine' in input)&&'chooseAction' in prepared&&(prepared.chooseAction&&assembly==='waveAction'||
+    prepared.chooseBuilding&&assembly==='buildDefend'||
     prepared.choosePuzzle&&assembly==='puzzleBoard'&&design.format==='2d')&&!design.architecture?.conflicts.length){
     // The base brings its own rules, so planned proofs and extra steps would
     // only test guesses. Its test player wins and loses the finished game.

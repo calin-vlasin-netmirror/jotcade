@@ -70,7 +70,7 @@ const spare:[CardId,string][]=[['dmg','Power'],['rate','Speed fire'],['hp','Vita
 const bulletArms:Weapon[]=['blaster','spread','boomerang','seeker']
 
 // Depth of each part in 3D, so an eye sits on the face and not inside it.
-function deepen(list:Row[],turn:boolean):Row[]{
+export function deepen(list:Row[],turn:boolean):Row[]{
   const solids:{x:number;y:number;r:number;z:number}[]=[]
   return list.map((row,k)=>{
     const [shape]=row,n=row.slice(3) as number[]
