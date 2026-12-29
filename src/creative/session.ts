@@ -2,6 +2,7 @@ import { attachControls } from './controls'
 import { creativeRenderer } from './renderer'
 import type {LoadedArtwork} from '../loadArtwork'
 import { creativeSound } from './sound'
+import { scoreFor } from './score'
 import { HZ, MAX_TICKS, validCreativeTape } from './tape'
 import type { CreativeState } from './physics'
 import type { CreativeProject } from './types'
@@ -20,7 +21,7 @@ export function session(project:CreativeProject,canvas:HTMLCanvasElement,resumeT
   let tape=resumeTape,count=0,stamp=performance.now(),sent=stamp,arrived=stamp
   const period=1000/HZ
   const view=creativeRenderer(canvas,project,false,artwork)
-  const sound=creativeSound()
+  const sound=creativeSound(undefined,[],scoreFor(project))
   const worker=new Worker(new URL('./creative.worker.ts',import.meta.url),{type:'module'})
   const controls=attachControls(canvas,()=>!!current&&!stopped&&!paused,pause,resume,unlock)
   const observer=new ResizeObserver(()=>{

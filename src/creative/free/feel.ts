@@ -18,6 +18,11 @@ const rooted=new Set(['tree','flower','sprout','coral'])
 const prizes=new Set(['coin','gem','star','heart','key','potion','mushroom','fish','flower','chest'])
 const targets=new Set(['enemy','robot','rock','wolf','ball','crate'])
 export const burstTicks=15,shakeTicks=9
+/** Sounds that a program can place in its world, with the size and color of the burst they leave. */
+const placed:Record<string,[size:number,color:string,prize:boolean]>={
+  hit:[44,'#ff8a5c',false],boom:[120,'#ff9a3d',false],glass:[50,'#bfefff',false],spark:[40,'#ffe27a',false],shot:[22,'#ffe9b0',false],
+  coin:[34,'#ffd75e',true],heal:[44,'#8dffb0',true],power:[56,'#9ad8ff',true],
+}
 
 type Actor={command:DrawCommand;kind:string;x:number;y:number;z:number;size:number;color:string}
 type Track={x:number;y:number;z:number;vx:number;vy:number;lean:number;stride:number;taken?:boolean;actor:Actor}
@@ -34,13 +39,13 @@ function read({op,args:a}:DrawCommand):Omit<Actor,'command'>|undefined{
 }
 
 export function stageFeel(enabled=true){
-  let tracks:Track[]=[],last=-1,score=0,scoreAt=-99,struck=-99,flat=true
+  let tracks:Track[]=[],last=-1,score=0,scoreAt=-99,struck=-99,blast=1,flat=true
   let bursts:(Omit<Burst,'age'>&{at:number;kind:string})[]=[]
   const flicker=new Map<string,number>()
   let cueAt=-99,still:Feel={poses:new Map(),bursts:[],shake:0,hurt:0}
   function reset(){tracks=[];bursts=[];score=0;scoreAt=struck=cueAt=-99;flicker.clear()}
   /** `sound` is what the player should hear when the program played nothing itself. */
-  function next(frame:FreeFrame,cue=''):Feel&{sound:string}{
+  function next(frame:FreeFrame,cue='',source?:number[]):Feel&{sound:string}{
     const {tick,commands}=frame
     if(tick===last)return {...still,sound:''}
     if(tick<last||tick-last>30)reset()
@@ -104,7 +109,7 @@ export function stageFeel(enabled=true){
     if(gain)scoreAt=tick
     score=frame.score
     if(cue)cueAt=tick
-    if(cue==='hit')struck=tick
+    if(cue==='hit'||cue==='boom'){struck=tick;blast=cue==='boom'?1.9:1}
     let sound=''
     // More than a few at once is a new level, not a hit.
     if(gone.length&&gone.length<=4&&frame.status==='running'){
@@ -115,10 +120,19 @@ export function stageFeel(enabled=true){
       if(bursts.length>24)bursts=bursts.slice(-24)
     }else if(gain>0&&quiet&&!opening&&frame.status==='running')sound='coin'
     if(tick-cueAt<4)sound=''
+    const mark=Object.hasOwn(placed,cue)?placed[cue]:undefined
+    if(mark&&source&&source.length===(flat?2:3)&&frame.status==='running'){
+      const [x,y,z]=source,[size,color,prize]=mark
+      // A sprite that vanished here has already left its own burst.
+      if(!bursts.some(b=>tick-b.at<5&&Math.hypot(b.x-x,b.y-y,(b.z??0)-(z??0))<reach*.5)){
+        bursts.push({at:tick,kind:'',x,y,...(flat?{}:{z}),size:flat?size:size/40,color,prize,seed:(tick*11+Math.round(x*7))%360})
+        if(bursts.length>24)bursts=bursts.slice(-24)
+      }
+    }
     bursts=bursts.filter(b=>tick-b.at<=burstTicks+9)
     tracks=now
     still=enabled?{poses,bursts:bursts.filter(b=>b.at>=0).map(({at,kind:_,...b})=>({...b,age:tick-at})),
-      shake:Math.max(0,1-(tick-struck)/shakeTicks),hurt:Math.max(0,1-(tick-struck)/16)}:{poses:new Map(),bursts:[],shake:0,hurt:0}
+      shake:blast*Math.max(0,1-(tick-struck)/(shakeTicks*blast)),hurt:Math.max(0,1-(tick-struck)/16)}:{poses:new Map(),bursts:[],shake:0,hurt:0}
     return {...still,sound}
   }
   return {next}

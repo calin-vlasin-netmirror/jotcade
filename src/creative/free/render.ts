@@ -274,15 +274,15 @@ export function freeRenderer(canvas:HTMLCanvasElement,format:Format,poster=false
     }
     resize()
     // Returns the sound for an event that the program left silent.
-    return {resize,draw(frame:FreeFrame,cue=''){
-      const life=poster?undefined:feel.next(frame,cue)
+    return {resize,draw(frame:FreeFrame,cue='',source?:number[]){
+      const life=poster?undefined:feel.next(frame,cue,source)
       metrics(canvas,frame.tick,drawFlat(context,frame.commands,color,false,artwork,frame.tick,labelWidth,look,light(frame.tick,frame.score),life))
       return life?.sound??''
     },dispose(){}}
   }
   const targets=project&&modelTargets(project)
   const env=spatialFor(project)
-  if(poster)return {resize(){},draw(frame:FreeFrame,_cue?:string){paintPoster(canvas,frame,artwork,targets,env,project?.studio,look);return ''},dispose(){}}
+  if(poster)return {resize(){},draw(frame:FreeFrame,_cue?:string,_source?:number[]){paintPoster(canvas,frame,artwork,targets,env,project?.studio,look);return ''},dispose(){}}
 
   const compact=matchMedia('(pointer:coarse)').matches||innerWidth<760
   const view=makeThree(canvas,compact,false)
@@ -298,8 +298,8 @@ export function freeRenderer(canvas:HTMLCanvasElement,format:Format,poster=false
   }
   resize()
   const unsubscribe=observeGraphics(resize)
-  return {resize,draw(frame:FreeFrame,cue=''){
-    const life=feel.next(frame,cue)
+  return {resize,draw(frame:FreeFrame,cue='',source?:number[]){
+    const life=feel.next(frame,cue,source)
     if(quality.sample(performance.now()))applyQuality()
     const {calls,triangles}=view.draw(frame,artwork,targets,env,project?.studio,look,light(frame.tick,frame.score),life)
     metrics(canvas,frame.tick,calls,triangles)

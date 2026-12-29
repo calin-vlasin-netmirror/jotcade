@@ -1,6 +1,7 @@
 import type { CreativeProject } from '../types'
 import {controller} from '../gamepad'
 import {creativeSound} from '../sound'
+import {scoreFor} from '../score'
 import {mixMap} from '../audioProfile'
 import type {StageEvents} from '../stageAudio'
 import type {Callbacks} from '../session'
@@ -23,7 +24,7 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
   if(typing)for(const code of [...bindings.keys()])if(code.startsWith('Key'))bindings.delete(code)
   let dated=!!resumeTape||!usesToday(project)
   const view=freeRenderer(canvas,project.format!,false,artwork,project)
-  const sound=creativeSound(project.audio,mixMap(project))
+  const sound=creativeSound(project.audio,mixMap(project),scoreFor(project))
   const worker=new Worker(new URL('./free.worker.ts',import.meta.url),{type:'module'})
   const held=new Map<string,number>()
   const period=1000/HZ
@@ -170,7 +171,7 @@ export function freeSession(project:CreativeProject,canvas:HTMLCanvasElement,res
     const first=!frame
     waiting=false;frame=next;tape+=inputs
     let missing=''
-    try{missing=view.draw(localizedFrame(next,locale),data.cue)}catch{fail('Could not draw this frame. Check your project files.');return}
+    try{missing=view.draw(localizedFrame(next,locale),data.cue,data.source)}catch{fail('Could not draw this frame. Check your project files.');return}
     events.frame(next)
     if(first){
       stamp=performance.now()

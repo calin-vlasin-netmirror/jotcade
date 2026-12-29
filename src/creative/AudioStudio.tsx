@@ -6,6 +6,7 @@ import {stageMix,mixMap,scores,places,speakers,type Mix} from './audioProfile'
 import {changeMix,hasDialogue,parseAudio,setMixes,withChannels} from './audioDesign'
 import {checkProject} from './project'
 import {creativeSound} from './sound'
+import {scoreFor} from './score'
 import {localVoice} from './stageAudio'
 import {preference} from './free/rewards'
 import './audioStudio.css'
@@ -49,7 +50,7 @@ export default function AudioStudio({project,close,preview,prompt=''}:Props){
     revise()
     if(playing||!valid)return
     const stage=chosen||1
-    const sound=creativeSound(channelProject.audio,[{stage,mix}])
+    const sound=creativeSound(channelProject.audio,[{stage,mix}],scoreFor(channelProject))
     sound.unlock()
     listen(true)
     if(effects&&voice!=='off'&&!localVoice(voice))announce('No local voice for this language. Dialogue will appear as text.')

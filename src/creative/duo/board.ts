@@ -4,6 +4,7 @@ import {attachControls} from '../controls'
 import {mixMap} from '../audioProfile'
 import {preference,label} from '../free/rewards'
 import {creativeSound} from '../sound'
+import {scoreFor} from '../score'
 import type {CreativeProject} from '../types'
 import type {CreativeState} from '../physics'
 import type {LoadedArtwork} from '../../loadArtwork'
@@ -16,7 +17,7 @@ const keys=keyboardBindings()
 export function duoBoard(canvas:HTMLCanvasElement,project:CreativeProject,art:LoadedArtwork,send:(data:string)=>void){
   const free=project.format?freeRenderer(canvas,project.format,false,art,project):null
   const fps=!free?creativeRenderer(canvas,project,false,art):null
-  const sound=creativeSound(project.audio,mixMap(project))
+  const sound=creativeSound(project.audio,mixMap(project),scoreFor(project))
   const locale=preference()
   let running=false,muted=false,x=480,y=270,previous:CreativeState|undefined,prior=-1,pending=0,touch:number|undefined
   const abort=new AbortController(),opt={signal:abort.signal},held=new Set<string>()

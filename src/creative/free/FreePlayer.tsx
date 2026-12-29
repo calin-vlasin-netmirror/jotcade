@@ -1,4 +1,4 @@
-import {useEffect,useId,useMemo,useRef,useState} from 'react'
+import {useEffect,useId,useMemo,useRef,useState,type CSSProperties} from 'react'
 import {flushSync} from 'react-dom'
 import type {LoadedArtwork} from '../../loadArtwork'
 import {Gamepad2,Play,Pause,RotateCcw,Volume2,VolumeX,Star} from 'lucide-react'
@@ -21,6 +21,13 @@ import type {Outcome} from './daily'
 
 type Props=Callbacks&{/** Starts in this language without changing the visitor's saved choice. */language?:Locale;onRecording?:(clip?:import('../recording').Recording)=>void;project:CreativeProject;guide?:ControlGuide;account?:AwardAccount;artwork?:LoadedArtwork;autoPlay?:boolean;resume?:string;onRestart?:()=>void;onExit?:()=>void}
 type Phase='loading'|'running'|'paused'|'won'|'lost'|'error'
+// Falls once behind the result. Plain styles, so a won game costs no canvas.
+const confetti=Array.from({length:36},(_,i)=>({
+  left:(i*61%100)+'%',background:['#ffd75e','#ff7a90','#7ce7ff','#8dffb0','#c9a4ff'][i%5],
+  animationDelay:(i*37%90)/100+'s',animationDuration:1.9+(i*29%130)/100+'s',
+  '--turn':(i%2?1:-1)*(240+i*47%360)+'deg','--drift':(i*53%120)-60+'px',
+}) as CSSProperties)
+
 export default function FreePlayer(props:Props){
   const {project,artwork,resume,onExit,guide}=props
   const controls=useMemo(()=>guide??controlGuide(project),[guide,project])
@@ -123,6 +130,7 @@ export default function FreePlayer(props:Props){
     <div className="creative-screen">
       <canvas key={project.format+'-'+run} ref={canvas} tabIndex={0} className="creative-board" role="img"
         aria-label={project.title} aria-describedby={objectiveId} data-pointer={!!(controls.mask&pointer)} data-testid="free-play"/>
+      {phase==='won'&&<div className="creative-confetti" aria-hidden="true">{confetti.map((style,i)=><i key={i} style={style}/>)}</div>}
       {!running&&<div className="creative-overlay" role="status">
         <strong>{phase==='error'?error:paused?localized.paused:phase==='won'?localized.won:phase==='lost'?localized.lost:localized.loading}</strong>
         {(phase==='won'||phase==='lost')&&<>{localized.score} {score}</>}

@@ -38,6 +38,10 @@
 .creative-prompt span { color:var(--lime) }
 .creative-overlay { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
   padding:1em; position:absolute; inset:0; background:#070a1cc2; gap:.73em; z-index:1 }
+.creative-confetti { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:2 }
+.creative-confetti i { position:absolute; top:-6%; width:.55em; height:.9em; border-radius:2px; opacity:0; animation:confetti-fall 2.4s cubic-bezier(.3,.2,.6,1) forwards }
+@keyframes confetti-fall { 0% { opacity:1; transform:none } 80% { opacity:1 } 100% { opacity:0; top:104%; transform:translateX(var(--drift)) rotate(var(--turn)) } }
+@media (prefers-reduced-motion:reduce) { .creative-confetti { display:none } }
 .creative-overlay strong { font-size:clamp(1.18rem,3.24cqw,2.35rem); line-height:1.2; max-width:36ch }
 .creative-overlay>div { justify-content:center; flex-wrap:wrap }
 .creative-overlay button { min-height:44px; padding-inline:.86em; font-size:clamp(.9rem,2cqw,1.1rem) }

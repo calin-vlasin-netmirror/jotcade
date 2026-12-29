@@ -3,13 +3,16 @@ import {allowsEffects,allowsMusic,type ProgramAudio} from './types'
 import type {FreeFrame,ScoreTrack} from './free/api'
 import type {AudioMap} from './audioProfile'
 import {spatialNode,stageAudio,type StageEvents} from './stageAudio'
+import {band} from './band'
+import {composer,type Score} from './score'
 
 // Events come from the completed simulation tick, including scripted audio.
 // Limit active voices independently of the number of script actions.
-export function creativeSound(audio?:ProgramAudio,mixes:AudioMap=[]){
+export function creativeSound(audio?:ProgramAudio,mixes:AudioMap=[],score:Score=composer('adventure','')){
   const layers=stageAudio(audio,mixes)
   let channel=1,point:[number,number,number]|undefined
-  let context:AudioContext|undefined,voices=0,volume=1
+  let context:AudioContext|undefined,voices=0,volume=1,plays=0
+  let music:ReturnType<typeof band>|undefined,noise:AudioBuffer|undefined
   function unlock(){
     if(audio==='silent')return
     try{
@@ -22,7 +25,7 @@ export function creativeSound(audio?:ProgramAudio,mixes:AudioMap=[]){
     const osc=context.createOscillator(),amp=context.createGain()
     const t=context.currentTime+delay
     osc.frequency.setValueAtTime(a,t);osc.frequency.exponentialRampToValueAtTime(b,t+duration)
-    amp.gain.setValueAtTime(.0001,t);amp.gain.linearRampToValueAtTime(gain*volume*channel,t+.005)
+    amp.gain.value=0;amp.gain.setValueAtTime(.0001,t);amp.gain.linearRampToValueAtTime(gain*volume*channel,t+.005)
     amp.gain.exponentialRampToValueAtTime(.0001,t+duration)
     osc.type=wave
     const panner=point&&spatialNode(context,point)
@@ -32,23 +35,53 @@ export function creativeSound(audio?:ProgramAudio,mixes:AudioMap=[]){
     osc.onended=()=>{voices--;amp.disconnect();osc.disconnect();panner?.disconnect()}
     osc.start(t);osc.stop(t+duration)
   }
+  /** A burst of filtered noise: the body of a hit, a blast or a swing. */
+  function rush(from:number,to:number,duration:number,gain:number,delay=0){
+    if(!context||context.state!=='running'||voices>=12||volume===0||channel===0)return
+    try{
+      const source=context.createBufferSource(),filter=context.createBiquadFilter(),amp=context.createGain()
+      if(!noise){
+        noise=context.createBuffer(1,context.sampleRate,context.sampleRate)
+        const data=noise.getChannelData(0)
+        let seed=90001
+        for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=seed/2147483648-1}
+      }
+      const t=context.currentTime+delay,panner=point&&spatialNode(context,point)
+      source.buffer=noise
+      filter.type='bandpass';filter.Q.value=.8
+      filter.frequency.setValueAtTime(from,t);filter.frequency.exponentialRampToValueAtTime(to,t+duration)
+      amp.gain.value=0;amp.gain.setValueAtTime(.0001,t);amp.gain.linearRampToValueAtTime(gain*volume*channel,t+.004)
+      amp.gain.exponentialRampToValueAtTime(.0001,t+duration)
+      source.connect(filter);filter.connect(amp)
+      if(panner){amp.connect(panner);panner.connect(context.destination)}else amp.connect(context.destination)
+      voices++
+      source.onended=()=>{voices--;amp.disconnect();filter.disconnect();source.disconnect();panner?.disconnect()}
+      // Another place in the noise each time, so repeated hits differ.
+      source.start(t,(plays*.137)%.5,duration+.02)
+    }catch{/* The tone alone still marks the event. */}
+  }
   function play(cue:string,status:string){
     // End-of-game feedback also runs on frames without a scripted cue.
     if(!allowsEffects(audio))return
+    // Repeated effects never sound exactly the same.
+    const vary=cue?1+((plays++*7)%5-2)*.022:1
     if(cue==='shot'){
-      tone(369,41,.18,.19,0,'triangle');tone(1170,45,.079,.052,0,'sawtooth')
+      tone(369*vary,41,.18,.17,0,'triangle');tone(1170*vary,45,.079,.045,0,'sawtooth');rush(3200*vary,500,.1,.1)
     }
     if(cue==='win'||status==='won')
       [440,554,659,880].forEach((f,i)=>tone(f,f,.39,.091,.105*i))
     if(cue==='power')tone(262,987,.51,.114,0,'triangle')
-    if(cue==='jump')tone(153,508,.17,.085,0,'triangle')
-    if(cue==='hit')tone(155,47,.11,.09,0,'square')
+    if(cue==='jump')tone(153*vary,508*vary,.17,.085,0,'triangle')
+    if(cue==='hit'){tone(155*vary,47,.12,.1,0,'triangle');rush(1500*vary,260,.12,.21)}
+    if(cue==='boom'){tone(118*vary,31,.62,.2,0,'triangle');rush(900*vary,70,.55,.34);rush(2600,300,.16,.12)}
+    if(cue==='swing')rush(600*vary,2300,.13,.12)
+    if(cue==='click')tone(760*vary,520,.045,.05,0,'triangle')
     if(cue==='heal'){tone(524,675,.18,.067);tone(786,1048,.21,.062,.1)}
-    if(cue==='spark'){tone(1430,144,.11,.052);tone(950,216,.12,.048,.05)}
-    if(cue==='step')tone(112,61,.065,.047,0,'triangle')
+    if(cue==='spark'){tone(1430*vary,144,.11,.052);tone(950*vary,216,.12,.048,.05);rush(4200,900,.09,.06)}
+    if(cue==='step'){tone(112*vary,61,.065,.04,0,'triangle');rush(420*vary,180,.06,.05)}
     if(cue==='engine')tone(56,116,.3,.04,0,'sawtooth')
-    if(cue==='coin'){tone(987,987,.095,.08);tone(1320,1320,.23,.071,.072)}
-    if(cue==='glass')for(let i=0;i<5;i++)tone(3000-i*89,311,.21,.036,i*.022,'triangle')
+    if(cue==='coin'){tone(987*vary,987*vary,.095,.08);tone(1320*vary,1320*vary,.23,.071,.072)}
+    if(cue==='glass'){for(let i=0;i<4;i++)tone((3000-i*189)*vary,311,.21,.034,i*.022,'triangle');rush(5200,1900,.2,.12)}
     if(cue==='alarm'){
       tone(489,711,.21,.079,0,'triangle');tone(489,711,.21,.079,.23,'triangle')
     }
@@ -66,25 +99,22 @@ export function creativeSound(audio?:ProgramAudio,mixes:AudioMap=[]){
     if(prior.reload&&!s.reload)tone(1050,253,.13,.04,0,'triangle')
     if(s.vy>2&&prior.vy<=0)tone(132,244,.21,.071)
   }
-  // A beat follows the simulation clock, so a pause, a restore or a slow frame
-  // never queues a backlog of notes. The same voice ceiling applies to effects.
-  let lastBeat=-1,lastStyle='',lastStage=0
+  // A step follows the simulation clock, so a pause, a restore or a slow frame
+  // never queues a backlog of notes. Effects keep their own voices.
+  let lastBeat=-1,lastStyle='',lastStage=0,position=-1,due=0
   function arrange(track:ScoreTrack|undefined,tick:number,stage=0){
     if(!track||!allowsMusic(audio))return
-    const {style,intensity}=track
-    const calm=style==='calm',battle=style==='battle'
-    const period=calm?12:battle?6:8,beat=Math.floor(tick/period)
+    const {style}=track,period=score.period(style),beat=Math.floor(tick/period)
     if(beat===lastBeat&&style===lastStyle&&stage===lastStage)return
     lastBeat=beat;lastStyle=style;lastStage=stage
-    const scale=calm?[0,7,12,16,14,7,16,19]:battle?[0,3,7,0,10,3,7,12]:[0,7,10,14,12,7,15,10]
-    const offset=Math.max(0,stage-1)
-    const key=[0,3,-2,5,2,-4,7][offset%7]
-    const root=(calm?130.813:battle?82.407:110)*2**((key+[0,-5,-3,-7][Math.floor(beat/8)%4])/12)
-    const lead=2*root*2**(scale[(beat+offset*3)%8]/12)
-    if(beat%2===0||intensity>.4)tone(lead,lead,calm?.64:.24,.022+intensity*.016,0,calm?'sine':'triangle')
-    if(beat%4===0)tone(root,root,period*.1,.047)
-    if(intensity>.28&&beat%2===0)tone(116,36,.15,intensity*.055,0,'triangle')
-    if(intensity>.7&&beat%2)tone(2360,980,.056,.012)
+    // A change of energy continues the tune instead of starting it again.
+    position++
+    if(!context||context.state!=='running'||volume===0||channel===0)return
+    music??=band(context)
+    // Frames arrive a little early or late. Keep an even beat while they do.
+    const step=period/30,now=context.currentTime,next=due+step
+    due=next>=now&&next<now+step*1.2?next:now+.02
+    music.play(score,score.notes(position,track,stage),due,step,volume*channel)
   }
   function frame(next:FreeFrame,event:StageEvents,locale:string){
     if(context?.state!=='running'||!volume)return
@@ -101,5 +131,5 @@ export function creativeSound(audio?:ProgramAudio,mixes:AudioMap=[]){
       if(!volume)layers.quiet()
     },
     suspend(){layers.quiet();void context?.suspend().catch(()=>{})},
-    close(){layers.dispose();void context?.close().catch(()=>{});context=undefined}}
+    close(){layers.dispose();music?.close();void context?.close().catch(()=>{});context=undefined;music=undefined;noise=undefined}}
 }

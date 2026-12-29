@@ -257,7 +257,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
           break
         case 'sound':
           if(!allowsEffects(p.audio))break
-          if(typeof args[0]==='string'&&['power','coin','alarm','win','shot','glass','jump','hit','heal','spark','step','engine'].includes(args[0])){
+          if(typeof args[0]==='string'&&['power','coin','alarm','win','shot','glass','jump','hit','heal','spark','step','engine','boom','swing','click'].includes(args[0])){
             cue=args[0]
             const xyz=args.slice(1)
             source=(xyz.length===2||xyz.length===3)&&xyz.every(Number.isFinite)?xyz as number[]:undefined

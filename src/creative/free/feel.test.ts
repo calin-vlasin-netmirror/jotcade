@@ -41,6 +41,22 @@ describe('life that the program did not write',()=>{
     expect(feel.next(frame(3,[],5),'hit').shake).toBe(1)
     expect(feel.next(frame(3+shakeTicks,[],5)).shake).toBe(0)
   })
+  it('marks a sound that the program placed in its world, once and without doubling a defeat',()=>{
+    const feel=stageFeel()
+    feel.next(frame(1,[at('hero',100,100),at('enemy',300,200)]))
+    expect(feel.next(frame(2,[at('hero',100,100),at('enemy',300,200)]),'boom',[600,300])).toMatchObject({bursts:[{x:600,y:300,prize:false}]})
+    const beaten=feel.next(frame(3,[at('hero',100,100)],10),'hit',[301,200])
+    expect(beaten.bursts.filter(b=>Math.abs(b.x-300)<5)).toHaveLength(1)
+    // A blast shakes harder and longer than a hit.
+    const blast=stageFeel(),hit=stageFeel()
+    blast.next(frame(1,[]));hit.next(frame(1,[]))
+    expect(blast.next(frame(2,[]),'boom').shake).toBeGreaterThan(hit.next(frame(2,[]),'hit').shake)
+    expect(blast.next(frame(2+shakeTicks,[])).shake).toBeGreaterThan(0)
+    // A sound without a place, or with a place for another view, leaves no mark.
+    expect(stageFeel().next(frame(1,[]),'hit').bursts).toEqual([])
+    expect(stageFeel().next(frame(1,[]),'hit',[1,2,3]).bursts).toEqual([])
+    expect(stageFeel(false).next(frame(1,[]),'hit',[10,20]).bursts).toEqual([])
+  })
   it('knows the edge of the picture, a new level, a blink and a running score',()=>{
     const edge=stageFeel()
     edge.next(frame(1,[at('rock',5,200),at('rock',400,200)]))
