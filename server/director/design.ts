@@ -101,13 +101,16 @@ function mechanicSchema(){
 type PlanOptions={
   count?:number;engine?:DedicatedEngine;format?:GameDesign['format'];course?:boolean
   natives?:DedicatedEngine[];mechanics?:boolean;sources?:string[];rich?:boolean;action?:boolean
+  /** The engine a complex order starts from, unless the planner names a fact it cannot do. */
+  ready?:DedicatedEngine
 }
-function planSchema({count,engine,format,course,natives=[],mechanics,sources,rich,action}:PlanOptions){
+function planSchema({count,engine,format,course,natives=[],mechanics,sources,rich,action,ready}:PlanOptions){
   const sourceId=sources&&{type:'integer',minimum:1,maximum:sources.length}
   const automatic=!!sources&&!engine
   return record({
-    ...(course||action||natives.length?{assembly:choice(['custom',...course?['lanePursuit']:[],...action?['waveAction']:[],...natives])}:{}),
-    ...(natives.length?{nativeGaps:list(prose(120),4,0)}:{}),
+    ...(ready?{route:{anyOf:[record({assembly:choice([ready])}),record({assembly:choice(['custom']),nativeGaps:list(prose(120),4,1)})]}}:{}),
+    ...(!ready&&(course||action||natives.length)?{assembly:choice(['custom',...course?['lanePursuit']:[],...action?['waveAction']:[],...natives])}:{}),
+    ...(!ready&&natives.length?{nativeGaps:list(prose(120),4,0)}:{}),
     result:choice(['design','rights','unsafe','unsupported']),
     ...(automatic?{outcome:choice(['finite','openEnded','passive','presentation'])}:{}),
     ...(engine?{}:{hazardGoal:choice(['none','avoidDefeat','avoidDefeatAndWin'])}),
@@ -206,6 +209,14 @@ const richDirection=[
   'Every explicit request still has priority. Additions must fit its theme, camera, controls and exclusions. Start with a complete, playable core in step one. Use the later steps for the systems that build on it, never for polish alone.',
 ].join('\n')
 
+// The same order on a finished engine. Its rules are fixed, so the depth comes
+// from what the engine lets a creator change.
+const readyDirection=[
+  'The creator chose a COMPLEX build. With the ready engine, spend it on range: heroes that need different play, gear with real choices, an objective worth fighting for and a pace with a climax. The signature is one hero whose four skills and numbers work together in an unusual way. Never invent a rule that the engine does not have.',
+  'Only for route custom: plan at least three systems that feed each other, a difficulty curve with a climax and one signature mechanic. Start with a complete, playable core in step one.',
+  'Every explicit request has priority.',
+].join('\n')
+
 const mechanicDirection=(automatic:boolean,recovery=false)=>[
   recovery?'Fill action with one real player-controlled change or ending, then remaining with all other distinct rules. For an outcome use null condition except for explicit numeric thresholds. Use no placeholder rules for a game.':
     'For a custom game commit to 1–12 distinct, independently testable mechanics before implementation, separate from step proofs. Use [] for dedicated engines, lanePursuit, refusals or a passive scene with no testable changes.',
@@ -225,7 +236,7 @@ type NativeDesignInput=Omit<DesignInput,'base'>&{base?:GameConfig;art?:number|nu
 const capabilities={
   runner:'Native 2D side-scrolling auto-runner. A fox jumps rooftop gaps and collects coins. Finish before falling. Exactly 1 or 2 jumps, slow/normal/fast speed, sparse/normal obstacles, 5/10/15/20 points per coin, 30/45/60/90/120 seconds. Scenes sunset, coast, blossom, moonlight or lanterns. No custom enemy or weapon systems.',
   fps:'Native first-person maze. One bunker with odd size 11 to 25, 1–3 locked doors with matching cards, 0–8 stationary or patrolling guards, 12–96 rounds, ammo pickups, gun, exit and optional scenery. Use WASD, aim, shoot and reload. Do not invent extra weapons, health pickups or custom objectives.',
-  arena:'Native 3D MOBA, solo with bots or multiplayer, 1v1 through 5v5, 1–3 lanes with one tower per side per lane, 5–45 minutes. Themes forest/desert/ice/volcanic/neon, day and weather, fog, bots easy/normal/hard. Supports custom heroes, gear, optional boss, 50–200% tower power, waves every 12–45 seconds, 0–3000 starting gold. Skills only bolt/dash/nova/mend/frost/stun/haste/poison/meteor/drain/shield/blink. No bespoke minion models. Destroy the rival core.',
+  arena:'Native 3D MOBA, solo with bots or multiplayer, 1v1 through 5v5, 1–3 lanes with one tower per side per lane, 5–45 minutes. Each side sends 1–12 soldiers per lane in every wave, every 12–45 seconds. Heroes earn gold and experience, level up, buy gear and return after a delay. Own art direction: 9 styles, a palette, 4 landscapes, 4 settlements, themes forest/desert/ice/volcanic/neon, day and weather, wildlife, fog. Up to 10 custom heroes with own names, roles, numbers, colours, armour, weapons and four skills each, and up to 20 custom gear pieces. Bots easy/normal/hard, optional neutral boss, 50–200% tower power, tower and core health, gold and experience rates, 0–3000 starting gold. Skills only bolt/dash/nova/mend/frost/stun/haste/poison/meteor/drain/shield/blink. No bespoke minion models. Destroy the rival core.',
 }
 function nativeInventory(input:NativeDesignInput){
   const {base,art}=input
@@ -280,14 +291,15 @@ export function actionFits(t:string){
 function courseConflict(t:string){
   return /\b(?:3[ -]?d|first.person|third.person|persoana|top.down|de sus|isometric|levels|niveluri|nivele|stages|stagii|power.ups?|collect\w*|colect\w*|shop|magazin|boss|shoot\w*|combat|weapons?|arme|invent\w*|multi.?player|endless|infinit\w*|without|no|not|never|fara|nu|puzzle|maze|labirint|sandbox|fps|moba|wasd|music|muzic\w*|soundtrack|ambien\w*|silent|silence|voice\w*)\b/.test(t)
 }
-function nativeGuide(engines:DedicatedEngine[],rich?:boolean){
+function nativeGuide(engines:DedicatedEngine[],ready?:DedicatedEngine){
   if(!engines.length)return ''
   return '\n'+[
     'Decide assembly BEFORE inventing defaults. Match the original request in its own language by player role, core action, objective, camera, subjects, quantities, bindings, visuals, sound and exclusions. Prefer a dedicated assembly whenever it implements every explicit fact. It can supply any omitted settings, including a complete loop for a sparse genre request. A compatible omission is never a gap. Do not require the creator to name an engine or request every default.',
     'A genre word or suggestedAssembly is only a hint. Use custom for uncertainty or any mismatch. nativeGaps lists up to four unsupported facts from the request verbatim, [] only for an exact fit or no relevant candidate. Never replace a requested character, rule, location, action or objective to make a template fit.',
     ...engines.map(name=>name+' — '+capabilities[name]),
     'For a dedicated assembly put all chosen settings and absolute values in one step.prompt. Use gameplay and qa, hazardGoal none, proofs=[] (dedicated tests run automatically), check controls for arena or win for runner/fps. Do not invent unsupported options. The runner is specifically a fox jumping rooftop gaps, never a pursuit.',
-    ...(rich?['A COMPLEX order does not rule out arena. Its lanes, towers, waves, gold, gear, levels and bots already are the connected systems of the genre. Use arena unless an explicit fact of the request needs something else, and spend the depth on its options: several custom heroes with distinct roles and skills, custom gear, a neutral boss, map theme, weather and pace. Your own ideas must stay within these options. They are never a gap. Up to three steps, each adding supported settings to a match that is complete after the first.']:[]),
+    ...(ready?['This order starts from '+ready+'. Return route '+ready+'. It is a finished, tested game with animated 3D characters, and no build from an empty file reaches its quality. Return route custom only when the request itself states a fact that '+ready+' cannot do, and quote that fact in nativeGaps. These are NOT gaps: original graphics, original heroes, a title, inspiration from a known game, choices left to you, and your own ideas. Meet them with the art direction, custom heroes and gear above.',
+      'With route '+ready+' return mechanics=[], proofs=[], hazardGoal none and no conflicts. Plan up to three steps. The first is the complete match with every quantity from the request. Each later step changes supported settings only: heroes with distinct roles and skill sets, gear, boss, weather and pace.']:[]),
   ].join('\n')
 }
 // When the action is one unambiguous road escape, prevent an unnecessary
@@ -335,20 +347,21 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   // write from the start for any price. Offer it when the words ask for one.
   const natives=input.rich?options.engines.filter(name=>name==='arena'&&options.suggested===name):options.engines
   const suggested=options.suggested&&natives.includes(options.suggested)?options.suggested:undefined
+  const ready=input.rich&&!checks.tests.length?suggested:undefined
   const count=integrated?1:requested
   const body=structuredBody({
-    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,action:chooseAction&&!integrated,natives,sources,mechanics,rich:input.rich}),
+    model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,action:chooseAction&&!integrated,natives,sources,mechanics,rich:input.rich,ready}),
     // 40 KiB input and 4,000 output tokens still fit the plan reservation.
     maxOutput:mechanics?4000:count&&count<=4?2600:3600,
-    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+(chooseAction&&!integrated?'\n'+actionGuide:'')+nativeGuide(natives,input.rich)+
+    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+(chooseAction&&!integrated?'\n'+actionGuide:'')+nativeGuide(natives,ready)+
       (base?'\n'+editPlanGuide+'\n'+(editGuidance(prompt)??'Plan only the requested changes to the current game. Keep the existing game title, goals, controls and all unrelated features.'):'')+
       (base&&displayAddition(prompt)?'\nThis is a presentation-only HUD addition. Use outcome presentation and check play. Verify the label visually. No new objectives or simulated actions.':'')+
-      (automatic?'\n'+automaticDirection:'')+(input.rich?'\n'+richDirection:'')+(mechanics?'\n'+mechanicDirection(automatic):''),
+      (automatic?'\n'+automaticDirection:'')+(input.rich?'\n'+(ready?readyDirection:richDirection):'')+(mechanics?'\n'+mechanicDirection(automatic):''),
     input:JSON.stringify({request:prompt,sourceStarts:sources&&sourceStarts(sources),format,exactBuildCount:count,suggestedAssembly:integrated?'lanePursuit':suggested,directorBrief:input.directorBrief,current:projectInventory(base),memory,prior,revision,creatorChecks:checks.tests}),
   })
   if(new TextEncoder().encode(body).length>40*1024)
     throw new PreviewError(413,'Shorten the design notes or revision to leave room for the project inventory.','context')
-  return {body,format,count,integrated,chooseAssembly,chooseAction:chooseAction&&!integrated,natives,automatic,mechanics,sources}
+  return {body,format,count,integrated,chooseAssembly,chooseAction:chooseAction&&!integrated,natives,ready,automatic,mechanics,sources}
 }
 
 // A rejected local request has a known zero cost. After dispatch, only
@@ -516,12 +529,21 @@ function requireDesign(result:unknown){
   if(result!=='design')throw new PreviewError(422,'The planner did not return a design. Retry planning.','format')
 }
 
+/** On its own engine a match needs no authored rules, tests or hazards. A leftover one must not send the order back to an empty file. */
+function onEngine({route,...answer}:Record<string,any>,engine:DedicatedEngine):Record<string,any>{
+  if(route?.assembly!==engine)return {...answer,assembly:'custom',nativeGaps:route?.nativeGaps}
+  return {...answer,assembly:engine,nativeGaps:[],hazardGoal:'none',mechanics:[],
+    ...(answer.architecture&&typeof answer.architecture==='object'?{architecture:{...answer.architecture,conflicts:[]}}:{}),
+    steps:Array.isArray(answer.steps)?answer.steps.map((step:object)=>step&&typeof step==='object'?{...step,proofs:[]}:step):answer.steps}
+}
+
 export async function designGame(input:DesignInput|NativeDesignInput,key:string,send:typeof fetch,recordUsage:(u:TokenUsage)=>void,
   onPendingMechanics?:(reason:PendingMechanics)=>void,model?:'gpt-5.4-mini'|'gpt-5.4-nano'):Promise<GameDesign>{
   const prepared=prepareLocally(()=>prepareDesign(input,model),recordUsage)
   const {body,format,count}=prepared
   const request=input.base?withProjectContext(body,input.priorRequests,40):body
-  const {result,hazardGoal,assembly,nativeGaps,outcome,mechanics,...design}=await requestStructured(request,allowTime(send,65_000),key,send,recordUsage)
+  const answer=await requestStructured(request,allowTime(send,65_000),key,send,recordUsage)
+  const {result,hazardGoal,assembly,nativeGaps,outcome,mechanics,...design}='ready' in prepared&&prepared.ready?onEngine(answer,prepared.ready):answer
   requireDesign(result)
   // Expand only references from this call. Preserve legacy exact highlights,
   // never promote model prose or prior suggestions to creator constraints.
@@ -536,6 +558,9 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
     throw new PreviewError(422,'The generated title contains unsupported characters. Use a plain title.','format')
   if(format&&design.format!==format)
     throw new PreviewError(422,'The plan did not preserve the required '+format.toUpperCase()+' format. Retry planning.','format')
+  // Kept with the plan, so the creator can see why this order costs more.
+  if('ready' in prepared&&prepared.ready&&assembly==='custom'&&Array.isArray(nativeGaps)&&nativeGaps.length)
+    Object.assign(design,{engineGaps:nativeGaps.map(gap=>String(gap).replace(/[\u0000-\u001f\u007f<>]/g,' ').trim().slice(0,120)).filter(Boolean)})
   if('engine' in input&&!nativePlan(input.engine,design))
     throw new PreviewError(422,'The plan did not include the required engine checks. Retry planning.','format')
   const programmable=mechanics!==undefined&&(!Array.isArray(mechanics)||mechanics.length>0)

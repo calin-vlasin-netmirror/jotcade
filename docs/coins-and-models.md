@@ -58,13 +58,15 @@ Studio reads the request, and the current game for an edit, and gives it a size 
 - After two failed attempts, one larger model tries the step at no extra price.
 - Claude writes plans, code, checks and repairs of Creative games. Chat, runner and world edits, art, character chat and visual reviews use OpenAI.
 - Without a Claude key, or when Claude refuses the key or is busy, OpenAI builds the game. Sonnet and Opus requests also allow Anthropic's own fallback to another Claude model after a refusal.
+- One step may take up to 115 seconds with Haiku, 195 with Sonnet and 690 with Opus (`patience` in [server/claude.ts](../server/claude.ts)). The step runs inside one Durable Object alarm, which Cloudflare ends after 15 minutes.
+- When Claude refuses a request as invalid, the AI service log holds the reason (`Claude request not started`), without the prompt or the key.
 - Claude Opus 5.6 requires 30-day data retention at Anthropic.
 
 ### A complex game
 
 Next to the button, **Size of the game** offers two choices ([src/SizeChoice.tsx](../src/SizeChoice.tsx)). **Auto** uses the table above. **Complex game** asks for the strongest model and more code written for the idea, up to 600 coins for the whole game. In a change to an existing game the choice is called **Complex change**. Both prices are visible before the start, and the server checks them again. When the balance is too small, Studio offers the strongest model it covers.
 
-A complex game never starts from a ready [game base](action-base.md). The one exception is a MOBA: a request like "a game like Dota" can start from the native 3D engine with teams, lanes, towers, gold, gear and bots, in up to three steps (`prepareDesign` in [server/director/design.ts](../server/director/design.ts)). The planner still writes the game from scratch when a fact in the request does not fit that engine, such as 2D or six players in a team.
+A complex game never starts from a ready [game base](action-base.md). The one exception is a MOBA: a request like "a game like Dota" can start from the native 3D engine with teams, lanes, towers, gold, gear and bots, in up to three steps (`prepareDesign` in [server/director/design.ts](../server/director/design.ts)). To write such a game from scratch, the planner has to quote a fact from the request that the engine cannot do. The quote is kept in the plan as `engineGaps` and shown to the creator. Original graphics, own heroes and wave size are engine settings, not gaps.
 
 ### When the review objects
 

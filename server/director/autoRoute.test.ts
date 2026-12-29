@@ -105,18 +105,42 @@ test('unsupported mechanics or an active proof stay programmable',async()=>{
   await expect(route(input,{...plan,engine:'runner'})).rejects.toMatchObject({status:422})
 })
 
+const complexReply=(prompt:string,route:object)=>{
+  const {assembly,nativeGaps,...reply}=response('arena',prompt)
+  return {...reply,route}
+}
+const dota='Vreau sa facem un joc gen dota - cu 3 vs 3 eroi si cate 5 soldati pe fiecare lane. Fa o grafica originala - si decide tu ce eroi. Doar ne inspiram.'
 test('a complex order for a MOBA starts from the ready engine instead of an empty file',async()=>{
-  for(const prompt of ['Vreau să facem un joc gen Dota','Joc gen Dota, 3 contra 3 pe trei culoare, cu eroi și turnuri.','A MOBA like League of Legends']){
-    const reply=response('arena',prompt)
-    const {design,options,suggested}=await route({prompt,format:'auto',autoRoute:true,rich:true},
-      {...reply,steps:[...reply.steps,{...reply.steps[0],title:'Eroi',prompt:'Adaugă trei eroi noi.'}]})
-    expect(options).toEqual(['custom','arena'])
-    expect(suggested).toBe('arena')
-    expect(design.engine).toBe('arena')
-    expect(design.steps).toHaveLength(2)
+  for(const prompt of [dota,'Vreau să facem un joc gen Dota','A MOBA like League of Legends']){
+    const reply=complexReply(prompt,{assembly:'arena'})
+    const send=vi.fn<typeof fetch>().mockResolvedValue(Response.json({status:'completed',usage:{input_tokens:1,output_tokens:1},
+      output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...reply,hazardGoal:'avoidDefeat',mechanics:mechanics(prompt),
+        architecture:{actors:'a',layout:'b',progression:'c',economy:'d',systems:[{name:'n',input:'i',output:'o'}],conflicts:[{problem:'Dota is a known game',resolution:'Use original names'}]},
+        steps:[{...reply.steps[0],proofs:[{label:'Move',control:'any',effect:'change',minimum:0}]},{...reply.steps[0],title:'Eroi',prompt:'Adaugă trei eroi noi.'}]})}]}]}))
+    const design=await designGame({prompt,format:'auto',autoRoute:true,rich:true},'test',send,vi.fn())
+    const request=JSON.parse(String(send.mock.calls[0][1]?.body))
+    const {route,assembly}=request.text.format.schema.properties
+    expect(assembly).toBeUndefined()
+    // Writing from scratch has to name a fact that the engine cannot do.
+    expect(route.anyOf.map((r:any)=>[r.properties.assembly.enum,r.properties.nativeGaps?.minItems])).toEqual([[['arena'],undefined],[['custom'],1]])
+    expect(request.instructions).toContain('1–12 soldiers per lane')
+    expect(request.instructions).not.toContain('one signature mechanic that is unusual for the genre')
+    // Rules, tests and notes for an empty file do not send the order back to one.
+    expect(design).toMatchObject({engine:'arena',steps:[{check:'controls'},{check:'controls'}]})
+    expect(design.mechanics).toBeUndefined()
     expect(nativePlan('arena',design)).toBe(true)
     expect(isGameDesign(design)).toBe(true)
   }
+})
+
+test('a complex MOBA written from scratch keeps the reason with its plan',async()=>{
+  const prompt='Joc gen Dota în care eroii construiesc ziduri pe culoare.'
+  const {design}=await route({prompt,autoRoute:true,rich:true},
+    {...complexReply(prompt,{assembly:'custom',nativeGaps:['eroii construiesc ziduri pe culoare']}),mechanics:mechanics(prompt)})
+  expect(design.engine).toBeUndefined()
+  expect(design.engineGaps).toEqual(['eroii construiesc ziduri pe culoare'])
+  expect(isGameDesign(design)).toBe(true)
+  expect(isGameDesign({...design,engineGaps:[1]})).toBe(false)
 })
 
 test('a complex order never shrinks to the small ready games, and an unsupported MOBA stays custom',async()=>{

@@ -34,6 +34,8 @@ export type Assembly='lanePursuit'|'waveAction'
 export type GameDesign = {
   /** Optional result of an automatic first-build route. Fixed engines live on the job. */
   engine?:DedicatedEngine
+  /** What the request needs and the ready engine cannot do. Set only when a complex order is written from scratch instead. */
+  engineGaps?:string[]
   /** An optional authoring strategy. The result is still an editable Creative program. */
   assembly?:Assembly
   /** Automatic Creative plans only. Existing designs retain their original checks. */
@@ -101,7 +103,8 @@ export function isArchitecture(value:unknown):value is Architecture{
     value.conflicts.every(item=>object(item,['problem','resolution'])&&line(item.problem,160)&&line(item.resolution,160))
 }
 export function isGameDesign(value:unknown):value is GameDesign{
-  if(!object(value,['title','format','concept','controls','goal','art','audio','constraints','roles','steps','architecture','assembly','engine','mechanics']) ||
+  if(!object(value,['title','format','concept','controls','goal','art','audio','constraints','roles','steps','architecture','assembly','engine','engineGaps','mechanics']) ||
+    (value.engineGaps!==undefined&&(value.engine!==undefined||!list(value.engineGaps,4,120)))||
     (value.mechanics!==undefined&&(value.engine!==undefined||value.assembly!==undefined||!isMechanics(value.mechanics)))||
     (value.assembly!==undefined&&(value.assembly!=='waveAction'&&(value.assembly!=='lanePursuit'||value.format!=='2d')||!Array.isArray(value.steps)||value.steps.length!==1))||
     (value.architecture!==undefined&&!isArchitecture(value.architecture))||

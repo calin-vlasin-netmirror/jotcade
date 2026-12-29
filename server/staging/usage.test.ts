@@ -3,7 +3,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import type { Policy, StudioUsage, UsageSummary } from '../../src/admin-types'
 import { creativeLimits } from '../../src/creative/limits'
-import { reserveMicros } from './usage'
+import { jobWindow, reserveMicros } from './usage'
 
 // Invoke the production synchronous SQL functions in an isolated SQLite Durable
 // Object per scenario. No provider endpoints or customer credentials are used.
@@ -310,6 +310,9 @@ test('Only Creative builds retain the creator slot through the longer review and
   expect(await ledger.reserve('builder',build,0,start,'creative',true)).toEqual({ok:true})
   expect(await ledger.reserve('planner',chat,0,start,'creativeDiscuss',true)).toEqual({ok:true})
   expect(creativeLimits.deadlineMs).toBeLessThan(150_000)
+  // One alarm runs the whole step. The lease has to end before Cloudflare ends the alarm.
+  for(const tier of ['simple','medium','complex'] as const)
+    expect(jobWindow({tier,background:true})+35_000).toBeLessThan(14*60_000)
   expect(await ledger.blocked(next,'planner',start+120_000)).toBe(false)
   const check=start+150_000
   expect((await ledger.summary(check)).pending).toBe(1)

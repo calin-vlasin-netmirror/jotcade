@@ -20,6 +20,7 @@ export function Blueprint({design,index,revise}:{design:GameDesign;index:number;
         <button type="button" className="primary" disabled={!notes.trim()} onClick={()=>revise(notes)}>Revise design · 1 AI request</button>
       </>}
     </div>}
+    {!!design.engineGaps?.length&&<p className="jc-gaps">Written from scratch, because the ready MOBA engine does not have: {design.engineGaps.join('; ')}. Remove this from your idea to start from the engine, which costs less.</p>}
     <details open={!!a&&index===0}>
       <summary>Game architecture · {cost.format}</summary>
       {!!cost.steps&&<small>{cost.scope} · {cost.steps} steps left · ${cost.reservation} reserved before retries</small>}

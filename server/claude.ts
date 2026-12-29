@@ -8,7 +8,8 @@ type Effort='low'|'medium'
 type Route={model:string;effort:Effort;
   /** Room for reasoning, on top of the answer. It is billed as output. */
   thinking:number
-  /** Larger models write more slowly. Multiplies each deadline. */
+  /** Larger models write more slowly. Multiplies each deadline. The whole step runs
+   * inside one alarm, which Cloudflare ends after 15 minutes. */
   patience:number
   /** Complex games get room for more code than the shared limits allow. */
   room?:number}
@@ -17,7 +18,7 @@ const routes:Record<Tier,{background:Route;live:Route}>={
     live:{model:tierInfo.simple.id,effort:'low',thinking:3000,patience:1}},
   medium:{background:{model:tierInfo.medium.id,effort:'medium',thinking:8000,patience:1.7},
     live:{model:tierInfo.medium.id,effort:'low',thinking:4000,patience:1.5}},
-  complex:{background:{model:tierInfo.complex.id,effort:'medium',thinking:10000,patience:3.2,room:1.6},
+  complex:{background:{model:tierInfo.complex.id,effort:'medium',thinking:10000,patience:6,room:1.6},
     live:{model:tierInfo.complex.id,effort:'low',thinking:4000,patience:1.5}},
 }
 /** How long the longest build chain may run, for the ledger and the browser. */
@@ -95,7 +96,10 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
       // review instead of paying a second provider for the same step.
       if(started)throw new PreviewError(502,'The model stopped before it finished. Your draft is unchanged.')
       const status=error instanceof Anthropic.APIError?error.status:undefined
-      console.warn('Claude request not started',{model:route.model,status,type:error instanceof Anthropic.APIError?error.type:'connection'})
+      // A refused request names the field or the limit at fault. Other errors may quote the key.
+      const reason=status===400?(error as {error?:{error?:{message?:unknown}}}).error?.error?.message:undefined
+      console.warn('Claude request not started',{model:route.model,status,type:error instanceof Anthropic.APIError?error.type:'connection',
+        reason:typeof reason==='string'?reason.replaceAll(key,'').slice(0,240):undefined})
       // Wrong key, no access or a rejected request will not fix itself within this build.
       if(status!==undefined&&status<500&&status!==429)available=false
       return

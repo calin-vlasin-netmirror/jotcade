@@ -71,6 +71,14 @@ it('falls back to OpenAI when the key is refused, and does not ask again in the 
   expect(JSON.stringify(warn.mock.calls)).not.toContain('fixture-key')
   warn.mockRestore()
 })
+it('records why a request was refused, without the key',async()=>{
+  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{})
+  const {send}=network(()=>Response.json({type:'error',error:{type:'invalid_request_error',message:'Schema is too complex for compilation. fixture-key'}},{status:400}))
+  await requestStructured(body,1000,'k',withClaude(send,'fixture-key','simple',true))
+  expect(warn.mock.calls[0][1]).toMatchObject({status:400,reason:'Schema is too complex for compilation. '})
+  expect(JSON.stringify(warn.mock.calls)).not.toContain('fixture-key')
+  warn.mockRestore()
+})
 it('uses OpenAI for one busy moment and then returns to Claude',async()=>{
   const warn=vi.spyOn(console,'warn').mockImplementation(()=>{})
   const {send}=network(()=>Response.json({type:'error',error:{type:'overloaded_error',message:'busy'}},{status:529}),()=>stream('{"title":"Pong","lives":1}'))
@@ -110,7 +118,7 @@ it('bills every model that worked on a declined request',async()=>{
 })
 it('gives slower models more time and leaves other transports alone',()=>{
   expect(allowTime(fetch,65_000)).toBe(65_000)
-  expect(allowTime(withClaude(fetch,'k','complex',true),65_000)).toBe(208_000)
+  expect(allowTime(withClaude(fetch,'k','complex',true),65_000)).toBe(390_000)
 })
 it('restates written limits in the units of the model that reads them',async()=>{
   const wire=JSON.stringify({...JSON.parse(body),instructions:'Stay below 1000 output tokens. Target 500 tokens. Never use 900 tokens as a score.'})
