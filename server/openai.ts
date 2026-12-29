@@ -1,7 +1,7 @@
 import { baseConfig, isRunnerConfig, runnerOptions, type RunnerConfig } from '../src/game/engine'
 import { checkCourse } from '../src/game/validator'
 import type { TokenUsage } from '../src/admin-types'
-import {claudeRoute} from './claude'
+import {ceiling,claudeRoute} from './claude'
 import {PreviewError,ProviderResponseError,OutputLimitError,type PreviewIssue} from './providerErrors'
 
 const fields = ['jumpCount', 'speed', 'obstacles', 'pointsPerItem', 'durationSeconds'] as const
@@ -201,10 +201,16 @@ export async function requestStructured(body: string, timeout: number, key: stri
     onUsage=claude.other(body,onUsage)
     timeout=Math.max(1,timeout-(Date.now()-started))
   }
-  // The cache hint is ours. Only the Claude transport reads it.
-  if(body.includes('"cache":{"at":')){
-    const {cache,...wire}=JSON.parse(body)
-    if(cache)body=JSON.stringify(wire)
+  // These hints are ours. Only the Claude transport reads them.
+  if(body.includes('"cache":{"at":')||body.includes('"spare":true')){
+    const {cache,helper,spare,...wire}=JSON.parse(body)
+    if(cache||helper||spare)body=JSON.stringify(wire)
+    if(spare){
+      let known=false,refused=false
+      try{return parseMessage(await requestResponse(body,timeout,key,send,u=>{known=true;onUsage?.(u)}))}
+      catch(error){refused=error instanceof PreviewError;throw error}
+      finally{if(!known)onUsage?.(refused?{inputTokens:0,cachedTokens:0,outputTokens:0}:ceiling(body,wire.max_output_tokens))}
+    }
   }
   return parseMessage(await requestResponse(body,timeout,key,send,onUsage))
 }

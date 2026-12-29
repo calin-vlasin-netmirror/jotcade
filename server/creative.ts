@@ -1,4 +1,5 @@
 import {freePlayCheck,type FreePlay} from './freePlayer'
+import {improvedBy,type Ask} from './testPlayer'
 import {repairWorkspace} from './director/workspace'
 import {correctionRequest,incrementalEdit} from './director/incremental'
 import {controlFailure} from './director/controlRegression'
@@ -299,6 +300,11 @@ export function prepareCreative(prompt:string,base?:WorldSpec,history:ChatHistor
   return {project,format,converting,course,mission,intent,fromChat,required,codePoints,history,floorPlan,body,build,scenery,protectedIds,racing,precision,notes,artOnly,display,creatorChecks:plan.tests} as const
 }
 
+type Finished={config:ReturnType<typeof creativeWorld>;repaired:boolean;playtest:PlaytestReport
+  provisional?:undefined;responseProbe?:undefined;autoplay?:undefined}
+type Preview=Omit<Finished,'provisional'|'responseProbe'|'autoplay'>&{provisional:true
+  responseProbe:{actions:string;tick:number};autoplay?:Pick<FreePlay,'verdict'|'base'>}
+
 export async function generateCreative(request:ReturnType<typeof prepareCreative>&{
   /** A base explains exactly what is wrong with an answer, so one correction inside the step is worth its price. */
   onBase?:boolean;victoryBrief?:string;components?:boolean;editing?:string;verificationOnly?:boolean;focusedRetry?:boolean;animationRepair?:{diagnostic:string;append?:boolean};creatorScope?:import('./director/acceptance').CreatorScope},key:string,send:typeof fetch,
@@ -308,10 +314,12 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   checkpoint?:{preview?:boolean;previewEdit?:boolean;resume?:CreativeProject;allowFinalReplay?:boolean;measure?:(project:CreativeProject)=>import('./director/boostEvidence').BehaviorEvidence
     /** Reports the current game once it runs without a measured failure, and nothing once one is found. */
     runs?:(game?:CreativeProject,report?:PlaytestReport)=>void
-    /** The automatic player. It uses no AI, so it may try every version. */
-    play?:(project:CreativeProject)=>FreePlay}){
+    /** The automatic player tries every version for free. It may ask a small model to write a player for this game. */
+    play?:(project:CreativeProject,ask:Ask)=>FreePlay|Promise<FreePlay>}):Promise<Preview|Finished>{
   const started=Date.now()
   const usage={inputTokens:0,outputTokens:0,cachedTokens:0}
+  // The test player is metered with the build, but never takes room from its code.
+  const helped={inputTokens:0,outputTokens:0,cachedTokens:0}
   let complete=true
   let remaining=limits.totalKiB*1024
   const deadline=allowTime(send,limits.deadlineMs)
@@ -330,6 +338,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   let motionBase:CreativeProject|undefined
   // Reallocate from the existing two-pass pool. No extra provider call or
   // higher allowance for a longer independent experiment list.
+  /** A version that runs, kept while a flaw in it is being repaired. */
+  let kept:{result:Preview;play:FreePlay}|undefined
   const reserveReview=reviewOutput(request.creatorScope)
   let reviewRetried=false
   // A full evidence request can exceed the old fixed margin, especially
@@ -342,6 +352,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       if(!complete||left<500)throw new PreviewError(502,'Insufficient measured allowance for a complete pass.','incomplete')
       if(wire.max_output_tokens>left)body=JSON.stringify({...wire,max_output_tokens:left})
     }
+    // The kept version must not get lost because a repair was cut off.
+    if(kept)body=JSON.stringify({...JSON.parse(body),spare:true})
     const size=encoder.encode(body).length
     if(size>remaining)throw new PreviewError(413,'Playtest context is too large for this build.','context')
     if(timeLeft()<1000)throw new PreviewError(502,'The playtest deadline expired.','timeout')
@@ -356,6 +368,21 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
       })
     }catch(error){
       // Stopped by the cost limit before anything was sent, so nothing is unknown.
+      if(error instanceof PreviewError&&error.issue==='budget')measured=true
+      throw error
+    }finally{
+      if(!measured)complete=false
+    }
+  }
+  const askPlayer:Ask=async body=>{
+    if(!complete||timeLeft()<40_000)return
+    let measured=false
+    try{
+      return await requestStructured(body,Math.min(timeLeft()-20_000,45_000),key,send,u=>{
+        measured=true
+        for(const k of Object.keys(helped) as (keyof TokenUsage)[])helped[k]+=u[k]
+      })
+    }catch(error){
       if(error instanceof PreviewError&&error.issue==='budget')measured=true
       throw error
     }finally{
@@ -722,7 +749,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
           if(attempts.size>1)playtest.repairCount=attempts.size
           try{
             const {actions,tick}=verifyVisualProof(project,playtest,interactions.map(t=>t.actions))
-            const autoplay=checkpoint?.play?.(project)
+            const autoplay=await checkpoint?.play?.(project,askPlayer)
             // A proven defect goes straight to the correction below, with the
             // exact failure. An unfinished game is no defect.
             if(autoplay?.issue)probe.issues.push(autoplay.issue)
@@ -731,13 +758,20 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
                 playtest.checks.push(freePlayCheck(autoplay));playtest.won||=!!autoplay.won
                 playtest.runs+=autoplay.runs;playtest.ticks+=autoplay.ticks
               }
-              return {config:creativeWorld(project),repaired:playtest.repaired,playtest,
+              const result:Preview={config:creativeWorld(project),repaired:playtest.repaired,playtest,
                 provisional:true as const,responseProbe:{actions,tick},autoplay:autoplay&&{verdict:autoplay.verdict,...autoplay.base?{base:true as const}:{}}}
+              if(kept)return autoplay&&improvedBy(autoplay,kept.play)?result:kept.result
+              if(!autoplay?.flaw||editPreview||attempts.size)return result
+              // The game runs, but nobody can really play it. Repair it once
+              // and keep this version unless the test player proves the new one.
+              kept={result,play:autoplay}
+              probe.issues.push(autoplay.flaw)
             }
           }catch(error){
             if(!(error instanceof PreviewError&&error.issue==='playtest'))throw error
           }
         }
+        if(kept&&attempts.size)return kept.result
         if(probe.issues.length){
           repairReason='simulation'
           findings=probe.issues
@@ -1145,9 +1179,12 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
         candidate.composition={...candidate.composition,tests:pinned}
       }
     }
+  }catch(error){
+    if(kept)return kept.result
+    throw error
   }finally{
     // If a pass could have spent unreported tokens, retain the entire hold
     // for reconciliation instead of closing the operation with partial cost.
-    if(complete)record(usage)
+    if(complete)record({inputTokens:usage.inputTokens+helped.inputTokens,outputTokens:usage.outputTokens+helped.outputTokens,cachedTokens:usage.cachedTokens+helped.cachedTokens})
   }
 }

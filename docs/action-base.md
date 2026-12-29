@@ -43,7 +43,7 @@ A saved game keeps its composition and its rules, so the difference there is mod
 
 ## Fewer paid requests
 
-- A simple new game ends without paid checks when the free automatic player finds no defect ([freePlayer.ts](../server/freePlayer.ts)). A paid repair starts only for a proven defect.
+- A simple new game ends without paid checks when the test player finds no defect ([test-player.md](test-player.md)). A paid repair starts only for a proven defect or a flaw that makes the game pointless.
 - When Claude writes a game in two passes, the shared instructions are cached and the second pass reads them at the lower price.
 
 The AI service needs up to 120 seconds of processor time for the simulated play. `limits.cpu_ms` in [wrangler.ai.jsonc](../wrangler.ai.jsonc) sets it. The setting needs a paid Workers plan.

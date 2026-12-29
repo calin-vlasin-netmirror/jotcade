@@ -356,3 +356,38 @@ test('a game that runs travels with the error when its checks stop, and a measur
   const broken=await caught(garden(false),view,audit,'unknown')
   expect(carriedDraft(broken)).toBeUndefined()
 })
+
+// Right alone wins this one at once. It runs, but nobody can really play it.
+function hallway(finish:number){
+  return {...logic,init:['s.x=300;'],composition:{remove:[],systems:[
+    {id:'move',label:'Motion',dependsOn:[],update:['if(i.right)s.x+=4;if(i.left)s.x-=4;if(s.x>='+finish+')win();']},
+    {id:'trap',label:'Trap',dependsOn:['move'],update:['if(i.pressB)lose();']},
+  ],tests:[{actions:['right 5'],field:'s.x',op:'gt',value:300}]}}
+}
+const open={...fresh,prompt:'Move right to reach the goal.',design:{...design,mechanics:[{quote:'Move right',rule:'Advance',control:'right' as const,effect:'increase' as const,field:'s.x'}]},preview:true}
+test('a game that one key wins at once is repaired before anyone sees it',async()=>{
+  const stage=service(hallway(340),view,{...hallway(620),draw})
+  const built=await buildStage(open,'test',stage.send,stage.record)
+  expect(stage.send).toHaveBeenCalledTimes(3)
+  expect(stage.payload(2).repair.diagnostic).toContain('Right alone wins the game')
+  expect(built.config.creative!.scripts.map(f=>f.source).join()).toContain('s.x>=620')
+  expect(built).toMatchObject({provisional:true,repaired:true,autoplay:{verdict:'clean'}})
+  expect(stage.record).toHaveBeenCalledExactlyOnceWith({inputTokens:270,outputTokens:120,cachedTokens:0})
+})
+test('a repair of such a game never loses the version that runs, nor the bill',async()=>{
+  const broken={...hallway(620),draw,init:['s.x=nowhere;']}
+  for(const replies of [[{...hallway(330),draw}],[broken],['limit'],[]]){
+    const stage=service(hallway(340),view,...replies)
+    const built=await buildStage(open,'test',stage.send,stage.record)
+    expect(built.config.creative!.scripts.map(f=>f.source).join()).toContain('s.x>=340')
+    expect(built.playtest.checks.at(-1)).toMatchObject({requirement:'Automatic player',status:'unverified',evidence:expect.stringContaining('found a problem')})
+    expect(stage.record).toHaveBeenCalledOnce()
+    const [{outputTokens}]=stage.record.mock.calls[0]
+    expect(outputTokens).toBeGreaterThan(80)
+  }
+})
+test('a wish for one tap is granted without a repair',async()=>{
+  const stage=service(hallway(340),view)
+  await buildStage({...open,prompt:'One tap to win. Move right to reach the goal.'},'test',stage.send,stage.record)
+  expect(stage.send).toHaveBeenCalledTimes(2)
+})

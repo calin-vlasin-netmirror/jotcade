@@ -39,6 +39,22 @@ function sample(spec:ArenaSpec,seeds:number[],meter:Meter):BalanceSample|undefin
   return summary
 }
 
+// When the paired sample did not fit, one match on its own still shows that a
+// long or crowded map comes to an end.
+const MATCH_LIMIT=130_000_000
+export function wholeMatch(spec:ArenaSpec,limit=MATCH_LIMIT){
+  const s=createPairedArena(spec,8101,false)
+  s.advanced={}
+  let work=0
+  while(s.winner===null){
+    const units=s.units.length
+    work+=units*(70+units)
+    if(work>limit||s.tick>spec.minutes*60*HZ)return
+    stepArena(s)
+  }
+  return {winner:s.winner,ticks:s.tick,seconds:Math.round(s.tick/HZ),clock:s.units.every(u=>u.kind!=='core'||u.hp>0)}
+}
+
 // Don't trade worse side bias, more one-sided drafts or very short games
 // for fewer clock decisions. Two fresh samples must agree on improvement.
 export function improved(before:BalanceSample,after:BalanceSample){

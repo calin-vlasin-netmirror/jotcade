@@ -1,7 +1,7 @@
 import {expect,test} from 'vitest'
 import {defaultArena,validArena,type ArenaSpec} from '../../src/arena'
 import {arenaWorld} from '../../src/arena/project'
-import {allowedKnobs,autoBalance,improved} from './autoBalance'
+import {allowedKnobs,autoBalance,improved,wholeMatch} from './autoBalance'
 import type {DedicatedInput} from './dedicatedTypes'
 
 const input:DedicatedInput={
@@ -52,4 +52,12 @@ test('performance: a 45-minute, maximum-wave 5v5 exhausts deterministic simulati
   expect(result.report).toMatchObject({status:'limited',changes:[],matches:2,before:{matches:2}})
   expect(result.report.candidate).toBeUndefined()
   expect(result.report.ticks).toBeLessThan(10000)
+},60000)
+test('a map that is too large for the paired sample still plays one whole match',()=>{
+  const arena:ArenaSpec={...defaultArena(),teamSize:3,lanes:1,minutes:6}
+  const match=wholeMatch(arena)!
+  expect([0,1]).toContain(match.winner)
+  expect(match.ticks).toBeGreaterThan(0);expect(match.seconds).toBeLessThanOrEqual(360)
+  expect(wholeMatch(arena)).toEqual(match)
+  expect(wholeMatch(arena,1000)).toBeUndefined()
 },60000)

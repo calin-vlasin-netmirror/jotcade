@@ -32,6 +32,18 @@ describe('the automatic player',()=>{
     expect(playFree(game('s.x=300;','if(i.pressA){s.x=500;win();}')).verdict).toBe('unsure')
     expect(playFree(game('s.x=300;',walk+'if(tick>300)win();')).verdict).toBe('unsure')
   })
+  it('names what makes a running game pointless',()=>{
+    expect(playFree(game('s.x=300;',walk+'if(tick>300)win();'))).toMatchObject({idle:true,flaw:expect.stringContaining('without touching the controls')})
+    expect(playFree(game('s.x=300;',walk+'if(s.x>340)win();')).flaw).toMatch(/^Right alone wins the game after 0\.\d s/)
+    const doomed=playFree(game('s.x=300;s.y=100;',walk+'s.y+=12;if(s.y>540)lose();if(s.x>800)win();',"clear('#112233');circle(s.x,s.y,20,'#ffcc00');"))
+    expect(doomed).toMatchObject({verdict:'unsure',flaw:expect.stringContaining('whatever the player does')})
+    expect(doomed.issue).toBeUndefined()
+    expect(freePlayCheck(doomed)).toMatchObject({status:'unverified',evidence:expect.stringContaining('found a problem')})
+  })
+  it('sees nothing wrong with a short game that a player survives',()=>{
+    const r=playFree(game('s.x=300;s.t=0;',walk+'s.t+=1;if(i.right)s.t=0;if(s.t>40)lose();if(s.x>880&&i.pressA&&i.up)win();'))
+    expect(r.lost).toBeDefined();expect(r.flaw).toBeUndefined()
+  })
   it('plays an endless game for the score',()=>{
     const r=playFree(game('s.x=300;s.g=700;',walk+'if(abs(s.x-s.g)<12){score(score()+1);s.g=100+rand()*700;}if(tick>1200)lose();'))
     expect(r).toMatchObject({verdict:'clean',endless:true});expect(r.best).toBeGreaterThan(0)

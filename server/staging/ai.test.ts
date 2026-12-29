@@ -120,8 +120,8 @@ test('the private worker splits rendering from metered independent checks and re
   }),env)
   const logic={result:'project',format:'2d',title:'Snow',objective:'Move right to win',memory:'',
     init:['s.x=300;'],update:[],modules:[],composition:{remove:[],
-      systems:[{id:'walk',label:'Move',dependsOn:[],update:['if(i.right)s.x+=4;if(s.x>=420)win();']}],
-      tests:[{actions:['right 30'],field:'won',op:'eq',value:1}]}}
+      systems:[{id:'walk',label:'Move',dependsOn:[],update:['if(i.right)s.x+=4;if(s.x>=520)win();']}],
+      tests:[{actions:['right 55'],field:'won',op:'eq',value:1}]}}
   const view={result:'project',format:'2d',draw:["circle(s.x,275,40,'#ffffff');"]}
   const review={goal:'win',checks:[{requirement:'Motion',status:'matched',evidence:'Crossed.',covers:[1]}],
     problems:[],tests:[],experiments:[{id:1,actions:'right 5',comparison:'wait 5'}]}

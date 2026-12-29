@@ -34,13 +34,20 @@ const haikuLong=100_000
 // Bytes of a prompt for each token, on the safe side. The exact number is only
 // known after the bill.
 const promptDensity=2.5
+/** The most a request can cost when its bill is not known. */
+export const ceiling=(source:string,outputTokens:number):TokenUsage=>
+  ({inputTokens:Math.ceil(new TextEncoder().encode(source).length/promptDensity),cachedTokens:0,outputTokens})
 /** The most this job may still cost, in micros, and the price list. */
 export type CostLimit={micros:number;cost:(models:ModelUsage[])=>number|undefined}
 
 type Body={instructions:string;input:unknown;max_output_tokens:number;model:string
   text:{format:{schema:Record<string,unknown>}}
   /** Another pass of this build opens with the same text up to `at`, and shares this schema. */
-  cache?:{at:number;part:string;schema:Record<string,unknown>}}
+  cache?:{at:number;part:string;schema:Record<string,unknown>}
+  /** A small job beside the build. The smallest model does it, whatever the size of the game. */
+  helper?:true
+  /** The build goes on without this answer, so its price must be known even when it is cut off. */
+  spare?:true}
 type Report=(usage:TokenUsage)=>void
 export type ClaudeRoute={
   patience:number
@@ -87,12 +94,23 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
   async function ask(source:string,timeout:number,onUsage?:Report){
     const body=JSON.parse(source) as Body
     if(!available||typeof body.input!=='string')return
-    const shared=body.cache
-    const code=Math.ceil(body.max_output_tokens*scale)
-    const room=()=>affordable(route.model,source,code+route.thinking,!!shared,code+Math.min(route.thinking,10_000))
+    const shared=body.cache,lane=body.helper?routes.simple[background?'background':'live']:route
+    const code=Math.ceil(body.max_output_tokens*(body.helper?density:scale))
+    const room=()=>affordable(lane.model,source,code+lane.thinking,!!shared,code+Math.min(lane.thinking,10_000))
     const signal=AbortSignal.timeout(Math.max(1,timeout)),began=Date.now()
     const left=()=>timeout-(Date.now()-began)
-    let message=await request(body,room(),signal,left())
+    const attempt=async(limit:number)=>{
+      try{return await request(body,limit,signal,left(),lane)}
+      catch(error){
+        if(body.spare){
+          const most=ceiling(source,limit)
+          add({...most,model:lane.model,cacheWriteTokens:0})
+          onUsage?.({...most,outputTokens:Math.ceil(limit/scale)})
+        }
+        throw error
+      }
+    }
+    let message=await attempt(room())
     if(!message)return
     const total=report(message)
     // The answer did not follow the schema and is of no use. The same request
@@ -100,7 +118,7 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
     if((message.stop_reason as string)==='schema_enforcement_failed'&&left()>timeout/3){
       let again:number|undefined
       try{again=room()}catch{/* The first answer explains the stop. */}
-      const second=again&&await request(body,again,signal,left())
+      const second=again&&await attempt(again)
       if(second){
         message=second
         const used=report(second)
@@ -115,12 +133,12 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
     return {...rest,...fields}
   }
   /** Returns nothing when the request was refused before it started. */
-  async function request(body:Body,answerLimit:number,signal:AbortSignal,timeout:number){
+  async function request(body:Body,answerLimit:number,signal:AbortSignal,timeout:number,lane:Route){
     const shared=body.cache
     let started=false
     try{
       const stream=client.beta.messages.stream({
-        model:route.model,
+        model:lane.model,
         max_tokens:answerLimit,
         // Writing to the cache costs more than plain input, so only the text
         // that a second pass will certainly read again is marked.
@@ -128,10 +146,10 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
           {type:'text',text:scaleLimits(body.instructions.slice(shared.at),scale)+
             '\nReturn this component with part "'+shared.part+'".'}]:scaleLimits(body.instructions,scale),
         messages:[{role:'user',content:body.input as string}],
-        output_config:{effort:route.effort,format:{type:'json_schema',
+        output_config:{effort:lane.effort,format:{type:'json_schema',
           schema:transformJSONSchema((shared?.schema??body.text.format.schema) as Parameters<typeof transformJSONSchema>[0]) as Record<string,unknown>}},
         // Haiku has no server-side fallback.
-        ...(route.model===tierInfo.simple.id?{}:{betas:['server-side-fallback-2026-07-01'],fallbacks:'default' as const}),
+        ...(lane.model===tierInfo.simple.id?{}:{betas:['server-side-fallback-2026-07-01'],fallbacks:'default' as const}),
       },{signal,timeout:Math.max(1,timeout)})
       stream.on('streamEvent',()=>{started=true})
       return await stream.finalMessage()
@@ -143,10 +161,10 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
       const status=error instanceof Anthropic.APIError?error.status:undefined
       // A refused request names the field or the limit at fault. Other errors may quote the key.
       const reason=status===400?(error as {error?:{error?:{message?:unknown}}}).error?.error?.message:undefined
-      console.warn('Claude request not started',{model:route.model,status,type:error instanceof Anthropic.APIError?error.type:'connection',
+      console.warn('Claude request not started',{model:lane.model,status,type:error instanceof Anthropic.APIError?error.type:'connection',
         reason:typeof reason==='string'?reason.replaceAll(key,'').slice(0,240):undefined})
       // Wrong key, no access or a rejected request will not fix itself within this build.
-      if(status!==undefined&&status<500&&status!==429)available=false
+      if(!body.helper&&status!==undefined&&status<500&&status!==429)available=false
       return
     }
   }

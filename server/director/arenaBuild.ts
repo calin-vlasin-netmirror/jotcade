@@ -9,7 +9,7 @@ import {allowTime} from '../claude'
 import {answerSchema,fitAnswer} from '../fitAnswer'
 import {PreviewError,requestStructured} from '../openai'
 import type {DedicatedInput,DedicatedResult} from './dedicatedTypes'
-import {autoBalance,balanceRequested} from './autoBalance'
+import {autoBalance,balanceRequested,wholeMatch} from './autoBalance'
 import {withProjectContext} from './projectContext'
 
 // Uploaded models, sculpting and mesh overrides are not writable by the
@@ -216,8 +216,17 @@ export async function buildArenaStep(input:DedicatedInput,key:string,send:typeof
     origin:'proof',requirement:'Paired bot matches',status:'matched',
     evidence:balance.matches+' completed bot matches. '+balance.reason,
   })
-  const mechanics=[
-    spec.teamSize+'v'+spec.teamSize+' · '+spec.lanes+' lanes · '+spec.minutes+' minutes · '+spec.difficulty+' bots',
+  else{
+    const match=wholeMatch(spec)
+    if(match){
+      playtest.runs++
+      playtest.ticks+=match.ticks
+      playtest.checks.push({origin:'proof',requirement:'Full match',status:'matched',
+        evidence:'Bots played one whole match. The '+(match.winner?'red':'blue')+' team won after '+
+          Math.floor(match.seconds/60)+' min '+match.seconds%60+' s, '+(match.clock?'on points when the time ran out.':'by destroying the core.')})
+    }
+  }
+  const mechanics=['v'+spec.teamSize+' · '+spec.lanes+' lanes · '+spec.minutes+' minutes · '+spec.difficulty+' bots',
     'Destroy a tower and the enemy core · '+spec.towerPower+'% tower power',
     'Waves every '+spec.waveSeconds+'s · '+spec.startingGold+' starting gold',
     spec.heroes.length+' playable heroes · '+(spec.customItems?.length??0)+' custom items',

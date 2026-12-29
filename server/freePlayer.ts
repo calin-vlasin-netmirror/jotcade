@@ -15,10 +15,18 @@ export type FreePlay={
   verdict:'clean'|'defect'|'unsure'
   /** What a repair needs to know. Set only for a proven defect. */
   issue?:string
+  /** The game runs, but nobody can really play it. Worth one repair, never worth losing the game. */
+  flaw?:string
+  /** The flaw is what a test player concluded: this ending cannot be reached. */
+  claim?:'win'|'lose'
+  /** It is won with nobody at the controls. */
+  idle?:true
   won?:{tick:number;score:number}
   lost?:{tick:number}
   /** The game has no victory, so it is played for the score. */
   endless?:true
+  /** The rules have a defeat, but a player that tried to lose did not reach it. */
+  safe?:true
   best:number
   stages:number
   ticks:number
@@ -28,8 +36,10 @@ export type FreePlay={
 }
 const seconds=(tick:number)=>(tick/HZ).toFixed(tick<300?1:0)+' s'
 /** One line for the creator, with only what was seen. */
-export function freePlayCheck({won,lost,endless,best}:FreePlay){
-  const ending=lost?' Losing is possible too, after '+seconds(lost.tick)+'.':''
+export function freePlayCheck({won,lost,endless,best,safe,flaw}:FreePlay){
+  if(flaw)return {origin:'proof' as const,requirement:'Automatic player',status:'unverified' as const,
+    evidence:('The automatic player found a problem. '+flaw).slice(0,480)}
+  const ending=lost?' Losing is possible too, after '+seconds(lost.tick)+'.':safe?' It did not manage to lose, so the game may be too easy.':''
   return won?{origin:'proof' as const,requirement:'Automatic player',status:'matched' as const,
       evidence:'Won from the start in '+seconds(won.tick)+' with a score of '+won.score+'.'+ending}:
     endless&&best?{origin:'proof' as const,requirement:'Automatic player',status:'matched' as const,
@@ -45,7 +55,7 @@ type Cell={snapshot:FreeSnapshot;path:Move[];visits:number;score:number;stage:nu
 const spent=Symbol()
 const press=16|32|64
 
-function calls(game:CreativeProject,wanted:string){
+export function calls(game:CreativeProject,wanted:string){
   return game.scripts.some(({id,source})=>{
     if(id==='draw')return false
     let named=false
@@ -57,7 +67,7 @@ function calls(game:CreativeProject,wanted:string){
   })
 }
 // Numbers near the root, by name. A list can grow, so its rows are not stable.
-function numbers({rows}:FreeSnapshot){
+export function numbers({rows}:FreeSnapshot){
   const all=new Map<string,number>()
   const walk=(row:unknown,path:string,depth:number)=>{
     if(!row||typeof row!=='object'||Array.isArray(row))return
@@ -89,6 +99,30 @@ function targets(sim:Sim){
   return spots
 }
 
+const controls:Record<number,string>={1:'Left',2:'Right',4:'Up',8:'Down',16:'A',32:'B',64:'C',128:'a click'}
+/** When the game is won with nobody at the controls, the tick of that victory. */
+export function winsAlone(game:CreativeProject,limit:number){
+  const sim=createFree(game)
+  let work=0
+  while(sim.state.status==='running'&&sim.state.tick<limit&&work<20_000_000)work+=sim.step(packFree(0))
+  return sim.state.status==='won'?sim.state.tick:undefined
+}
+/** Plays badly on purpose: waits, runs into every wall, presses one thing for ever. The tick of the first defeat. */
+export function losesCarelessly(game:CreativeProject,limit=5400){
+  const {mask}=controlGuide(game)
+  let work=0
+  for(const bits of [0,...[1,2,4,8,16,32,64,128].filter(b=>mask&b)]){
+    const sim=createFree(game),most=bits?limit/3:limit
+    while(sim.state.status==='running'&&sim.state.tick<most&&work<40_000_000)
+      work+=sim.step(packFree(bits&(press|128)&&sim.state.tick%6>2?0:bits,480,270))
+    if(sim.state.status==='lost')return sim.state.tick
+  }
+}
+export const wonAlone=(tick:number)=>'The game is won after '+seconds(tick)+' without touching the controls. Only what the player does may lead to the victory.'
+
+export const crashed=(report:FreePlay,error:unknown,when:string):FreePlay=>({...report,flaw:undefined,verdict:'defect',
+  issue:'The game stops '+when+'. '+(error instanceof Error?error.message:'Runtime error').replace(/\s+/g,' ').slice(0,220)})
+
 export function playFree(game:CreativeProject,budget=24_000):FreePlay{
   const report:FreePlay={verdict:'unsure',best:0,stages:1,ticks:0,runs:0}
   const {mask}=controlGuide(game)
@@ -96,7 +130,7 @@ export function playFree(game:CreativeProject,budget=24_000):FreePlay{
   let seed=20261228
   const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
   const pick=<T,>(list:readonly T[])=>list[Math.floor(random()*list.length)]
-  let work=0
+  let work=0,longest=0
   function spend(amount:number,ticks=0){
     report.ticks+=ticks;work+=amount
     if(report.ticks+report.runs*40>budget||work>60_000_000)throw spent
@@ -115,6 +149,7 @@ export function playFree(game:CreativeProject,budget=24_000):FreePlay{
   }
   function finish(sim:Sim,path:Move[]){
     const {status,tick,score}=sim.state
+    longest=Math.max(longest,tick)
     report.best=Math.max(report.best,score)
     report.stages=Math.max(report.stages,sim.currentStage())
     if(status==='running')return false
@@ -124,7 +159,11 @@ export function playFree(game:CreativeProject,budget=24_000):FreePlay{
       // Confirm from the start, in one run, exactly as a person would play it.
       const again=start()
       for(const move of path)run(again,move)
-      if(again.state.status==='won'&&again.state.tick===tick)report.won={tick,score:again.state.score}
+      if(again.state.status==='won'&&again.state.tick===tick){
+        report.won={tick,score:again.state.score}
+        if(path.length===1&&tick<45)report.flaw=(controls[path[0].bits]??'One press')+' alone wins the game after '+seconds(tick)+
+          '. The victory needs the steps, dangers and distances that the request describes.'
+      }
     }
     return true
   }
@@ -235,16 +274,18 @@ export function playFree(game:CreativeProject,budget=24_000):FreePlay{
       if(!canWin&&report.lost&&report.best>0)break
     }
     if(!canWin)report.endless=true
-    // Nobody pressed anything and won. A person must take part in a victory.
-    if(report.won){
-      const lazy=start()
-      while(lazy.state.status==='running'&&lazy.state.tick<Math.min(2700,report.won.tick+300))run(lazy,{...idle,ticks:60})
-      if(lazy.state.status==='won')return report
-    }
   }catch(error){
-    if(error!==spent)return {...report,verdict:'defect',
-      issue:'The game stops '+watching+'. '+(error instanceof Error?error.message:'Runtime error').replace(/\s+/g,' ').slice(0,220)}
+    if(error!==spent)return crashed(report,error,watching)
   }
+  // Nobody pressed anything and won. A person must take part in a victory.
+  let alone:number|undefined
+  try{alone=report.won&&winsAlone(game,Math.min(2700,report.won.tick+300))}
+  catch(error){return crashed(report,error,'while the player waits')}
+  if(alone){report.flaw=wonAlone(alone);report.idle=true}
+  // Every run, with every control, ended before a person could react.
+  else if(!report.won&&report.lost&&longest<90&&report.runs>40)
+    report.flaw='The round is lost after '+seconds(longest)+' at most, whatever the player does. Start in a safe place, with ground under the player and time to react.'
+  if(report.flaw)return report
   if(report.won?report.won.tick>=45:report.endless&&report.best>0)report.verdict='clean'
   return report
 }

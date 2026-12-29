@@ -11,7 +11,7 @@ import {carryDraft,markSimulationSignal,simulationSignal} from '../creativeSigna
 import {interactionFailure} from '../interactionFailure'
 import {repairAdvice} from '../creativeBindings'
 import {missingItems,rememberFailure} from '../creativeRepair'
-import {playFree} from '../freePlayer'
+import {playToTheEnd} from '../testPlayer'
 import {actionContract,actionRequest,actionResponse} from './waveAction'
 import {buildContract,buildRequest,buildResponse} from './buildBoard'
 import {puzzleContract,puzzleRequest,puzzleResponse} from './puzzleBoard'
@@ -251,6 +251,11 @@ function reviewSubject(message:string){
   return ['sound','feedback','geometry','trigger','points','appearance','input','ending','partition','goal classification','prompt coverage','equipment motion'].includes(topic)?' ('+topic+')':''
 }
 
+/** The creator asked for a game that one press wins. */
+const oneTap=(prompt:string,checks:ReturnType<typeof prepareStage>['creatorChecks'])=>
+  checks.some(t=>t.field==='won'&&t.value===1&&!t.actions.includes(';')&&!/\d/.test(t.actions))||
+  /\b(?:one|single)[ -](?:tap|click|press) (?:to win|wins)|(?:un singur (?:click|tap)|o singur[aă] ap[aă]sare) (?:pentru |ca )?(?:a |s[aă] )?c[aâ][sș]tig/i.test(prompt)
+
 type Running={game:CreativeProject;report:PlaytestReport}
 /** Build and check one step. When a game runs but the step cannot be confirmed, the error carries that game. */
 export async function buildStage(input:StageInput,key:string,send:typeof fetch,record:(u:TokenUsage)=>void){
@@ -343,8 +348,7 @@ async function runStage(input:StageInput,key:string,send:typeof fetch,record:(u:
       if(explored?.losing)routes.push(explored.losing)
       if(explored?.discovered)routes.push(explored.discovered)
       if(final&&(gate==='win'||!!solution)){
-        const simple=request.creatorChecks.some(t=>t.field==='won'&&t.value===1&&!t.actions.includes(';')&&!/\d/.test(t.actions))||
-          /\b(?:one|single)[ -](?:tap|click|press) (?:to win|wins)|(?:un singur (?:click|tap)|o singur[aă] ap[aă]sare) (?:pentru |ca )?(?:a |s[aă] )?c[aâ][sș]tig/i.test(input.prompt)
+        const simple=oneTap(input.prompt,request.creatorChecks)
         const win=proveVictory(game,report,[...extra,...routes,...(input.witnesses??[]).map(w=>w.actions)],simple)
         if(!win.ok){
           gateFailure='Victory check. '+win.diagnostic
@@ -395,7 +399,9 @@ async function runStage(input:StageInput,key:string,send:typeof fetch,record:(u:
       witnesses=outcome.witnesses
       return []
     },request.compileBuild,{preview:input.preview||request.ownSystems,previewEdit:input.previewEdit,resume:input.resume,allowFinalReplay:input.allowFinalReplay,runs,
-      play:input.preview||input.previewEdit||request.ownSystems?game=>playBase(game)??playFree(game):undefined,
+      // An edit stays quick, and an early step has no ending yet. Both get the free player only.
+      play:input.preview||input.previewEdit||request.ownSystems?(game,ask)=>playBase(game)??
+        playToTheEnd(game,input.preview&&input.index===input.design.steps.length-1?ask:undefined,{quickWin:oneTap(input.prompt,request.creatorChecks)}):undefined,
       measure:request.checkBoost||request.checkAnimation?game=>{
         speed=request.checkBoost?boostEvidence(game,input.prompt):undefined
         pose=request.checkAnimation?animationEvidence(game,input.prompt):undefined
