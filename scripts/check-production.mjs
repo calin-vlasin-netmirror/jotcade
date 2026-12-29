@@ -57,7 +57,7 @@ try {
     for(const b of conf.durable_objects.bindings)assert.equal(typeof code[b.class_name].prototype.fetch,'function')
   }
   const env={...site.vars,ASSETS:{fetch:req=>new Response(req.url)},GENERATOR:{},ART_BUCKET:{},BACKUP_BUCKET:{},DRILL:{},ARENA:{},DUO:{},
-    STUDIO:{getByName:name=>({fetch:req=>Response.json({name,path:new URL(req.url).pathname})})}}
+    STUDIO:{getByName:name=>({fetch:async req=>Response.json({name,path:new URL(req.url).pathname})})}}
   const kv=new Map()
   const aiEnv={...ai.vars,BROWSER:{},QA_ASSETS:{},PREVIEW_QUOTA:{getByName(name){assert.equal(name,'production-global');return quota}}}
   const quota=new generator.ProductionQuota({storage:{transactionSync:fn=>fn(),kv:{get:key=>kv.get(key),put:(k,v)=>kv.set(k,v)}}},aiEnv)
