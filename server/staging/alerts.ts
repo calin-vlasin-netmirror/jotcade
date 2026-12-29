@@ -5,6 +5,7 @@ import type {BackupRecord} from './backup'
 import type {Mail} from './email'
 import {policy,summary} from './usage'
 import {reviewQueue} from './releases'
+import {emailAddress} from './identity'
 
 export const alertURL='https://studio.internal/internal/alerts'
 export const incidentURL='https://studio.internal/internal/incident'
@@ -13,10 +14,13 @@ export type Problem={key:string;text:string}
 /** What only the site Worker can see: its own checks and the copy in the other bucket. */
 export type Outside={services?:string;backup?:Pick<BackupRecord,'at'|'failed'|'drill'>|null}
 
-export function initAlerts(db:SqlStorage){
+/** `first` is the private ALERT_EMAIL setting. The admin page can change the address later. */
+export function initAlerts(db:SqlStorage,first?:string){
   db.exec('CREATE TABLE IF NOT EXISTS alert_settings(id INTEGER PRIMARY KEY CHECK(id=1),email TEXT)')
   db.exec('CREATE TABLE IF NOT EXISTS alert_state(problem TEXT PRIMARY KEY,seen INTEGER NOT NULL,sent INTEGER NOT NULL)')
   db.exec('CREATE TABLE IF NOT EXISTS incidents(hour INTEGER NOT NULL,place TEXT NOT NULL,error TEXT NOT NULL,hits INTEGER NOT NULL,PRIMARY KEY(hour,place,error))')
+  const email=emailAddress(first)
+  if(email)db.exec('INSERT OR IGNORE INTO alert_settings VALUES(1,?)',email)
 }
 /** The saved address, or the owner's own verified one. An empty saved address means off. */
 export function alertAddress(db:SqlStorage){

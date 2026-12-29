@@ -39,6 +39,7 @@ const ideas = [
   ] : []),
   ...examples.map(item => item.prompt),
 ]
+const forChild='Make a calm 2D game for a 5-year-old who loves dinosaurs. Guide a little dinosaur with the arrows or a finger and collect ten eggs. Nothing can hurt it, and pictures show what to do.'
 type Mode = 'world' | 'runner' | '3d'
 const formatKey='jotcade.homeFormat'
 function savedFormat():Mode|undefined {
@@ -385,7 +386,7 @@ export function Home({ explore }: { explore: boolean }) {
         </div>
       </section>}
       {hosted&&owner&&!explore&&<a href="/explore?view=personal" className="dc-personal">For you · Favorites and creators you follow <ArrowRight/></a>}
-      {!explore&&<FormatStrip/>}
+      {!explore&&<FormatStrip child={()=>fillExample(tr(forChild),'world')}/>}
       <GameLibrary {...{explore,published,ratings,loading}}/>
     </main>
     <footer className="home-footer">

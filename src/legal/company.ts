@@ -1,7 +1,7 @@
 // The owner fills these in. While one is missing, the pages say that they are a
 // draft and the production check lists it. Everything here is public.
 export const company={
-  name:'',        // Registered name, such as Example SRL
+  name:'NETMIRROR LLC',
   register:'',    // Trade register number
   taxId:'',       // CUI
   address:'',     // Registered office

@@ -11,6 +11,7 @@ beforeAll(async()=>{
   const script=buildSync({bundle:true,write:false,format:'esm',platform:'browser',external:['node:crypto'],stdin:{resolveDir:process.cwd(),contents:`
     import {StudioStore} from './server/staging/accounts'
     import {dashboard} from './server/staging/admin'
+    import {initAlerts} from './server/staging/alerts'
     export class Store extends StudioStore{
       constructor(s){
         super(s,{MODERATION:'on',GENERATOR:{fetch:async req=>Response.json({scores:(await req.json()).texts.map(()=>({sexual:0}))})},STAGING_ACCESS:'public',STAGING_TEST_MODE:'open'});this.db=s.storage.sql
@@ -18,6 +19,7 @@ beforeAll(async()=>{
       async fetch(req){
         const path=new URL(req.url).pathname
         if(path==='/test/sql'){const {sql,args=[]}=await req.json();return Response.json(this.db.exec(sql,...args).toArray())}
+        if(path==='/test/first'){initAlerts(this.db,await req.text());return new Response()}
         if(path==='/test/admin'){
           const body=await req.json(),mails=[]
           const r=dashboard(this.db,'boss',Date.now(),body.action?body:undefined,m=>mails.push(m))
@@ -58,7 +60,7 @@ async function fixture(){
   // The store reads the real clock for each run, so tests age the rows instead.
   const run=(outside:Outside={},now=Date.now())=>runAlerts(env,'test',outside,async m=>{mails.push(m)},now)
   const age=(hours:number)=>sql('UPDATE alert_state SET sent=CASE WHEN sent>0 THEN sent-? ELSE 0 END',hours*hour)
-  return {call,sql,admin,join,run,age,mails,files,fail:(value:boolean)=>{down=value}}
+  return {store,call,sql,admin,join,run,age,mails,files,fail:(value:boolean)=>{down=value}}
 }
 
 test('nothing is mailed without an address, and the owner address is the default',async()=>{
@@ -168,4 +170,16 @@ test('a failed request is counted without anything about the visitor',()=>{
   const text=errorOf(new Error('no such user "ana" ana@example.com 0f5a4d2c-1111 at row 12'))
   expect(text).toBe('Error: no such user * * * at row *')
   expect(errorOf('x')).toBe('Unknown error')
+})
+
+test('the private setting fills in the first address, and the page wins afterwards',async()=>{
+  const f=await fixture()
+  const start=(email:string)=>mf.dispatchFetch('https://alerts.invalid/test/first?store='+f.store,{method:'POST',body:email})
+  await start('not an address')
+  expect((await f.admin()).alerts!.email).toBeNull()
+  await start('First@Example.invalid')
+  expect((await f.admin()).alerts!.email).toBe('first@example.invalid')
+  await f.admin({action:'alertAddress',email:''})
+  await start('first@example.invalid')
+  expect((await f.admin()).alerts!.email).toBeNull()
 })

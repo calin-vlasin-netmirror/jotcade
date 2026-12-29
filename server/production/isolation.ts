@@ -9,7 +9,7 @@ const required = {
 }
 const optional = {
   site: ['ACCESS_TEAM','ACCESS_AUD','ADMIN_BOOTSTRAP','ADMIN_MFA_KEY','TURN_KEY_ID','TURN_KEY_API_TOKEN',
-    'GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','EMAIL','EMAIL_FROM','RESEND_API_KEY'],
+    'GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','EMAIL','EMAIL_FROM','RESEND_API_KEY','ALERT_EMAIL'],
   ai: ['OPENAI_API_KEY','ANTHROPIC_API_KEY'],
 }
 // Product settings that are not secret. Any other value stops the Worker.

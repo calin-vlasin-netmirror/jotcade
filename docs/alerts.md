@@ -2,7 +2,7 @@
 
 The schedule runs every hour (`17 * * * *` on staging, `47 * * * *` in production). The dependency check and the nightly copy keep their six-hour rhythm. `server/staging/alerts.ts` collects what needs a person and mails it to one address.
 
-**Address:** Super Admin → Overview → Email alerts. Until one is saved, the owner's own verified address is used. Saving sends a test. **Turn off** stops all of them. The audit log records on or off, never the address.
+**Address:** Super Admin → Overview → Email alerts. The private setting `ALERT_EMAIL` fills it in the first time (`wrangler secret put ALERT_EMAIL`, so that the address stays out of this public repository). The page wins afterwards. Without either, the owner's own verified address is used. Saving sends a test. **Turn off** stops all of them. The audit log records on or off, never the address.
 
 Each problem is mailed at most once a day until it ends. A new problem is mailed at the next run without repeating the others.
 

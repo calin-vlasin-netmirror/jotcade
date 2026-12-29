@@ -94,7 +94,7 @@ async function readBody(req: Request, limit: number) {
 // This object is private to the site Worker. All SQL and ownership decisions run synchronously.
 export class StudioStore {
   private sql: SqlStorage
-  constructor(private state: DurableObjectState,private env:AdminEnv & Providers & PlanEnv & BudgetEnv & CloudEnv & OpenAccessEnv & {ART_BUCKET?:R2Bucket;MODERATION?:string} & AgeEnv={}) {
+  constructor(private state: DurableObjectState,private env:AdminEnv & Providers & PlanEnv & BudgetEnv & CloudEnv & OpenAccessEnv & {ART_BUCKET?:R2Bucket;MODERATION?:string;ALERT_EMAIL?:string} & AgeEnv={}) {
     const db = this.sql = state.storage.sql
     db.exec('CREATE TABLE IF NOT EXISTS accounts (username TEXT PRIMARY KEY, salt TEXT NOT NULL, verifier TEXT NOT NULL)')
     db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, username TEXT NOT NULL, expires INTEGER NOT NULL)')
@@ -127,7 +127,7 @@ export class StudioStore {
     initCampaigns(db)
     initInvites(db)
     initModeration(db,this.env)
-    initAlerts(db)
+    initAlerts(db,env.ALERT_EMAIL)
   }
 
   // The object also wakes when nobody opens My Games. Never extend another

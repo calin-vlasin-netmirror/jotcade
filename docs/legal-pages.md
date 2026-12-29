@@ -4,13 +4,31 @@
 
 ## Before launch
 
-1. Fill in `src/legal/company.ts`: registered name, trade register number, CUI, address, contact address. Until then both pages show brackets and say that they are drafts, and `npm run check:production` lists what is missing.
+1. Fill in `src/legal/company.ts`. The name is there. The trade register number, tax number, registered office and contact address are missing. Until then both pages show brackets and say that they are drafts, and `npm run check:production` lists what is missing.
 2. A lawyer reviews both pages. Then set `reviewed` to the date. Points to raise:
    - The state of the Romanian bill on parental consent below 16.
    - Data processing agreements with Cloudflare, OpenAI, Anthropic, Resend and Google, and the legal basis for each transfer outside the EU.
    - The notice, reasons and appeal steps against the Digital Services Act for a company of this size.
    - Digital content rules (withdrawal, refunds, prices with VAT) before coins are sold.
+   - Where the company is registered. The texts assume Romania. A company outside the EU may need a representative in the EU (GDPR art. 27, Digital Services Act art. 13), another governing law and other authorities.
+   - Children, see below.
 3. Send account holders a note when a change matters.
+
+## Parents and children
+
+Parents are the second audience after companies. They make games for their children and may want to earn with them later. The product works like this:
+
+- The account, the requests to the AI and any later sale belong to an adult. Accounts start at 16.
+- The child plays from an unlisted link without an account. Reviews, comments and AI chat with a guide need an account. Contests that ask for an email address need a player of at least 16.
+- For a player without an account the site stores counts without a name, a short-lived digest of the internet address against abuse, and the text of a problem report.
+
+Questions for the lawyer:
+
+- Which duties come from games that are clearly meant for children: clear information for them (GDPR recital 58), an impact assessment, and the protection of minors under the Digital Services Act, art. 28.
+- Whether children in the United States can play, and what COPPA then asks for.
+- Whether the AI providers accept a service whose results are made for children while adults write the requests.
+- Who owns a game when the child gave the ideas, and what applies when the parent sells it.
+- Whether 16 is still right for the parent's account, or whether selling should start at 18.
 
 ## AI marks
 

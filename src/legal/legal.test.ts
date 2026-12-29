@@ -16,6 +16,7 @@ test('the numbers match the product',()=>{
   const all=JSON.stringify(['terms','privacy'].flatMap(p=>[legal(p as 'terms','en'),legal(p as 'terms','ro')]))
   expect(all).toContain(keepDays+' days after the contest ends')
   expect(all).toContain('la '+keepDays+' de zile')
+  expect(all).toContain('NETMIRROR LLC')
   // Missing company details show as brackets, never as an empty space.
   expect(all.includes('[company name]')).toBe(missingDetails().includes('name'))
 })
