@@ -1,5 +1,5 @@
 import {cinematic} from '../../graphics/cinematic'
-import {graphicsLevel,observeGraphics} from '../../graphics/preferences'
+import {graphicsLevel,observeGraphics,lowerGraphics} from '../../graphics/preferences'
 import {
   CanvasTexture,Color,Float32BufferAttribute,LinearFilter,Mesh,MeshBasicMaterial,
   PCFSoftShadowMap,PlaneGeometry,SRGBColorSpace,WebGLRenderer
@@ -287,7 +287,7 @@ export function freeRenderer(canvas:HTMLCanvasElement,format:Format,poster=false
   const compact=matchMedia('(pointer:coarse)').matches||innerWidth<760
   const view=makeThree(canvas,compact,false)
   const maxWidth=compact?960:1440
-  const quality=resolutionControl(maxWidth,576,true)
+  const quality=resolutionControl(maxWidth,576,true,()=>lowerGraphics(compact))
   function applyQuality(){
     view.setShadows(quality.shadows)
     view.resize(quality.width,Math.max(1,Math.round(quality.width/aspect)))

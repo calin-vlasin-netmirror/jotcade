@@ -18,7 +18,7 @@ export function setAdaptiveResolution(value:boolean){
 // Free 3D draws at the worker's 30 Hz cadence. Measure the mean interval over
 // a half second so normal 16/50 ms alternation doesn't mimic a GPU stall.
 // Interpolated renderers can additionally draw at the display refresh rate.
-export function resolutionControl(ceiling:number,floor:number,allowShadowDrop=false){
+export function resolutionControl(ceiling:number,floor:number,allowShadowDrop=false,stuck?:()=>void){
   let widths:number[]=[],step=0,seen=revision
   let previous:number|undefined,elapsed=0,frames=0,slow=0,fast=0
   let lastRaise=-Infinity,recovery=4000
@@ -65,6 +65,11 @@ export function resolutionControl(ceiling:number,floor:number,allowShadowDrop=fa
         if(now-lastRaise<3000)recovery=Math.min(32000,recovery*2)
         lastRaise=-Infinity
         step++
+      }else if(slow>=3000&&stuck){
+        // The smallest picture is still too much. Ask for simpler graphics.
+        stuck()
+        clear()
+        return false
       }else if(fast>=recovery&&step>0){
         lastRaise=now
         step--

@@ -3,7 +3,8 @@ import {PerspectiveCamera,OrthographicCamera,Vector3} from 'three'
 import {filmSizes} from './film'
 import {FilmBudget} from './cinematic'
 import {shiftLens,offsets} from './temporal'
-import {graphicsLevel,graphicsPreference,observeGraphics,setGraphicsLevel} from './preferences'
+import {graphicsLevel,graphicsPreference,lowerGraphics,observeGraphics,setGraphicsLevel,startLevel} from './preferences'
+import {resolutionControl} from '../game3d/resolution'
 
 describe('3D presentation and image quality',()=>{
   afterEach(()=>{setGraphicsLevel('Auto');vi.unstubAllGlobals()})
@@ -52,5 +53,39 @@ describe('3D presentation and image quality',()=>{
     expect(budget.limited).toBe(true)
     play(230,17)
     expect(budget.limited).toBe(false)
+  })
+})
+
+describe('graphics chosen for the device',()=>{
+  afterEach(()=>{setGraphicsLevel('Medium');setGraphicsLevel('Auto');vi.unstubAllGlobals()})
+  const device=(cores?:number,memory?:number)=>vi.stubGlobal('navigator',{hardwareConcurrency:cores,deviceMemory:memory})
+  it('starts a weak phone low, an ordinary phone at medium and a strong computer high',()=>{
+    device(8,2);expect(startLevel(true)).toBe('Low')
+    device(8,8);expect(startLevel(true)).toBe('Medium');expect(startLevel(false)).toBe('High')
+    device(4,8);expect(startLevel(false)).toBe('Medium')
+    device(8,4);expect(startLevel(false)).toBe('Medium')
+    // Safari and Firefox do not tell the memory.
+    device(6);expect(startLevel(true)).toBe('Medium')
+    device();expect(startLevel(false)).toBe('High')
+  })
+  it('steps down for this visit only, never below low and never against a choice',()=>{
+    device(8,8)
+    const notify=vi.fn(),off=observeGraphics(notify)
+    expect(lowerGraphics(false)).toBe(true);expect(graphicsLevel(false)).toBe('Medium')
+    expect(lowerGraphics(false)).toBe(true);expect(graphicsLevel(false)).toBe('Low')
+    expect(lowerGraphics(false)).toBe(false)
+    expect(notify).toHaveBeenCalledTimes(2)
+    setGraphicsLevel('High');expect(lowerGraphics(false)).toBe(false);expect(graphicsLevel(false)).toBe('High')
+    setGraphicsLevel('Auto');expect(graphicsLevel(false)).toBe('High')
+    off()
+  })
+  it('asks for simpler graphics only when the smallest picture stays slow',()=>{
+    const stuck=vi.fn(),control=resolutionControl(960,576,true,stuck)
+    let now=0
+    const play=(ms:number,dt:number)=>{for(let t=0;t<ms;t+=dt)control.sample(now+=dt)}
+    play(3000,60);expect(stuck).not.toHaveBeenCalled()
+    play(9000,60);expect(control.shadows).toBe(false);expect(stuck).toHaveBeenCalled()
+    const calls=stuck.mock.calls.length
+    play(8000,33);expect(stuck).toHaveBeenCalledTimes(calls)
   })
 })

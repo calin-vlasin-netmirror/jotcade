@@ -43,14 +43,14 @@ body:has(.rf-connected){overflow:hidden}
 .rf .rf-headshot{position:relative;display:grid;place-items:center;width:clamp(26px,2.85vw,40px);height:clamp(26px,2.85vw,40px);overflow:hidden;
   background:#182539;border:1px solid #516676;border-radius:3px;color:#9baec0}
 .rf .rf-member[data-local=true] .rf-headshot{border-color:#ffe6a0}
-.rf .rf-headshot .fv-portrait{display:block;width:100%;height:100%;background:url('../frostveil/art/portraits.png') no-repeat;background-size:500% 200%}
+.rf .rf-headshot .fv-portrait{display:block;width:100%;height:100%;background:url('../frostveil/art/portraits.webp') no-repeat;background-size:500% 200%}
 .rf .rf-headshot[data-dead=true] .fv-portrait{opacity:.45;filter:grayscale(1)}
 .rf .rf-headshot i{position:absolute;bottom:0;left:0;height:3px;box-shadow:0 0 4px #040b13}
 .rf .rf-breakdown{font-size:clamp(12px,1.4cqw,15px);color:#becadf}
 .rf .rf-breakdown .rf-member{display:grid;grid-template-columns:auto minmax(0,1fr) 3.4em 3.2em 5em;align-items:center;gap:6px;border-top:1px solid #283c51;padding:3px 0}
 .rf .rf-breakdown .rf-member>span:last-child{text-align:right}
 .rf .rf-breakdown .rf-member b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rf .rf-match .rf-skillbar .fv-tile{position:absolute;inset:1px;background:url('../frostveil/art/skills.png') no-repeat;
+.rf .rf-match .rf-skillbar .fv-tile{position:absolute;inset:1px;background:url('../frostveil/art/skills.webp') no-repeat;
   background-size:400% 300%;box-shadow:inset 0 -16px 11px -5px #06101c;overflow:hidden;border-radius:5px}
 .rf .rf-skillbar span,.rf .rf-skillbar em{text-shadow:0 1px 3px #000,0 0 3px #000}
 @container(max-width:965px){.rf .rf-members{display:none}}

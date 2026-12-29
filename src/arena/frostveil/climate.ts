@@ -1,5 +1,6 @@
 import {HZ,type ArenaSpec} from '../types'
 import {biomes} from './biomes'
+import {startLevel} from '../../graphics/preferences'
 export const qualityLevels=['Low','Medium','High','Ultra'] as const
 export type Quality=typeof qualityLevels[number]
 export const presets={
@@ -13,7 +14,7 @@ export function graphics():Quality{
   try{
     const chosen=localStorage.getItem(setting) as Quality
     if(qualityLevels.includes(chosen))return chosen
-    if(matchMedia('(pointer:coarse)').matches||navigator.hardwareConcurrency<=4)return 'Medium'
+    return startLevel(matchMedia('(pointer:coarse)').matches)
   }catch{/* No storage in some embedded previews. */}
   return 'High'
 }

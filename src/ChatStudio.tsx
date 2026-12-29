@@ -49,7 +49,7 @@ const VisualStudio=lazy(()=>import('./studio3d/Editor'))
 const SceneEditor=lazy(()=>import('./creative/SceneEditor'))
 import {arenaIdeas,arenaWorld,arenaPrompt,simulationCount} from './arena/project'
 import {ArenaCover} from './arena/ArenaCover'
-import frostCover from './arena/frostveil/art/cover.png'
+import frostCover from './arena/frostveil/art/cover.webp'
 const Director=lazy(()=>import('./arena/studio/Director'))
 import {
   ArrowUpRight, Box, Check, ChevronDown, ChevronRight, CircleHelp, FolderOpen, Gamepad2, LoaderCircle, LockKeyhole,

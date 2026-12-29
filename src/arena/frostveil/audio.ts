@@ -1,20 +1,20 @@
 import type {Call,Cue,PlayCue,SoundScene} from './cues'
 import {CharacterSpeech,footing,lineFor,soles} from './soundstage'
 import {sq} from '../world'
-import select from './sounds/select.wav'
-import arrow from './sounds/arrow.wav'
-import strike from './sounds/strike.wav'
-import gold from './sounds/gold.wav'
-import collapse from './sounds/collapse.wav'
-import frost from './sounds/frost.wav'
-import wind from './sounds/wind.wav'
-import watch from './sounds/watch.wav'
-import siege from './sounds/siege.wav'
-import herald from './sounds/herald.wav'
-import ember from './sounds/ember.wav'
-import rift from './sounds/rift.wav'
-import mend from './sounds/mend.wav'
-import bark from './sounds/bark.wav'
+import select from './sounds/select.aac'
+import arrow from './sounds/arrow.aac'
+import strike from './sounds/strike.aac'
+import gold from './sounds/gold.aac'
+import collapse from './sounds/collapse.aac'
+import frost from './sounds/frost.aac'
+import wind from './sounds/wind.aac'
+import watch from './sounds/watch.aac'
+import siege from './sounds/siege.aac'
+import herald from './sounds/herald.aac'
+import ember from './sounds/ember.aac'
+import rift from './sounds/rift.aac'
+import mend from './sounds/mend.aac'
+import bark from './sounds/bark.aac'
 
 const files={select,arrow,strike,gold,collapse,frost,wind,watch,siege,herald,ember,rift,mend,bark}
 type Clip=keyof typeof files
@@ -22,6 +22,11 @@ const volume={select:.48,arrow:.54,strike:.34,gold:1.05,collapse:.83,frost:.56,w
 const gap={select:.07,arrow:.18,strike:.16,gold:.46,collapse:.92,frost:.21,ember:.25,rift:.27,mend:.54,bark:.31,herald:0}
 const lines:Record<Call,number>={welcome:0,first:3.65,tower:7.1,danger:10.65,victory:14.2,defeat:17.65}
 type Bed='watch'|'siege'|'wind'
+/** Length of each loop. The file repeats its first moments at the end, so the join is seamless. */
+const loops:Record<Bed,number>={wind:15,watch:30,siege:16.7}
+const loopStart=.1
+// Heard only after the first fight or announcement. They wait for the match to be on screen.
+const later:Clip[]=['siege','herald']
 const preference='jotcade.frostveil.muted'
 export function savedMute(){
   try{return localStorage.getItem(preference)==='1'}catch{return false}
@@ -41,6 +46,7 @@ export class FrostAudio{
   private herald?:AudioBufferSourceNode
   private pressureUntil=0
   private intense=false
+  private rest?:ReturnType<typeof setTimeout>
   private clips=new Map<Clip,Promise<AudioBuffer|undefined>>()
   private last=new Map<Cue,number>()
   private muted=savedMute()
@@ -98,8 +104,17 @@ export class FrostAudio{
       return
     }
     const ctx=this.ctx
-    for(const id of Object.keys(files) as Clip[])void this.load(id)
-    for(const id of ['wind','watch','siege'] as const)void this.load(id).then(buffer=>{
+    for(const id of Object.keys(files) as Clip[])if(!later.includes(id))void this.load(id)
+    for(const id of ['wind','watch'] as const)this.bed(ctx,id)
+    clearTimeout(this.rest)
+    this.rest=setTimeout(()=>{
+      if(this.ctx!==ctx||!this.battlefield||this.muted)return
+      void this.load('herald')
+      this.bed(ctx,'siege')
+    },this.intense?0:5000)
+  }
+  private bed(ctx:AudioContext,id:Bed){
+    void this.load(id).then(buffer=>{
       if(!buffer||this.ctx!==ctx||this.beds.has(id)||!this.battlefield||this.muted||document.hidden)return
       const gain=ctx.createGain()
       gain.gain.value=0
@@ -107,9 +122,10 @@ export class FrostAudio{
       const loop=ctx.createBufferSource()
       this.beds.set(id,{source:loop,gain})
       loop.buffer=buffer;loop.loop=true
+      loop.loopStart=loopStart;loop.loopEnd=loopStart+loops[id]
       loop.connect(gain).connect(this.output!)
       loop.onended=()=>{loop.disconnect();gain.disconnect()}
-      loop.start()
+      loop.start(0,loopStart)
     })
   }
   movement(game:SoundScene,before:{x:number;y:number;alive:boolean;level:number;kills:number}){
