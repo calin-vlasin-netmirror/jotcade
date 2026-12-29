@@ -62,6 +62,11 @@ describe('Pointing at the running game',()=>{
     const {scene:ground}=after(game(rally,'s.a=1;','s.t=tick;',"camera(0,6,11,0,0,0,55);box(-3,0,0,1,1,1,'#ff0000');"),1)
     expect(pointBrief(ground,undefined,{x:480,y:270})).toContain('“0, 0, 0”')
   })
+  it('keeps the last letter of a fox and drops the one of a coordinate',()=>{
+    const {scene}=after(game(orbit,'s.fox={x:200,y:200};s.enemy={x:500,y:200};s.heroX=800;s.heroY=200;','s.t=tick;',
+      "clear('#000000');circle(s.fox.x,s.fox.y,20,'#ff8800');circle(s.enemy.x,s.enemy.y,20,'#ff0000');circle(s.heroX,s.heroY,20,'#00ff00');"),1)
+    expect([200,500,800].map(x=>pointAt(scene,{x,y:200})?.label)).toEqual(['fox','enemy','hero'])
+  })
   it('finds a row that has a single coordinate, and only when it is the one',()=>{
     const road=(rows:string)=>after(game(rally,'s.patches='+rows+';','s.t=tick;',
       "camera(0,6,11,0,0,0,55);for(let k=0;k<s.patches.length;k++){let p=s.patches[k];box(0,.3,p.z,2,.6,2,'#e8f6ff');}"),2).scene

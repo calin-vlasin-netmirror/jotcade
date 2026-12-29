@@ -92,6 +92,11 @@ function fixed(call:string,solid:boolean){
 }
 const spoken=(name:string)=>name.replace(/^(?:draw|render|paint|show|sprite)(?=[A-Z_])/,'').replace(/[_-]+/g,' ')
   .replace(/([a-z0-9])([A-Z])/g,'$1 $2').toLowerCase().trim()
+// "s.heroX, s.heroY" belongs to the hero, but the x of "s.fox" is part of its name.
+const owner=(path:string)=>{
+  const name=path.match(/([A-Za-z_]\w*)(?:\[\w+\])*$/)![1]
+  return path.includes(', ')?name.slice(0,-1).replace(/^.$/,''):name.replace(/^.$/,'')
+}
 /** A shape without a better name. */
 export const shapes=new Set(['rect','circle','triangle','line','box','sphere','cone','cylinder','surface','text','worldLabel','ring','glow','burst','trail'])
 
@@ -143,7 +148,7 @@ export function pointAt(scene:Opening,point:Point):Target|undefined{
   const call=chain[0]?.call.length>240&&chain.length>1?chain.at(-1)!.call:chain[0]?.call
   const model=parts.map(i=>scene.items.find(p=>p.index===i)!).find(p=>p.op==='model'||p.op==='sprite')
   const title=item.op==='text'?String(scene.frame.commands[tapped].args[0]).slice(0,40):
-    model&&!shapes.has(model.name)?model.name:name&&spoken(name)||actor&&spoken(actor.path.match(/([A-Za-z_]\w*)(?:\[\w+\])*$/)![1].replace(/(?<=[a-z0-9])[XYZ]$|(?<=[a-z]{2})[xyz]$/,'').replace(/^.$/,''))||''
+    model&&!shapes.has(model.name)?model.name:name&&spoken(name)||actor&&spoken(owner(actor.path))||''
   const file=call&&scene.project.scripts.find(s=>s.source.includes(call))
   // Most games keep the player's own place at the top of the state.
   const own=actor&&/^s\.x, s\.[yz]/.test(actor.path)&&shapes.has(item.name)&&!name?'player':undefined
