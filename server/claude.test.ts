@@ -137,6 +137,8 @@ it('bills every model that worked on a declined request',async()=>{
 it('gives slower models more time and leaves other transports alone',()=>{
   expect(allowTime(fetch,65_000)).toBe(65_000)
   expect(allowTime(withClaude(fetch,'k','complex',true),65_000)).toBe(390_000)
+  // A custom game with several hand-made levels ran out of its 195 seconds with nothing to show for it.
+  expect(allowTime(withClaude(fetch,'k','medium',true),115_000)).toBeGreaterThan(360_000)
 })
 it('restates written limits in the units of the model that reads them',async()=>{
   const wire=JSON.stringify({...JSON.parse(body),instructions:'Stay below 1000 output tokens. Target 500 tokens. Never use 900 tokens as a score.'})

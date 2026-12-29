@@ -16,7 +16,7 @@ type Route={model:string;effort:Effort;
 const routes:Record<Tier,{background:Route;live:Route}>={
   simple:{background:{model:tierInfo.simple.id,effort:'medium',thinking:6000,patience:2},
     live:{model:tierInfo.simple.id,effort:'low',thinking:3000,patience:1}},
-  medium:{background:{model:tierInfo.medium.id,effort:'medium',thinking:8000,patience:1.7},
+  medium:{background:{model:tierInfo.medium.id,effort:'medium',thinking:8000,patience:3.5},
     live:{model:tierInfo.medium.id,effort:'low',thinking:4000,patience:1.5}},
   complex:{background:{model:tierInfo.complex.id,effort:'medium',thinking:24000,patience:6,room:1.6},
     live:{model:tierInfo.complex.id,effort:'low',thinking:4000,patience:1.5}},
