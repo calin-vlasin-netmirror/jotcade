@@ -13,6 +13,7 @@ import type {Draft} from '../../src/projects'
 import {requiredProofs} from '../../src/director/requirements'
 import {editViolation} from '../../src/director/editScope'
 import {isVerificationStep} from '../director/planAudit'
+import {reviewOpinion} from '../creativeSignals'
 import {actionAnimation} from '../vision/animation'
 import {projectRequests,recordDirection} from './projectDirection'
 import type {CloudTask,Candidate,TaskOutput} from './cloudTasks'
@@ -369,7 +370,8 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
   if(automatic&&(kind!=='review'||job.resampled)){
     if(job.pauseRequested)return stop(db,owner,job,now,'Paused before further automatic work.')
     if(job.unknown)return stop(db,owner,job,now,'Check pending usage before retrying.')
-    if(expensiveRecovery(job))return stop(db,owner,job,now,'Automatic repairs cost more than twice the initial build for this step. Review the results before retrying.','budget')
+    const expensive=expensiveRecovery(job)
+    if(expensive)return stop(db,owner,job,now,expensive,'budget')
   }
   // The first verification belongs to the saved preview, even if its
   // contract had to be retried. Repeating a dispatched verification can
@@ -407,6 +409,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
     autoRoute:kind==='design'&&!!job.autoRoute&&!job.revision,
     directorBrief:kind==='review'?undefined:job.directorBrief,
     witnesses:kind==='repair'?job.draft?.witnesses:kind==='build'?job.witnesses:undefined,
+    openItems:kind==='build'&&job.index&&!job.engine?openNotes(job.milestones.at(-1)?.issues):undefined,
     runtimeRepair:kind==='repair'?job.runtimeRepair:undefined,
     sampleAgain:kind==='review'&&job.resampled,
     browserOnly:kind==='review'&&job.browserOnly||undefined,
@@ -441,6 +444,12 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
   return {id:job.id,owner,request,task,automatic}
 }
 
+// Notes that the last review left on the game, without the lines that Studio
+// adds to every report. The next step is the time to settle them.
+function openNotes(issues?:string[]){
+  const notes=issues?.filter(issue=>!/^(?:Specialist · |Simulation$|Review coverage$|Requirement \d)/.test(issue)).slice(0,4)
+  return notes?.length?notes:undefined
+}
 function validPreview(candidate:Candidate){
   const p=candidate.playtest,sample=candidate.responseProbe
   return candidate.provisional===true&&!candidate.needsChallengeRepair&&p?.status==='partial'&&
@@ -531,7 +540,8 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       }
     }
     if(output.rebuild&&job.recovery)job.recovery.reason=reason
-    return reject(reason,output.diagnosis??(output.rebuild?'implementation':'service'))
+    // Nothing measured failed, so do not call it a defect of the build.
+    return reject(reason,reviewOpinion(output.diagnostic)?'unverified':output.diagnosis??(output.rebuild?'implementation':'service'))
   }
   if(task.kind==='design'){
     if(!isGameDesign(output.design)||(job.engine&&!nativePlan(job.engine,output.design))||(job.format!=='auto'&&job.format!==output.design.format))

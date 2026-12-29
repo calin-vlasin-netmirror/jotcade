@@ -64,7 +64,17 @@ Studio reads the request, and the current game for an edit, and gives it a size 
 
 Next to the button, **Size of the game** offers two choices ([src/SizeChoice.tsx](../src/SizeChoice.tsx)). **Auto** uses the table above. **Complex game** asks for the strongest model and more code written for the idea, up to 600 coins for the whole game. In a change to an existing game the choice is called **Complex change**. Both prices are visible before the start, and the server checks them again. When the balance is too small, Studio offers the strongest model it covers.
 
-A complex game never starts from a ready [game base](action-base.md).
+A complex game never starts from a ready [game base](action-base.md). The one exception is a MOBA: a request like "a game like Dota" can start from the native 3D engine with teams, lanes, towers, gold, gear and bots, in up to three steps (`prepareDesign` in [server/director/design.ts](../server/director/design.ts)). The planner still writes the game from scratch when a fact in the request does not fit that engine, such as 2D or six players in a team.
+
+### When the review objects
+
+After the simulator, a separate AI review reads each step. Its opinion and a measured failure are handled differently:
+
+- A measured failure, such as a key that changes nothing, blocks the step. Up to two rebuilds follow, or three when the step can be split.
+- On a step that is not the last one, a doubt of the reviewer becomes a note under "Check manually". A gap that the reviewer claims gets a repair inside the same request. If all measured tests pass and the reviewer still objects, the step is saved with a note and the next step receives it.
+- On the last step the review must agree. If only the reviewer objects, one rebuild follows. Then the build pauses, names the requirement and keeps the playable draft.
+
+A rebuild is told which requirement the review did not find. Repairs and rebuilds that Studio starts by itself never add more than the full price of a game of that size: USD 0.08, 0.50 or 1.20. This also holds for invited testers, who have no coin limit. Only the first repair of a build can pass it, because its cost is not known in advance. A retry that the creator asks for is not limited.
 
 ## Setting it up
 

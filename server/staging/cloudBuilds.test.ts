@@ -11,6 +11,7 @@ import type {GameDesign} from '../../src/director/types'
 import {creativeWorld} from '../../src/creative/project'
 import {applyProgram} from '../creativeProgram'
 import type {Candidate,CloudTask} from './cloudTasks'
+import {expensiveRecovery} from './stepRecovery'
 
 // Each fixture runs in a new SQLite Durable Object. Only the service binding
 // is simulated. Use real ownership, versioning, quota and checkpoint code.
@@ -196,6 +197,41 @@ test('a trusted gameplay contradiction still permits scoped recovery under the o
   expect(await job('status',{id})).toMatchObject({phase:'build',status:'running',playableVersion:1,recovery:{attempt:1}})
   await advance({error:'The check failed.',diagnosis:'gameplay',rebuild:true})
   expect(await job('status',{id})).toMatchObject({status:'stopped',diagnosis:'gameplay',playableVersion:1})
+})
+test('a complex order that the planner gives to the MOBA engine is built there step by step',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',{...start,prompt:'Joc gen Dota pe trei culoare.',size:'complex',engine:'creative',autoRoute:true})
+  const step={title:'Meci',prompt:'3 contra 3',acceptance:'Eroul merge',roles:['gameplay','qa'],check:nativeGate('arena')}
+  const {task}=await advance({design:{...design,format:nativeDimension('arena'),engine:'arena',steps:[step,{...step,title:'Eroi'}]}})
+  expect(task).toMatchObject({kind:'design',rich:true,autoRoute:true})
+  expect(await job('status',{id})).toMatchObject({status:'running',phase:'build',engine:'arena',format:'3d',tier:'complex'})
+  expect((await advance({error:'stop',diagnosis:'service'})).task).toMatchObject({kind:'build',engine:'arena',tier:'complex',index:0})
+})
+test('an objection that no test confirms pays for one rebuild at most and keeps the playable draft',async()=>{
+  const {job,advance,stats}=fixture()
+  const {id}=await job('start',start)
+  await advance({design})
+  await advance({candidate:preview})
+  const objection=(what:string)=>({error:'Step 1. The review did not find: “'+what+'”.',diagnosis:'implementation',rebuild:true,
+    diagnostic:'[review-input] An independent review did not find: '+what+'.'})
+  await advance(objection('Second ability'))
+  const {task}=await advance(objection('Lane markers'))
+  // The rebuild knows what to look for. The old one was only told the category.
+  expect(task?.recovery).toContain('did not find: Second ability')
+  const paused=await job('status',{id})
+  expect(paused).toMatchObject({status:'stopped',diagnosis:'unverified',playableVersion:1,recovery:{attempt:1,limit:1},
+    error:'Step 1. The review did not find: “Lane markers”.'})
+  expect((await advance()).calls).toBe(0)
+  expect((await stats()).revisions).toHaveLength(1)
+})
+test('extra work on one game never passes the price of a game of that size, with or without coins',()=>{
+  const job={tier:'complex',automaticCostMicros:1_150_000,recoveryCost:{basis:1_150_000,start:0}} as Parameters<typeof expensiveRecovery>[0]
+  expect(expensiveRecovery(job)).toContain('$1.20')
+  expect(expensiveRecovery({...job,automaticCostMicros:0})).toBeUndefined()
+  expect(expensiveRecovery({...job,automaticCostMicros:300_000,recoveryCost:{basis:600_000,start:0}})).toBeUndefined()
+  // A later step does not start a new allowance.
+  expect(expensiveRecovery({...job,recoveryCost:{basis:200_000,start:1_150_000}})).toContain('$1.20')
+  expect(expensiveRecovery({...job,tier:undefined})).toBeUndefined()
 })
 test('a stale quick tab cannot reuse an empty cursor during or after a cloud save',async()=>{
   const {call,job,advance,stats}=fixture()

@@ -447,7 +447,7 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
           {auto&&large&&!!prompt.trim()&&<SizeChoice auto={auto} complex={large} chosen={complex} choose={chooseComplex} editing={!!game}/>}
           {quote&&!!prompt.trim()&&<CoinQuote quote={quote} editing={!!game} getCoins={getCoins}/>}
           <small>{mode==='professional'?'The plan can show that a larger model fits better. You see its price before you approve the build. ':
-            'Studio may try up to 3 automatic rebuilds per step, sometimes in smaller parts. '}{priced?'Automatic repairs, rebuilds and checks are included.':'We track the cost of repairs, rebuilds and checks.'}</small>
+            'Studio may try up to 3 automatic rebuilds per step, sometimes in smaller parts. '}{priced?'Automatic repairs, rebuilds and checks are included.':'We track the cost of repairs and rebuilds and pause them at a limit.'}</small>
         </div>:quickTooLong?<p className="cb-warning">Shorten the brief to {quickLimit} characters to use Quick Build. You have {prompt.length}.</p>:
           <p>Return your edited brief to chat. No generation is used.</p>}
         <div className="cb-actions">

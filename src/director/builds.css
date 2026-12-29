@@ -5,7 +5,8 @@ dialog:has(.cloud-build) .dialog-body { min-width:0 }
 .cloud-build button { gap:.4rem; white-space:normal; line-height:1.3 }
 .cloud-build :is(p,ul) { color:#c6c9d6; margin:.4rem 0; font-size:.94em; line-height:1.5 }
 .cloud-build .cb-fields { padding:0; margin:0; border:0; min-width:0 }
-.cloud-build .cb-diagnostics li { padding:.65rem 0; border-top:1px solid #ffffff24 }
+/* The numbered steps use a narrow first column. A check is plain text over the full width. */
+.cloud-build .cb-diagnostics li { display:block; margin:0; padding:.65rem 0; border:0; border-top:1px solid #ffffff24; border-radius:0; background:none }
 .cloud-build .cb-diagnostics small { display:block; color:#c6cad7 }
 .cloud-build .cb-diagnostics p { white-space:pre-wrap; overflow-wrap:anywhere; margin-bottom:0 }
 .cloud-build :is(ol,li,h3) { margin:0; padding:0; list-style:none }

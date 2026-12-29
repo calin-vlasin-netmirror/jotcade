@@ -275,18 +275,19 @@ const actionGuide=[
 /** Offer the action base only when the words suggest a fight, and nothing asks for another kind of game. */
 export function actionFits(t:string){
   return /\b(?:waves?|val(?:uri|ul|urile)?|enem(?:y|ies)|inamic\w*|dusman\w*|monst\w*|zombi\w*|horde?\w*|hoard\w*|swarm\w*|roi(?:ul|uri)?|boss\w*|sef(?:i|ul|ii)?|shoot\w*|shmup|bullet\w*|impusc\w*|trag(?:e|i|em)? (?:in|cu)|gloant\w*|laser\w*|fight\w*|battle\w*|lupt\w*|bat(?:alie|alia|alii|aie)|surviv\w*|supraviet\w*|rogue\w*|arena|defend\w*|apar(?:a|i|am|are)?|invad\w*|alien\w*|extraterest\w*|robot\w*|vampir\w*|slash\w*|attack\w*|atac\w*|dodge|ferest\w*|enemig\w*|oleadas?|ennemi\w*|vagues?|gegner\w*|wellen|schiess\w*)\b/.test(t)&&
-    !/\b(?:first.person|persoana (?:intai|1)|fps|moba|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|puzzle\w*|sudoku|quiz|trivia|chess|sah|cards? game|joc de carti|deck|turn.based|pe ture|tower.defen[cs]e|turnuri|towers?|match.3|racing|race|curse|cursa|farm\w*|ferma|tycoon|simulator|sandbox|visual novel|dialog\w*|inventar\w*|inventory|craft\w*|labirint\w*|maze|metroidvania|dungeon rooms|football|fotbal|soccer|basket\w*|tennis|tenis|wasd|weapons? switch\w*|schimb\w* arma|no enemies|fara inamici)\b/.test(t)
+    !/\b(?:first.person|persoana (?:intai|1)|fps|moba|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|puzzle\w*|sudoku|quiz|trivia|chess|sah|cards? game|joc de carti|deck|turn.based|pe ture|tower.defen[cs]e|turnuri|towers?|dota|league of legends|match.3|racing|race|curse|cursa|farm\w*|ferma|tycoon|simulator|sandbox|visual novel|dialog\w*|inventar\w*|inventory|craft\w*|labirint\w*|maze|metroidvania|dungeon rooms|football|fotbal|soccer|basket\w*|tennis|tenis|wasd|weapons? switch\w*|schimb\w* arma|no enemies|fara inamici)\b/.test(t)
 }
 function courseConflict(t:string){
   return /\b(?:3[ -]?d|first.person|third.person|persoana|top.down|de sus|isometric|levels|niveluri|nivele|stages|stagii|power.ups?|collect\w*|colect\w*|shop|magazin|boss|shoot\w*|combat|weapons?|arme|invent\w*|multi.?player|endless|infinit\w*|without|no|not|never|fara|nu|puzzle|maze|labirint|sandbox|fps|moba|wasd|music|muzic\w*|soundtrack|ambien\w*|silent|silence|voice\w*)\b/.test(t)
 }
-function nativeGuide(engines:DedicatedEngine[]){
+function nativeGuide(engines:DedicatedEngine[],rich?:boolean){
   if(!engines.length)return ''
   return '\n'+[
     'Decide assembly BEFORE inventing defaults. Match the original request in its own language by player role, core action, objective, camera, subjects, quantities, bindings, visuals, sound and exclusions. Prefer a dedicated assembly whenever it implements every explicit fact. It can supply any omitted settings, including a complete loop for a sparse genre request. A compatible omission is never a gap. Do not require the creator to name an engine or request every default.',
     'A genre word or suggestedAssembly is only a hint. Use custom for uncertainty or any mismatch. nativeGaps lists up to four unsupported facts from the request verbatim, [] only for an exact fit or no relevant candidate. Never replace a requested character, rule, location, action or objective to make a template fit.',
     ...engines.map(name=>name+' — '+capabilities[name]),
     'For a dedicated assembly put all chosen settings and absolute values in one step.prompt. Use gameplay and qa, hazardGoal none, proofs=[] (dedicated tests run automatically), check controls for arena or win for runner/fps. Do not invent unsupported options. The runner is specifically a fox jumping rooftop gaps, never a pursuit.',
+    ...(rich?['A COMPLEX order does not rule out arena. Its lanes, towers, waves, gold, gear, levels and bots already are the connected systems of the genre. Use arena unless an explicit fact of the request needs something else, and spend the depth on its options: several custom heroes with distinct roles and skills, custom gear, a neutral boss, map theme, weather and pace. Your own ideas must stay within these options. They are never a gap. Up to three steps, each adding supported settings to a match that is complete after the first.']:[]),
   ].join('\n')
 }
 // When the action is one unambiguous road escape, prevent an unnecessary
@@ -327,14 +328,19 @@ function prepareDesign(input:DesignInput|NativeDesignInput,model?:'gpt-5.4-mini'
   const automatic=!!(input.inferredPlan||input.autoRoute)&&!prior&&!revision
   const sources=automatic?planningSources(prompt):undefined
   const mechanics=automatic&&!base||!!prior?.mechanics
-  const {engines:natives,suggested}=input.autoRoute===true&&fresh&&!input.rich&&!format&&!input.directorBrief&&!integrated?
+  const options:ReturnType<typeof nativeOptions>=input.autoRoute===true&&fresh&&!format&&!input.directorBrief&&!integrated?
     nativeOptions(normalized):{engines:[],suggested:undefined}
+  // The runner and the maze are smaller than a complex order. The MOBA engine is
+  // the opposite: teams, lanes, towers, gear and bots that one request cannot
+  // write from the start for any price. Offer it when the words ask for one.
+  const natives=input.rich?options.engines.filter(name=>name==='arena'&&options.suggested===name):options.engines
+  const suggested=options.suggested&&natives.includes(options.suggested)?options.suggested:undefined
   const count=integrated?1:requested
   const body=structuredBody({
     model,name:'jotcade_game_design_v1',schema:planSchema({count,format,course:chooseAssembly,action:chooseAction&&!integrated,natives,sources,mechanics,rich:input.rich}),
     // 40 KiB input and 4,000 output tokens still fit the plan reservation.
     maxOutput:mechanics?4000:count&&count<=4?2600:3600,
-    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+(chooseAction&&!integrated?'\n'+actionGuide:'')+nativeGuide(natives)+
+    instructions:direction+'\n'+programCapabilities(format??'auto')+(chooseAssembly?'\n'+assemblyGuide:'')+(chooseAction&&!integrated?'\n'+actionGuide:'')+nativeGuide(natives,input.rich)+
       (base?'\n'+editPlanGuide+'\n'+(editGuidance(prompt)??'Plan only the requested changes to the current game. Keep the existing game title, goals, controls and all unrelated features.'):'')+
       (base&&displayAddition(prompt)?'\nThis is a presentation-only HUD addition. Use outcome presentation and check play. Verify the label visually. No new objectives or simulated actions.':'')+
       (automatic?'\n'+automaticDirection:'')+(input.rich?'\n'+richDirection:'')+(mechanics?'\n'+mechanicDirection(automatic):''),
@@ -535,10 +541,10 @@ export async function designGame(input:DesignInput|NativeDesignInput,key:string,
   const programmable=mechanics!==undefined&&(!Array.isArray(mechanics)||mechanics.length>0)
   if(!programmable&&'natives' in prepared&&isDedicated(assembly)&&prepared.natives.includes(assembly)&&
     Array.isArray(nativeGaps)&&!nativeGaps.length&&hazardGoal==='none'&&!design.architecture?.conflicts.length&&
-    design.format===nativeDimension(assembly)&&design.steps.length===1&&!design.steps[0].proofs?.length){
+    design.format===nativeDimension(assembly)&&(design.steps.length===1||input.rich)&&design.steps.every(step=>!step.proofs?.length)){
     // The current native simulator supplies its own gate. Never erase an
     // authored check or a programmable proof to make a candidate fit.
-    design.steps[0].check=nativeGate(assembly)
+    for(const step of design.steps)step.check=nativeGate(assembly)
     design.engine=assembly
     return design
   }

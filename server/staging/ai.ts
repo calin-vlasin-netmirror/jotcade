@@ -293,7 +293,7 @@ export default {
               preview:kind==='build'&&task.preview,previewEdit:kind==='build'&&task.previewEdit,
               editing:task.editing,verificationOnly:kind==='build'&&task.verificationOnly,
               allowFinalReplay:kind==='build'&&task.allowFinalReplay,
-              witnesses,retryAssembly:task.retryAssembly,components:true},key,send,record)})
+              witnesses,openItems:task.openItems,retryAssembly:task.retryAssembly,components:true},key,send,record)})
         }catch(error){
           // A fully metered but unusable AI output can use the existing
           // bounded recovery policy. The queue rechecks billing, version,

@@ -104,3 +104,25 @@ test('unsupported mechanics or an active proof stay programmable',async()=>{
   }
   await expect(route(input,{...plan,engine:'runner'})).rejects.toMatchObject({status:422})
 })
+
+test('a complex order for a MOBA starts from the ready engine instead of an empty file',async()=>{
+  for(const prompt of ['Vreau să facem un joc gen Dota','Joc gen Dota, 3 contra 3 pe trei culoare, cu eroi și turnuri.','A MOBA like League of Legends']){
+    const reply=response('arena',prompt)
+    const {design,options,suggested}=await route({prompt,format:'auto',autoRoute:true,rich:true},
+      {...reply,steps:[...reply.steps,{...reply.steps[0],title:'Eroi',prompt:'Adaugă trei eroi noi.'}]})
+    expect(options).toEqual(['custom','arena'])
+    expect(suggested).toBe('arena')
+    expect(design.engine).toBe('arena')
+    expect(design.steps).toHaveLength(2)
+    expect(nativePlan('arena',design)).toBe(true)
+    expect(isGameDesign(design)).toBe(true)
+  }
+})
+
+test('a complex order never shrinks to the small ready games, and an unsupported MOBA stays custom',async()=>{
+  for(const prompt of ['O vulpe aleargă pe acoperișuri și adună monede.','A first-person maze with keycards and guards.','A 2D MOBA with my own heroes.','A MOBA with 6v6 teams.']){
+    const {design,options}=await route({prompt,autoRoute:true,rich:true},{...response('arena',prompt),mechanics:mechanics(prompt)})
+    expect(options).toEqual([])
+    expect(design.engine).toBeUndefined()
+  }
+})

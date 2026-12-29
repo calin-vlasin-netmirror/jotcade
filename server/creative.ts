@@ -33,7 +33,7 @@ import {checkPress} from './creativePress'
 import {inputNotes,chordTrial,withKeyCode,withArrowTaps} from './creativeControls'
 import {precisionChange,precisionRequest,applyPrecision} from './creativeTuning'
 import {repairAdvice} from './creativeBindings'
-import {isolateRepair,rememberRuntime} from './creativeRepair'
+import {isolateRepair,rememberReview,rememberRuntime} from './creativeRepair'
 import {componentPlan,outputLeft,repairPlan} from './creativeComponents'
 import {conflictingPrediction,measuredPrediction,sameCheck,sameInputs,trimTerminalWait} from './creativeTestRepair'
 import { applyProgram, programCapabilities, programSnapshot, programRequest, focusedProgram } from './creativeProgram'
@@ -48,7 +48,7 @@ import {repairDivider} from './creativeDivider'
 import {compileMission,missionIntent,missionRequest,missionRuns} from './creativeMission'
 import {checkExit} from './creativeExit'
 import {playScenarios,requiredRun,raceIntent,sampleDrives,checkDriveTime,compareIdleLoss,type Scenario,type Trial} from './creativeScenarios'
-import {concerns,makeReport,readReview,reviewRequest,reviewOutput,reviewTopic,trialFailure} from './creativeReview'
+import {concerns,makeReport,openItems,readReview,reviewRequest,reviewOutput,reviewTopic,trialFailure} from './creativeReview'
 
 // Send only measured, numeric state and ordinary player inputs to the UI.
 // No generated file contents, review prose, prompts or internal state names.
@@ -923,6 +923,13 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
               pinned[index]=test
             }
           }
+          // Every measured test passed and a repair did not change the reviewer's
+          // mind. More work follows on this game anyway, and its last review
+          // reads the whole request again. Save this step with an open note
+          // instead of paying to write it from the start.
+          const carried=components&&!!request.creatorScope?.deferred?.length&&!editing&&!request.verificationOnly&&
+            !keyboard?.gaps.length&&!wrongScore&&behavior?.animation?.status!=='failed'&&
+            (attempts.has('prompt')||attempts.size>=2||timeLeft()<10000)
           const mismatches=interactions.filter((t,i)=>!t.passed&&(i<request.creatorChecks.length||correctedWindow?.indexes.includes(i)||t.outcome!=='Simulation budget reached.'))
           if(mismatches.length){
             // Gameplay cannot satisfy mutually exclusive outcomes with the
@@ -962,7 +969,7 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
               throw markSimulationSignal(problem,'unverified')
             if(measuredFault)markSimulationSignal(problem,'gameplay')
             else if(corroborated)markSimulationSignal(problem,'unverified')
-          }else if(!misses.length&&!gaps.length){
+          }else if(!misses.length&&(!gaps.length||carried)){
             if((revised||playerProof)&&pinned&&!request.artOnly){
               storeRetest(project,playerProof?pinned.map((t,i)=>i===playerProof.index?playerProof.test:t):pinned)
               const errors=checkProject(project)
@@ -974,7 +981,9 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             }
             if(correctedWindow)verdict.checks.push({requirement:'Generated replay window',status:'matched',
               evidence:'The generated wait exceeded the replay window. The same inputs reached the terminal outcome within 600 ticks.'})
-            const report=makeReport(probe,verdict,all,review.partial,reason??(exit?.fixed||correctedWindow?'simulation':localRepair?'prompt':(recoveredArt||rebound)?'validation':undefined))
+            const report=makeReport(probe,carried?{...verdict,checks:[...verdict.checks,...verdict.problems.map(problem=>({
+              requirement:problem.slice(0,110),status:'unverified' as const,evidence:'Reported by the independent review. No measured test failed.'}))]}:verdict,
+              all,review.partial,reason??(exit?.fixed||correctedWindow?'simulation':localRepair?'prompt':(recoveredArt||rebound)?'validation':undefined))
             if(combination){
               report.combination=combination
               report.checks.unshift(...request.creatorChecks.map(({actions},i)=>({
@@ -1004,6 +1013,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
             if(behavior?.boost?.status==='measured'&&behavior.winningRoute&&gaps.length)
               findings.unshift('Measured. '+behavior.boost.evidence+' Victory also passed. Preserve the working simulation. For missing visible actions animate actual equipment with the active timer, using existing draw coordinates and API. A glow alone is insufficient.')
             problem=new PreviewError(422,gaps.length?'Playtest prompt mismatch. '+reviewTopic(gaps):missedScenario(misses[0]),'rules')
+            if(gaps.length&&!misses.length&&!wrongScore&&!keyboard?.gaps.length&&behavior?.animation?.status!=='failed')
+              rememberReview(problem,reviewTopic(gaps),openItems(verdict))
             const issue=reviewOnly&&reviewSignal(verdict,gaps)
             if(wrongScore||misses.some(t=>t.result==='error'))markSimulationSignal(problem,'gameplay')
             else if(issue)throw markSimulationSignal(problem,issue)

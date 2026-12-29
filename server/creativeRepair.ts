@@ -1,5 +1,6 @@
 import {interactionFailure} from './interactionFailure'
 import {repairAdvice} from './creativeBindings'
+import {reviewTag} from './creativeSignals'
 import type {PreviewError} from './openai'
 
 type Patch=Record<string,unknown>
@@ -8,7 +9,17 @@ const record=(v:unknown):v is Patch=>!!v&&typeof v==='object'&&!Array.isArray(v)
 // Never serialize provider output, candidate files or arbitrary identifiers to
 // a job, error response or log. Only generated categories, bounded coordinates,
 // engine signatures and validated control playback are allowed to cross calls.
+// The one exception is the cleaned name of a requirement that the review did not
+// find. Without it a rebuild is paid to fix something that nobody has told it.
 const diagnostics=new WeakMap<Error,string>()
+const requirements=new WeakMap<Error,string[]>()
+export const missingItems=(error:unknown)=>error instanceof Error?requirements.get(error)??[]:[]
+export function rememberReview(error:PreviewError,topic:string,items:string[]){
+  requirements.set(error,items)
+  if(items.length)diagnostics.set(error,(reviewTag+topic.replace(/ /g,'-')+'] An independent review did not find: '+items.slice(0,3).join('; ')+
+    '. Make exactly this work in play and visible on screen. Keep all proven effects.').slice(0,480))
+  return error
+}
 export function repairDiagnostic(error:unknown){
   return error instanceof Error?diagnostics.get(error):undefined
 }

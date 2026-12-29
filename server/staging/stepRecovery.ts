@@ -1,5 +1,7 @@
 import {MAX_BUILD_STEPS, type DesignStep, type GameDesign} from '../../src/director/types'
 import type {BuildRecord} from '../../src/director/jobs'
+import {coinMicros,gameCeiling} from '../../src/coins'
+import {reviewOpinion} from '../creativeSignals'
 
 // Only the Durable Object sees this state. Never copy diagnostics into a design,
 // revision, history, public error, or a new owner's remix.
@@ -56,7 +58,16 @@ const labels={
 // Only compare settled extra work with the actual cost of this step. Once it
 // has cost more than two full attempts, leave further retries to the creator.
 // A verified fragment earns a fresh window to integrate the parent step.
-export function expensiveRecovery(job:State&{models?:string[]}){
+// The extra work on a whole game also never passes the full price of a game of
+// that size. Accounts without coins have no other limit, so look ahead: assume
+// that the next attempt costs as much as the first one did.
+export function expensiveRecovery(job:State&{models?:string[]}):string|undefined{
+  const spent=job.automaticCostMicros??0,limit=job.tier&&gameCeiling(job.tier)*coinMicros
+  if(limit&&spent>0&&spent+(job.recoveryCost?.basis??0)>limit)
+    return 'Another automatic repair could pass the limit of $'+(limit/1_000_000).toFixed(2)+' for extra work on this game. Review the draft before retrying.'
+  if(costlyStep(job))return 'Automatic repairs cost more than twice the initial build for this step. Review the results before retrying.'
+}
+function costlyStep(job:State&{models?:string[]}){
   const cost=job.recoveryCost
   // A step by the smallest model costs less than one review. Measured against
   // that, a single retry on a larger model would already look too expensive.
@@ -95,7 +106,9 @@ export function scheduleRecovery(job:State,reason:string,diagnostic?:string,outp
   const fragment=noChange?undefined:firstPart(job)
   // Old workers may only have a generic error. One retry is sufficient when
   // neither a more precise diagnosis nor an independent test is available.
-  const limit=job.recovery?.limit??(fragment?(outputLimit?2:3):diagnostic?2:1)
+  // When every measured test passed and only the reviewer objects, a second
+  // rewrite mostly trades one objection for another. The draft is playable.
+  const limit=job.recovery?.limit??(fragment?(outputLimit?2:3):diagnostic&&!(job.playableVersion&&reviewOpinion(diagnostic))?2:1)
   if(attempt>limit||attempt>3)return false
   const failures=job.failures??[]
   const key=noChange?'no-playable-change':outputLimit?'output-limit':failureKey(diagnostic||reason)

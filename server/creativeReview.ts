@@ -284,7 +284,10 @@ export function readReview(data:Record<string,unknown>,scope?:CreatorScope):Revi
   return verdict
 }
 export function concerns(review:Review,scope?:CreatorScope,behavior?:BehaviorEvidence){
-  const gaps=[...review.problems,...review.checks.filter(c=>c.status==='missing'||scope&&c.status==='unverified')
+  // An unfinished step is judged again with the whole game. Until then a fact
+  // that the reviewer could not establish is a note, never a reason to rebuild.
+  const strict=scope&&!scope.deferred?.length
+  const gaps=[...review.problems,...review.checks.filter(c=>c.status==='missing'||strict&&c.status==='unverified')
     .map(c=>(c.status==='unverified'?'Unverified requirement. ':'')+c.requirement+' — '+c.evidence)]
   if(scope?.goal&&!scope.deferred?.length){
     // A reviewer can classify the entire finite game instead of its input
@@ -297,6 +300,10 @@ export function concerns(review:Review,scope?:CreatorScope,behavior?:BehaviorEvi
       gaps.push('The independent review did not cover every part of the original request. Preserve each requirement and demonstrate its actual behavior.')
   }
   return gaps
+}
+/** The requirements behind a rejection, in the short plain text that finished builds list under "Check manually". */
+export function openItems(review:Review){
+  return [...review.checks.filter(c=>c.status!=='matched').map(c=>c.requirement),...review.problems.map(p=>plain(p,110))]
 }
 // Return a topic, never the rejected code or the model's free-form reason.
 export function reviewTopic(findings:string[]){

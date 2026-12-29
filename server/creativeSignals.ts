@@ -9,3 +9,7 @@ export function markSimulationSignal<T extends object>(error:T,signal:Simulation
 export function simulationSignal(error:unknown){
   return error!==null&&typeof error==='object'?signals.get(error):undefined
 }
+
+/** Opens the private note of a rejection that rests on the reviewer's reading alone. Every measured test passed. */
+export const reviewTag='[review-'
+export const reviewOpinion=(diagnostic?:string)=>!!diagnostic?.startsWith(reviewTag)
