@@ -28,8 +28,8 @@ export function makeTerrain(scene:THREE.Scene,state:ArenaState,quality:Quality='
   const {theme}=state.spec,bases=arenaBases(state.spec)
   const b=biomes[theme],ice=theme==='ice'
   group.name='Arena · '+b.name
-  const {canvas,brush}=frostGround(state)
   const detailed=quality==='High'||quality==='Ultra'
+  const {canvas,brush}=frostGround(state,detailed?3072:2048,detailed)
   const parts=terrainKit(group,theme,state.spec,identify,detailed)
   const {put,glow,build,trunk}=parts
   const occupied=settlement(parts,state.spec,brush,state.paths,detailed)
@@ -38,16 +38,38 @@ export function makeTerrain(scene:THREE.Scene,state:ArenaState,quality:Quality='
   const passes=mountainPasses(group,state,parts,brush)
   const rand=terrainRandom(0xf1207)
   const choose=(...inks:string[])=>inks[Math.floor(rand()*inks.length)]
+  // Optional detail draws from its own sequence, so every quality level keeps
+  // the same tree and rock layout.
+  const vary=terrainRandom(0x51c9)
+  const choose1=(inks:string[])=>inks[Math.floor(vary()*inks.length)]
+  const greens=['#fff1c2','#dffbd2','#ffffff','#f2ffbd','#ffd69a']
+  const palms=['#c3c98f','#b5b878','#a4c3a0']
+  const mix=(x:string,y:string,f:number)=>'#'+new THREE.Color(x).lerp(new THREE.Color(y),f).getHexString()
+  const stone=mix(b.rock[0],b.rock[1],.42),pale=mix(b.rock[0],b.rock[1],.68)
 
   function tree(x:number,z:number,h:number,r:number,edge=false,base=0){
     if(!edge)light(brush,x,z,r*.85,'#05183188')
-    const tint=ice?(edge?choose('#a8ccdf','#84aebc','#628698'):choose(...b.trees,'#b5cfe9','#aecffc')):choose(...b.trees)
+    const tint=ice?(edge?choose('#a8ccdf','#84aebc','#628698'):choose(...b.trees,'#b5cfe9','#aecffc')):choose(...(parts.wooded?greens:detailed&&theme==='desert'?palms:b.trees))
     if(ice&&!edge)put('log','#423745',x,h*.122-1,z,r*.16,h*.3,r*.16)
-    put(edge?'forest':'pine',tint,x,base,z,r,h,r,rand()*tau)
+    // Dark conifers break up the crowns of the surrounding wildwood.
+    const conifer=edge&&parts.wooded&&vary()<.42
+    put(conifer?'fir':edge?'forest':'pine',tint,x,base,z,conifer?r*.86:r,conifer?h*1.12:h,conifer?r*.86:r,rand()*tau)
   }
   function cliff(x:number,z:number,r:number,h:number,edge=false){
     const a=rand()*tau,roll=rand()*.4-.2
     if(!edge)shadow(brush,x,z,r,h)
+    if(detailed){
+      // One cut mass and a lower shelf. The strata, moss and chips are in the
+      // shared stone shader rather than a second, brighter cap.
+      const ink=ice?(edge?'#6f86a6':'#a3bcd6'):vary()<.5?stone:pale
+      put(edge?'crag':'boulder',ink,x,h*.16,z,r*1.06,h*1.16,r,a,roll*.5)
+      if(r>10){
+        const at=a+1.2+vary()*1.6
+        put('crag',ink,x+Math.cos(at)*r*.74,0,z+Math.sin(at)*r*.74,r*.55,h*.5,r*.5,a*2.3,roll*.4)
+      }
+      rand();rand()
+      return
+    }
     put(edge?'chip':'boulder',!ice?b.rock[0]:edge?choose('#192942','#213553','#1e3756'):choose('#344766','#293e5c','#4b5b76'),
       x,0,z,r,h,r*.96,a,roll)
     put(edge?'chip':'boulder',!ice?b.rock[1]:edge?choose('#5b7796','#486387','#3c5478'):choose('#90bbd6','#bcd8eb','#b8d3f2'),
@@ -147,6 +169,17 @@ export function makeTerrain(scene:THREE.Scene,state:ArenaState,quality:Quality='
     }
   }
 
+  function groundcover(x:number,z:number,hue:string){
+    const kind=vary(),turn=vary()*tau
+    if(parts.wooded&&kind<.2)put('fern',hue,x,-.2,z,4.6+vary()*2.6,4.2+vary()*2,4.6+vary()*2.6,turn)
+    else if(parts.wooded&&kind<.3){
+      const petal=['#ffe27a','#f6f1ff','#c79bff','#ff9d86'][Math.floor(vary()*4)]
+      for(let i=0;i<3;i++)put('bloom',petal,x+vary()*9-4.5,-.1,z+vary()*7-3.5,2.4+vary(),3.1+vary()*1.2,2.4+vary(),turn+i)
+    }else for(let i=0;i<3;i++){
+      const size=2.1+vary()*1.7
+      put('tuft',hue,x+vary()*8-4,-.25,z+vary()*6-3,size*1.15,size*1.35,size*1.15,turn+i*2)
+    }
+  }
   parts.owner()
   // Shallow frost ferns, fallen chips and rim-lit drifts leave line of sight clear.
   for(let j=0;j<(quality==='Low'?675:quality==='Medium'?1120:1650);j++){
@@ -157,12 +190,34 @@ export function makeTerrain(scene:THREE.Scene,state:ArenaState,quality:Quality='
     const stone=rand()<.4
     const hue=ice?(stone?choose('#657995','#8196ac','#9cbbd9'):choose(...b.plants,'#44798c')):stone?choose(...b.rock):choose(...b.plants)
     light(brush,x,z,6,'#04163294')
+    if(detailed&&!stone&&!ice&&theme!=='neon'){
+      groundcover(x,z,hue)
+      for(let i=0;i<8;i++)rand()
+      continue
+    }
     for(let i=-1;i<=1;i++){
       if(stone)put('chip',hue,x+i*3.2,0,z+rand()*3,1.5+rand(),.7+rand()*2,1.4+rand(),rand()*tau)
       else put('spire',hue,x+i*2,1.7,z+rand()*3,1.7,3+rand()*4,1.7,rand(),-i*.66,.25)
     }
   }
 
+  // Weathered kerbs and grass line both sides of a road. Nothing here is
+  // taller than an ankle, and lane bends, plazas and the river stay open.
+  if(detailed&&theme!=='neon')for(const path of state.paths)for(let i=1;i<path.length;i++){
+    const a=path[i-1],c=path[i],length=Math.sqrt(sq(a,c)),dx=(c.x-a.x)/length,dz=(c.y-a.y)/length
+    const turn=Math.atan2(-dz,dx)
+    for(const side of [-1,1])for(let at=8;at<length-8;){
+      const long=6+vary()*5
+      const x=a.x+dx*(at+long*.5)-dz*side*29.4,z=a.y+dz*(at+long*.5)+dx*side*29.4,p={x,y:z}
+      at+=long+.5
+      if(Math.abs(x-z)<50||!clearOfLanes(state.paths,x,z,28.6)||bases.some(q=>sq(q,p)<92**2)
+        ||state.units.some(u=>u.kind==='tower'&&sq(u,p)<39**2)||path.slice(1,-1).some(q=>sq(q,p)<34**2)
+        ||state.terrain.some(t=>sq(t,p)<(t.kind==='camp'||t.kind==='shop'?31:13)**2))continue
+      const roll=vary()
+      if(roll<.74)put('brick',b.road[vary()<.5?1:2],x,.1+vary()*.4,z,long,2.3+vary()*.7,3.5+vary()*.6,turn+(vary()-.5)*.1,(vary()-.5)*.07)
+      if(roll>.62&&!ice)put('tuft',b.plants[Math.floor(vary()*2)],x-dz*side*2.6,-.2,z+dx*side*2.6,2.2+vary()*1.4,2.4+vary()*1.7,2.2+vary()*1.4,vary()*tau)
+    }
+  }
   for(const [team,b] of bases.entries()){
     const side=team===0?1:-1
     for(let i=0;i<5;i++){
@@ -181,12 +236,21 @@ export function makeTerrain(scene:THREE.Scene,state:ArenaState,quality:Quality='
     for(let u=-54;u<1070;u+=11+rand()*12){
       const fore=j===2
       const at=(d:number)=>[j===1?1000+d:j===3?-d:u,j===0?-d:j===2?1000+d:u] as const
-      const [x,z]=at(9+rand()*4)
-      cliff(x,z,14+rand()*5,fore?4+rand()*5:11+rand()*18,true)
-      const [tx,tz]=at(42+rand()*20)
-      const peak=fore?10+rand()*10:20+rand()*16
+      // A ruin stands clear of the rock. The ledge in front of it is lower and
+      // the ridge moves behind its rear wall.
+      const open=detailed&&occupied(j,u)
+      const [x,z]=at(9+rand()*4-(open?3:0))
+      cliff(x,z,open?10+rand()*5:14+rand()*5,(fore?4+rand()*5:11+rand()*18)*(open?.45:1),true)
+      const [tx,tz]=at(42+rand()*20+(open?26:0))
+      const peak=(fore?10+rand()*10:20+rand()*16)*(open?.62:1)
       cliff(tx,tz,32+rand()*12,peak,true)
       if(rand()<.88&&!occupied(j,u))tree(tx,tz,fore?22+rand()*13:39+rand()*31,14+rand()*11,true,peak*.69)
+      // Undergrowth softens the bare shelf between the cliff and the trees.
+      if(parts.wooded)for(let i=0;i<2;i++){
+        const [sx,sz]=at((open?72:19)+vary()*17),size=5+vary()*6,o=vary()*12-6
+        const along=j===1||j===3
+        put('shrub',choose1(greens),along?sx:sx+o,open?peak*.4:fore?3:8+vary()*7,along?sz+o:sz,size,size*.9,size,vary()*tau)
+      }
       const [bx,bz]=at(97+rand()*27)
       tree(bx,bz,60+rand()*53,22+rand()*15,true,-16)
     }

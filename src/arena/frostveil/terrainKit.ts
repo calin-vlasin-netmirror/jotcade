@@ -2,7 +2,9 @@ import * as THREE from 'three'
 import {tau} from './terrainGround'
 import {elevation} from './climate'
 import type {Terrain,ArenaSpec} from '../types'
-import {snowFir,treeModel} from './terrainTrees'
+import {pineInk,snowFir,treeModel} from './terrainTrees'
+import {bloom,fern,leafyTree,shrub,tuft} from './terrainFoliage'
+import {block,crag,stoneMaterial} from './terrainStone'
 import {propWindow,type TerrainWindow} from './terrainWindow'
 
 // A carved, snow-loaded fir. Three skirts, the tips of each bough below the blanket
@@ -141,16 +143,28 @@ export function terrainTransform(spec:ArenaSpec|undefined,id:string,x:number,z:n
 }
 
 export function terrainKit(group:THREE.Group,theme:ArenaSpec['theme']='ice',spec?:ArenaSpec,identify?:TerrainOwner,detailed=false){
-  const canopy=(far:boolean)=>theme==='ice'?(detailed&&!far?snowFir():fir(far)):treeModel(theme,far,detailed)
-  const geometries={
-    pine:canopy(false),forest:canopy(true),boulder:new THREE.DodecahedronGeometry(1),
-    chip:new THREE.IcosahedronGeometry(1),log:new THREE.CylinderGeometry(.72,1,1,6),box:new THREE.BoxGeometry(1,1,1),
-    jewel:new THREE.OctahedronGeometry(1),spire:new THREE.ConeGeometry(1,1,5,1,true),
-    roof:new THREE.ConeGeometry(1,1,4),
+  const wooded=detailed&&theme==='forest'
+  const canopy=(far:boolean)=>wooded?leafyTree(far?611:29,far):
+    theme==='ice'?(detailed?snowFir():fir(far)):treeModel(theme,far,detailed)
+  // Built on first use. A map only pays for the pieces that it places.
+  const shapes={
+    pine:()=>canopy(false),forest:()=>canopy(true),
+    boulder:()=>detailed?crag(7,3):new THREE.DodecahedronGeometry(1),
+    chip:()=>detailed?crag(19,1):new THREE.IcosahedronGeometry(1),
+    crag:()=>crag(43,3),fir:()=>snowFir(pineInk),shrub:()=>shrub(83),
+    tuft:()=>tuft(5),fern:()=>fern(11),bloom:()=>bloom(17),
+    log:()=>new THREE.CylinderGeometry(.72,1,1,detailed?12:6),
+    drum:()=>new THREE.CylinderGeometry(.9,1,1,16),
+    box:()=>detailed?block():new THREE.BoxGeometry(1,1,1),brick:block,
+    jewel:()=>new THREE.OctahedronGeometry(1),spire:()=>new THREE.ConeGeometry(1,1,5,1,true),
+    roof:()=>new THREE.ConeGeometry(1,1,4),
   }
-  type Shape=keyof typeof geometries
-  const lit=new THREE.MeshStandardMaterial({roughness:.93,flatShading:true})
-  const leaves=new THREE.MeshStandardMaterial({vertexColors:true,roughness:theme==='neon'?.31:.93,flatShading:true})
+  type Shape=keyof typeof shapes
+  const geometries:Partial<Record<Shape,THREE.BufferGeometry>>={}
+  const lit=detailed?stoneMaterial('rock',theme):new THREE.MeshStandardMaterial({roughness:.93,flatShading:true})
+  const mason=detailed?stoneMaterial('brick',theme):lit
+  const tiles=detailed?stoneMaterial('tile',theme):undefined
+  const leaves=new THREE.MeshStandardMaterial({vertexColors:true,roughness:theme==='neon'?.31:.93,flatShading:!detailed})
   const wood=new THREE.MeshStandardMaterial({roughness:.84,flatShading:true})
   const crystal=new THREE.MeshStandardMaterial({roughness:.24,metalness:.24,flatShading:true})
   const needles=new THREE.MeshStandardMaterial({roughness:.8,flatShading:true})
@@ -180,7 +194,9 @@ export function terrainKit(group:THREE.Group,theme:ArenaSpec['theme']='ice',spec
   }
   let tree:Terrain|undefined
   const trunk=(t?:Terrain)=>{tree=t}
-  const materials={pine:leaves,forest:leaves,boulder:lit,chip:lit,log:wood,box:wood,jewel:crystal,spire:needles,roof:wood}
+  const materials:Record<Shape,THREE.Material>={pine:leaves,forest:leaves,fir:leaves,shrub:leaves,tuft:leaves,fern:leaves,bloom:leaves,
+    boulder:lit,chip:lit,crag:lit,brick:mason,drum:mason,log:wood,box:wood,jewel:crystal,spire:needles,roof:tiles??wood}
+  const small=new Set<Shape>(['chip','forest','spire','fir','tuft','fern','bloom'])
   function put(shape:Shape,ink:string,x:number,y:number,z:number,w:number,h:number,d:number,turn=0,roll=0,pitch=0,glow=false){
     const key=shape+(glow?'*':'')
     let layer=layers.get(key)
@@ -210,13 +226,13 @@ export function terrainKit(group:THREE.Group,theme:ArenaSpec['theme']='ice',spec
     const meshes:THREE.InstancedMesh[]=[]
     const batches:ReturnType<typeof propWindow>[]=[]
     for(const {shape,material,transforms,colors} of layers.values()){
-      const mesh=new THREE.InstancedMesh(geometries[shape],material,transforms.length)
+      const mesh=new THREE.InstancedMesh(geometries[shape]??=shapes[shape](),material,transforms.length)
       mesh.name=shape
       if(owners&&identify)transforms.forEach((m,i)=>{
         const id=owners.get(m)
         if(id)identify(mesh,i,id)
       })
-      mesh.castShadow=material!==bright&&shape!=='chip'&&shape!=='forest'&&shape!=='spire'
+      mesh.castShadow=material!==bright&&!small.has(shape)
       mesh.receiveShadow=material!==bright
       if(material===leaves)mesh.customDepthMaterial=windDepth
       batches.push(propWindow(mesh,transforms,colors,trees,material===leaves||material===needles,shadows))
@@ -236,11 +252,11 @@ export function terrainKit(group:THREE.Group,theme:ArenaSpec['theme']='ice',spec
       dispose:()=>{
         for(const mesh of meshes)mesh.dispose()
         for(const geometry of Object.values(geometries))geometry.dispose()
-        lit.dispose();leaves.dispose();bright.dispose()
+        lit.dispose();mason.dispose();tiles?.dispose();leaves.dispose();bright.dispose()
         wood.dispose();crystal.dispose();needles.dispose();windDepth.dispose()
         motes.geometry.dispose();motes.material.dispose()
       }
     }
   }
-  return {put,glow,build,trunk,owner}
+  return {put,glow,build,trunk,owner,wooded}
 }

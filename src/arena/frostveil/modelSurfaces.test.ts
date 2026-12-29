@@ -51,7 +51,11 @@ describe('Actor material quality',()=>{
           expect(simple.attributes.inlay).toBeUndefined()
           if(unit.kind==='hero'&&!i){
             expect(position.count).toBeGreaterThan(simple.attributes.position.count*1.4)
-            expect(mesh.geometry.index!.count).toBeLessThan(9000*3)
+            expect(mesh.geometry.index!.count).toBeLessThan(19000*3)
+          }else if(unit.kind==='hero'){
+            // Forged gear is rounded on close detail like its wearer.
+            expect(position.count).toBeGreaterThan(simple.attributes.position.count)
+            expect(mesh.geometry.index!.count).toBeLessThan(4000*3)
           }else{
             // The map editor relies on stable vertex IDs for structures.
             expect(simple.attributes.position.array).toEqual(position.array)

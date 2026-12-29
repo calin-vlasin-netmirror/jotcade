@@ -2,7 +2,7 @@ import {DynamicDrawUsage,Frustum,InstancedMesh,Matrix4,type BufferGeometry,type 
 
 type Wave={mesh:InstancedMesh;members:Mesh[]}
 
-// Only rigid, non-shadow-casting footmen share an instanced draw. Keep each
+// Rigid footmen of one kind and side share an instanced draw. Keep each
 // actor's pose and interpolation independent, then upload its world matrix.
 // Ownership of the geometry and shared enamel stays with makeUnitVisual.
 export function waveBatches(scene:Scene){
@@ -16,6 +16,7 @@ export function waveBatches(scene:Scene){
     const mesh=new InstancedMesh(body.geometry,body.material,Math.max(8,2**Math.ceil(Math.log2(count))))
     mesh.name='Arena footmen'
     mesh.receiveShadow=body.receiveShadow
+    mesh.castShadow=body.castShadow
     mesh.frustumCulled=false
     mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     scene.add(mesh)

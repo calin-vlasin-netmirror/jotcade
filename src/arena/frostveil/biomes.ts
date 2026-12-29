@@ -33,9 +33,9 @@ export const biomes:Record<ArenaSpec['theme'],Biome>={
   forest:{
     name:'Wildwood Reach',weather:'rain',
     soil:['#1b5144','#28442c','#595329'],patches:['#0f261987','#071e29ae','#7ea44657','#95c45170'],
-    water:['#80fba5','#1da397','#176b70','#0d4768','#168671','#99fac6'],bank:['#172f27','#558444','#a2c85e'],
+    water:['#4f9f86','#1f8b86','#176b70','#0d4768','#167a73','#5aa78c'],bank:['#182a22','#4c6236','#8f9163'],
     spray:'#89f4d4',abyss:'#071e20',rock:['#42494c','#8f9f6a'],trees:['#ffe08a','#adffbf','#deff7f'],
-    plants:['#91c645','#499a54','#237966'],road:['#414b39','#817657','#a69968'],crystals:['#ffe369','#bdf058','#9df6e8'],
+    plants:['#91c645','#499a54','#237966'],road:['#454b42','#7b7664','#9b947a'],crystals:['#ffe369','#bdf058','#9df6e8'],
     sun:['#7997ec','#fff2cb'],sky:['#9abdf4','#e9ffec'],haze:['#132d49','#a1c5a3'],
   },
   desert:{

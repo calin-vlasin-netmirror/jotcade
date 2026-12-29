@@ -1,4 +1,4 @@
-import {alloy,dark,gold,ink,shine,sides,silver,steel,tint,white,type Ink,type Sculpture,type V} from './modelGeometry'
+import {alloy,dark,gold,ink,shine,sides,silver,steel,tint,white,type Ink,type Sculpture,type Layer,type V} from './modelGeometry'
 import {appearanceOf,heroPattern,isFrostHero,silhouetteOf,type Appearance} from './appearance'
 import {mechanicalHead,drakeHead,claws,cannon} from './specialists'
 import type {ArtDirection,Hero,HeroDesign} from '../types'
@@ -51,6 +51,29 @@ export function boot(g:Sculpture,c:Wardrobe){
 export function cape(g:Sculpture,c:Wardrobe){
   const short=c.build==='assassin',silk=dark(c.accent,.42)
   const id=c.form
+  if(c.highMaterials){
+    // One tailored cloak with deep folds. Its hem widens and lags on the
+    // existing joints; the lining, edge piping and clasp share the mesh.
+    const long=short?9.4:c.caster?17.6:15.2,wide=short?5.4:c.heavy?8.6:7.2,folds=c.heavy?4:3
+    const at=(u:number,v:number):V=>{
+      const k=2*u-1,open=3.9+(wide-3.9)*v**.75
+      const fold=Math.cos(k*Math.PI*folds)*(.16+.72*v)
+      return [k*open,.7-long*v+.7*v*Math.cos(k*Math.PI*folds),-.9-3.9*v**.8-(1-k*k)*1.5+fold]
+    }
+    g.finishAs('cloth')
+    g.drape(at,dark(c.accent,.3),24,9)
+    g.drape((u,v)=>{const [x,y,z]=at(u,.93+.075*v);return [x*1.01,y,z-.09]},c.team,24,1)
+    g.finishAs()
+    for(const u of [0,1])for(let j=0;j<6;j++)g.rod(at(u,j/6),at(u,(j+1)/6),.24,c.trim,5)
+    g.rod(at(.04,0),at(.5,0),.52,c.trim,7);g.rod(at(.5,0),at(.96,0),.52,c.trim,7)
+    for(const s of sides)g.gem(s*3.7,.5,-1,1.02,1.3,1.02,c.trim,6)
+    g.gem(0,-4.6,-5.1,1.9,2.9,.5,c.trim,6)
+    g.gem(0,-4.6,-5.4,1.25,2.1,.55,c.ice,6)
+    if(id==='druid'||id==='witch'||id==='priest')for(const s of sides)for(let i=0;i<4;i++){
+      g.tip([s*(1.4+i*.9),-.2-i*.25,-2.3],[s*(2.4+i*1.5),-4.9-i*.3,-4.2],1.15,tint(c.accent,silk,i*.2),6)
+    }
+    return
+  }
   for(const side of sides){
     const x=side*(short?5:c.heavy?5.2:4.1)
     const y=short?-9:id==='hunter'?-13+3*side:c.caster?-17.8:-15
@@ -195,7 +218,7 @@ export function head(g:Sculpture,c:Wardrobe,motion?:Rig['ids']){
     g.rod([-.85,24.87,4.27],[.85,24.87,4.27],.085,0x56323f,4)
   }
   g.finishAs('cloth')
-  g.skin([[0,24.2,-1,4.34,3.29],[0,28.5,-.97,5.34,5.04],[0,31.29,-1.3,4.76,4.34],[0,32.51,-1.49,2.2,2.15]],hood?mail:hair,9)
+  g.skin([[0,24.2,-1,4.34,3.29],[0,28.5,-.97,5.34,5.04],[0,31.29,-1.3,4.76,4.34],[0,32.51,-1.49,2.2,2.15],...(c.highMaterials?[[0,32.86,-1.5,.9,.9],[0,32.94,-1.5,.1,.1]] as Layer[]:[])],hood?mail:hair,9)
   if(hood)g.tip([0,30,-1.9],[0,28,-8.7],3.44,mail)
   g.finishAs()
   if(!c.lowDetail)crest(g,c)

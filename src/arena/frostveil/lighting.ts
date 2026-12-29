@@ -140,7 +140,11 @@ export function lighting(renderer:T.WebGLRenderer,scene:T.Scene,quality:Quality)
       sun.shadow.needsUpdate=pass++%stride===0||Math.abs(shadowX-x)+Math.abs(shadowZ-z)>16||Math.abs(shadowSpan-spread)>16
       if(sun.shadow.needsUpdate){shadowX=x;shadowZ=z;shadowSpan=spread}
       sun.target.position.set(x,0,z)
-      sun.position.set(x-410*Math.cos(phase),535+day*210,z+305+105*Math.sin(phase))
+      // The filmed tiers use a lower sun that stays on the left and less fill.
+      // Shadows fall across the ground beside a tree, wall or unit instead of
+      // hiding behind it. `propWindow` allows for this slope.
+      if(post)sun.position.set(x-315-95*Math.cos(phase),430+day*90,z+70+90*Math.sin(phase))
+      else sun.position.set(x-410*Math.cos(phase),535+day*210,z+305+105*Math.sin(phase))
       shadowCam.left=shadowCam.bottom=-spread
       shadowCam.right=shadowCam.top=spread
       shadowCam.updateProjectionMatrix()
@@ -148,9 +152,9 @@ export function lighting(renderer:T.WebGLRenderer,scene:T.Scene,quality:Quality)
       rim.position.set(310*Math.cos(phase),235,-590)
       rim.color.set(s.spec.art?.palette??biomes[s.spec.theme].crystals[1]).lerp(skyDay,.35)
       rim.intensity=(.35+.53*(1-day))*(.6+(s.spec.art?.intensity??64)*.007)
-      sun.intensity=1.32+day*1.26-storm*.48
+      sun.intensity=(1.32+day*1.26-storm*.48)*(post?1.72:1)
       sky.color.copy(skyNight).lerp(skyDay,day)
-      sky.intensity=1.67+.42*day
+      sky.intensity=(1.67+.42*day)*(post?.58:1)
       mist.color.copy(dusk).lerp(haze,day).lerp(twilight,.22*warm)
       mist.near=725-storm*90
       mist.far=1460-storm*250

@@ -12,9 +12,11 @@ const radial=(a:number,r:number,y:number):V=>[Math.cos(a)*r,y,Math.sin(a)*r]
 // shelf. All surfaces are opaque, including the jagged outer silhouette.
 // Keep this as one geometry so it shares the existing wind, shadows and
 // felling transform. The far ring and mobile tiers use the lighter fir.
-export function snowFir(){
+const snow=[0x172c44,0x123e55,0x1a6268,0x368378,0x74a8c3,0xa6cee6,0xcde9f8,0xf1fbff]
+export const pineInk=[0x0d231c,0x12362a,0x1b4a32,0x27603a,0x2f6b3c,0x467f41,0x5c9148,0x86a955]
+export function snowFir(inks=snow){
   const positions:number[]=[],colors:number[]=[]
-  const palette=[0x172c44,0x123e55,0x1a6268,0x368378,0x74a8c3,0xa6cee6,0xcde9f8,0xf1fbff].map(c=>new T.Color(c))
+  const palette=inks.map(c=>new T.Color(c))
   function face(a:V,b:V,c:V,i:number,j=i,k=i){
     positions.push(...a,...b,...c)
     for(const index of [i,j,k])colors.push(...palette[index].toArray())

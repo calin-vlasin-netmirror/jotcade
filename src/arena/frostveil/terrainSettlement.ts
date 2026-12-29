@@ -57,6 +57,9 @@ export function settlement(kit:Kit,spec:ArenaSpec,brush:CanvasRenderingContext2D
   const slate=b.road[0],brick=b.rock[1],mortar=tech?'#9eadd5':'#cda364'
   const windows=tech?(art?.palette??b.spray):'#ffd98a'
   const crown=snow?'#d9f1ff':b.road[2]
+  // Coursed masonry for everything built of stone. Timber, metal and glowing
+  // panes stay in the plain box batch.
+  const wall=detailed&&!tech?'brick':'box'
 
   // River piers mark the edge of each destructible span. Gold runes along the
   // two narrow dry shoulders are still visible when the deck has collapsed.
@@ -74,8 +77,8 @@ export function settlement(kit:Kit,spec:ArenaSpec,brush:CanvasRenderingContext2D
         // Keep the destructible deck free. Piers and coping stones line
         // the outer edges of the surviving shoulders along both banks.
         const angle=Math.PI/4
-        put('box',brick,x,.5,z,9,3,9,angle)
-        put('box',slate,x,11,z,5.7,1,5.7,angle)
+        put(wall,brick,x,.5,z,9,3,9,angle)
+        put(wall,slate,x,11,z,5.7,1,5.7,angle)
         put('spire',crown,x,13,z,3.6,4,3.6,angle)
         for(const sign of [-1,1]){
           put('log',mortar,x+2.3*sign,8,z,.48,5.3,.48)
@@ -84,8 +87,8 @@ export function settlement(kit:Kit,spec:ArenaSpec,brush:CanvasRenderingContext2D
         for(const k of [3,9,14]){
           const px=t+side*21+lead*k,pz=t+side*21-lead*k
           const high=k===3?1.8:k===9?2.6:3.2
-          put('box',slate,px,high*.5,pz,7.8,high+1.24,4,angle)
-          put('box',crown,px,high+.5,pz,7.8,1,4.3,angle)
+          put(wall,slate,px,high*.5,pz,7.8,high+1.24,4,angle)
+          put(wall,crown,px,high+.5,pz,7.8,1,4.3,angle)
         }
       }
     }
@@ -106,7 +109,76 @@ export function settlement(kit:Kit,spec:ArenaSpec,brush:CanvasRenderingContext2D
     const z=edge===0?-depth:edge===2?1000+depth:along
     return {x,z}
   }
+  // An abandoned temple: a buttressed terrace, a broken arcade, one standing
+  // arch and ivy. Heights follow the camera, lower on the near edge so that no
+  // stone can lean over walkable ground.
+  function temple(edge:number,origin:number){
+    const vary=terrainRandom(9127+edge*331+Math.round(origin))
+    const turn=edge*Math.PI*.5,low=edge===2
+    const lift=low?.4:edge===0?1.12:.92
+    const pale=b.rock[1],stones=[pale,crown,b.road[1]]
+    const pick=()=>stones[Math.floor(vary()*3)]
+    const stone=(along:number,depth:number,y:number,w:number,h:number,d:number,ink=pick(),lean=0,spin=0)=>{
+      const p=at(edge,origin+along,depth)
+      put('brick',ink,p.x,y,p.z,w,h,d,turn+spin,lean)
+    }
+    const ivy=(along:number,depth:number,y:number,size:number)=>{
+      const p=at(edge,origin+along,depth)
+      put(spec.theme==='forest'?'shrub':'tuft',spec.theme==='forest'?'#e9f7c8':b.plants[1],p.x,y,p.z,size,size*.82,size,vary()*6)
+    }
+    const deck=low?9:15*lift
+    stone(0,27,deck*.5-2,132,deck+4,30,b.road[1])
+    stone(0,12.6,deck+.4,134,1.8,3.4,crown)
+    for(let i=-3;i<=3;i++){
+      stone(i*21,11,deck*.42-2,5.4,deck*.84+4,5.4,pale)
+      stone(i*21,11,deck*.86,6.4,1.4,6.4,crown)
+      if(vary()<.6)ivy(i*21+4+vary()*8,10.5,deck*(.35+vary()*.5),3.4+vary()*2.6)
+    }
+    // Rear wall, collapsing in uneven courses towards both ends.
+    for(let i=-6;i<=6;i++){
+      const h=lift*(33-Math.abs(i)*2.5+vary()*9)*(Math.abs(i)<2?1.12:1)
+      stone(i*9.6,38,deck+h*.5,9.7,h,6.5,i%2?pale:b.road[1])
+      stone(i*9.6+vary()*3-1.5,38,deck+h+.7,6+vary()*3,1.9,7.2,crown,(vary()-.5)*.1)
+      if(vary()<.45)ivy(i*9.6,35,deck+h*(.3+vary()*.6),4+vary()*4)
+    }
+    // The arcade: fluted columns, some of them snapped, with surviving lintels.
+    const heights:number[]=[]
+    for(let i=-3;i<=3;i++){
+      const whole=vary()<.62,h=lift*(whole?25:7+vary()*10),p=at(edge,origin+i*16.5,19)
+      heights.push(whole?h:0)
+      stone(i*16.5,19,deck+1.2,7.4,2.4,7.4,crown)
+      put('drum',pale,p.x,deck+2+h*.5,p.z,2.5,h,2.5,turn,whole?0:(vary()-.5)*.09)
+      if(whole)stone(i*16.5,19,deck+h+2.6,6.8,2.2,6.8,crown)
+      else{
+        const q=at(edge,origin+i*16.5+5+vary()*5,17)
+        put('drum',pale,q.x,deck+2.3,q.z,2.4,7+vary()*4,2.4,turn+vary()*3,Math.PI/2)
+      }
+    }
+    for(let i=0;i<6;i++)if(heights[i]&&heights[i+1])stone((i-2.5)*16.5,19,deck+heights[i]+5,18.5,3,5.6,b.road[1],0)
+    // Standing arch with a lit recess behind the centre of the arcade.
+    const r=9.5*Math.min(1,lift),base=deck+lift*13
+    for(let i=0;i<=8;i++){
+      const a=Math.PI*i/8
+      stone(Math.cos(a)*r,34.2,base+Math.sin(a)*r,4.6,4.1,4.4,i%2?crown:pale,edge===0||edge===3?a:-a)
+    }
+    for(const side of [-1,1])stone(side*r,34.2,deck+(base-deck)*.5,4.6,base-deck,4.4,pale)
+    const door=at(edge,origin,34.6)
+    put('box',windows,door.x,deck+(base-deck)*.56,door.z,r*1.35,base-deck+r*.7,1.4,turn,0,0,true)
+    glow(door.x,deck+lift*13,door.z,low?16:30,windows)
+    light(brush,Math.max(0,Math.min(1000,door.x)),Math.max(0,Math.min(1000,door.z)),62,windows+'63')
+    // Fallen blocks at the foot of the terrace, outside the playable square.
+    for(let i=0;i<9;i++)stone((vary()-.5)*124,5+vary()*3,1,3+vary()*3,2.6+vary()*2,3+vary()*2,pick(),vary()*.5,vary()*3)
+    // Braziers share the colour of the faction that holds this side.
+    const flame=sigils[edge===3||edge===2?0:1]
+    for(const side of [-1,1]){
+      const p=at(edge,origin+side*52,15)
+      stone(side*52,15,deck+2.4,5,4.8,5,crown)
+      put('jewel',flame,p.x,deck+7.4,p.z,2.1,4,2.1,0,0,0,true)
+      glow(p.x,deck+7.6,p.z,15,flame)
+    }
+  }
   function cluster(edge:number,origin:number){
+    if(wall==='brick'&&district==='ruins')return temple(edge,origin)
     const team=edge===3||edge===2?0:1
     const banner=team?'#a6374d':'#1c5792'
     const accent=sigils[team]
@@ -122,11 +194,11 @@ export function settlement(kit:Kit,spec:ArenaSpec,brush:CanvasRenderingContext2D
       const height=scale*(hut?30:ruin?28:camp?36:focus?52:41)
       const level=height*(ruin?1+.48*Math.sin(i+edge):1)
       const a=edge*Math.PI*.5
-      put('box',slate,x,6,z,30,32,29,a)
-      put('box',stone,x,level*.5,z,w*1.8,level,w*1.71,a)
-      put('box',slate,x,level*.4,z,w*1.91,3,w*1.82,a)
+      put(wall,slate,x,6,z,30,32,29,a)
+      put(wall,stone,x,level*.5,z,w*1.8,level,w*1.71,a)
+      put(wall,slate,x,level*.4,z,w*1.91,3,w*1.82,a)
       put('box',mortar,x,level-3,z,w*1.97,1.4,w*1.95,a)
-      put('box',crown,x,level,z,w*2,4,w*2,a)
+      put(wall,crown,x,level,z,w*2,4,w*2,a)
       // Draw the facade in the same local frame on all four cliffs. These
       // ornaments share the wood and stone batches with the original walls.
       if(detailed){

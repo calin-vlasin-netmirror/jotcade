@@ -75,7 +75,7 @@ function bonesOf(c:Wardrobe){
 export type Rig=ReturnType<typeof bonesOf>
 
 function sculpt(c:Wardrobe,{ids,rest}:Rig){
-  const g=new Sculpture(c.lowDetail,c.highMaterials)
+  const g=new Sculpture(c.lowDetail,c.highMaterials,c.highMaterials)
   const close=c.highMaterials&&!c.lowDetail
   g.attach(ids.hips,[0,0,0],ids.spine,y=>(y-13)/5)
   body(g,c)

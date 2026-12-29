@@ -7,7 +7,7 @@ import {appearanceOf,isFrostHero} from './appearance'
 import {dressHero} from './characterRig'
 import {animateHero,type PoseFrame} from './heroMotion'
 import {heroImport} from './heroImport'
-import {bastion,footman,keystone,stonehorn} from './modelFort'
+import {bastion,footman,keystone,soldier,stonehorn} from './modelFort'
 import {crownmaw,crown} from './crownmaw'
 
 export type UnitVisual={
@@ -48,8 +48,8 @@ export function makeUnitVisual(unit:Unit,spec:ArenaSpec,lowDetail=false,highMate
   const local:BufferGeometry[]=[]
   // Neutral monsters use the rigid shader already loaded for the forts.
   // A plain, non-instanced enamel variant would compile on first sight of
-  // a camp. Reserve that cheaper material for wave batches and reduced LOD.
-  const detailedSurface=highMaterials&&!lowDetail&&!!(hero||fort||unit.kind==='neutral')
+  // a camp. Reserve that cheaper material for reduced LOD.
+  const detailedSurface=highMaterials&&!lowDetail&&!!(hero||fort||unit.kind==='neutral'||unit.kind==='creep')
   const key=[unit.kind,detailedSurface,unit.boss,team,hero?.id,hero?.color,hero?.role,hero&&appearanceOf(hero),hero&&isFrostHero(hero),ranged,siege,
     hero&&JSON.stringify(hero.design),hero&&lowDetail,fort&&spec.theme,fort&&spec.art?.settlement,
     (hero||fort)&&spec.art?.palette,(hero||fort)&&spec.art?.style].join(':')
@@ -78,7 +78,7 @@ export function makeUnitVisual(unit:Unit,spec:ArenaSpec,lowDetail=false,highMate
   function part(name:string,build:(g:Sculpture)=>void,x=0,y=0,z=0){
     let geo=family.parts.get(name)
     if(!geo){
-      const g=new Sculpture(false,detailedSurface)
+      const g=new Sculpture(false,detailedSurface,detailedSurface&&unit.kind==='neutral')
       build(g)
       geo=g.finish()
       family.parts.set(name,geo)
@@ -98,7 +98,7 @@ export function makeUnitVisual(unit:Unit,spec:ArenaSpec,lowDetail=false,highMate
     }
     const mesh=new Mesh(geo,paint)
     mesh.name=name
-    mesh.castShadow=unit.kind!=='creep'
+    mesh.castShadow=unit.kind!=='creep'||detailedSurface
     mesh.receiveShadow=true
     mesh.position.set(x,y,z)
     rig.add(mesh)
@@ -145,7 +145,7 @@ export function makeUnitVisual(unit:Unit,spec:ArenaSpec,lowDetail=false,highMate
     }
   }else{
     const beast=unit.kind==='neutral'
-    const body=part(beast?'stonehorn':'footman',beast?stonehorn:g=>footman(g,team,ranged,siege))
+    const body=part(beast?'stonehorn':'footman',beast?stonehorn:g=>(detailedSurface?soldier:footman)(g,team,ranged,siege))
     if(unit.kind==='creep')waveMesh=body
     if(siege)rig.scale.setScalar(1.28)
     animate=(time,walking,hit)=>{

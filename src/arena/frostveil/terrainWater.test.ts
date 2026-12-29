@@ -55,7 +55,7 @@ describe('Battlefield materials',()=>{
     dispose();map.dispose()
   })
 
-  it('adds shoreline and bridge geometry to existing batches within a fixed triangle budget',()=>{
+  it('adds shoreline, bridge and masonry geometry with one extra batch and a fixed triangle budget',()=>{
     const state=createArena(frostSpec,1)
     const brush=new Proxy({},{get:(_target,key)=>key==='createRadialGradient'?()=>({addColorStop(){}}):()=>{}}) as CanvasRenderingContext2D
     function batches(detail:boolean){
@@ -73,8 +73,8 @@ describe('Battlefield materials',()=>{
       return {draws:root.children.length,triangles}
     }
     const base=batches(false),high=batches(true)
-    expect(high.draws).toBe(base.draws)
+    expect(high.draws).toBe(base.draws+1)
     expect(high.triangles-base.triangles).toBeGreaterThan(1000)
-    expect(high.triangles-base.triangles).toBeLessThan(9000)
+    expect(high.triangles-base.triangles).toBeLessThan(14500)
   })
 })

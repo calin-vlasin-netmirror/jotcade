@@ -6,7 +6,7 @@ import {gold,ink,shine,sides,Sculpture,silver,steel,tint,white} from './modelGeo
 // Gear uses the same skeleton as the wearer. A forge upgrade replaces
 // one component on that socket, and every owned item keeps a belt stone.
 export function forgeGear(c:Wardrobe,{ids,rest}:Rig,items:Item[]){
-  const g=new Sculpture(c.lowDetail,c.highMaterials)
+  const g=new Sculpture(c.lowDetail,c.highMaterials,c.highMaterials)
   const sockets=new Map<Item['stat'],Item>()
   g.attach(ids.hips)
   for(const [index,item] of items.entries()){
@@ -89,7 +89,7 @@ export function forgeGear(c:Wardrobe,{ids,rest}:Rig,items:Item[]){
         const magic=stat==='spell'
         g.attach(ids.head)
         if(magic){
-          g.ring(0,31.4,-1,5.61,1.44,edge,10,5.79)
+          g.band(0,31.4,-1,5.61,1.44,edge,10,5.79)
           for(let i=-2;i<=2;i++){
             const x=Math.sin(i*.57)*5.32,z=Math.cos(i*.57)*5.32-1
             g.tip([x,31,z],[x*1.14,32+(i%2===0?5:3)*scale,z],1.28,gem)

@@ -39,7 +39,7 @@ export function shadow(c:Brush,x:number,z:number,r:number,height=r){
 }
 
 // One baked diffuse map. All paint coordinates follow the same 1,000-unit square as navigation.
-function soil(c:Brush,rand:Rand,theme:ArenaSpec['theme']){
+function soil(c:Brush,rand:Rand,theme:ArenaSpec['theme'],fine:boolean){
   const b=biomes[theme]
   const g=c.createLinearGradient(0,1000,1000,0)
   g.addColorStop(0,b.soil[0]);g.addColorStop(.48,b.soil[1]);g.addColorStop(1,b.soil[2])
@@ -47,10 +47,12 @@ function soil(c:Brush,rand:Rand,theme:ArenaSpec['theme']){
   for(let k=0;k<470;k++){
     const x=rand()*1050-25,z=rand()*1050-25,r=30+rand()*107
     const a=rand()
-    light(c,x,z,r,b.patches[a<.22?0:a<.42?1:a<.8?2:3])
+    const patch=b.patches[a<.22?0:a<.42?1:a<.8?2:3]
+    // The filmed tiers add real shadows, so the painted ones step back.
+    light(c,x,z,r,fine&&a<.42?patch.slice(0,7)+(a<.22?'4d':'5c'):patch)
   }
   if(theme!=='ice'){
-    detail(c,rand,theme,b)
+    detail(c,rand,theme,b,fine)
     return
   }
   // Broken facets, patchy rime and ground-cover tufts, all from a stable seed.
@@ -70,7 +72,7 @@ function soil(c:Brush,rand:Rand,theme:ArenaSpec['theme']){
   }
 }
 
-function detail(c:Brush,rand:Rand,theme:ArenaSpec['theme'],b:Biome){
+function detail(c:Brush,rand:Rand,theme:ArenaSpec['theme'],b:Biome,fine:boolean){
   if(theme==='neon'){
     // Copper traces weave through the recessed deck panels.
     for(let x=-16;x<1024;x+=32)for(let y=-16;y<1024;y+=32){
@@ -81,6 +83,18 @@ function detail(c:Brush,rand:Rand,theme:ArenaSpec['theme'],b:Biome){
       const tint=b.crystals[Math.floor(rand()*3)]
       line(c,tint+'57',.9,x+22,y+21,x+19,y+21,x+10,y+12,x+10,y-5)
       dot(c,x+22,y+21,1.4,tint+'af')
+    }
+  }else if(theme==='forest'&&fine){
+    // The turf itself is resolved in the ground shader. Paint only what grows
+    // at a larger scale: mossy hollows, trodden earth, clover and leaf litter.
+    for(let i=0;i<620;i++){
+      const x=rand()*1040-20,y=rand()*1040-20,r=5+rand()**2*24
+      light(c,x,y,r,rand()<.55?'#12301c66':rand()<.5?'#8b9a4445':'#5a472e4d')
+    }
+    for(let i=0;i<5200;i++){
+      const x=rand()*1024-12,y=rand()*1024-12,r=.5+rand()*.75
+      const hue=rand()<.62?'#2f5f2f':rand()<.6?'#7f9a3f':'#94683a'
+      for(let j=0;j<3;j++)dot(c,x+rand()*4-2,y+rand()*3-1.5,r,hue+'8c',r*.72)
     }
   }else if(theme==='forest'){
     for(let i=0;i<3800;i++){
@@ -267,14 +281,14 @@ function mosaic(c:Brush,x:number,z:number,r:number,color:string,important:boolea
   c.restore()
 }
 
-export function frostGround(s:ArenaState){
+export function frostGround(s:ArenaState,size=2048,fine=false){
   const canvas=document.createElement('canvas')
-  canvas.width=canvas.height=2048
+  canvas.width=canvas.height=size
   const c=canvas.getContext('2d',{alpha:false})!
-  c.scale(2,2);c.translate(12,12);c.lineCap='round';c.lineJoin='round'
+  c.scale(size/1024,size/1024);c.translate(12,12);c.lineCap='round';c.lineJoin='round'
   const rand=terrainRandom(0x9417)
   const b=biomes[s.spec.theme]
-  soil(c,rand,s.spec.theme);river(c,rand,b)
+  soil(c,rand,s.spec.theme,fine);river(c,rand,b)
   for(const path of s.paths)pavement(c,path,rand,b)
   // Rounded keystones join the straight road sections at lane bends.
   for(const path of s.paths)for(let k=1;k<path.length-1;k++){
@@ -318,4 +332,36 @@ export function frostGround(s:ArenaState){
     c.translate(1000,0);c.rotate(Math.PI/2)
   }
   return {canvas,brush:c}
+}
+
+// Signed distance to the nearest paving, in world units. A small filtered
+// field gives the shader a crisp, slightly overgrown road edge at any zoom.
+// Green marks the bare earth of a camp, blue the shade around obstacles.
+export const paveRange=64
+export function paving(s:ArenaState,size=256){
+  const data=new Uint8Array(size*size*4),step=1024/size
+  const discs:[number,number,number][]=arenaBases(s.spec).map(b=>[b.x,b.y,84])
+  for(const at of crossings(s.paths))if(at>=0)discs.push([at,at,46])
+  for(const u of s.units)if(u.kind==='tower')discs.push([u.x,u.y,33])
+  for(const t of s.terrain)if(t.kind==='shop')discs.push([t.x,t.y,28])
+  for(const path of s.paths)for(const p of path.slice(1,-1))discs.push([p.x,p.y,27.8])
+  const camps=s.terrain.filter(t=>t.kind==='camp'),solid=s.terrain.filter(t=>t.kind==='tree'||t.kind==='rock')
+  for(let k=0;k<size*size;k++){
+    const x=(k%size+.5)*step-12,z=(Math.floor(k/size)+.5)*step-12
+    let d=paveRange
+    for(const path of s.paths)for(let i=1;i<path.length;i++){
+      const a=path[i-1],b=path[i],dx=b.x-a.x,dz=b.y-a.y
+      const u=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.y)*dz)/Math.max(1,dx*dx+dz*dz)))
+      d=Math.min(d,Math.hypot(x-a.x-u*dx,z-a.y-u*dz)-27.5)
+    }
+    for(const [a,b,r] of discs)d=Math.min(d,Math.hypot(x-a,z-b)-r)
+    let bare=0,shade=0
+    for(const t of camps)bare=Math.max(bare,1-Math.hypot(x-t.x,z-t.y)/38)
+    for(const t of solid)shade=Math.max(shade,1-Math.hypot(x-t.x,z-t.y)/30)
+    data[4*k]=Math.round(255*Math.max(0,Math.min(1,.5+d/paveRange)))
+    data[4*k+1]=Math.round(255*Math.max(0,Math.min(1,bare)))
+    data[4*k+2]=Math.round(255*Math.max(0,Math.min(1,shade)))
+    data[4*k+3]=255
+  }
+  return data
 }

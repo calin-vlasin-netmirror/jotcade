@@ -51,10 +51,10 @@ export function propWindow(mesh:InstancedMesh,matrices:Matrix4[],colors:Color[],
     box.copy(local).applyMatrix4(matrix)
     if(bend)box.expandByScalar(bend*1.08*matrix.getMaxScaleOnAxis())
     // For any sun phase the horizontal offset per unit height on each
-    // axis is <= 410/535. Include casters outside the view whose shadows
+    // axis is <= 410/430. Include casters outside the view whose shadows
     // reach the field. Camera pitch never exceeds 1.58.
     const top=Math.max(0,box.max.y)
-    const shadow=shadows&&mesh.castShadow?.78*(top+24):0
+    const shadow=shadows&&mesh.castShadow?.96*(top+24):0
     const tree=trees.get(matrix)
     return {matrix,color:colors[i],tree,cut:undefined as number|undefined,
       left:box.min.x-shadow,right:box.max.x+shadow,

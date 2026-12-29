@@ -59,7 +59,7 @@ describe('Frostveil character visuals',()=>{
       actor.dispose()
     }
     expect(attacks.size).toBe(10)
-    expect(triangles).toBeLessThan(detail?80000:40000)
+    expect(triangles).toBeLessThan(detail?165000:40000)
   })
 
   it('weights every close articulation and keeps eye, fingers and cloth independent of combat state',()=>{

@@ -59,13 +59,32 @@ function contact(p:number[],normals:Float32Array,finish:number[]){
   }
 }
 
+// One Catmull-Rom row between each authored pair. The midpoint may bulge only
+// a little past its neighbours, so belts and rims stay where they were drawn.
+function soften(rows:Layer[]){
+  const out:Layer[]=[rows[0]]
+  for(let i=1;i<rows.length;i++){
+    const a=rows[Math.max(0,i-2)],b=rows[i-1],c=rows[i],d=rows[Math.min(rows.length-1,i+1)]
+    const mid=b.map((v,k)=>{
+      const m=(9*(v+c[k])-a[k]-d[k])/16
+      if(k<3)return k===1?(v+c[k])/2:m
+      const slack=.12*Math.abs(v-c[k])+.02
+      return Math.max(Math.min(v,c[k])-slack,Math.min(Math.max(v,c[k])+slack*2,m))
+    }) as Layer
+    out.push(mid,c)
+  }
+  return out
+}
+
 // Each articulated part is one merged mesh. Colors and luminous gems travel
 // with their vertices, so tiny decorations never require separate draw calls.
 export class Sculpture {
   // The inlay stores local radial coordinates, axial distance and visibility.
   // Caps, bevels and seam bands need no new triangles or UV splits.
   private readonly inlay?:number[]
-  constructor(private readonly reduced=false,detail=false){
+  // `round` refines curved bodies, cloth and armour. Blades, gems, crystal and
+  // small trim keep their authored corners.
+  constructor(private readonly reduced=false,detail=false,private readonly round=false){
     if(detail&&!reduced)this.inlay=[]
   }
   private relief(a:number,t:number){
@@ -121,8 +140,12 @@ export class Sculpture {
       n=Math.min(n,5)
       if(rows.every(row=>Math.max(row[3],row[4])<.73))return
     }
-    const start=this.p.length/3
     const c=this.paint(color)
+    if(this.round&&!this.reduced&&n>=7&&this.current!==finishes.crystal&&rows.some(row=>Math.max(row[3],row[4])>1.15)){
+      if(rows.length>2)rows=soften(rows)
+      if(n<16)n*=2
+    }
+    const start=this.p.length/3
     rows.forEach(([x,y,z,w,d],j)=>{
       const shade=c.clone().multiplyScalar(.69+.31*j/(rows.length-1))
       for(let i=0;i<n;i++){
@@ -137,6 +160,44 @@ export class Sculpture {
   ring(x:number,y:number,z:number,r:number,h:number,col:Ink,n=8,top=r){
     this.skin([[x,y-h/2,z,r,r],[x,y+h/2,z,top,top]],col,n)
   }
+  // An open hoop with an inner wall. A crown seen from above shows the hair
+  // inside it, not a lid.
+  band(x:number,y:number,z:number,r:number,h:number,col:Ink,n=10,top=r,wall=.72){
+    if(this.reduced){this.ring(x,y,z,r,h,col,n,top);return}
+    if(this.round)n=Math.max(n,20)
+    const start=this.p.length/3,c=this.paint(col)
+    const rows:[number,number][]=[[y-h/2,r-wall],[y-h/2,r],[y+h/2,top],[y+h/2,top-wall],[y-h/2,r-wall]]
+    rows.forEach(([at,radius],j)=>{
+      const shade=c.clone().multiplyScalar(j===1?.76:j===0||j===4?.5:1)
+      for(let i=0;i<n;i++){
+        const a=i*tau/n
+        this.relief(a,j===2||j===3?1:0)
+        this.index(x+Math.sin(a)*radius,at,z+Math.cos(a)*radius,shade)
+      }
+      if(j)this.connect(start+(j-1)*n,n)
+    })
+  }
+  // Hanging cloth as a thin, two-sided shell. `at(u,v)` runs across the width
+  // and down the length; `outward` is the local direction of its visible side.
+  drape(at:(u:number,v:number)=>V,col:Ink,cols=14,rows=8,outward=-1){
+    const c=this.paint(col)
+    for(const face of [1,-1]){
+      const start=this.p.length/3
+      for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+        const u=i/cols,v=j/rows,[x,y,z]=at(u,v)
+        // Folds that lie deeper are darker, even where no shadow map reaches.
+        const deep=z-(at(Math.max(0,u-.05),v)[2]+at(Math.min(1,u+.05),v)[2])/2
+        const shade=c.clone().multiplyScalar((face>0?1:.55)*(1.02-.2*v)*Math.min(1.2,Math.max(.62,1+outward*deep*2.4)))
+        this.inlay?.push(Math.round(127*(2*u-1))+128,128,Math.round(255*(.1+.8*v)),255)
+        this.index(x,y,z+(face>0?outward*.09:-outward*.09),shade)
+      }
+      for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+        const a=start+j*(cols+1)+i,b=a+1,d=a+cols+1,e=d+1
+        if(face*outward<0)this.faces.push(a,b,d,b,e,d)
+        else this.faces.push(a,d,b,b,d,e)
+      }
+    }
+  }
   gem(x:number,y:number,z:number,w:number,h:number,d:number,col:Ink,n=6){
     this.skin([[x,y-h,z,.02,.02],[x,y,z,w,d],[x,y+h,z,.02,.02]],col,n,0)
   }
@@ -147,7 +208,7 @@ export class Sculpture {
     if(this.reduced){
       if(Math.max(r,end)<.45)return
       n=Math.min(n,4)
-    }
+    }else if(this.round&&n>4&&Math.max(r,end)>.6)n=Math.max(n,10)
     const d=new Vector3(...b).sub(new Vector3(...a)).normalize()
     const u=(Math.abs(d.y)>.93?new Vector3(0,0,1):new Vector3(0,1,0)).cross(d).normalize()
     const v=d.clone().cross(u)
@@ -258,7 +319,7 @@ const detailShader=`
 
   // Keep the cap flat and blend its bevel into the smooth wall. The detail
   // attenuates once the whole edge is smaller than a fragment.
-  float hard=mix(.21,.73,metal)+.24*stone+.55*gem-.17*skin;
+  float hard=mix(.12,.5,metal)+.24*stone+.55*gem-.17*skin;
   float cap=seam*(1.-rim);
   normal=normalize(mix(normal,facet,mix(hard,.96,cap)*(1.-.54*bevel)));
   // Bind-space textile and plate normals move with the deformed limbs.

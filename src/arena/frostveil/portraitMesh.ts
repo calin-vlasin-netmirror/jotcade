@@ -4,11 +4,30 @@ import {arm,body,head,wardrobe} from './modelHeroes'
 import {Sculpture,sides,white,tint} from './modelGeometry'
 import {wing} from './specialists'
 
-// Reuse the actual costume for the picker and HUD. A small CPU depth buffer
-// avoids creating WebGL contexts for the draft or relying on remote images.
+// Edge functions over the pixels of one projected triangle, front faces only.
+// `visit` receives the pixel index and the weights of the second and third corner.
+function triangle(p:Float32Array,a:number,b:number,c:number,size:number,visit:(pixel:number,u:number,v:number)=>void){
+  const x=p[a],y=p[a+1],bx=p[b]-x,by=p[b+1]-y,cx=p[c]-x,cy=p[c+1]-y
+  const area=bx*cy-by*cx
+  if(area>=-.0005)return
+  const x0=Math.max(0,Math.floor(x+Math.min(bx,cx,0))),x1=Math.min(size-1,Math.ceil(x+Math.max(bx,cx,0)))
+  const y0=Math.max(0,Math.floor(y+Math.min(by,cy,0))),y1=Math.min(size-1,Math.ceil(y+Math.max(by,cy,0)))
+  for(let py=y0;py<=y1;py++)for(let px=x0;px<=x1;px++){
+    const u=((px-x+.5)*cy-(py-y+.5)*cx)/area,v=((py-y+.5)*bx-(px-x+.5)*by)/area
+    if(u>=0&&v>=0&&u+v<=1)visit(py*size+px,u,v)
+  }
+}
+const step=(a:number,b:number,x:number)=>{
+  const t=Math.min(1,Math.max(0,(x-a)/(b-a)))
+  return t*t*(3-2*t)
+}
+
+// Reuse the actual costume for the picker and HUD. A small CPU renderer avoids
+// creating WebGL contexts for the draft or relying on remote images. It lights
+// each pixel with a shadowed key, a cool fill and a rim in the hero's colour.
 export function portraitMesh(hero:Hero,size:number,large=false){
   const c=wardrobe(hero,tint(hero.color,white,.6))
-  const g=new Sculpture()
+  const g=new Sculpture(false,true,true)
   body(g,c)
   g.attach(-1)
   head(g,c)
@@ -20,66 +39,107 @@ export function portraitMesh(hero:Hero,size:number,large=false){
       wing(g,c,s)
     }
   }
-  const geometry=g.finish(),{position,color,glaze}=geometry.attributes
-  const faces=geometry.index!
-  const points=new Float32Array(position.count*3)
-  const depth=new Float32Array(size*size)
-  const pixels=new Uint8ClampedArray(size*size*4)
-  depth.fill(-Infinity)
+  const geometry=g.finish(),{position,normal,color,glaze,inlay}=geometry.attributes
+  const faces=geometry.index!,count=position.count
+  // Small tiles are drawn at twice their size and averaged, which removes the
+  // stairs along blades, hair and shoulders.
+  const fine=large?1:2,side=size*fine
   const yaw=large?.38:(c.pattern&1?.25:-.25)
   const cs=Math.cos(yaw),sn=Math.sin(yaw)
-  const scale=size/(large?34:c.heavy||c.form==='dragon'?23:20)
+  const scale=side/(large?34:c.heavy||c.form==='dragon'?23:20)
   const focus=large?23.8:c.heavy?27:26.7
-  for(let i=0;i<position.count;i++){
-    const x=position.getX(i),y=position.getY(i)-focus,z=position.getZ(i)
-    const d=z*cs-x*sn
-    points[3*i]=size*.5+scale*(x*cs+z*sn)
-    points[3*i+1]=size*.5-scale*(y+d*.086)
-    points[3*i+2]=d-y*.086
+  const view=new Float32Array(count*3),shade=new Float32Array(count*3),points=new Float32Array(count*3),lamp=new Float32Array(count*3)
+  // Key light from the upper left. `kx,ky,kz` points towards it in view space.
+  const [kx,ky,kz]=[-.5,.62,.6].map(v=>v/Math.hypot(.5,.62,.6))
+  const across=1/Math.hypot(kz,kx),rx=kz*across,rz=-kx*across
+  const ux=ky*rz,uy=kz*rx-kx*rz,uz=-ky*rx
+  const map=512,reach=map/62
+  for(let i=0;i<count;i++){
+    const x=position.getX(i),y=position.getY(i)-focus,z=position.getZ(i),d=z*cs-x*sn
+    const vx=x*cs+z*sn,vy=y+d*.086,vz=d-y*.086
+    view.set([vx,vy,vz],3*i)
+    points.set([side*.5+scale*vx,side*.5-scale*vy,vz],3*i)
+    const nd=normal.getZ(i)*cs-normal.getX(i)*sn
+    shade.set([normal.getX(i)*cs+normal.getZ(i)*sn,normal.getY(i)+nd*.086,nd-normal.getY(i)*.086],3*i)
+    lamp.set([map*.5+reach*(vx*rx+vz*rz),map*.56-reach*(vx*ux+vy*uy+vz*uz),vx*kx+vy*ky+vz*kz],3*i)
   }
-  const tone=new Color(),rim=new Color(hero.color)
+  const shadow=new Float32Array(map*map).fill(-Infinity)
   for(let i=0;i<faces.count;i+=3){
-    const a=faces.getX(i)*3,b=faces.getX(i+1)*3,d=faces.getX(i+2)*3
-    const x=points[a],y=points[a+1],z=points[a+2]
-    const bx=points[b]-x,by=points[b+1]-y,bz=points[b+2]-z
-    const dx=points[d]-x,dy=points[d+1]-y,dz=points[d+2]-z
-    const area=bx*dy-by*dx
-    if(area>=-.001)continue
-    const x0=Math.max(0,Math.floor(x+Math.min(bx,dx,0)))
-    const x1=Math.min(size-1,Math.ceil(x+Math.max(bx,dx,0)))
-    const y0=Math.max(0,Math.floor(y+Math.min(by,dy,0)))
-    const y1=Math.min(size-1,Math.ceil(y+Math.max(by,dy,0)))
-    if(x0>x1||y0>y1)continue
-    // Model-space normals with warm overhead key, cool fill and a colored rim.
-    const nx=by*dz-bz*dy,ny=bz*dx-bx*dz,nz=area/scale
-    const m=1/Math.hypot(nx,ny,nz)
-    const light=Math.max(0,(nx*.58+ny*.65-nz*.49)*m)
-    const edge=Math.max(0,(-nx-.52*ny)*m)**3
-    const metal=glaze.getX(a/3)
-    const intensity=.32+1.16*light+.16*Math.max(0,-ny*m)+metal*light**12
-    const tintScale=intensity/3
-    tone.setRGB((color.getX(a/3)+color.getX(b/3)+color.getX(d/3))*tintScale,
-      (color.getY(a/3)+color.getY(b/3)+color.getY(d/3))*tintScale,
-      (color.getZ(a/3)+color.getZ(b/3)+color.getZ(d/3))*tintScale)
-    tone.r+=edge*(rim.r*.52+.04)
-    tone.g+=edge*(rim.g*.52+.06)
-    tone.b+=edge*(rim.b*.52+.09)
-    tone.convertLinearToSRGB()
-    for(let py=y0;py<=y1;py++){
-      for(let px=x0;px<=x1;px++){
-        const u=((px-x+.5)*dy-(py-y+.5)*dx)/area
-        const v=((py-y+.5)*bx-(px-x+.5)*by)/area
-        if(u<0||v<0||u+v>1)continue
-        const idx=py*size+px
-        const value=z+bz*u+dz*v
-        if(value<=depth[idx])continue
-        depth[idx]=value
-        pixels[4*idx]=tone.r*255
-        pixels[4*idx+1]=tone.g*255
-        pixels[4*idx+2]=tone.b*255
-        pixels[4*idx+3]=255
-      }
+    const a=faces.getX(i)*3,b=faces.getX(i+1)*3,d=faces.getX(i+2)*3,z=lamp[a+2]
+    triangle(lamp,a,b,d,map,(at,u,v)=>{
+      const value=z+(lamp[b+2]-z)*u+(lamp[d+2]-z)*v
+      if(value>shadow[at])shadow[at]=value
+    })
+  }
+  // First find the nearest surface of every pixel, then light it once.
+  const depth=new Float32Array(side*side).fill(-Infinity),owner=new Int32Array(side*side).fill(-1)
+  const weight=new Float32Array(side*side*2)
+  for(let i=0;i<faces.count;i+=3){
+    const a=faces.getX(i)*3,b=faces.getX(i+1)*3,d=faces.getX(i+2)*3,z=points[a+2]
+    triangle(points,a,b,d,side,(at,u,v)=>{
+      const value=z+(points[b+2]-z)*u+(points[d+2]-z)*v
+      if(value<=depth[at])return
+      depth[at]=value;owner[at]=i;weight[2*at]=u;weight[2*at+1]=v
+    })
+  }
+  const rim=new Color(hero.color),tone=new Color(),total=new Float32Array(size*size*4)
+  const albedo=[0,0,0],n=[0,0,0]
+  for(let at=0;at<owner.length;at++){
+    const i=owner[at]
+    if(i<0)continue
+    const a=faces.getX(i),b=faces.getX(i+1),d=faces.getX(i+2),u=weight[2*at],v=weight[2*at+1],w=1-u-v
+    const e1=[0,1,2].map(k=>view[3*b+k]-view[3*a+k]),e2=[0,1,2].map(k=>view[3*d+k]-view[3*a+k])
+    const f=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]]
+    const fm=1/Math.max(1e-9,Math.hypot(...f))
+    for(let k=0;k<3;k++)n[k]=shade[3*a+k]*w+shade[3*b+k]*u+shade[3*d+k]*v
+    let m=1/Math.max(1e-6,Math.hypot(...n))
+    // Curved bodies use the averaged normal. Caps, blades and gems keep their edge.
+    const along=(n[0]*f[0]+n[1]*f[1]+n[2]*f[2])*m*fm
+    const metal=glaze.getX(a),rough=glaze.getY(a),hard=1-step(.62,.93,along)*(rough<.2?.25:1-.25*metal)
+    for(let k=0;k<3;k++)n[k]=n[k]*m*(1-hard)+f[k]*fm*hard
+    m=1/Math.max(1e-6,Math.hypot(...n))
+    const nx=n[0]*m,ny=n[1]*m,nz=n[2]*m
+    albedo[0]=color.getX(a)*w+color.getX(b)*u+color.getX(d)*v
+    albedo[1]=color.getY(a)*w+color.getY(b)*u+color.getY(d)*v
+    albedo[2]=color.getZ(a)*w+color.getZ(b)*u+color.getZ(d)*v
+    const open=inlay?inlay.getW(a)*w+inlay.getW(b)*u+inlay.getW(d)*v:1
+    // Four taps soften the contour of the cast shadow.
+    const lx=lamp[3*a]*w+lamp[3*b]*u+lamp[3*d]*v,ly=lamp[3*a+1]*w+lamp[3*b+1]*u+lamp[3*d+1]*v
+    const lz=lamp[3*a+2]*w+lamp[3*b+2]*u+lamp[3*d+2]*v
+    let lit=0
+    for(const [ox,oy] of [[-.9,-.4],[.4,-.9],[.9,.4],[-.4,.9]]){
+      const sx=Math.min(map-1,Math.max(0,Math.round(lx+ox*1.6))),sy=Math.min(map-1,Math.max(0,Math.round(ly+oy*1.6)))
+      if(shadow[sy*map+sx]<lz+.34)lit+=.25
     }
+    const lambert=nx*kx+ny*ky+nz*kz
+    const wrap=rough>.6&&rough<.65?.28:.08
+    const key=Math.max(0,(lambert+wrap)/(1+wrap))*lit*1.5
+    const fill=.17+.12*ny+.11*Math.max(0,nx*.7+nz*.5)
+    const back=Math.max(0,nx*.72+ny*.28-nz*.42)**2*1.5+Math.max(0,1-nz)**4*.22
+    const hx=kx,hy=ky,hz=kz+1,hm=1/Math.hypot(hx,hy,hz)
+    const gloss=Math.max(0,(nx*hx+ny*hy+nz*hz)*hm)**(6+150*(1-rough)**2)*lit*(1-rough*.82)
+    const bounce=2*nz*ny,sky=step(-.2,.65,bounce)*.55+(1-step(.02,.2,Math.abs(bounce-.16)))*.5
+    const glow=Math.max(0,Math.max(...albedo)-1.02)
+    for(let k=0;k<3;k++){
+      const warm=[1.06,.99,.9][k],cool=[.78,.9,1.12][k],edge=[rim.r,rim.g,rim.b][k]
+      const base=albedo[k]*(1-.42*metal)
+      let value=base*(key*warm+fill*cool)*(.42+.58*open)
+      value+=(metal*(.28+albedo[k]*.95)*sky*cool*.6+gloss*(.16+1.5*metal*(.35+albedo[k])+(rough<.2?.9:0)))*(.35+.65*open)
+      value+=back*(edge*.62+.07)*open+albedo[k]*glow*.55
+      n[k]=value
+    }
+    // Filmic shoulder keeps bright armour from clipping to white.
+    tone.setRGB(...n.map(x=>x*(2.51*x+.03)/(x*(2.43*x+.59)+.14)) as [number,number,number])
+    const pixel=4*(Math.floor(Math.floor(at/side)/fine)*size+Math.floor(at%side/fine))
+    total[pixel]+=tone.r;total[pixel+1]+=tone.g;total[pixel+2]+=tone.b;total[pixel+3]++
+  }
+  const pixels=new Uint8ClampedArray(size*size*4)
+  for(let i=0;i<total.length;i+=4){
+    const hits=total[i+3]
+    if(!hits)continue
+    tone.setRGB(total[i]/hits,total[i+1]/hits,total[i+2]/hits).convertLinearToSRGB()
+    pixels[i]=tone.r*255;pixels[i+1]=tone.g*255;pixels[i+2]=tone.b*255
+    pixels[i+3]=255*hits/(fine*fine)
   }
   geometry.dispose()
   return pixels
