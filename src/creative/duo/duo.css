@@ -23,6 +23,11 @@
 .duo-mode code{color:var(--duo-accent);letter-spacing:2px;font-size:1.1rem}
 .duo-line{margin:13px 0}
 .duo-line span{display:inline-flex;align-items:center;gap:7px}
+.duo-seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.duo-seats span{background:#101322;border:1px solid #343b52;border-radius:11px;padding:9px 12px}
+.duo-ranks{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none;max-width:96%;flex-wrap:wrap;justify-content:center}
+.duo-ranks span{background:#0d1023d9;border:2px solid;border-radius:30px;padding:3px 11px;font-size:.88rem;color:#fff}
+.duo-ranks [aria-current]{background:#2b3252}
 .duo-hud{justify-content:center;margin:8px auto}
 .duo-hud button{padding:8px}
 .duo-view{position:relative;width:min(100%,125vh);margin:auto;border-radius:14px;overflow:hidden;aspect-ratio:16/9;background:#090c16}

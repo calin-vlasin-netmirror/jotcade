@@ -1,4 +1,5 @@
 import type {CreativeProject} from '../creative/types'
+import {mixing} from './mix'
 
 // Shared by the tested bases: reading untrusted answers, colours that stay
 // readable, and the first line that lets a base recognize its own project.
@@ -68,6 +69,16 @@ export const dressed=(source:string,made:string)=>
 type File={id:string;source:string}
 const same=(file:File,made:File)=>file.id===made.id&&
   (file.source===made.source||file.id==='twist'||file.id==='draw'&&file.source===dressed(file.source,made.source))
+/** Builds with lists mixed in the fixed way, or as the browser or server did it for older games. */
+function mixed<T>(byBrowser:boolean,make:()=>T){
+  mixing.byBrowser=byBrowser
+  try{return make()}finally{mixing.byBrowser=false}
+}
+/** How the lists of this game were mixed, or nothing when it is not what the base makes of this description. */
+const mixedBy=<T>(project:CreativeProject,spec:T,build:(spec:T)=>CreativeProject)=>[false,true].find(byBrowser=>{
+  const made=mixed(byBrowser,()=>build(spec)).scripts
+  return made.length===project.scripts.length&&made.every((file,k)=>same(project.scripts[k],file))
+})
 /**
  * The description of a project that its base still understands. The file of the
  * own mechanic may be edited by hand, every other file must be as it was made.
@@ -76,14 +87,17 @@ export function readSpec<T>(project:CreativeProject|undefined,clean:(value:unkno
   const line=project?.scripts[0]?.source.split('\n',1)[0]
   if(!project||!line?.startsWith(marker)||line.length>32_000)return
   try{
-    const spec=clean(JSON.parse(line.slice(marker.length))),made=build(spec).scripts
-    if(made.length===project.scripts.length&&made.every((file,k)=>same(project.scripts[k],file)))return spec
+    const spec=clean(JSON.parse(line.slice(marker.length)))
+    if(mixedBy(project,spec,build)!==undefined)return spec
   }catch{/* An edited header only means that the quick settings are not available. */}
 }
-/** Applies new choices. A hand-written own mechanic, the keys, the colours, the light and the music stay. */
+/**
+ * Applies new choices. A hand-written own mechanic, the keys, the colours, the light and the music stay.
+ * `crew` makes the version for the players of a room.
+ */
 export function changeSpec<T extends {title:string;objective:string;twist:object}>(project:CreativeProject,spec:T,
-  read:(project:CreativeProject)=>T|undefined,build:(spec:T)=>CreativeProject,twist:(spec:T)=>string):CreativeProject{
-  const next=build(spec),before=read(project)
+  read:(project:CreativeProject)=>T|undefined,build:(spec:T,crew?:number)=>CreativeProject,twist:(spec:T)=>string,crew=0):CreativeProject{
+  const before=read(project),next=mixed(!!before&&!!mixedBy(project,before,build),()=>build(spec,crew))
   if(!before)return next
   const own=project.scripts.find(file=>file.id==='twist')!
   const kept=own.source!==twist(before)&&JSON.stringify(before.twist)===JSON.stringify(spec.twist)

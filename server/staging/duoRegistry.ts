@@ -22,7 +22,7 @@ const error=(error:string,status=400)=>Response.json({error},{status})
 export function duoAdmission(db:SqlStorage,username:string|undefined,b:Record<string,unknown>,now:number){
   const {mode,slug,guest}=b
   if(username&&userLimit(db,username).suspended)return error('Account unavailable.',403)
-  if((mode!=='join'&&mode!=='coop'&&mode!=='versus'&&mode!=='duel'&&mode!=='cup'&&mode!=='skirmish'&&mode!=='custom')||typeof slug!=='string'||!/^(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})$/.test(slug)
+  if((mode!=='join'&&mode!=='coop'&&mode!=='versus'&&mode!=='duel'&&mode!=='cup'&&mode!=='skirmish'&&mode!=='custom'&&mode!=='party'&&mode!=='rivals')||typeof slug!=='string'||!/^(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})$/.test(slug)
     ||typeof guest!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(guest))return error('Invalid room request.')
   const current=resolveRelease(db,slug)
   if(!current||!worldGame(current.config)||!current.config.creative)return error('Published game unavailable.',404)
@@ -31,6 +31,7 @@ export function duoAdmission(db:SqlStorage,username:string|undefined,b:Record<st
   const player=username&&db.exec<{id:string}>('SELECT id FROM players WHERE username=?',username).toArray()[0]?.id
   if((mode==='duel'||mode==='cup')&&current.config.creative.format)return error('Choose a Creative FPS for duels.')
   if(mode==='custom'&&!hasCustomDuo(current.config.creative))return error('This release has no custom multiplayer rules.')
+  if((mode==='party'||mode==='rivals')&&!current.config.creative.format)return error('Choose a 2D or 3D game for more than two players.')
   if(mode==='cup')return cupAction(db,game,version,player,b,now)
   const peer=createHash('sha256').update(player?'account:'+player:'guest:'+guest).digest('hex')
   // One hosted world per release. Identity, state and expiry are all

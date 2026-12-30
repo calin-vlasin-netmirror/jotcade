@@ -1,3 +1,4 @@
+import {even} from './exact'
 import type {Fields,Value} from './language'
 import {dynamics,dynamicCall} from './dynamics'
 import {native3D,physicsCall,drawBody} from './physics3d'
@@ -144,7 +145,7 @@ export function component(name:string,a:Value[],spend:Spend):Value{
       const acceleration=Math.abs(number(a[3],260)),limit=Math.abs(number(a[4],370)),drag=clamp(number(a[5],0.9),0,30)
       const speed=clamp((number(v.speed,0)+acceleration*throttle/30)*(1-drag/30),-limit*.6,limit)
       const yaw=(number(v.yaw,0)+steer*Math.sign(speed)*.095*Math.min(1,Math.abs(speed)/Math.max(.01,limit*.2)))%(2*Math.PI)
-      v.speed=number(speed);v.yaw=number(yaw);v.vx=number(Math.sin(yaw)*speed);v.vy=number(-Math.cos(yaw)*speed)
+      v.speed=number(speed);v.yaw=number(yaw);v.vx=number(even(Math.sin(yaw))*speed);v.vy=number(-even(Math.cos(yaw))*speed)
       return v.speed
     }
     case 'damageBody':{

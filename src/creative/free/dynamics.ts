@@ -1,3 +1,4 @@
+import {even} from './exact'
 import type {Value} from './language'
 
 export const dynamics=['rigidBody','stepBodies','suspension','timeline']
@@ -21,7 +22,7 @@ const dot=(a:Vec,b:Vec)=>a.x*b.x+a.y*b.y
 const cross=(a:Vec,b:Vec)=>a.x*b.y-a.y*b.x
 const add=(a:Vec,b:Vec,k=1)=>({x:a.x+b.x*k,y:a.y+b.y*k})
 const perp=(v:Vec)=>({x:-v.y,y:v.x})
-const basis=(a:Rigid)=>({x:Math.cos(a.angle),y:Math.sin(a.angle)})
+const basis=(a:Rigid)=>({x:even(Math.cos(a.angle)),y:even(Math.sin(a.angle))})
 function proj(b:Rigid,u:Vec,n:Vec){return (b.w*Math.abs(dot(u,n))+b.h*Math.abs(cross(u,n)))*.5}
 function mass(a:Rigid){return a.mass?1/Math.max(.01,a.mass):0}
 
@@ -90,7 +91,7 @@ export function dynamicCall(op:string,a:Value[],spend:(n:number)=>void):Value{
     const b=record(a[0]),throttle=clamp(num(a[3]),-1,1),travel=num(a[4],.1,1000)
     if(!b.mass)throw Error('Give the vehicle positive mass')
     const axis=basis(b),left=num(a[1]),right=num(a[2])
-    const slope=Math.atan2(right-left,.76*b.w)
+    const slope=even(Math.atan2(right-left,.76*b.w))
     let touching=0
     for(const side of [-1,1]){
       const arm=side*.38*b.w*axis.x
@@ -100,7 +101,7 @@ export function dynamicCall(op:string,a:Value[],spend:(n:number)=>void):Value{
       const vertical=b.vy+arm*b.spin
       const lift=clamp(115*compression+12*vertical,0,1e4)
       b.vy-=lift*dt;b.spin-=arm*lift*dt*12/(b.w*b.w+b.h*b.h)
-      b.vx+=(throttle*385*Math.cos(slope)-b.vx*.61+lift*Math.sin(slope))*dt
+      b.vx+=(throttle*385*even(Math.cos(slope))-b.vx*.61+lift*even(Math.sin(slope)))*dt
       touching++
     }
     validate(b)

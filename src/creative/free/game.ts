@@ -11,6 +11,7 @@ import {parse} from 'acorn'
 import {worldCalls,worldMemory} from './world'
 import {worldSpec} from './worldTiles'
 import {ecsMemory} from './ecs'
+import {exactly} from './exact'
 import {readDay,readLetter,usesToday,usesTyping} from './typing'
 
 const buttons=['Left','Right','Up','Down','A','B','C','Click']
@@ -174,8 +175,9 @@ const mostRoom=2
  * `crew` is the number of players of a room. Such a program keeps one body for each of them in `s.team`,
  * names in `s.perHero` the fields that belong to one player, and says with `emitEvent('seat',k)` whose turn it is:
  * then `s.p`, those fields and `i` are the ones of player k. -1 stands for everybody together.
+ * `exact` makes the run the same in every browser, which rooms need because each screen computes it.
  */
-export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,paired=false,customDuo=false,origins?:Origin[],crew=0){
+export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,paired=false,customDuo=false,origins?:Origin[],crew=0,exact=crew>0){
   if(!p.format||!validFreeTape(tape))throw Error('Invalid game or input')
   let seed=snapshot?.seed??123456789,prior=snapshot?.prior??packFree(0),phase:Phase='init'
   let priorPartner=snapshot?.priorPartner??(paired?packFree(0):undefined)
@@ -225,7 +227,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
   }
   if(snapshot?.track&&allowsMusic(p.audio))state.track=snapshot.track
   const typing=usesTyping(p),dated=usesToday(p)
-  const env:Scope={...(origins?{trace(call){if(call===undefined)open.pop();else open.push({call})}}:{}),typed:'',today:snapshot?.day??0,s:snapshot?.hasWorld?saved.game as Fields:saved,i:input(prior,prior,priorPartner,priorPartner,customDuo),tick:state.tick,time:state.tick/HZ,...(crew?{room:mostRoom}:{}),
+  const env:Scope={...(origins?{trace(call){if(call===undefined)open.pop();else open.push({call})}}:{}),typed:'',today:snapshot?.day??0,s:snapshot?.hasWorld?saved.game as Fields:saved,i:input(prior,prior,priorPartner,priorPartner,customDuo),tick:state.tick,time:state.tick/HZ,...(crew?{room:mostRoom}:{}),...(exact?{exact}:{}),
     // The script sees tick 0 during reset's init. Cooldowns, like ECS, need
     // the continuous replay clock so newly started timers keep their duration.
     simulationTick:()=>state.tick,
@@ -324,7 +326,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
   }
   const init=file('init'),update=file('update'),draw=file('draw')
   together=env.i
-  if(!snapshot){init();if(crew)sit(-1);savedState()}
+  if(!snapshot){exactly(exact,init);if(crew)sit(-1);savedState()}
   /** `all` are the buttons of every player of a room; then `bits` does not count. */
   function step(bits=packFree(0),partner?:number,all?:number[]){
     if(state.status!=='running')return 0
@@ -348,7 +350,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
     prior=bits
     env.tick=++state.tick
     env.time=env.tick/HZ
-    const cost=update()
+    const cost=exactly(exact,update)
     if(crew)sit(-1)
     if(state.tick%30===0)savedState()
     if(state.tick>=MAX_TICKS&&state.status==='running')state.status='lost'

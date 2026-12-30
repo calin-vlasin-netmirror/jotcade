@@ -1,3 +1,4 @@
+import {even} from './exact'
 import type {Fields,Value} from './language'
 import {HZ} from '../tape'
 
@@ -181,12 +182,12 @@ export function ecsMemory(saved?:Fields){
       case 'ecsNear':{
         arity(3)
         const p=get(e,'position'),q=get(requireEntity(key(b)),'position')
-        return Math.hypot(num(p.x)-num(q.x),num(p.y)-num(q.y),num(p.z??0)-num(q.z??0))<=positive(c)
+        return even(Math.hypot(num(p.x)-num(q.x),num(p.y)-num(q.y),num(p.z??0)-num(q.z??0)))<=positive(c)
       }
       case 'ecsDrive':{
         arity(3,4)
         const x=num(b),y=num(c),z=args.length===4?num(d):0
-        const scale=positive(get(e,'motion').speed)/Math.max(1,Math.hypot(x,y,z))
+        const scale=positive(get(e,'motion').speed)/Math.max(1,even(Math.hypot(x,y,z)))
         move(get(e,'position'),x*scale,y*scale,z*scale)
         return id
       }

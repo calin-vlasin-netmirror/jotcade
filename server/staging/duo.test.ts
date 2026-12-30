@@ -11,6 +11,10 @@ import {packFree} from '../../src/creative/free/game'
 import {pack} from '../../src/creative/tape'
 import {duoPlay,crewInput,validControl} from './duoPlay'
 import type {CreativeProject} from '../../src/creative/types'
+import {groupScreen} from '../../src/creative/duo/group'
+import {buildPlatform} from '../../src/bases/platform'
+import {mendPlatform} from '../director/platformBoard'
+import {platformSamples} from '../director/platformSamples'
 import type {DuoMessage} from '../../src/creative/duo/protocol'
 import type {CupView} from '../../src/creative/duo/cup'
 import type {CreativeState} from '../../src/creative/physics'
@@ -146,7 +150,7 @@ function connect({code,ticket}:Admission){
 }
 async function open(data:object,cookie=''){
   const admitted=await send('/api/duo',data,cookie)
-  expect(admitted.status).toBe(200)
+  if(admitted.status!==200)throw Error(await admitted.text())
   const ticket=await admitted.json() as Admission
   const r=await connect(ticket)
   expect(r.status).toBe(101)
@@ -489,3 +493,113 @@ test('co-op exposes independent actions and a versus race awards only the first 
   expect(race.result).toBe(1)
   expect(race.render(0).scores).toEqual([0,3])
 })
+
+// A player with their own screen, the way the page runs it.
+async function friend(data:object,project:CreativeProject,cookie=''){
+  const link=await open(data,cookie)
+  let screen:ReturnType<typeof groupScreen>|undefined,read=0
+  const take=()=>{
+    for(;read<link.log.length;read++){
+      const m=link.log[read]
+      if(m.type==='begin')screen=groupScreen(m,project,data=>{try{link.ws.send(data)}catch{/* left */}})
+      else if(m.type==='steps'||m.type==='state'||m.type==='over')screen?.receive(m)
+    }
+  }
+  let before=Date.now()
+  const timer=setInterval(()=>{const now=Date.now();take();screen?.advance(now-before);before=now},15)
+  const last=()=>{const status=link.log.filter(m=>m.type==='room').at(-1);if(status?.type!=='room')throw Error('No status');return status}
+  return {...link,last,get screen(){take();return screen},leave(){clearInterval(timer);try{link.ws.close()}catch{/* already closed */}}}
+}
+const jumper=buildPlatform(mendPlatform(platformSamples[0].answer,platformSamples[0].title,'2d'))
+test('two to four friends share one world by link, one may leave and come back, and a fifth has to wait',async()=>{
+  const game=await publish(jumper),first=await friend({...game,mode:'party',guest:unique()},jumper)
+  const join=()=>({...game,mode:'join',guest:unique(),code:first.ticket.code})
+  const people=[first]
+  try{
+    first.ws.send('start')
+    const places=[join(),join(),join()]
+    for(const place of places)people.push(await friend(place,jumper))
+    await expect.poll(()=>first.last().online).toEqual([true,true,true,true])
+    expect(first.last()).toMatchObject({phase:'lobby',mode:'party',host:0})
+    expect((await send('/api/duo',join())).status).toBe(409)
+    // Whoever leaves the lobby makes room again, and the others move up.
+    people[1].leave()
+    await expect.poll(()=>people[3].last()).toMatchObject({seat:2,online:[true,true,true]})
+    people[2].ws.send('start')
+    first.ws.send('chat:Ready?')
+    await people[3].until(m=>m.type==='chat'&&m.seat===0&&m.text==='Ready?')
+    expect(first.last().phase).toBe('lobby')
+    first.ws.send('start')
+    const crew=[first,people[2],people[3]]
+    for(const p of crew)await expect.poll(()=>p.last()).toMatchObject({phase:'playing',crew:3})
+    for(const p of crew)await expect.poll(()=>p.screen?.tick??0,{timeout:4000}).toBeGreaterThan(20)
+    crew[1].screen!.press(packFree(2))
+    await expect.poll(()=>crew[2].screen!.tick,{timeout:4000}).toBeGreaterThan(60)
+    // The fourth seat is free, but this round is for three. A newcomer watches and joins the next one.
+    const late=await friend(join(),jumper)
+    people.push(late)
+    await expect.poll(()=>late.screen?.looksOn).toBe(true)
+    await expect.poll(()=>late.screen!.tick,{timeout:4000}).toBeGreaterThan(80)
+    late.ws.send('pause');late.ws.send('16')
+    crew[2].leave()
+    await expect.poll(()=>crew[1].last().online).toEqual([true,true,false,true])
+    expect(crew[1].last().phase).toBe('playing')
+    const back=await friend(places[2],jumper)
+    people.push(back)
+    await expect.poll(()=>back.last()).toMatchObject({seat:2,phase:'playing'})
+    await expect.poll(()=>back.screen?.tick??0,{timeout:4000}).toBeGreaterThan(130)
+    first.ws.send('pause')
+    for(const p of [first,crew[1],back,late])await expect.poll(()=>p.last().phase).toBe('paused')
+    await new Promise(resolve=>setTimeout(resolve,350))
+    const [one,...others]=[first,crew[1],back,late].map(p=>[p.screen!.tick,p.screen!.print()])
+    for(const other of others)expect(other).toEqual(one)
+    crew[1].ws.send('resume')
+    await expect.poll(()=>late.screen!.tick,{timeout:4000}).toBeGreaterThan(Number(one[0])+20)
+    expect(people.flatMap(p=>p.log).filter(m=>m.type==='state')).toHaveLength(0)
+  }finally{for(const p of people)p.leave()}
+},40_000)
+test('rivals run the same game at once, a room survives everybody leaving, and a rematch counts the rounds',async()=>{
+  const quick:CreativeProject={...orbit,scripts:[
+    {id:'init',source:'s.n=0;'},
+    {id:'update',source:"if(i.pressA){s.n++;score(s.n*10);}if(s.n>4)win();if(i.pressB)lose();"},
+    {id:'draw',source:"circle(200+s.n*20,200,10,'#ffee00');"},
+  ]}
+  const game=await publish(quick),request={...game,mode:'rivals',guest:unique()}
+  expect((await send('/api/duo',{...request,mode:'party'})).status).toBe(409)
+  let a=await friend(request,quick)
+  const seat={...game,mode:'join',guest:unique(),code:a.ticket.code},other={...seat,guest:unique()}
+  let b=await friend(seat,quick)
+  const c=await friend(other,quick)
+  const people=new Set([a,b,c]),tap=async(p:typeof a,times:number,key=16)=>{for(let n=0;n<times;n++){p.screen!.press(packFree(key));p.screen!.press(packFree(0));await new Promise(resolve=>setTimeout(resolve,110))}}
+  try{
+    await expect.poll(()=>a.last().online.length).toBe(3)
+    a.ws.send('start')
+    for(const p of people)await expect.poll(()=>p.screen?.tick??0,{timeout:4000}).toBeGreaterThan(5)
+    await tap(b,2)
+    await a.until(m=>m.type==='scores'&&m.scores[1]===20&&m.scores[0]===0&&m.states.every(state=>state==='running'))
+    c.screen!.press(packFree(32))
+    await b.until(m=>m.type==='scores'&&m.states[2]==='lost')
+    // Everybody is gone for a moment. The room remembers how far each of them was.
+    a.leave();b.leave();c.leave()
+    await new Promise(resolve=>setTimeout(resolve,250))
+    b=await friend(seat,quick);a=await friend({...seat,guest:request.guest},quick)
+    people.add(a).add(b)
+    await expect.poll(()=>b.last()).toMatchObject({seat:1,phase:'paused',crew:3})
+    b.ws.send('resume')
+    await expect.poll(()=>b.last().phase).toBe('playing')
+    await tap(b,3)
+    await a.until(m=>m.type==='over'&&m.result===1&&m.scores[1]===50&&m.states?.[1]==='won')
+    await expect.poll(()=>a.last()).toMatchObject({phase:'finished',wins:[0,1,0,0],host:0})
+    b.ws.send('start')
+    a.ws.send('start')
+    await expect.poll(()=>a.last()).toMatchObject({phase:'playing',crew:2})
+    await expect.poll(()=>a.screen!.tick,{timeout:4000}).toBeLessThan(200)
+    await tap(a,5)
+    await b.until(m=>m.type==='over'&&m.result===0)
+    await expect.poll(()=>b.last()).toMatchObject({phase:'finished',wins:[1,1,0,0]})
+    a.ws.send('voice:join')
+    a.ws.send('900');a.ws.send('rAAAA')
+    await new Promise(resolve=>setTimeout(resolve,80))
+    expect(a.log.some(m=>'signal' in m)).toBe(false)
+  }finally{for(const p of people)p.leave()}
+},40_000)

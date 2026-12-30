@@ -10,11 +10,12 @@ import type {CreativeState} from '../physics'
 import type {LoadedArtwork} from '../../loadArtwork'
 import {packFree} from '../free/game'
 import {keyboardBindings} from '../free/keyboard'
+import {keyLetter,packLetter} from '../free/typing'
 import {pack,HZ} from '../tape'
 import type {DuoFrame} from './protocol'
 
 const keys=keyboardBindings()
-export function duoBoard(canvas:HTMLCanvasElement,project:CreativeProject,art:LoadedArtwork,send:(data:string)=>void){
+export function duoBoard(canvas:HTMLCanvasElement,project:CreativeProject,art:LoadedArtwork,send:(data:string)=>void,typing=false){
   const free=project.format?freeRenderer(canvas,project.format,false,art,project):null
   const fps=!free?creativeRenderer(canvas,project,false,art):null
   const sound=creativeSound(project.audio,mixMap(project),scoreFor(project))
@@ -40,6 +41,12 @@ export function duoBoard(canvas:HTMLCanvasElement,project:CreativeProject,art:Lo
         else button(e.code,false)
       }
       if(e.metaKey||e.ctrlKey||e.altKey||!running||e.target instanceof HTMLInputElement)return
+      const letter=typing&&down?keyLetter(e.key):''
+      if(letter&&!(letter==='\r'&&e.target instanceof Element&&e.target.closest('button'))){
+        e.preventDefault()
+        if(!e.repeat||letter==='\b'){send(String(packLetter(letter)));unlock()}
+        return
+      }
       if(e.code==='KeyP'&&down&&!e.repeat)pause()
       if(physical.has(e.code)){
         // Cancel every repeat of a held key or the browser scrolls the page.

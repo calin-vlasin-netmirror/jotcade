@@ -1,5 +1,6 @@
 import {blend} from '../common'
 import {decorAt,round,seeded} from '../kit'
+import {jumbled} from '../mix'
 import {motion,type PlatformSpec} from './types'
 
 // Levels from tested pieces. x goes right and y goes down, in units; a body
@@ -131,7 +132,7 @@ export function levelOf(spec:PlatformSpec,n:number):Level{
     const wanted=goal==='collect'?Math.ceil(spec.count*1.3):0,most=Math.min(15,(run?9:7)+n*2)
     let bag:string[]=[],before=''
     for(let k=0;k<most||prizes.length<wanted&&k<19;k++){
-      if(!bag.length)bag=[...names].sort(()=>random()-.5)
+      if(!bag.length)bag=jumbled(names,random)
       let name=y<-7?'down':bag.pop()!
       if(name===before&&bag.length){bag.unshift(name);name=bag.pop()!}
       before=name;pieces[name]();flag()

@@ -2,6 +2,7 @@ import type {CreativeProject} from '../../creative/types'
 import {blend,changeSpec,choice,compact,composition,contrast,folded,hex,light,marker,quote,readSpec,record,rows,visible,whole,words} from '../common'
 import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,round,runState,seeded,decorFigures,flatDecor,hasFront,tidy} from '../kit'
 import {everyone,teamState} from '../crew'
+import {jumbled} from '../mix'
 import {cupModule,cupOwn,cupState,floorsOf,intakeCup,onRound,pointsOf,roundFile} from './cup'
 import {driveModule,flowModule,has,othersModule,powerModule,trackModule} from './engine'
 import {vehicleCatalog,vehicleNames,vehicleSolids} from './shapes'
@@ -64,7 +65,7 @@ export function layout(spec:RaceSpec,track:Track){
   const put=(k:string,d:number,o:number,n=0)=>{const at=spot(track,d,o);things.push({k,d:round(d),o:round(o),x:round(at.x),y:round(at.y),a:round(at.a,3),on:0,n})}
   const take=(straight:boolean)=>{
     if(!free.length)return
-    const tries=[...free].sort(()=>random()-.5).slice(0,straight?free.length:4)
+    const tries=jumbled(free,random).slice(0,straight?free.length:4)
     const d=straight?tries.sort((a,b)=>bend(a)-bend(b))[Math.floor(random()*Math.min(3,tries.length))]:tries[0]
     free.splice(free.indexOf(d),1)
     return d

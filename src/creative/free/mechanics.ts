@@ -1,3 +1,4 @@
+import {even} from './exact'
 import {tokenizer,tokTypes} from 'acorn'
 import {HZ,MAX_TICKS} from '../tape'
 import type {Fields,Value} from './language'
@@ -91,7 +92,7 @@ function inReach(actor:Fields,target:Fields,reach:Value){
   const dx=number(actor.x,'actor.x')-number(target.x,'target.x')
   const dy=number(actor.y,'actor.y')-number(target.y,'target.y')
   const dz=flat?0:number(actor.z,'actor.z')-number(target.z,'target.z')
-  return Math.hypot(dx,dy,dz)<=radius
+  return even(Math.hypot(dx,dy,dz))<=radius
 }
 function footprint(item:Fields,xyz:boolean,optional=false){
   const base=optional ? .001 : undefined
@@ -217,7 +218,7 @@ export function mechanicCall(name:string,args:Value[],tick:number,spend:Spend,in
       const radius=args.length>=5?number(e,'radius',0):0,xyz=args.length===6
       const z=xyz?number(actor.z,'actor.z'):0,gz=xyz?number(f,'z'):0
       const dx=gx-x,dy=gy-y,dz=gz-z
-      const distance=Math.hypot(dx,dy,dz)
+      const distance=even(Math.hypot(dx,dy,dz))
       if(distance<=radius)return true
       const arrived=distance-radius<=step,ratio=arrived?1-radius/distance:step/distance
       actor.x=ratio===1?gx:x+ratio*dx
@@ -238,7 +239,7 @@ export function mechanicCall(name:string,args:Value[],tick:number,spend:Spend,in
       // Reaching a diagonal waypoint may leave a handful of ULPs after
       // subtracting large world coordinates. Include the requested boundary.
       const tolerance=Number.EPSILON*8*Math.max(1,Math.abs(x),Math.abs(y),Math.abs(z),range)
-      if(actor===target||!damage||!hp||!number(actor.hp,'actor.hp',0)||Math.hypot(dx,dy,dz)>range+tolerance)return false
+      if(actor===target||!damage||!hp||!number(actor.hp,'actor.hp',0)||even(Math.hypot(dx,dy,dz))>range+tolerance)return false
       if(!resourceCall('cooldown',[actor,'attackUntil',duration],tick,spend))return false
       target.hp=Math.max(0,hp-damage)
       if(!target.hp&&target.solid===true)target.solid=false

@@ -27,7 +27,9 @@ export type Scope={s:Fields;i:Fields;tick:number;time:number;emit:(name:string,a
   trace?:(call?:string)=>void
   ecs?:(name:string,args:Value[],spend:(n:number)=>void)=>Value
   /** Rooms only: how much more a game for several players may do in one tick. */
-  room?:number}
+  room?:number
+  /** Rooms only: rounds what browsers compute differently in the last digits, so every screen shows the same game. */
+  exact?:boolean}
 
 function fail(reason:string):never{throw Error(reason)}
 function number(v:Value){
@@ -61,6 +63,8 @@ const math:Record<string,(...args:number[])=>number>={
   pow:Math.pow,min:Math.min,max:Math.max,round:Math.round,floor:Math.floor,ceil:Math.ceil,
   trunc:Math.trunc,log:Math.log,exp:Math.exp,clamp:(v,l,h)=>Math.max(l,Math.min(h,v)),
 }
+/** Browsers may differ in the last digit of these. */
+const rough=new Set(['hypot','sin','cos','tan','atan2','atan','acos','asin','pow','log','exp'])
 const operators:Record<string,(a:Value,b:Value)=>Value>={
   '+':(a,b)=>typeof a==='string'||typeof b==='string'?bounded(String(scalar(a))+String(scalar(b))):number(number(a)+number(b)),
   '-':(a,b)=>number(number(a)-number(b)), '*':(a,b)=>number(number(a)*number(b)),
@@ -280,6 +284,7 @@ export function compile(phase:Phase|'module',source:string,env:Scope,shared:Shar
     }else fail('Use direct API calls')
     if(Object.hasOwn(math,name)){
       const f=math[name]
+      if(env.exact&&rough.has(name))return ()=>number(Math.fround(f(...args.map(run=>number(run())))))
       return ()=>number(f(...args.map(run=>number(run()))))
     }
     if(name==='pressSequence'){
@@ -465,7 +470,7 @@ export function compile(phase:Phase|'module',source:string,env:Scope,shared:Shar
       }
       case 'BinaryExpression':{
         if(!Object.hasOwn(operators,n.operator))fail('Unsupported operator')
-        const a=expr(n.left),b=expr(n.right),op=operators[n.operator]
+        const a=expr(n.left),b=expr(n.right),op=env.exact&&n.operator==='**'?(x:Value,y:Value)=>number(Math.fround(number(x)**number(y))):operators[n.operator]
         return ()=>op(a(),b())
       }
       case 'SequenceExpression':{

@@ -1,5 +1,6 @@
 import {blend} from '../common'
 import {decorAt,round,seeded} from '../kit'
+import {jumbled} from '../mix'
 import {forces,mostCount,needOf,type AimSpec} from './types'
 
 // Lays out one stage. Everything is numbers, so a person can edit a stage and
@@ -76,7 +77,7 @@ export function stageOf(spec:AimSpec,n:number):Stage{
       if(has('wall')&&(n>0||levels===1)){const h=between(1.4,2)+hard;wall(0,between(7.8,9.4),-h,.35,h)}
     }else{
       stage.ball=[3.2,-1.9]
-      const shown=Math.min(5,Math.max(2,need)),spots=[[12,-1.6],[15.5,-5.2],[19,-2.4],[20.8,-7],[16.8,-9],[12.4,-7.6],[21.8,-4.6]].sort(()=>random()-.5)
+      const shown=Math.min(5,Math.max(2,need)),spots=jumbled([[12,-1.6],[15.5,-5.2],[19,-2.4],[20.8,-7],[16.8,-9],[12.4,-7.6],[21.8,-4.6]],random)
       for(let k=0;k<shown;k++){
         const [x,y]=spots[k],move=has('mover')&&k%2===(n+1)%2,up=random()<.6
         mark(x+between(-.7,.7),y+between(-.5,.5),(.92-hard*.2)*size,move&&!up?1.2:0,move&&up?1.1:0,move?.024+hard*.02:0,move?random()*6:0)
