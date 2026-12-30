@@ -27,7 +27,8 @@ const fake=body=>{
     fog:true,rules:{creeps:5},terrain:[],heroes:[],items:[],roster:null,clearTerrain:false}
 }
 const {local,origin,login}=live?{origin:'https://staging.jotcade.com',login:JSON.parse(readFileSync('.dev.vars.staging-login.txt','utf8'))}:await creativeLocal(fake,issues)
-const browser=await chromium.launch()
+// Ten players on one computer are too much for drawing without a graphics card: --gpu uses the real one.
+const browser=await chromium.launch(process.argv.includes('--gpu')?{args:['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']}:{})
 const options={baseURL:origin,ignoreHTTPSErrors:!live,serviceWorkers:'block'}
 const context=await browser.newContext({...options,viewport:{width:1440,height:970},httpCredentials:{...login,origin,send:'always'}})
 async function watch(ctx){
