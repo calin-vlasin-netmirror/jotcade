@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { checkDashboard } from './dashboard-check.mjs'
+import { restingTick } from './studio-controls.mjs'
 
 const staging = 'https://staging.jotcade.com'
 const button=(page,name)=>page.getByRole('button',{name,exact:true})
@@ -50,7 +51,7 @@ export async function runPlayers(origin=staging,path='/play/rooftop-rush') {
     await button(phone,'Jump').tap()
     await button(phone,'Pause').tap()
     await status(phone,'Saved on this device')
-    const saved=await tick(phone)
+    const saved=await restingTick(phone)
     const score=await phone.getByLabel('Score').textContent()
     assert(saved>0)
     phase='guest refresh and resume'
@@ -92,7 +93,7 @@ export async function runPlayers(origin=staging,path='/play/rooftop-rush') {
     await tablet.waitForTimeout(120)
     await button(tablet,'Pause').tap()
     await status(tablet,'Saved to cloud')
-    const next=await tick(tablet)
+    const next=await restingTick(tablet)
     assert(next>saved)
     phase='stale write and conflict resolution'
     await button(phone,'Continue game').tap()

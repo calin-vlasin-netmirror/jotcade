@@ -7,6 +7,7 @@ import { buildSync } from 'esbuild'
 import { Miniflare,Response,convertV4MiniflareOptions } from 'miniflare'
 import { monitorOutput,sound } from './audio-meter.mjs'
 import { checkActions,checkKit,equipPrompt,guarded,equipped,shopPrompt,questPrompt } from './ability-checks.mjs'
+import {restingTick} from './studio-controls.mjs'
 
 const quests=process.argv.includes('--quests')
 const shop=quests || process.argv.includes('--shop')
@@ -401,8 +402,7 @@ try{
   phase='pause in stage '+pausedStage+' and restore the exact tick after reload'
   await button(phone,'Pause').tap()
   await button(phone,'Save & exit').waitFor()
-  await phone.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
-  const savedTick=Number(await phone.getByTestId('game').getAttribute('data-tick'))
+  const savedTick=await restingTick(phone)
   const paused=await phone.evaluate(()=>window.lastSnapshot)
   assert.equal(paused.frame.stage,pausedStage)
   assert.equal(paused.frame.tick,savedTick)
@@ -449,8 +449,7 @@ try{
     assert(Number(await phone.getByTestId('game').getAttribute('data-camera-x'))<800)
     await button(phone,'Pause').tap()
     await button(phone,'Save & exit').waitFor()
-    await phone.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
-    await cloudAt(Number(await phone.getByTestId('game').getAttribute('data-tick')))
+    await cloudAt(await restingTick(phone))
     await button(phone,'Save & exit').tap()
     await button(phone,'Continue game').waitFor()
     await loadPrefix(route.tape.length-(encounters?100:75))

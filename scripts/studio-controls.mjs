@@ -49,3 +49,15 @@ export async function checkStudioTool(page,button){
   await page.keyboard.press('Escape')
   await dialog.waitFor({state:'hidden'})
 }
+
+// The moment at which a paused game rests. The last step before a pause can
+// still be on its way from the game's worker, and it is shown and saved too.
+export async function restingTick(page){
+  const game=page.getByTestId('game')
+  for(let tick=await game.getAttribute('data-tick');;){
+    await page.waitForTimeout(500)
+    const next=await game.getAttribute('data-tick')
+    if(next===tick)return Number(tick)
+    tick=next
+  }
+}

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { buildSync } from 'esbuild'
 import { Miniflare, Response, convertV4MiniflareOptions } from 'miniflare'
+import {restingTick} from './studio-controls.mjs'
 
 // Use the real platformer expansion, both Workers and an isolated SQLite
 // database. The one simulated discussion must be the only model request.
@@ -153,7 +154,7 @@ try {
   await waitForTick(phone,6)
   await button(phone,'Pause').tap()
   await button(phone,'Save & exit').waitFor()
-  const savedTick=Number(await phone.getByTestId('game').getAttribute('data-tick'))
+  const savedTick=await restingTick(phone)
   await button(phone,'Save & exit').tap()
   await button(phone,'Continue game').waitFor()
 
