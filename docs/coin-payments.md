@@ -15,7 +15,7 @@ Coins are sold through [Stripe Managed Payments](https://docs.stripe.com/payment
 
 1. In the Stripe Dashboard, create a new sandbox for coins. Do not use the sandbox of the market.
 2. In that sandbox, open Settings, Managed Payments, and turn it on. Stripe asks you to accept its terms.
-3. Copy the secret key that starts with `sk_test_` and run `./scripts/stripe-coins.ps1` in PowerShell. Type the key in the hidden prompt.
+3. Copy the secret key that starts with `sk_test_` and run `./scripts/stripe-coins.ps1` in PowerShell. Type the key in the hidden prompt. It names the sandbox behind the key and asks again if it is the wrong one. Add `-Account acct_...` to accept only that sandbox.
 
 The script checks the account and its country, opens and closes one trial checkout to prove that Managed Payments works, creates the portal and the webhook, saves three secrets on staging and sends a signed test message. The key is never shown or saved on the computer. The window stays open until you press Enter. The outcome, without the key, is also in `.tmp/stripe-coins-result.txt`.
 

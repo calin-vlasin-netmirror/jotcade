@@ -27,6 +27,24 @@ export function keyProblem(key){
 // Whatever a message holds, no key or signing secret reaches the screen or the file.
 export const clean=(text,key='')=>(key?text.split(key).join('[key]'):text).replace(/\b(?:[srp]k_(?:test|live)_|whsec_)[A-Za-z0-9*]+/g,'[key]')
 
+// Asks Stripe whose key it is. Runs first, so a key of another sandbox can be replaced at once.
+export async function owner(key,expected='',send=fetch){
+  const again=message=>{throw Object.assign(new Error(message),{again:true})}
+  const problem=keyProblem(key)
+  if(problem)again(problem)
+  const r=await send('https://api.stripe.com/v1/account',{redirect:'error',signal:AbortSignal.timeout(20000),
+    headers:{Authorization:'Bearer '+key,'Stripe-Version':shop.version}})
+  if(r.status===401)again('Stripe does not accept this key. Copy the secret key of the coins sandbox again.')
+  assert(r.ok,'Stripe /account '+r.status)
+  const account=await r.json()
+  assert(/^acct_[A-Za-z0-9]+$/.test(account.id),'Unknown account')
+  const name=String(account.settings?.dashboard?.display_name||account.business_profile?.name||'').replace(/[^\p{L}\p{N} .,&'()-]/gu,'').slice(0,60)
+  const whose='This key belongs to '+(name?'"'+name+'"':'a sandbox without a name')+' ('+account.id+')'
+  if(account.id===market.account)again(whose+', the sandbox of the creators\' market. Coins need the key of the separate sandbox'+(expected?' '+expected:'')+'. Nothing was changed.')
+  if(expected&&account.id!==expected)again(whose+'. Coins need the key of '+expected+'. Nothing was changed.')
+  return whose+'.'
+}
+
 export async function provision(key,send=fetch,now=Date.now()){
   const problem=keyProblem(key)
   assert(!problem,problem)
@@ -96,8 +114,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   try{
     assert(!process.stdin.isTTY,'Use the hidden prompt in scripts/stripe-coins.ps1.')
     key=readFileSync(0,'utf8').trim()
-    const problem=keyProblem(key)
-    assert(!problem,problem)
+    console.log(await owner(key,process.env.JOTCADE_COINS_ACCOUNT))
     const env=await checkAccount()
     assert(!wrangler(env,'list').some(name=>names.includes(name)),'Staging already has a coin shop. Remove the three COINS_TEST_ secrets first. docs/coin-payments.md says how.')
     const values=await provision(key)
@@ -122,6 +139,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     console.log('Buy a pack on '+back+' with the test card 4242 4242 4242 4242.')
   }catch(e){
     console.error('\nStopped: '+report(e instanceof Error?e.message:'Setup failed.'))
-    process.exitCode=1
+    // 2 lets the window ask for another key.
+    process.exitCode=e?.again?2:1
   }
 }

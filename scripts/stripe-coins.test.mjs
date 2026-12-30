@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import market from '../server/staging/stripeSandbox.json' with {type:'json'}
 import shop from '../server/staging/coinShop.json' with {type:'json'}
-import {clean,keyProblem,provision} from './stripe-coins.mjs'
+import {clean,keyProblem,owner,provision} from './stripe-coins.mjs'
 
 const key='sk_test_'+'x'.repeat(32),now=Date.UTC(2026,0,5)
 function stub({id='acct_coins',country='RO',managed=true,hooks=[]}={}){
@@ -47,6 +47,15 @@ test('explains a wrong key without showing it',async()=>{
   await assert.rejects(provision(key,async()=>Response.json({error:{message:'Invalid API Key provided: '+key}},{status:401}),now),
     e=>/does not accept this key/.test(e.message)&&!e.message.includes('xxx'))
   assert.equal(clean('a '+key+' b sk_test_12***89 c whsec_abc',key),'a [key] b [key] c [key]')
+})
+test('names the sandbox behind a key and asks for another one when it is not the right one',async()=>{
+  const is=(id,name)=>async()=>Response.json({id,settings:{dashboard:{display_name:name}}})
+  assert.equal(await owner(key,'acct_coins',is('acct_coins','Coins')),'This key belongs to "Coins" (acct_coins).')
+  assert.equal(await owner(key,'',is('acct_coins','')),'This key belongs to a sandbox without a name (acct_coins).')
+  for(const [id,expected,reason] of [[market.account,'acct_coins',/"Shop" .*creators' market.* acct_coins\./],[market.account,'',/creators' market/],['acct_other','acct_coins',/"Shop" \(acct_other\)\. Coins need the key of acct_coins/]])
+    await assert.rejects(owner(key,expected,is(id,'Shop')),e=>e.again===true&&reason.test(e.message)&&!e.message.includes('xxx'))
+  await assert.rejects(owner(key,'',async()=>Response.json({},{status:401})),e=>e.again===true)
+  await assert.rejects(owner(key,'',async()=>Response.json({},{status:500})),e=>!e.again)
 })
 test('stops when Managed Payments is off, without repeating the text of Stripe',async()=>{
   const off=stub({managed:false})
