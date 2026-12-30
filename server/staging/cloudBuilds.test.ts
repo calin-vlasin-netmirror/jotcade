@@ -10,6 +10,7 @@ import type {BuildRecord,BuildHistory} from '../../src/director/jobs'
 import type {GameDesign} from '../../src/director/types'
 import {creativeWorld} from '../../src/creative/project'
 import {applyProgram} from '../creativeProgram'
+import {changeModels,modelSwaps} from '../../src/creative/free/castModels'
 import type {Candidate,CloudTask} from './cloudTasks'
 import {expensiveRecovery,scheduleRecovery} from './stepRecovery'
 
@@ -969,6 +970,28 @@ test('a scoped edit saves its provisional change once, then rechecks against the
   await advance(passed)
   expect(await job('status',{id})).toMatchObject({status:'complete',verifiedVersion:2})
   expect((await stats()).revisions).toHaveLength(2)
+})
+test('a model that was chosen by hand stays when the AI service gives the game back without it',async()=>{
+  const world=(color:string,swaps:[string,string][]=[])=>creativeWorld(changeModels(applyProgram({
+    result:'project',format:'3d',title:'Curier',objective:'Press Space to deliver',memory:'',
+    init:['s.reward=100;'],draw:["camera(0,5,9,0,0,0,50);model('knight',0,.5,0,1,'"+color+"',0);"],update:[],modules:[],
+    composition:{systems:[{id:'finish',label:'Delivery',dependsOn:[],update:['if(i.pressA){score(s.reward);win();}']}],
+      tests:[{actions:['a'],field:'won',op:'eq',value:1}],remove:[]},
+  },'3d'),new Map(swaps)))
+  const f=fixture(),solid={...design,format:'3d' as const},of=(base:Candidate,config:Candidate['config']):Candidate=>({...base,config,memory:{...base.memory,format:'3d'}})
+  const {id:first}=await f.job('start',start)
+  await f.advance({design:solid})
+  await f.advance({candidate:of(original,world('#ffcc00',[['knight','graywolf']]))})
+  await f.advance(passed)
+  const {projectId,version}=await f.job('status',{id:first})
+  const {id}=await f.job('start',{...start,projectId,version,prompt:'Change the courier color and keep the delivery.'})
+  await f.advance({design:solid})
+  await f.advance({candidate:of(preview,world('#11ccff'))})
+  const {task}=await f.advance({candidate:of(original,world('#11ccff'))})
+  const base=task!.base as ReturnType<typeof creativeWorld>
+  expect(await f.job('status',{id})).toMatchObject({version:2})
+  expect(base.creative!.scripts.find(file=>file.id==='draw')!.source).toContain('#11ccff')
+  expect([...modelSwaps(base.creative!)]).toEqual([['knight','graywolf']])
 })
 test('an unresolved edit protects the previous review and retains only public evidence, not a regeneration',async()=>{
   const {id,job,advance,stats}=await savedEdit()

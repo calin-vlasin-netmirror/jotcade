@@ -51,6 +51,10 @@ test('choices survive an edit by the AI while the model is still there',()=>{
   const edited={...game,scripts:game.scripts.map(item=>item.id==='init'?file('init',"s.x=1;s.foes=[];"):item)} as CreativeProject
   expect(modelSwaps(keepModels(edited,prior))).toEqual(new Map([['knight','ranger']]))
   expect(keepModels(edited)).toBe(edited)
+  // A service that does not know one of the models gives back only the others.
+  const partly=changeModels(edited,new Map([['skeleton','rogue']]))
+  expect(modelSwaps(keepModels(partly,prior))).toEqual(new Map([['knight','ranger'],['skeleton','rogue']]))
+  expect(keepModels(prior,prior)).toBe(prior)
 })
 test('a damaged line changes nothing',()=>{
   for(const text of ['knight:nothing','nothing:mage','knight:mage:rogue','knight:knight','constructor:mage'])expect(swapsOf("model('knight')\n// @jotcade-models-v1 "+text).size).toBe(0)

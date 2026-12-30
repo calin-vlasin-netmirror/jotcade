@@ -15,7 +15,7 @@
 .model-search button:disabled { opacity:.5 }
 .model-groups { display:flex; flex-wrap:wrap; gap:.3rem }
 .model-groups button { padding:.3rem .65rem; min-height:36px }
-.model-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(5.2rem,1fr)); gap:.35rem; max-height:17rem; overflow:auto }
+.model-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(5.2rem,1fr)); gap:.35rem; grid-auto-rows:max-content; max-height:17rem; overflow:auto }
 .model-grid button { display:grid; justify-items:center; align-content:start; gap:.2rem; padding:4px 3px; font-size:.78rem; line-height:1.2; overflow-wrap:anywhere }
 .model-grid .model-picture { width:100%; max-width:5.4rem }
 @media(pointer:coarse) { .model-groups button { min-height:44px } }

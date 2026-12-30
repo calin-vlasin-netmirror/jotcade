@@ -13,6 +13,7 @@ import type {Draft} from '../../src/projects'
 import {isPortraitSlot} from '../../src/artwork'
 import {requiredProofs} from '../../src/director/requirements'
 import {editViolation} from '../../src/director/editScope'
+import {keepModels} from '../../src/creative/free/castModels'
 import {isVerificationStep} from '../director/planAudit'
 import {quickDesign} from '../director/quickChange'
 import {pinIn} from '../../src/pin'
@@ -836,6 +837,8 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         return reject('The proposed change would remove the saved keyboard settings. Your draft is unchanged.')
       const violation=editViolation(job.prompt,prior,candidate.config.creative)
       if(violation)return reject(violation)
+      // An AI service from before a new model does not know its name and drops the choice.
+      candidate.config.creative=keepModels(candidate.config.creative,prior)
     }
     if(candidate.replayedBase&&(!task.allowFinalReplay||task.kind!=='build'||candidate.provisional||
       candidate.needsChallengeRepair||!current||verifiedVersion(db,job.projectId!)!==job.version||

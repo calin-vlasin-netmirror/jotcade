@@ -57,8 +57,8 @@ export function changeModels(project:CreativeProject,swaps:Swaps):CreativeProjec
 /** An AI edit writes new files. What the creator chose by hand stays, for models that are still there. */
 export function keepModels(next:CreativeProject,prior?:CreativeProject):CreativeProject{
   if(!prior||next.format!=='3d'||prior.format!=='3d')return next
-  const chosen=modelSwaps(prior)
-  if(!chosen.size||modelSwaps(next).size)return next
-  const names=new Set(modelsIn(next)),kept=new Map([...chosen].filter(([from])=>names.has(from)))
+  const chosen=modelSwaps(prior),there=modelSwaps(next)
+  if([...chosen.keys()].every(from=>there.has(from)))return next
+  const names=new Set(modelsIn(next)),kept=new Map([...[...chosen].filter(([from])=>names.has(from)),...there])
   try{return changeModels(next,kept)}catch{return next}
 }

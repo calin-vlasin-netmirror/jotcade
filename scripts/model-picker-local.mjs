@@ -77,6 +77,7 @@ try{
     await go(cast.filter({hasText:chosen}).first())
     const grid=dialog.locator('.model-grid button')
     assert.equal(await grid.count(),people)
+    assert(await grid.evaluateAll(nodes=>nodes.every(n=>n.lastElementChild.getBoundingClientRect().bottom<=n.getBoundingClientRect().bottom+1)),'every model shows its name')
     await dialog.locator('.model-shelf').scrollIntoViewIfNeeded()
     await picture('people')
     await dialog.locator('input[type=search]').fill(phone?'tragator':search)
