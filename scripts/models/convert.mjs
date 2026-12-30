@@ -27,6 +27,27 @@ function shade(material,uv,color,size,i){
   return c.map(v=>Math.min(1,Math.max(0,v)))
 }
 
+/** One color for each corner of a painted texture, from the inside of the faces around it. A single point often hits a seam or a dark line. */
+function inside(p){
+  const {material:{image,factor},uv,index}=p,sum=new Float64Array(p.position.length),times=new Uint32Array(p.position.length/3)
+  const at=(v,n)=>Math.min(n-1,Math.max(0,Math.floor((v-Math.floor(v))*n))),tone=factor.slice(0,3).map(encoded)
+  for(let i=0;i<index.length;i+=3)for(let c=0;c<3;c++){
+    const [a,b,d]=[0,1,2].map(k=>index[i+(c+k)%3])
+    for(const own of [.8,.65,.5]){
+      const rest=(1-own)/2,[u,v]=[0,1].map(k=>uv[a*2+k]*own+(uv[b*2+k]+uv[d*2+k])*rest)
+      const q=(at(v,image.height)*image.width+at(u,image.width))*4
+      for(let k=0;k<3;k++)sum[a*3+k]+=image.pixels[q+k]/255*tone[k]
+      times[a]++
+    }
+  }
+  return i=>[0,1,2].map(k=>sum[i*3+k]/(times[i]||1))
+}
+/** Dark, dull paint becomes as clear as the other packs. */
+function fresh(color,[light,rich]){
+  const lit=color.map(v=>v**light),grey=luma(lit)
+  return lit.map(v=>Math.min(1,Math.max(0,grey+(v-grey)*rich)))
+}
+
 /** The middle of a round part, because some packs hang their wheels on another point. */
 function hub(mesh,frame){
   const low=new Vector3(Infinity,Infinity,Infinity),high=low.clone().negate(),at=new Vector3()
@@ -122,12 +143,13 @@ export async function convert(entry,file){
   const bones=skin?.joints.length??0
   const corners=[],seen=new Map(),index=[]
   parts.forEach((p,k)=>{
+    const painted=entry.fresh&&p.material.image&&p.uv?inside(p):undefined
     const normalFrame=new Matrix3().getNormalMatrix(p.frame),flip=p.frame.determinant()<0
     const local=[]
     for(let i=0;i<p.position.length/3;i++){
       const at=new Vector3(...p.position.subarray(i*3,i*3+3)).applyMatrix4(p.frame)
       const up=p.normal?new Vector3(...p.normal.subarray(i*3,i*3+3)).applyMatrix3(normalFrame).normalize():new Vector3(0,1,0)
-      const color=shade(p.material,p.uv,p.color,p.colorSize,i)
+      const color=painted?fresh(painted(i),entry.fresh):shade(p.material,p.uv,p.color,p.colorSize,i)
       const other=twin&&twin[k]?.position.length===p.position.length?shade(twin[k].material,twin[k].uv,twin[k].color,twin[k].colorSize,i):undefined
       let pull=[]
       if(p.joint>=0)pull=[[p.joint,1]]
@@ -149,7 +171,7 @@ export async function convert(entry,file){
     const [title,options={}]=Array.isArray(wanted)?wanted:[wanted]
     const clip=model.clips.find(c=>c.name===title)
     if(!clip)throw Error(entry.id+' has no clip '+title+'. It has '+model.clips.map(c=>c.name).join(', '))
-    const from=options.from??0,to=Math.min(clip.length,options.to??clip.length),count=Math.max(2,Math.round((to-from)*FPS)+1)
+    const from=options.from??0,to=Math.min(clip.length,options.to??clip.length),count=Math.max(2,Math.round((to-from)*(options.fps??FPS))+1)
     const frames=Array.from({length:count},(_,i)=>{
       const world=pose(model,clip,from+(to-from)*i/(count-1))
       return skin?skin.joints.map((node,j)=>world[node].clone().multiply(skin.inverse[j])):
@@ -165,7 +187,22 @@ export async function convert(entry,file){
   const placed=corners.map(c=>rest&&c.pull.length?c.pull.reduce((sum,[j,w])=>sum.addScaledVector(c.at.clone().applyMatrix4(rest[j]),w),new Vector3()):c.at.clone())
   const low=new Vector3(Infinity,Infinity,Infinity),high=low.clone().negate()
   for(const p of placed){low.min(p);high.max(p)}
-  const span=high.clone().sub(low),wide=entry.tall||living?span.y:Math.max(span.x,span.y,span.z)
+  if(entry.above!==undefined){
+    // A body that flies keeps this share of its height below itself. Nothing sinks into the ground.
+    const ground=low.y-=entry.above*(high.y-low.y),at=new Vector3(),sum=new Vector3()
+    for(const {frames} of clips)frames.forEach((f,i)=>{
+      let deep=0
+      for(let k=0;k<corners.length;k+=3){
+        const c=corners[k]
+        if(!c.pull.length)continue
+        sum.set(0,0,0)
+        for(const [j,w] of c.pull)sum.addScaledVector(at.copy(c.at).applyMatrix4(f[j]),w)
+        deep=Math.min(deep,sum.y-ground)
+      }
+      if(deep<0)frames[i]=f.map(m=>new Matrix4().makeTranslation(0,-deep,0).multiply(m))
+    })
+  }
+  const span=high.clone().sub(low),wide=entry.tall||living&&entry.group!=='animals'?span.y:Math.max(span.x,span.y,span.z)
   const size=1/(entry.unit??wide)
   // The front of a Jotcade model looks along -Z, its feet stand at y -0.5.
   const middle=living?new Vector3(0,low.y,0):new Vector3((low.x+high.x)/2,low.y,(low.z+high.z)/2)
@@ -182,8 +219,8 @@ export async function convert(entry,file){
   const flat=new Float32Array(corners.length*3),look=new Float32Array(corners.length*7)
   corners.forEach((c,i)=>{flat.set(c.at.toArray(),i*3);look.set([...c.up.toArray(),...c.color,c.paint],i*7)})
   const all=Uint32Array.from(index),full=entry.triangles??(living?3600:1800)
-  const reduce=(target,error)=>all.length<=target*3?all:MeshoptSimplifier.simplifyWithAttributes(all,flat,3,look,7,[.35,.35,.35,1.2,1.2,1.2,1],null,Math.floor(target)*3,error,[])[0]
-  const near=reduce(full,.012),far=reduce(Math.min(near.length/3*.4,entry.far??1100),.05)
+  const reduce=(target,error)=>all.length<=target*3?all:MeshoptSimplifier.simplifyWithAttributes(all,flat,3,look,7,[.35,.35,.35,1.2,1.2,1.2,1],null,Math.floor(target)*3,error,entry.prune?['Prune']:[])[0]
+  const near=reduce(full,entry.error??.012),far=reduce(Math.min(near.length/3*.4,entry.far??1100),.05)
   const [order,count]=MeshoptEncoder.reorderMesh(Uint32Array.from([...near,...far]),true,true)
   const remap=i=>order[i],vertices=new Array(count)
   corners.forEach((c,i)=>{if(order[i]!==0xffffffff)vertices[order[i]]=c})

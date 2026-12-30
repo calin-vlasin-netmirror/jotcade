@@ -35,8 +35,8 @@ export type LibraryGroup=keyof typeof libraryGroups
 export const libraryKinds=Object.values(libraryGroups).flat()
 const known=new Set(libraryKinds)
 export const isLibraryKind=(kind:string)=>known.has(kind)
-const moving=new Set<string>([...libraryGroups.people,...libraryGroups.monsters,...libraryGroups.vehicles])
-/** People, monsters and vehicles. */
+const moving=new Set<string>([...libraryGroups.people,...libraryGroups.monsters,...libraryGroups.animals,...libraryGroups.vehicles])
+/** People, monsters, animals and vehicles. */
 export const libraryActor=(kind:string)=>moving.has(kind)
 /** Moves that a script can ask of a library model. */
 export const libraryPoses=['idle','walk','run','jump','attack','cast','block','hit','die','cheer','open']

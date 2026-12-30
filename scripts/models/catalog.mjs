@@ -50,6 +50,23 @@ const colors={leafsGreen:'#6aa84f',leafsDark:'#417d4c',leafsFall:'#e08a3c',grass
 const leaves=[70,165,.25],garden=(id,name,dye=[leaves],more={})=>({id,group:'nature',by:kenney,file:N+name+'.glb',colors,...(dye.length?cloth(...dye):{}),...more})
 const found=(id,name,dye=[],more={})=>garden(id,name,dye,{group:'things',...more}),ground=(id,name,turn=0)=>garden(id,name,[],{group:'terrain',turn})
 
+// Quaternius. The bodies fly, hop or walk with the same few moves in each pack.
+const Q='packs/q-',quat='Quaternius',calm={fps:8}
+const big={idle:['Idle',calm],walk:'Walk',run:'Run',jump:'Jump_Idle',attack:'Punch',block:'Duck',hit:'HitReact',die:'Death',cheer:'Wave'}
+const hop={idle:['Idle',calm],walk:'Walk',jump:'Jump',attack:'Bite_Front',hit:'HitRecieve',die:'Death',cheer:'Dance'}
+const wing={idle:'Flying_Idle',walk:'Fast_Flying',attack:'Headbutt',cast:'Punch',hit:'HitReact',die:'Death',cheer:'Yes'}
+const beast={idle:['Idle',calm],walk:'Walk',run:'Gallop',attack:'Attack',hit:'Idle_HitReact1',die:'Death',cheer:['Eating',calm]}
+const herd={...beast,attack:'Attack_Headbutt',cast:'Attack_Kick'}
+const brute=(id,name,dye=[],more={})=>({id,group:'monsters',by:quat,file:Q+'monsters/Big/glTF/'+name+'.gltf',clips:big,above:0,...(dye.length?cloth(...dye):{}),...more})
+const armed={clips:{...big,attack:'Weapon',cast:'Punch'}}
+const blob=(id,name,dye=[],more={})=>({id,group:'monsters',by:quat,file:Q+'monsters/Blob/glTF/'+name+'.gltf',clips:hop,above:0,...(dye.length?cloth(...dye):{}),...more})
+const flyer=(id,name,dye=[],more={})=>({id,group:'monsters',by:quat,file:Q+'monsters/Flying/glTF/'+name+'.gltf',clips:wing,above:.14,...(dye.length?cloth(...dye):{}),...more})
+const animal=(id,name,clips=herd,more={})=>({id,group:'animals',by:quat,file:Q+'animals/glTF/'+name+'.gltf',clips,above:0,...more})
+const hero=(id,name,clips,dye=[],more={})=>({id,group:'people',by:quat,file:Q+'rpg/glTF/'+name+'.gltf',above:0,fresh:[.68,1.25],...(dye.length?cloth(...dye):{}),...more,
+  clips:{idle:['Idle',calm],walk:'Walk',run:'Run',hit:'RecieveHit',die:'Death',...clips}})
+const base=(id,name,more={})=>({id,group:'buildings',by:quat,file:Q+'rts/glTF/'+name+'.gltf',triangles:2600,error:.03,prune:true,...cloth([345,20,.5]),...more})
+const yard=(id,name,more={})=>base(id,name,{group:'things',paint:undefined,...more}),rough=(id,name,more={})=>base(id,name,{group:'nature',paint:undefined,...more})
+
 export const catalog=[
   person('knight','Knight','1H_Sword$|Rectangle_Shield|Helmet|Cape',sword,{paintNodes:/Cape|Shield/}),
   person('barbarian','Barbarian','2H_Axe|Hat|Cape',heavy,cloth([195,235,.25])),
@@ -114,6 +131,29 @@ export const catalog=[
   garden('shrub','plant_bushLarge'),garden('fern','plant_bushDetailed'),garden('cactus','cactus_tall'),garden('bamboo','crops_bambooStageA'),garden('corn','crops_cornStageD',[]),garden('wheat','crops_wheatStageB',[]),garden('carrot','crop_carrot',[]),
   garden('turnip','crop_turnip',[]),garden('melon','crop_melon',[]),garden('tulip','flower_redA',[[330,15,.4]]),garden('poppy','flower_redC',[[330,15,.4]]),garden('violet','flower_purpleC',[[230,290,.3]]),garden('daffodil','flower_yellowC',[[30,50,.5]]),
   garden('toadstools','mushroom_redGroup',[[330,15,.4]]),garden('stump','stump_roundDetailed',[]),garden('tallgrass','grass_leafsLarge'),garden('crag','rock_tallB',[]),garden('monolith','stone_tallF',[]),garden('slab','stone_largeD',[]),
+  hero('cleric','Cleric',{idle:['Idle_Weapon',calm],attack:'Staff_Attack',cast:'Spell1'}),hero('monk','Monk',{attack:'Attack',cast:'Attack2',block:['Idle_Attacking',calm]}),
+  hero('bowman','Ranger',{idle:['Idle_Weapon',calm],attack:'Bow_Shoot',cast:'Bow_Draw',block:['Idle_Attacking',calm]},[[80,170,.15]]),hero('assassin','Rogue',{attack:'Dagger_Attack',cast:'Dagger_Attack2',block:['Attacking_Idle',calm]},[[335,12,.45]]),
+  hero('warrior','Warrior',{idle:['Idle_Weapon',calm],attack:'Sword_Attack',cast:'Sword_Attack2',block:['Idle_Attacking',calm]}),hero('wizard','Wizard',{idle:['Idle_Weapon',calm],attack:'Staff_Attack',cast:'Spell2',block:['Idle_Attacking',calm]},[[205,255,.35]]),
+  brute('alien','Alien',[[265,310,.3]]),brute('birdman','Birb',[[205,235,.35]]),brute('ogre','BlueDemon',[[185,220,.3]],armed),brute('warbunny','Bunny',[],armed),brute('cactusman','Cactoro'),brute('devil','Demon',[],armed),brute('dinosaur','Dino',[[320,355,.3]]),brute('fishman','Fish'),brute('frogman','Frog',[[38,55,.6]]),
+  brute('mutant','Monkroose'),brute('mushroomking','MushroomKing',[[180,210,.35]]),brute('ninjafighter','Ninja',[],armed),brute('orc','Orc',[],armed),brute('orcchief','Orc_Skull',[],armed),brute('shaman','Tribal'),brute('yeti','Yeti'),
+  blob('slime','GreenBlob',[[80,160,.2]],{fresh:[.78,1.15]}),blob('spikyslime','GreenSpikyBlob',[[80,160,.2]],{fresh:[.78,1.15]}),blob('pinkslime','PinkBlob',[[320,355,.3]],{fresh:[.78,1.15]}),blob('mushling','Mushnub',[[180,210,.35]]),blob('mushbrute','Mushnub_Evolved',[[180,210,.35]]),blob('goblin','Orc',[[58,90,.4]]),blob('witchling','Wizard'),blob('piranha','Fish'),blob('snowling','Yeti'),
+  blob('alienling','Alien',[[265,310,.3]]),blob('birdling','Birb',[[205,235,.35]]),blob('cactusling','Cactoro'),blob('ninjaling','Ninja'),blob('roundcat','Cat'),blob('rounddog','Dog'),blob('roundhen','Chicken'),
+  flyer('bee','Armabee'),flyer('hornet','Armabee_Evolved'),flyer('dragonling','Dragon',[[14,32,.5]]),flyer('dragon','Dragon_Evolved',[[14,32,.5]]),flyer('gargoyle','Goleling',[[58,90,.4]]),flyer('gargoyleking','Goleling_Evolved',[[58,90,.4]]),flyer('shade','Ghost',[[265,325,.2,0]]),flyer('reaper','Ghost_Skull'),
+  flyer('djinn','Hywirl',[[270,325,.3]]),flyer('squidwing','Squidle'),flyer('totemspirit','Tribal'),flyer('pigeon','Pigeon'),
+  flyer('imp','Demon',[],{clips:{idle:'Flying_Idle'}}),
+  animal('horse','Horse'),animal('whitehorse','Horse_White'),animal('donkey','Donkey'),animal('cow','Cow'),animal('bull','Bull'),animal('alpaca','Alpaca'),animal('deer','Deer'),animal('stag','Stag'),
+  animal('graywolf','Wolf',beast),animal('redfox','Fox',beast),animal('husky','Husky',beast),animal('shiba','ShibaInu',beast),
+  base('archeryhall','Archery_SecondAge_Level2'),base('armory','Barracks_SecondAge_Level1'),base('garrison','Barracks_SecondAge_Level3'),base('farmhouse','Farm_SecondAge_Level1'),base('farmstead','Farm_SecondAge_Level3'),
+  base('timberhouse','Houses_SecondAge_1_Level1'),base('stonehouse','Houses_SecondAge_1_Level3'),base('rowhouses','Houses_SecondAge_2_Level3'),base('villa','Houses_SecondAge_3_Level1',{turn:-90}),base('manor','Houses_SecondAge_3_Level3'),
+  base('harbor','Port_SecondAge_Level3'),base('granary','Storage_SecondAge_Level1'),base('warehouse','Storage_SecondAge_Level3'),base('chapel','Temple_SecondAge_Level1'),base('cathedral','Temple_SecondAge_Level3'),
+  base('fortress','TowerHouse_SecondAge'),base('stagfountain','TownCenter_SecondAge_Level3',{paint:undefined}),base('citywall','WallTowers_SecondAge'),base('citygate','WallTowers_DoorClosed_SecondAge'),base('guardtower','WatchTower_SecondAge_Level1'),
+  base('bannertower','WatchTower_SecondAge_Level3'),base('flourmill','Windmill_SecondAge'),base('castleyard','WonderWalls_SecondAge'),base('citadel','Wonder_SecondAge_Level3'),
+  base('woodhut','Houses_FirstAge_1_Level3'),base('shack','Houses_FirstAge_2_Level3'),base('longhouse','Barracks_FirstAge_Level1'),base('camphall','Barracks_FirstAge_Level3'),base('woodrange','Archery_FirstAge_Level3'),base('bazaar','Market_FirstAge_Level3'),
+  base('dock','Dock_FirstAge'),base('fishingport','Port_FirstAge_Level2'),base('storehouse','Storage_FirstAge_Level2'),base('woodtemple','Temple_FirstAge_Level3'),base('stronghold','TowerHouse_FirstAge'),base('stagshrine','TownCenter_FirstAge_Level3'),
+  base('woodwall','WallTowers_FirstAge'),base('woodgate','WallTowers_DoorClosed_FirstAge'),base('woodtower','WatchTower_FirstAge_Level2'),base('lookout','WatchTower_FirstAge_Level3'),base('oldwindmill','Windmill_FirstAge'),base('woodfortress','Wonder_FirstAge_Level3'),
+  base('quarry','Mine',{paint:undefined}),yard('woodcrate','Crate'),yard('goldvein','Resource_Gold_1'),yard('goldnuggets','Resource_Gold_3'),yard('rockpile','Resource_Rock_2'),yard('timber','Resource_PineTree_Group_Cut'),
+  rough('snowpeak','MountainLarge_Single'),rough('peak','Mountain_Single'),rough('mountains','Mountain_Group_1'),rough('fir','Resource_PineTree',cloth([70,120,.4])),rough('pinewood','Resource_PineTree_Group',cloth([70,120,.4])),
+  rough('elm','Resource_Tree1',cloth([70,120,.4])),rough('woodland','Resource_Tree_Group',cloth([70,120,.4])),rough('furrows','Farm_Dirt_Level2'),
   found('canoe','canoe'),found('paddle','canoe_paddle'),found('moai','statue_head',[],{turn:180}),found('stonering','statue_ring'),found('redtent','tent_detailedOpen',[[330,15,.4]]),
 ]
 export {A,S,C,D,M,O}

@@ -17,7 +17,7 @@ const floating=new Set(['coin','gem','star','heart','key','potion','lantern'])
 const swimming=new Set(['fish','boat'])
 const rooted=new Set(['tree','flower','sprout','coral'])
 const prizes=new Set(['coin','gem','star','heart','key','potion','mushroom','fish','flower','chest','coins','keyring','trophy','treasure','bottle','roast'])
-const targets=new Set(['enemy','robot','rock','wolf','ball','crate','barrel','crates',...libraryGroups.monsters])
+const targets=new Set(['enemy','robot','rock','wolf','ball','crate','barrel','crates','graywolf',...libraryGroups.monsters])
 export const burstTicks=15,shakeTicks=9
 /** Sounds that a program can place in its world, with the size and color of the burst they leave. */
 const placed:Record<string,[size:number,color:string,prize:boolean]>={

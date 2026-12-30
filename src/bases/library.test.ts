@@ -4,6 +4,10 @@ import {usedModels} from '../creative/free/usedModels'
 import {isLibraryKind,libraryKinds} from '../models3d/names'
 import {figureNames,flatName,libraryAdvice,libraryNature,libraryScenery} from './action/figures'
 import {spriteKinds} from '../creative/free/api'
+import {aimNames} from './aim/shapes'
+import {buildingNames} from './build/shapes'
+import {platformNames} from './platform/shapes'
+import {vehicleNames} from './race/shapes'
 import {buildAction} from './action'
 import {buildAim} from './aim'
 import {buildBuild} from './build'
@@ -45,6 +49,12 @@ test('every library name has a drawing for a flat game',()=>{
   expect(flatName('fox')).toBe('fox')
   for(const kind of [...libraryScenery,...libraryNature])expect(isLibraryKind(kind)).toBe(true)
   expect(libraryAdvice).toContain('skeletonwarrior')
+})
+test('a new model takes no name from a drawing of a base, because a small change of an old game would swap its look',()=>{
+  const drawings=[...figureNames,...platformNames,...aimNames,...buildingNames,...vehicleNames]
+  // These are older than the rule.
+  expect([...new Set(drawings.filter(isLibraryKind))].sort()).toEqual(['ballista','banner','barrel','bottle','cannon','castle','dome','ghost','house','knight','mage','market','mine','obelisk','parcel','sedan','spikes','spire','turret'])
+  for(const [name,twin] of [['redfox','fox'],['graywolf','wolf'],['horse','fox'],['slime','blob'],['pinewood','tree'],['citadel','shrine']])expect(flatName(name)).toBe(twin)
 })
 test.each(Object.keys(bases) as (keyof typeof bases)[])('the %s base draws library models in 3D and their drawings in 2D',name=>{
   const solid=bases[name]('3d'),flat=bases[name]('2d')

@@ -41,14 +41,18 @@ export const sceneryFigures=spriteFigures.filter(kind=>['tree','rock','flower','
 
 /** Detailed models for games in 3D. In a flat game the nearest drawing takes their place. */
 export const libraryFigures=[...libraryKinds]
-const flatGroup:Record<string,string>={people:'knight',monsters:'mask',buildings:'house',vehicles:'car',nature:'rock',things:'chest',space:'saucer',terrain:'rock'}
+const flatGroup:Record<string,string>={people:'knight',monsters:'mask',animals:'fox',buildings:'house',vehicles:'car',nature:'rock',things:'chest',space:'saucer',terrain:'rock'}
 const flatTwin:Record<string,string>={skeletonmage:'witch',spruce:'tree',cypress:'tree',forest:'tree',grove:'tree',reeds:'sprout',lilypad:'flower',planter:'flower',
   crops:'sprout',torch:'lantern',candle:'lantern',candles:'lantern',streetlight:'lantern',treasure:'chest',trunk:'chest',coins:'coin',keyring:'key',bottle:'potion',
   trophy:'star',catapult:'tank',ballista:'tank',mangonel:'tank',trebuchet:'tank',batteringram:'tank',siegetower:'tank',keep:'lighthouse',spire:'lighthouse',bastion:'lighthouse',outpost:'lighthouse',beacon:'crystal',redrock:'rock',rubble:'rock',watchtower:'lighthouse',castle:'shrine',roast:'mushroom',
   crypt:'shrine',mausoleum:'shrine',cannon:'tank',turret:'tank',launcher:'tank',bolter:'tank',roundtower:'lighthouse',squaretower:'lighthouse',crystaltower:'lighthouse',guntower:'lighthouse',cannontower:'lighthouse',
   gunsaucer:'saucer',scoutsaucer:'saucer',raidsaucer:'saucer',crystals:'crystal',lamppost:'lantern',campfire:'flame',salmon:'fish',goldfish:'fish',chalice:'potion',canoe:'boat',
   oak:'tree',autumnoak:'tree',poplar:'tree',palmtree:'tree',bentpalm:'tree',acacia:'tree',tallpine:'tree',autumnspruce:'tree',snowpine:'tree',deadtree:'tree',cactus:'tree',bamboo:'sprout',shrub:'sprout',fern:'sprout',
-  corn:'sprout',wheat:'sprout',carrot:'sprout',turnip:'sprout',tallgrass:'sprout',hedge:'sprout',tulip:'flower',poppy:'flower',violet:'flower',daffodil:'flower',toadstools:'mushroom'}
+  corn:'sprout',wheat:'sprout',carrot:'sprout',turnip:'sprout',tallgrass:'sprout',hedge:'sprout',tulip:'flower',poppy:'flower',violet:'flower',daffodil:'flower',toadstools:'mushroom',
+  wizard:'mage',cleric:'mage',graywolf:'wolf',husky:'wolf',warbunny:'rabbit',fishman:'fish',piranha:'fish',mushroomking:'mushroom',mushling:'mushroom',mushbrute:'mushroom',
+  slime:'blob',spikyslime:'blob',pinkslime:'blob',goblin:'blob',snowling:'blob',alienling:'blob',ogre:'golem',orc:'golem',orcchief:'golem',yeti:'golem',witchling:'witch',shade:'ghost',reaper:'ghost',djinn:'ghost',
+  bee:'wasp',hornet:'wasp',pigeon:'wasp',squidwing:'jelly',guardtower:'lighthouse',bannertower:'lighthouse',woodtower:'lighthouse',lookout:'lighthouse',citadel:'shrine',cathedral:'shrine',chapel:'shrine',woodtemple:'shrine',stagshrine:'shrine',
+  goldvein:'rock',goldnuggets:'rock',rockpile:'rock',fir:'tree',pinewood:'tree',elm:'tree',woodland:'tree',furrows:'sprout'}
 const groupOf=new Map(Object.entries(libraryGroups).flatMap(([group,kinds])=>kinds.map(kind=>[kind,group] as const)))
 export const flatName=(name:string)=>isLibraryKind(name)&&!figureNames.includes(name)?flatTwin[name]??flatGroup[groupOf.get(name)!]:name
 /** Scenery of a flat game is made of sprites. */
@@ -57,19 +61,22 @@ export const flatDecor=(name:string)=>spriteKinds.includes(flatName(name))?flatN
 export const libraryBody=(name:string)=>!isLibraryKind(name)?0:libraryActor(name)?1:2
 /** Tells the AI about the models in one paragraph. */
 export const libraryAdvice='In a 3D view these detailed, animated models are figure names too. Prefer them to a figure built from parts whenever one fits the subject: '+
-  Object.entries(libraryGroups).filter(([group])=>group!=='terrain').map(([group,kinds])=>group+': '+kinds.join(', ')).join('; ')+'. Their color dyes clothes, roofs, banners or car paint. People and monsters walk, run and flinch by themselves. In a flat view use the other names.'
+  Object.entries(libraryGroups).filter(([group])=>group!=='terrain').map(([group,kinds])=>group+': '+kinds.join(', ')).join('; ')+'. Their color dyes clothes, the skin of many monsters, roofs, banners or car paint. People, monsters and animals walk, run and flinch by themselves. In a flat view use the other names.'
 /** Houses beside a place look at the player. Everything else may turn freely. */
 export const hasFront=(name:string)=>libraryGroups.buildings.includes(name)
 /** Things of the library that may stand around a place without looking like a part of the game. */
 export const libraryScenery=['spruce','cypress','grove','forest','mountain','cliff','hill','boulder','rocks','reeds','redrock','logs','rubble','column','pillar','torch','streetlight',
   'planter','house','cottage','church','windmill','watermill','watchtower','spire','outpost','guardhouse','ruin','tent','pavilion','flats','townhouse','residence','bakery','highrise','watertower','shop',
   'habitat','dome','solarpanel','turbine','beacon','cargo','oak','autumnoak','poplar','tallpine','autumnspruce','snowpine','palmtree','bentpalm','acacia','deadtree','cactus','bamboo','shrub','fern','hedge','tallgrass','stump',
-  'crag','monolith','slab','sandrock','snowrock','pumpkin','tulip','poppy','violet','daffodil','toadstools','obelisk','moai','stonering','tombstone','lamppost','haybale','signpost','crystals','crypt','mausoleum','stall','fountain','roundtower','squaretower'].filter(isLibraryKind)
+  'crag','monolith','slab','sandrock','snowrock','pumpkin','tulip','poppy','violet','daffodil','toadstools','obelisk','moai','stonering','tombstone','lamppost','haybale','signpost','crystals','crypt','mausoleum','stall','fountain','roundtower','squaretower',
+  'timberhouse','stonehouse','villa','manor','farmhouse','woodhut','shack','longhouse','chapel','cathedral','flourmill','oldwindmill','guardtower','bannertower','woodtower','lookout','stagfountain','stagshrine',
+  'fir','pinewood','elm','woodland','snowpeak','peak','mountains','rockpile','timber'].filter(isLibraryKind)
 /** What stands around a field in 3D: a place shows one windmill, buildings behind the action and only low things in front of it. */
-const landmarks=['castle','church','windmill','watermill','watchtower','keep','spire','outpost','watertower','highrise','lighthouse','dome','turbine','beacon','ruin','pavilion','mountain','ship','crypt','mausoleum','fountain','roundtower','squaretower','moai','stonering']
+const landmarks=['castle','church','windmill','watermill','watchtower','keep','spire','outpost','watertower','highrise','lighthouse','dome','turbine','beacon','ruin','pavilion','mountain','ship','crypt','mausoleum','fountain','roundtower','squaretower','moai','stonering',
+  'chapel','cathedral','flourmill','oldwindmill','guardtower','bannertower','woodtower','lookout','stagfountain','stagshrine','citadel','fortress','stronghold','woodfortress','castleyard','woodtemple','harbor','snowpeak','peak','mountains']
 const greens=['tree','bush','grass','sprout','palm','pine']
 export const sceneryRole=(kind:string)=>({once:landmarks.includes(kind),building:hasFront(kind)||landmarks.includes(kind),
-  bulky:hasFront(kind)||landmarks.includes(kind)||['forest','grove','cliff','hill','boat','cloud','flats','habitat','cargo','crag'].includes(kind),green:greens.includes(kind),own:libraryGroups.nature.includes(kind)})
+  bulky:hasFront(kind)||landmarks.includes(kind)||['forest','grove','cliff','hill','boat','cloud','flats','habitat','cargo','crag','pinewood','woodland'].includes(kind),green:greens.includes(kind),own:libraryGroups.nature.includes(kind)})
 /** Around a town nothing may look like a building of the player. */
 export const libraryNature=libraryScenery.filter(kind=>libraryGroups.nature.includes(kind))
 

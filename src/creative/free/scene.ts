@@ -30,7 +30,7 @@ function broadFace(args:DrawCommand['args']){
 }
 
 // A library model that has not arrived yet is stood in for by a simple shape.
-const standIns:Record<string,string>={people:'hero',monsters:'enemy',buildings:'tower',vehicles:'car',nature:'rock',things:'crate',space:'crate',terrain:'crate'}
+const standIns:Record<string,string>={people:'hero',monsters:'enemy',animals:'wolf',buildings:'tower',vehicles:'car',nature:'rock',things:'crate',space:'crate',terrain:'crate'}
 export const standIn=new Map(Object.entries(libraryGroups).flatMap(([group,kinds])=>kinds.map(kind=>[kind,standIns[group]??'crate'] as const)))
 
 // One batch per geometry, including compound models. Grow only the instance

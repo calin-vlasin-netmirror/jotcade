@@ -52,6 +52,7 @@ describe('model library',()=>{
       expect(data.position.every(Number.isFinite)&&data.poses.every(Number.isFinite)).toBe(true)
       expect([...data.clips.keys()]).toEqual(entry.poses??[])
       if(libraryActor(kind))expect(data.clips.has('idle')).toBe(true)
+      if(['people','animals'].includes(entry.group))for(const name of ['walk','run','attack','hit','die'])expect(data.clips.has(name),kind+' '+name).toBe(true)
       for(const name of data.clips.keys())expect(libraryPoses).toContain(name)
       expect(Math.max(...entry.box)).toBeGreaterThan(.9)
       if(!data.bones){
