@@ -129,7 +129,8 @@ test('pauses, rotates, clears held input, resumes and restarts', async ({ guest:
   expect(Number(now.x) - Number(atRest.x)).toBe((Number(now.tick) - Number(atRest.tick)) * 5)
   await act(page, info, 'Pause')
   await act(page, info, 'Restart')
-  await expect(button(page, 'Pause')).toBeVisible()
+  // A restart loads the game again, so it gets as long as the first start.
+  await expect(button(page, 'Pause')).toBeVisible({ timeout: 15000 })
   await tick(page, 36)
   expect(await page.evaluate(() => window.rounds.map(e => e.type))).toEqual(['start', 'start'])
 })

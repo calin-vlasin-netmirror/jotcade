@@ -17,7 +17,7 @@ jobs:
           - { group: unit, shard: 2/3 }
           - { group: unit, shard: 3/3 }
           - { group: browsers, install: chromium firefox webkit }
-          - { group: release, install: chromium }
+          - { group: release, install: chromium webkit }
           - { group: staging, install: chromium }
           - { group: market, install: chromium }
           - { group: creative, install: chromium }
