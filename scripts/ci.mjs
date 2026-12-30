@@ -25,8 +25,9 @@ const groups={
 }
 const group=process.argv[2]
 if(!groups[group]){console.error('Choose one of '+Object.keys(groups).join(', '));process.exit(2)}
-const env={...process.env,FORCE_COLOR:'0',PATH:resolve('node_modules/.bin')+delimiter+(process.env.PATH??process.env.Path)}
+const env={...process.env,NO_COLOR:'1',PATH:resolve('node_modules/.bin')+delimiter+(process.env.PATH??process.env.Path)}
 delete env.Path
+delete env.FORCE_COLOR
 const plain=text=>text.replace(/\x1b\[[0-9;]*m/g,'')
 const escape=text=>text.replace(/%/g,'%25').replace(/\r/g,'').replace(/\n/g,'%0A')
 mkdirSync('.tmp/ci',{recursive:true})
