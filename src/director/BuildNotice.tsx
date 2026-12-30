@@ -30,6 +30,8 @@ export function keptDraft(job:BuildRecord){
   const last=job.milestones.at(-1)
   return !!last?.unverified&&!last.left&&last.version===job.version
 }
+/** The test player won the version, so only one check is open. That says more than that nobody looked at it. */
+export const wonDraft=(job:BuildRecord)=>keptDraft(job)&&job.milestones.at(-1)!.won
 /** Parts of a large game that did not work out. The game was finished without them. */
 export const leftOut=(job:BuildRecord)=>job.status==='complete'?job.milestones.filter(step=>step.left).map(step=>step.title):[]
 export const confirmedSteps=(job:BuildRecord)=>job.index-job.milestones.filter(step=>step.unverified).length
@@ -50,7 +52,7 @@ export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:(
     stopped?'Update paused':buildLabel(job)
   const direction=reported&&job.version>reported.baseVersion
   const message=choice?'Studio could not confirm this step. Play it, then keep it or go back.'+(job.coinCap===undefined?'':' It used no coins.'):
-    preview&&kept?(job.status==='complete'?'You kept this version. No check confirmed its last step.':
+    preview&&kept?(job.status==='complete'?wonDraft(job)?'The test player won this version. One check stayed open.':'You kept this version. No check confirmed its last step.':
       job.status==='running'?'Play now while Studio works on the next step.':'You kept this step. Open details to continue.'):
     stopped&&job.restored===job.version?'Your earlier version is back. Open details to try the step again.':
     ready&&left.length?'Your private game is ready to play. Left out: '+left.join(', ')+'. Ask for it here to try again.'+(job.coinCap===undefined?'':' It used no coins.'):

@@ -1026,6 +1026,59 @@ test('a pointed wish that is too large gets a plan, and the short attempt is not
   expect(await f.job('status',{id})).toMatchObject({phase:'verify',version:2})
 })
 
+/** A saved game of a tested base, and an edit of it. */
+async function baseEdit(prompt:string,more:object={}){
+  const f=fixture(),config=(color:string)=>{
+    const world=structuredClone(candidate(color).config) as ReturnType<typeof creativeWorld>,[init]=world.creative!.scripts
+    init.source='// @jotcade-base {"base":"action"}\n'+init.source
+    return world
+  }
+  const {id:first}=await f.job('start',start)
+  await f.advance({design:{...onBase,steps:onBase.steps.slice(0,1)}})
+  await f.advance({candidate:{...won,config:config('#ffcc00')}})
+  await f.advance(passed,undefined,'free')
+  const {projectId,version}=await f.job('status',{id:first})
+  const {id}=await f.job('start',{...start,projectId,version,prompt,...more})
+  return {...f,id,config}
+}
+const smallEdit='Make the courier orange and give it 2 more hearts.'
+test('a small typed wish for a game on a tested base needs no plan and no paid check',async()=>{
+  const {id,job,advance,config}=await baseEdit(smallEdit)
+  const changed:Candidate={...won,provisional:true,config:config('#11ccff')}
+  const {task}=await advance({candidate:changed})
+  expect(task).toMatchObject({kind:'build',small:true,previewEdit:true,index:0,base:config('#ffcc00'),prompt:smallEdit,
+    design:{steps:[{title:smallEdit,prompt:smallEdit}]}})
+  expect(task).not.toHaveProperty('quick')
+  expect(await job('status',{id})).toMatchObject({phase:'review',version:2,playableVersion:2,verifiedVersion:1,calls:1})
+  expect((await advance(passed,undefined,'free')).task).toMatchObject({kind:'review',browserOnly:true})
+  const done=await job('status',{id})
+  expect(done).toMatchObject({status:'complete',version:2,verifiedVersion:2,calls:2,repairs:0})
+  expect(done).not.toHaveProperty('small')
+})
+test('one look that doubts a small change is a note, because the test player has won it',async()=>{
+  const {id,job,advance,config}=await baseEdit(smallEdit)
+  await advance({candidate:{...won,provisional:true,playtest:{...won.playtest,won:true},config:config('#11ccff')}})
+  await advance({visual:{...rejected.visual!,reason:'response'}},undefined,'free')
+  const done=await job('status',{id})
+  expect(done).toMatchObject({status:'complete',version:2,calls:2,repairs:0})
+  expect(done.milestones).toMatchObject([{version:2,unverified:true,won:true}])
+})
+test('a typed wish that the short way cannot do gets a plan, and so does a large or complex one',async()=>{
+  const short=await baseEdit(smallEdit)
+  await short.advance({error:'This change needs the full build.',diagnosis:'implementation',rebuild:true})
+  const waiting=await short.job('status',{id:short.id})
+  expect(waiting).toMatchObject({status:'running',phase:'design',version:1,repairs:0})
+  expect(waiting.design).toBeUndefined()
+  await short.advance({design})
+  const {task}=await short.advance({candidate:{...preview,config:short.config('#11ccff')}})
+  expect(task).toMatchObject({kind:'build',previewEdit:true})
+  expect(task?.small).toBeUndefined()
+  for(const more of [{prompt:'Add an inventory, crafting, quests and procedural levels with physics.'},{size:'complex'}]){
+    const large=await baseEdit(smallEdit,more)
+    expect((await large.advance({design})).task).toMatchObject({kind:'design'})
+  }
+})
+
 async function reversedEdit(){
   const f=fixture()
   const initial=await f.job('start',start)

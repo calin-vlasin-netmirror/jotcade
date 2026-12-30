@@ -17,6 +17,8 @@ export type CloudTask = {
   previewEdit?:boolean
   /** The creator pointed at one thing in the running game. One request changes it, without a plan. */
   quick?:boolean
+  /** A small wish, typed for a game on a tested base. The same short way, first through the settings of the base. */
+  small?:boolean
   verificationOnly?:boolean
   /** Look at the game in a browser only. No AI is asked, so it costs nothing. */
   browserOnly?:boolean

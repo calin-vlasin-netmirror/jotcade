@@ -45,6 +45,8 @@ const guide=[
   ...twistApi,
   guideLines.end,
 ]
+/** What every field may hold. A small change of a finished game reads it too. */
+export const raceFields={schema,guide}
 export const raceRequest=boardRequest({name:'jotcade_race_board_v1',schema,guide,maxOutput:4600})
 
 /** A cup that can be played, or none when the answer has no second track. */

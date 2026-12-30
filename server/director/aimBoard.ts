@@ -37,6 +37,8 @@ const guide=[
   ...twistApi,
   guideLines.end,
 ]
+/** What every field may hold. A small change of a finished game reads it too. */
+export const aimFields={schema,guide}
 export const aimRequest=boardRequest({name:'jotcade_aim_board_v1',schema,guide,maxOutput:4400})
 
 const spare={topple:['slinger','rock','pig'],hoop:['athlete','ball','hoop9'],targets:['archer','arrow','bullseye'],golf:['golfer','ball','flagpole'],slide:['explorer','puck','orb9'],pins:['explorer','bowl9','pin'],pocket:['explorer','ball','ball']}

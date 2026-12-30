@@ -15,6 +15,7 @@ import {requiredProofs} from '../../src/director/requirements'
 import {editViolation} from '../../src/director/editScope'
 import {isVerificationStep} from '../director/planAudit'
 import {quickDesign} from '../director/quickChange'
+import {pinIn} from '../../src/pin'
 import {reviewOpinion} from '../creativeSignals'
 import {actionAnimation,testedPoses} from '../vision/animation'
 import {projectRequests,recordDirection} from './projectDirection'
@@ -42,6 +43,8 @@ type Job=BuildRecord & RecoveryState & {
   editing?:boolean; priorRequests?:string[]
   /** The creator pointed at one thing in the running game, so one request changes it. */
   quick?:boolean
+  /** The same for a small wish that was typed for a game on a tested base. */
+  small?:boolean
   pendingMechanics?:TaskOutput['pendingMechanics']
   autoRoute?:boolean; manualRun?:boolean; inferredPlan?:boolean
   witnesses?:Witness[]; directorBrief?:string; guidance?:string
@@ -109,7 +112,7 @@ function canReplayFinal(job:Job){
 }
 function present(job:Job){
   const {editing,editSourceVersion,priorRequests,pendingMechanics,draft,revision,retryFeedback,stepStarted,fault,resampled,runtimeRepair,browserOnly,witnesses,directorBrief,guidance,manualRun,autoRoute,
-    inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,spare,stepPaid,stepBase,costCap,declined,quick,...build}=job
+    inferredPlan,fragment,intermediateVersion,failures,diagnostic,recoveryCost,spare,stepPaid,stepBase,costCap,declined,quick,small,...build}=job
   delete build.chatThread
   if(verificationStep(job)&&!job.fragment&&job.phase!=='repair'&&!job.guidance&&
     (!job.recovery||noPlayableChange(job.recovery.reason)))build.verificationOnly=true
@@ -511,11 +514,12 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
       job.firstPlayable={version:job.version,elapsedMs:now-job.created,repairs:0,costMicros:0,early:true}
     }
   }
-  // Someone who points at one thing has already said what a plan would say.
+  // Someone who points at one thing has already said what a plan would say. So
+  // has someone who types a small wish for a game that its base can play.
   if(job.phase==='design'&&job.editing&&job.projectId&&job.mode==='autonomous'&&!job.engine&&!job.design&&!job.revision&&
       !job.pauseRequested&&!job.calls&&base&&'kind' in base.config&&base.config.creative?.format){
     const design=quickDesign(base.config.creative,job.prompt)
-    if(design){job.design=design;job.quick=true;job.phase='build'}
+    if(design&&(pinIn(job.prompt)||!job.rich)){job.design=design;job[pinIn(job.prompt)?'quick':'small']=true;job.phase='build'}
   }
   const kind=job.phase
   const left=costLeft(job)
@@ -577,7 +581,7 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
   const task:CloudTask={kind,budget:kind==='review'?undefined:left,tier:kind==='review'?undefined:tier,rich:job.rich,prompt:job.prompt,index:job.index,format:job.format,design:workingDesign(job),memory:job.memory,
     directionPrior:job.directionFix?original?.creative:undefined,
     editBase:kind==='verify'&&job.editSourceVersion?original:undefined,
-    previewEdit,quick:previewEdit&&job.quick,
+    previewEdit,quick:previewEdit&&job.quick,small:previewEdit&&job.small,
     priorRequests:kind==='design'||kind==='build'||kind==='repair'||job.editSourceVersion?job.priorRequests:undefined,
     inferredPlan:job.inferredPlan,editing:job.editing,verificationOnly:checking||undefined,
     allowFinalReplay:canReplayFinal(job)||undefined,
@@ -735,12 +739,12 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
   if(output.error){
     const reason=output.error.slice(0,400)
     // The quick way was too small for this wish. Plan it like any other change.
-    if(task.quick&&output.rebuild===true&&billed){
+    if((task.quick||task.small)&&output.rebuild===true&&billed){
       if(billed.coins){
         refund(db,request)
         job.coins!-=billed.coins
       }
-      delete job.quick;delete job.design;delete job.stepStarted;delete job.stepPaid;delete job.recoveryCost
+      delete job.quick;delete job.small;delete job.design;delete job.stepStarted;delete job.stepPaid;delete job.recoveryCost
       job.phase='design'
       return save(db,owner,job,now)
     }
@@ -863,7 +867,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       // one, so a paid repair needs a defect that the browser can show. A
       // complex game keeps its included AI check.
       const finished=!!candidate.autoplay?.base&&baseSteps(job.design)
-      if(candidate.autoplay&&(task.quick||!editPreview&&(finished||!job.rich&&job.design.steps.length===1))){
+      if(candidate.autoplay&&(task.quick||task.small||!editPreview&&(finished||!job.rich&&job.design.steps.length===1))){
         job.draft={...candidate,provisional:undefined}
         job.browserOnly=true
         delete job.pendingMechanics
@@ -966,10 +970,10 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         return reject('The requested animation needs a comparison against idle. The saved draft is safe.','unverified')
     }
     job.review=visual.summary
-    // The test player has already won a new game of a tested base and lost it without
-    // playing. A single look that disagrees becomes a note. It is no reason to pay for
+    // The test player has already won a new game of a tested base, or one with a small
+    // change, and lost it without playing. A single look that disagrees becomes a note. It is no reason to pay for
     // a repair, which would only replace tested parts with new ones.
-    const doubt=visual.status==='repair'&&visual.reason!=='runtime'&&!!draft.autoplay?.base&&!job.index&&!job.editing&&!job.engine
+    const doubt=visual.status==='repair'&&visual.reason!=='runtime'&&!!draft.autoplay?.base&&!job.index&&(!job.editing||!!job.small)&&!job.engine
     if(doubt)job.unproven={version:job.version,base:job.stepBase??0,step:job.index,reason:visual.summary.slice(0,400)}
     if(visual.status==='repair'&&!doubt){
       // A gameplay repair (including a missing hazard proof) has not used

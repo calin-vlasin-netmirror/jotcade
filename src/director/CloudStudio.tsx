@@ -16,7 +16,7 @@ import type {Balance} from '../studioChat'
 import {Blueprint,ArchitectureFields} from './Blueprint'
 import {requiredProofs} from './requirements'
 import {planningHints} from './architecture'
-import {buildLabel,confirmedSteps,diagnosisLabel,keptDraft,leftOut,noModelCharge,openBuild,playDuringBuild,useBuildStatus} from './BuildNotice'
+import {buildLabel,confirmedSteps,diagnosisLabel,keptDraft,leftOut,noModelCharge,openBuild,playDuringBuild,useBuildStatus,wonDraft} from './BuildNotice'
 
 const route='/api/builds'
 const status={ready:'Awaiting approval',stopped:'Paused',complete:'Draft ready',running:'In progress',cancelled:'Stopped'}
@@ -138,7 +138,7 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
       <span aria-hidden="true">{m&&!m.unverified?<Check/>:i+1}</span>
       <details className="cb-step" open={current&&record.status==='ready'}>
         <summary>{step.title}
-          {m?.unverified&&<small><em>{m.left?'Left out · No coins used':'Kept unverified · v'+m.version}</em></small>}
+          {m?.unverified&&<small><em>{m.left?'Left out · No coins used':m.won?'Won by the test player · One check open · v'+m.version:'Kept unverified · v'+m.version}</em></small>}
           {m&&!m.unverified&&<small>Tested v{m.version}{m.verificationOnly?' · Checked without changes':m.repaired?' · Repaired':''}
             {m.balance&&' · '+balanceLabels[m.balance.status]}
             {manual>0&&<em> · {manual} to check manually</em>}</small>}
@@ -492,7 +492,7 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
               <small>{finished?'Your private draft is ready to play.':running?'Play while Studio continues in the background.':'You can play this draft while the build is paused.'}</small></>:
               <><strong>{unproven?'Unverified draft':'Private draft'} v{playable.version} saved</strong>
               <small>{unproven?'This version runs, but no check confirmed the step. Play it, then keep it or go back.'+(left===undefined?'':' This step used no coins.'):
-                kept?record.status==='complete'?'You kept this version. No check confirmed its last step.':'You kept this step without a check.':
+                kept?record.status==='complete'?wonDraft(record)?'The test player won this version. One check stayed open.':'You kept this version. No check confirmed its last step.':'You kept this step without a check.':
                 running?'Play while checks continue in the background.':
                 record.phase==='review'?'Browser review is incomplete. You can still play.':'Checks are incomplete. You can still play.'}</small></>}
             </div>

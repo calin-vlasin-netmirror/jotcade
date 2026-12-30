@@ -45,6 +45,8 @@ const guide=[
   ...twistApi,
   guideLines.end,
 ]
+/** What every field may hold. A small change of a finished game reads it too. */
+export const storyFields={schema,guide}
 export const storyRequest=boardRequest({name:'jotcade_story_board_v1',schema,guide,maxOutput:7600})
 
 const key=(value:unknown)=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()

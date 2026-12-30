@@ -47,6 +47,8 @@ const guide=[
   twistApi,
   'Total code at most '+hookLimits.chars+' characters. hint tells the player in one short sentence how the mechanic works and must match what really happens. objective says how to win.',
 ]
+/** What every field may hold. A small change of a finished game reads it too. */
+export const puzzleFields={schema,guide}
 export function puzzleRequest(prompt:string,design:GameDesign,repair?:object){
   const step=baseStep(schema,guide,design)
   return structuredBody({name:'jotcade_puzzle_board_v1',schema:step.schema,maxOutput:5200,instructions:[buildContext,...step.guide].join('\n'),input:JSON.stringify({prompt,language:briefLanguage(prompt),...step.input,repair})})

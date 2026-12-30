@@ -39,6 +39,8 @@ const guide=[
   ...twistApi,
   guideLines.end,
 ]
+/** What every field may hold. A small change of a finished game reads it too. */
+export const platformFields={schema,guide}
 export const platformRequest=boardRequest({name:'jotcade_platform_board_v1',schema,guide,maxOutput:4600})
 
 export function mendPlatform(raw:Raw,title:string,view:'2d'|'3d'):PlatformSpec{

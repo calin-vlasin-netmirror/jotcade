@@ -58,6 +58,8 @@ const guide=[
   'Keep the mechanic visible: draw what it does, set s.tw.fill for its meter, use note() when it fires. Limit lists to 20 items. Total code at most '+hookLimits.chars+' characters.',
   'hint tells the player in one short sentence how to use the mechanic. objective states how to win. Choose 6 to 10 cards that fit the idea, include twist, and at least one second weapon. Difficulty is tuned by the engine afterwards. Obey explicit numbers for waves, seconds and health.',
 ]
+/** What every field may hold. A small change of a finished game reads it too. */
+export const actionFields=(view:'2d'|'3d')=>({schema:schema(view),guide})
 export function actionRequest(prompt:string,design:GameDesign,repair?:object){
   const step=baseStep(schema(design.format),guide,design)
   return structuredBody({name:'jotcade_wave_action_v1',schema:step.schema,maxOutput:4200,instructions:[buildContext,...step.guide].join('\n'),input:JSON.stringify({prompt,language:briefLanguage(prompt),...step.input,repair})})

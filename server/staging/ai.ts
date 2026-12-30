@@ -301,8 +301,8 @@ export default {
           if(kind==='verify'&&(engine||!world?.creative||!task.inferredPlan||index!==0||repair))
             return failure(400,'The saved preview is missing.')
           const input={prompt,design,index,memory,repair,directorBrief,priorRequests:task.priorRequests,recovery:task.recovery,runtimeRepair:task.runtimeRepair,inferredPlan:task.inferredPlan,rich:task.rich}
-          if(task.quick&&kind==='build'&&task.editing&&!engine&&world?.creative)
-            return result({candidate:await quickChange({prompt,base:world,memory,priorRequests:task.priorRequests},key,send,record)})
+          if((task.quick||task.small)&&kind==='build'&&task.editing&&!engine&&world?.creative)
+            return result({candidate:await quickChange({prompt,base:world,memory,priorRequests:task.priorRequests,notes:directorBrief},key,send,record)})
           return result({candidate:engine?
             await buildDedicated(engine,{...input,base,art},key,send,record):
             await buildStage({...input,base:kind==='verify'?task.editBase:world,resume:kind==='verify'?world?.creative:undefined,

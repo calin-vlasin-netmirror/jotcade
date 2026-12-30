@@ -297,6 +297,16 @@ test('a kept step stays marked as unverified in the finished build',()=>{
   expect(html).not.toContain('Tested v3')
   expect(html).not.toContain('Checked on v3')
 })
+test('a version that the test player won says so, although one check stayed open',()=>{
+  const open={title:'Opening',version:3,unverified:true,repaired:false,frames:0,summary:'The picture was not sure.',
+    ticks:400,runs:3,won:true,elapsedMs:10,issues:['The picture was not sure.'],issueCount:1}
+  const html=render({},undefined,{projectId:'first-game',mode:'autonomous',index:1,status:'complete',version:3,verifiedVersion:2,milestones:[open]})
+  expect(html).toContain('The test player won this version. One check stayed open.')
+  expect(html).toContain('Won by the test player · One check open · v3')
+  expect(html).not.toContain('You kept this version')
+  expect(html).not.toContain('Kept unverified')
+  expect(html).not.toContain('Tested v3')
+})
 test('the preview follows the version that a decision leaves, tested or not',()=>{
   const job={...unverified,id:'a',projectId:'first-game',milestones:[]} as unknown as BuildRecord
   expect(previewTarget(job)).toMatchObject({version:3,verified:false})

@@ -51,8 +51,9 @@ export function BuildPreviewStatus({job,game,editor,open,load}:{
   job?:BuildRecord;game:Project;editor:boolean;open:()=>void;load?:()=>void
 }){
   const verified=game.version===(job?.verifiedVersion??game.verifiedVersion)
+  const kept=job?.milestones.find(step=>step.unverified&&!step.left&&step.version===game.version)
   const choice=job?.unproven?.version===game.version?'Not confirmed · Your decision':
-    job?.milestones.some(step=>step.unverified&&!step.left&&step.version===game.version)?'Kept unverified':undefined
+    kept?kept.won?'Won · One check open':'Kept unverified':undefined
   const newer=previewTarget(job)
   const waiting=newer&&newer.version>game.version
   const paused=job?.status==='stopped'||job?.status==='ready'
