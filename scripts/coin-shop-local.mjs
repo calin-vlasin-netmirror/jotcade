@@ -14,7 +14,8 @@ mkdirSync(shots,{recursive:true})
 const charge={id:'ch_1',object:'charge',livemode:false,amount:499,currency:'usd',paid:true,captured:true,created:Math.floor(Date.now()/1000)-5,payment_intent:'pi_1',
   amount_refunded:0,disputed:false,balance_transaction:{object:'balance_transaction',currency:'eur',amount:449,fee:134,fee_details:[{type:'withheld_tax',amount:78}]}}
 const intent={id:'pi_1',object:'payment_intent',livemode:false,amount:499,currency:'usd',status:'succeeded',latest_charge:charge}
-let session
+let session,invoice
+const subscription={id:'sub_1',object:'subscription',livemode:false,status:'active',cancel_at:null,cancel_at_period_end:false}
 const stripe=async request=>{
   const {origin,pathname}=new URL(request.url)
   if(origin!=='https://api.stripe.com'||request.headers.get('Authorization')!=='Bearer sk_test_coins'){issues.push('Unexpected request');return new Response(null,{status:403})}
@@ -28,6 +29,9 @@ const stripe=async request=>{
   }
   if(pathname==='/v1/checkout/sessions/cs_test_1')return Response.json({...session,payment_intent:intent})
   if(pathname==='/v1/payment_intents/pi_1')return Response.json(intent)
+  if(pathname==='/v1/subscriptions/sub_1')return Response.json(subscription)
+  if(pathname==='/v1/invoices/in_1')return Response.json(invoice)
+  if(pathname==='/v1/payment_intents/pi_2')return Response.json({...intent,id:'pi_2',amount:1299,latest_charge:{...charge,id:'ch_2',amount:1299,amount_refunded:0,payment_intent:'pi_2'}})
   issues.push('Unexpected path '+pathname)
   return new Response(null,{status:404})
 }
@@ -66,8 +70,29 @@ try{
   charge.amount_refunded=499
   assert.equal(await tell('charge.refunded',charge),200)
   assert.equal(await paid(),0)
+  // A plan, then its cancellation on Stripe's page. The buyer sees both.
+  await page.goto('/my-games?plans=1')
+  await page.locator('dialog .plan-grid > div').filter({hasText:'$12.99'}).getByRole('button').click()
+  await page.waitForURL('https://checkout.stripe.com/**')
+  const start=Math.floor(Date.now()/1000)-5
+  Object.assign(session,{status:'complete',payment_status:'paid',customer:'cus_1',subscription:'sub_1'})
+  assert.equal(await tell('checkout.session.completed',session),200)
+  invoice={id:'in_1',object:'invoice',livemode:false,status:'paid',currency:'usd',subtotal:1299,total:1299,amount_paid:1299,customer:'cus_1',customer_address:{country:'RO'},
+    total_taxes:[{amount:225}],parent:{subscription_details:{subscription:'sub_1',metadata:session.metadata}},lines:{data:[{period:{start,end:start+30*86400}}]},
+    payments:{data:[{status:'paid',payment:{type:'payment_intent',payment_intent:'pi_2'}}]}}
+  assert.equal(await tell('invoice.paid',invoice),200)
+  assert.equal(await paid(),1500)
+  await page.goto('/my-games?plans=1')
+  await page.getByText('Plan Creator, se reînnoiește pe').waitFor()
+  subscription.cancel_at=start+30*86400
+  await page.getByRole('button',{name:'Reîmprospătează soldul'}).click()
+  await page.getByText('Nu se mai reînnoiește.').waitFor()
+  await page.getByRole('button',{name:'Gestionează abonamentul'}).waitFor()
+  if(pictures){await page.getByText('Nu se mai reînnoiește.').scrollIntoViewIfNeeded();await page.screenshot({path:shots+'cancelled.png'})}
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+  assert.equal(await paid(),1500)
   assert.deepEqual(issues,[])
-  console.log('Coin shop passed: offer, checkout, confirmed payment, refund.')
+  console.log('Coin shop passed: offer, checkout, confirmed payment, refund, plan, cancelled plan.')
 }finally{
   await browser.close()
   await local.dispose()

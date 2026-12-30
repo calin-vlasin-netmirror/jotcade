@@ -65,14 +65,16 @@ export function planOf(db:SqlStorage,owner:string,now:number):SKU|undefined{
 export function studioOrder(db:SqlStorage,user:string,b:Record<string,unknown>,now:number,mode:PlanStatus['mode'],unlimited:boolean,coins?:PlanStatus['coins'],seller=''){
   const {action,sku}=b
   const history=available(db,user,now,mode)
-  const plan=db.exec<{sku:SKU;expires:number}>(`SELECT sku,expires FROM studio_orders JOIN studio_grants USING(token)
+  const plan=db.exec<{sku:SKU;expires:number;subscription:string|null;closed:number;seller:string}>(`SELECT sku,expires,subscription,closed,seller FROM studio_orders JOIN studio_grants USING(token)
     WHERE owner=? AND mode=? AND sku<>'pack' AND at<=? AND expires>? AND voided=0 ORDER BY expires DESC LIMIT 1`,user,mode,now,now).toArray()[0]
   const accounts=db.exec<{customer:string;seller:string}>(`SELECT customer,seller FROM studio_orders WHERE owner=? AND mode=? AND customer IS NOT NULL ORDER BY (subscription IS NOT NULL AND closed=0) DESC,created DESC LIMIT 50`,user,mode).toArray()
   const customer=accounts.find(a=>a.seller===seller)?.customer
   if(action==='status')return Response.json({mode,unlimited,coins,plan:plan?.sku,expires:plan?.expires,canManage:!!accounts.length,...(seller?{seller}:{}),
+    // Stripe tells about a cancelled plan only when its last month is over, so the site asks. It never sends this on.
+    ...(b.check===true&&seller&&plan?.seller===seller&&plan.subscription?plan.closed===1?{renews:false}:{subscription:plan.subscription}:{}),
     credits:mode==='preview'?db.exec<{n:number}>(`SELECT coalesce(sum(${coinMode(db)?worth:'units'}),0) n FROM studio_orders o JOIN studio_grants g USING(token)
       WHERE owner=? AND mode='preview' AND at<=? AND expires>? AND voided=0`,user,now,now).one().n:credits(db,user,now),
-    history:history.slice(0,10).map(({receipt,...g})=>g)} satisfies PlanStatus)
+    history:history.slice(0,10).map(({receipt,...g})=>g)} satisfies PlanStatus&{subscription?:string})
   if(mode==='off')return fail('Checkout is not configured.',503)
   // The portal of the account that holds the plan, also after the seller changed.
   if(action==='portal'&&accounts.length&&mode!=='preview')return Response.json({action,...accounts[0]})

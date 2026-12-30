@@ -32,6 +32,11 @@ describe('texts',()=>{
     expect(tr('Check the other field.')).toBe('Check the other field.')
     expect(tr('Check it. Then try again.')).toBe('Check it. Then try again.')
   })
+  it('accepts a date with a short month',()=>{
+    expect(tr('Talk to 29 ian. 2027')).toBe('Vorbește cu 29 ian. 2027')
+    useWords(studio)
+    expect(tr('Creator plan until 29 ian. 2027. It will not renew.')).toBe('Plan Creator până la 29 ian. 2027. Nu se mai reînnoiește.')
+  })
   it('changes only a complete match in a text that may be personal',()=>{
     expect(known('Play now')).toBe('Joacă acum')
     expect(known('3 games')).toBe('3 games')

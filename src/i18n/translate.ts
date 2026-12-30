@@ -51,7 +51,8 @@ function find(text:string){
   if(text.length<400)for(const {test,kinds,value} of patterns){
     const found=test.exec(text)?.slice(1)
     // Half a sentence in each language is worse than one in English.
-    if(found&&!found.some((part,i)=>kinds[i]!=='#'&&(/[.!?] /.test(part)||/^[a-z]+ [a-z]/.test(part)&&tr(part)===part)))return fill(value,found.filter((_,i)=>kinds[i]==='#'),found.filter((_,i)=>kinds[i]!=='#'))
+    // A date such as "29 ian. 2027" is one part, not two sentences.
+    if(found&&!found.some((part,i)=>kinds[i]!=='#'&&(/[.!?] (?!\d)/.test(part)||/^[a-z]+ [a-z]/.test(part)&&tr(part)===part)))return fill(value,found.filter((_,i)=>kinds[i]==='#'),found.filter((_,i)=>kinds[i]!=='#'))
   }
 }
 /** The text in the chosen language. Spaces around it stay. */

@@ -64,7 +64,8 @@ export function CreatorPlans({summary=false,modal}:{summary?:boolean;modal?:()=>
         notify(action==='coins'?on?'Coins are on for this account.':'Free testing is on again.':
           action==='reset'?'Preview reset.':'Simulated purchase recorded. No money moved.')
       }
-      set(await api<PlanStatus>(path,{action:'status'}))
+      // Only the open window needs to know whether the plan renews. That takes a question to Stripe.
+      set(await api<PlanStatus>(path,{action:'status',...(open?{check:true}:{})}))
     }catch(e){fail(e instanceof Error?e.message:'Could not load plans.')}finally{wait(false)}
   }
   // The first visit of the day adds that day's free coins, so ask right away.
@@ -99,12 +100,14 @@ export function CreatorPlans({summary=false,modal}:{summary?:boolean;modal?:()=>
       {status?.mode==='off'&&<p>{wallet?'You cannot buy coins yet. Your free coins work as usual.':'Checkout is unavailable.'}</p>}
       {status&&!wallet&&<p><b>{status.credits} {preview?'simulated ':''}extra credits</b>{status.expires?' · Plan through '+date(status.expires):''}
         {status.unlimited&&<><br/>Unlimited staging access. Builds do not use credits here.</>}</p>}
-      {wallet&&status.plan&&status.expires&&<p>{offers[status.plan].name} plan through {date(status.expires)}</p>}
+      {wallet&&status.plan&&status.expires&&(status.renews===undefined?<p>{offers[status.plan].name} plan through {date(status.expires)}</p>:
+        status.renews?<p>{offers[status.plan].name} plan, renews on {date(status.expires)}</p>:
+        <p><b>{offers[status.plan].name} plan until {date(status.expires)}. It will not renew.</b> You keep its coins until then.</p>)}
       {!(wallet&&status.mode==='off')&&options}
       {wallet?<p>All prices in USD. Plans renew monthly. Coins from a plan last until the end of its month, coins from a pack do not expire. Coins only pay for AI on Jotcade. They cannot be exchanged for money and are separate from the test coins in the market.</p>:
         <p>All prices in USD. Plans renew monthly. Monthly credits expire at the end of each billing period. Packs do not expire. On metered accounts, one successful generation uses one extra credit after the free allowance. Shared budgets still apply.</p>}
       {note&&<p role="status">{note}</p>}{error&&<p role="alert">{error}</p>}
-      {status?.canManage&&<button disabled={busy} className="outline" onClick={()=>update('portal')}>Manage or cancel subscription</button>}
+      {status?.canManage&&<button disabled={busy} className="outline" onClick={()=>update('portal')}>{status.renews===false?'Manage subscription':'Manage or cancel subscription'}</button>}
       {!!status?.history.length&&<details><summary>Recent purchases</summary>{status.history.map((r,i)=>
         <p key={i}>{date(r.at)} · {name(r.sku)} · {money(r.amount)}{wallet&&!r.voided?' · '+amount(r.remaining)+' left':''} {r.voided?'· Reversed':''}</p>)}</details>}
       <button disabled={busy} className="outline" onClick={()=>update()}><RefreshCw/> Refresh balance</button>

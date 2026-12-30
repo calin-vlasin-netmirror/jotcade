@@ -99,7 +99,7 @@ import {creatorConnectRoute} from './creatorConnect'
 import {payoutRoute} from './creatorPayouts'
 import {refundRoute} from './connectRefunds'
 import {checkout,planEvent,stagingCheckout,syncSponsor,type PlanEnv} from './planCheckout'
-import {coinCheckout,coinEvent,coinSetup,managed,type CoinEnv} from './coinShop'
+import {coinCheckout,coinEvent,coinSetup,managed,planStatus,type CoinEnv} from './coinShop'
 import {compareCoins} from './coinCheck'
 import {blenderRoute} from './blender'
 import {askStore,mayBeHeavy} from './heavyWork'
@@ -648,8 +648,9 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
   if(path==='/api/creator/plans'&&!url.search&&post){
     const answer=await studio(),shop=coinSetup(env)
     if(shop&&answer.ok){
-      const order=await answer.clone().json() as Parameters<typeof coinCheckout>[1]&{seller?:string}
+      const order=await answer.clone().json() as Parameters<typeof coinCheckout>[1]&{seller?:string;subscription?:string}
       if(order.action&&order.seller===managed)return coinCheckout(shop,order)
+      if(order.subscription)return planStatus(shop,order)
     }
     return checkout(stagingCheckout(env),answer)
   }

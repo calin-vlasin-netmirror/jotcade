@@ -10,4 +10,6 @@ export const isSku=(key:unknown):key is SKU=>typeof key==='string'&&Object.hasOw
 export type PlanStatus={mode:'preview'|'test'|'live'|'off';unlimited:boolean;canManage:boolean;credits:number;
   /** Stripe sells in its own name and takes care of VAT. */
   seller?:string;
+  /** False once the buyer cancelled. Missing when nobody asked Stripe or it did not answer. */
+  renews?:boolean;
   plan?:SKU;expires?:number;coins?:import('./coins').CoinStatus;history:{sku:SKU;amount:number;at:number;remaining:number;expires:number;voided:number}[]}

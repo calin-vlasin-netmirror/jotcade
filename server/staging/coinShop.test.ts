@@ -2,7 +2,7 @@ import {createHmac} from 'node:crypto'
 import {buildSync} from 'esbuild'
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare'
 import {afterAll,beforeAll,describe,expect,test} from 'vitest'
-import {apiVersion,coinCheckout,coinEvent,coinSetup,taxCodes} from './coinShop'
+import {apiVersion,coinCheckout,coinEvent,coinSetup,planStatus,taxCodes} from './coinShop'
 import {compareCoins} from './coinCheck'
 import market from './stripeSandbox.json'
 import {offers,type PlanStatus,type SKU} from '../../src/studioOffers'
@@ -158,6 +158,7 @@ function buyer(){
   return {provider,ask,receipt,order,buy,tell,wait:(ms:number)=>{time+=ms},
     coins:async()=>Number(await (await ask('credits')).text()),
     status:async()=>await (await ask('order',{action:'status'})).json() as PlanStatus,
+    checked:async()=>await (await planStatus(setup,await (await ask('order',{action:'status',check:true})).json() as {subscription?:string},provider.send)).json() as PlanStatus&{subscription?:string},
     finance:async()=>await (await ask('finance')).json() as CoinFinance,
     problems:async()=>(await (await ask('problems')).json() as {key:string}[]).map(p=>p.key),
     compare:()=>compareCoins(setup,receipt,provider.send,time)}
@@ -348,6 +349,31 @@ describe('the daily comparison',()=>{
     b.wait(day)
     expect(await b.compare()).toMatchObject({fixed:1})
     expect((await b.order('pro')).status).toBe(200)
+  })
+  test('shows at once that the buyer cancelled a plan, and never the id of the plan',async()=>{
+    const b=buyer(),plan=b.provider.pay(await b.buy('creator'))
+    await b.tell(done,plan)
+    await b.compare()
+    expect(await b.status()).not.toHaveProperty('subscription')
+    expect(await b.checked()).toMatchObject({plan:'creator',renews:true})
+    const subscription=b.provider.store[plan.subscription]
+    // The two ways in which Stripe's page notes it, and a change of mind.
+    for(const [change,renews] of [[{cancel_at:Math.floor(begin/1000)+30*86400},false],[{cancel_at:null},true],[{cancel_at_period_end:true},false]] as const){
+      Object.assign(subscription,change)
+      expect((await b.checked()).renews).toBe(renews)
+    }
+    b.provider.fail(true)
+    const quiet=await b.checked()
+    expect(quiet.plan).toBe('creator')
+    expect(quiet).not.toHaveProperty('renews')
+    b.provider.fail(false)
+    expect(await b.checked()).not.toHaveProperty('subscription')
+    await b.tell('customer.subscription.deleted',{...subscription,metadata:plan.metadata})
+    const asked=b.provider.calls.length
+    expect((await b.checked()).renews).toBe(false)
+    expect(b.provider.calls.length).toBe(asked)
+    // The coins stay for the month that was paid.
+    expect(await b.coins()).toBe(offers.creator.coins)
   })
   test('says when a payment has no order, when coins have no payment and when it could not run',async()=>{
     const b=buyer(),pack=b.provider.pay(await b.buy('pack'))

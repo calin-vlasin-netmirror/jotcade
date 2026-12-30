@@ -167,13 +167,18 @@ export class CoinShop{
     const seen=this.now
     return this.read(await this.request<Intent>('payment','payment_intents/'+payment+'?expand%5B%5D=latest_charge.balance_transaction'),gross,seen)
   }
-  /** A plan that Stripe will not renew any more. */
-  async ended(id:string){
+  private async plan(id:string){
     check(known.subscription.test(id),'plan')
-    const s=await this.request<Entry&{status:string}>('plan','subscriptions/'+id)
+    const s=await this.request<Entry&{status:string;cancel_at?:number|null;cancel_at_period_end?:boolean}>('plan','subscriptions/'+id)
     check(s.object==='subscription'&&s.id===id&&s.livemode===false,'plan')
-    return s.status==='canceled'||s.status==='incomplete_expired'
+    const ended=s.status==='canceled'||s.status==='incomplete_expired'
+    // Stripe's own page sets one or the other, depending on how the plan is billed.
+    return {ended,renews:!ended&&!s.cancel_at&&s.cancel_at_period_end!==true}
   }
+  /** A plan that is over at Stripe. */
+  async ended(id:string){return (await this.plan(id)).ended}
+  /** False as soon as the buyer cancels, while the paid month still runs. */
+  async renews(id:string){return (await this.plan(id)).renews}
   private priced(step:string,sku:SKU,currency:string,subtotal:number,total:number,tax:number){
     const price=offers[sku].amount
     check(currency==='usd'&&whole(tax)&&tax<total&&(taxIncluded?total===price:subtotal===price&&total===price+tax),step)
@@ -217,6 +222,17 @@ export async function coinCheckout(setup:ShopSetup,order:{action:string;token:st
   }catch(e){
     console.warn(e instanceof CoinShopError?e.message:'Coin payments: checkout failed')
     return Response.json({error:'Could not start checkout. Retry later.'},{status:502})
+  }
+}
+
+/** Adds to the store's answer whether the plan renews. Without an answer from Stripe the page leaves it out. */
+export async function planStatus(setup:ShopSetup,{subscription,...status}:{subscription?:string},send:typeof fetch=fetch){
+  if(!subscription)return Response.json(status)
+  try{
+    return Response.json({...status,renews:await new CoinShop(setup,send).renews(subscription)})
+  }catch(e){
+    console.warn(e instanceof CoinShopError?e.message:'Coin payments: the plan could not be read')
+    return Response.json(status)
   }
 }
 
