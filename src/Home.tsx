@@ -93,7 +93,7 @@ function Header({ open, owner, admin, logout, explore }: { explore:boolean; open
     <a href="/explore" aria-current={explore?'page':undefined}><Compass aria-hidden/>Explore</a>
     <a href="/kits"><LayoutGrid aria-hidden/>Formats</a>
     {commerceOpen&&<a href="/market"><Store aria-hidden/>Market</a>}{hosted&&<a href="/campaigns"><Trophy aria-hidden/>Contests</a>}
-    {hosted && <a href="/studio"><Layers aria-hidden/>Studio</a>}
+    {hosted && <a href="/studio/new"><Layers aria-hidden/>Studio</a>}
     {owner && <a href="/dashboard">Dashboard</a>}
     {admin && owner && <a href="/admin">Super Admin</a>}
     {!hostedProduction && <button onClick={() => show('Pricing')}>Pricing</button>}

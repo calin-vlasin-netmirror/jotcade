@@ -235,7 +235,7 @@ function Overview({ data, actions }: { data: DashboardData; actions: Actions }) 
       {data.showcase.length ? <Cards games={data.showcase} actions={actions} showcase/> :
         <div className="dash-empty"><Globe/><div><h3>No public games yet</h3>
           <p>Publish a game as Public in Studio to show it here. Drafts and unlisted releases stay in My Games.</p></div>
-          <a className="outline" href="/studio"><Plus/>Open Studio</a></div>}
+          <a className="outline" href="/studio/new"><Plus/>Open Studio</a></div>}
     </section>}
   </>
 }
@@ -346,7 +346,7 @@ export default function Dashboard({ signInError = '' }: { signInError?: string }
         </div>
         {path==='/library' && data && <a href="/explore" className="outline"><Gamepad2/>Find games</a>}
         {path === '/dashboard' && data && (data.player.creator ?
-          <a className="primary" href="/studio"><Plus/>Create game</a> :
+          <a className="primary" href="/studio/new"><Plus/>Create game</a> :
           <a className="outline" href="/explore"><Gamepad2/>Find games</a>)}
       </div>
       {signInError && <p role="alert" className="dash-error">{signInError}</p>}

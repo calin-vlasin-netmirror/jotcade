@@ -41,6 +41,7 @@ import northlightCover from './creative/free/northlight-cover.webp'
 import {lighthouse} from './creative/free/lighthouse'
 import {beaconRush} from './creative/duo/beaconRush'
 import './production.css'
+const NewGame=lazy(()=>import('./NewGameStart').then(m=>({default:m.NewGame})))
 const CoinWallet=lazy(()=>import('./CreatorPlans').then(m=>({default:m.CreatorPlans})))
 const CloudStudio=lazy(()=>import('./director/CloudStudio'))
 const CanvasDirector=lazy(()=>import('./creative/free/CanvasDirector'))
@@ -62,6 +63,7 @@ import {
   ArrowUpRight, Box, Check, ChevronDown, ChevronRight, CircleHelp, FolderOpen, Gamepad2, LoaderCircle, LockKeyhole,
   Map as MapIcon, MousePointer2, MousePointerClick, AudioLines, Gauge, ChartNoAxesColumn, Undo2, Users, WandSparkles, Maximize2, PencilLine, CircleAlert,
   ClipboardList, Layers, Globe, MessageCircle, Palette, Plus, Scale, Send, SlidersHorizontal, Sparkles, Trees,
+  Images,
 } from 'lucide-react'
 import { api, type Draft, type Project } from './projects'
 import { Brand, Modal, SceneArt } from './ui'
@@ -82,6 +84,7 @@ import { puzzleSample, spaceSample } from './game2d/samples'
 import { appendSuggestion, initialIdea, newThread, passPlaytest, postTurn, researchRecommendation, takePlaytest, type Action, type Balance, type CreativeFormat, type Dimension, type History, type Message } from './studioChat'
 import { requestsResearch } from './studioIdeas'
 import { StudioReply } from './StudioReply'
+import type { Picks } from './NewGameStart'
 import type { PlaytestReport } from './creative/playtest'
 import { mazeAdventure, moonlitAdventure } from './game3d/adventure'
 import { suggestsMaze3D } from './game3d/intent'
@@ -184,6 +187,7 @@ type IntroProps={
   choose:(text:string)=>void
   disabled:boolean
   browse?:()=>void
+  pictures?:()=>void
 }
 const modeHelp = {
   auto:import.meta.env.MODE==='staging'?'Describe the player, goal and challenge. Play the first draft while Studio tests and repairs it.':'Describe the player, goal and challenge. Studio picks the format for you.',
@@ -195,7 +199,7 @@ const editIdeas=[
   {name:'Clarify the goal',text:'Help players understand their goal in the first few seconds. Show a short, clear hint.'},
   {name:'Refresh the look',text:'Suggest three visual directions for this game. Keep the controls and rules unchanged.'},
 ]
-function Intro({game,choose,dimension,format,disabled,browse}:IntroProps) {
+function Intro({game,choose,dimension,format,disabled,browse,pictures}:IntroProps) {
   const maze=game && 'scene3d' in game.config ? game.config.scene3d?.maze : undefined
   const creative=dimension==='creative'
   const [mix,pickMix]=useState(false)
@@ -207,6 +211,7 @@ function Intro({game,choose,dimension,format,disabled,browse}:IntroProps) {
       creative&&format==='fps'?'Build a first-person world':'What do you want to make?'}</h2>
     <p>{game?'Ask for ideas or describe an edit. You can try changes before you save them.':
       creative?formatHints[format]:modeHelp[dimension]}</p>
+    {pictures&&<button type="button" className="outline intro-pictures" disabled={disabled} onClick={pictures}><Images aria-hidden="true"/>Choose with pictures</button>}
     <div className="idea-heading">
       {quick ? <div className="idea-kind" role="group" aria-label="Prompt ideas">
         <button aria-pressed={!mix} onClick={()=>pickMix(false)}>Quick ideas</button>
@@ -425,6 +430,38 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const [prompt,setPrompt] = useState(()=>game ? readOptimization(game.id) : initialIdea())
   useEffect(()=>{if(game)try{sessionStorage.removeItem(optimizationKey(game.id))}catch{}},[game?.id])
   const [searchOverride,setSearchOverride] = useState<boolean>()
+  // A new game starts with pictures, unless an idea or an earlier chat came along.
+  const [fresh]=useState(()=>!location.hash)
+  const [pictures,setPictures]=useState(()=>!game&&!prompt&&location.pathname==='/studio/new'&&!location.search)
+  const [picks,setPicks]=useState<Picks>({}),[step,setStep]=useState(0)
+  const pictureRequest=useRef(''),written=useRef({from:'',text:''}),typed=useRef(prompt)
+  typed.current=prompt
+  // Text edited by hand returns as it was left, until a choice changes.
+  const keepText=()=>{written.current={from:pictureRequest.current,text:typed.current}}
+  const showText=()=>setPrompt(written.current.from===pictureRequest.current&&written.current.text||pictureRequest.current)
+  // Each screen is a page of its own, so the back button of a phone works too.
+  function turnPage(next:number|'write'){
+    if(typeof next==='number'&&next<step&&window.history.state?.newGame===step){window.history.back();return}
+    window.history.pushState({newGame:next},'',(next==='write'?'/studio':'/studio/new')+location.hash)
+    setPictures(next!=='write')
+    if(next==='write')showText()
+    else if(!pictures)keepText()
+    if(next==='write')requestAnimationFrame(()=>input.current?.focus({preventScroll:true}))
+    else setStep(next)
+  }
+  useEffect(()=>{
+    if(game)return
+    const turned=(event:PopStateEvent)=>{
+      const at:unknown=event.state?.newGame
+      if(at==='write'||location.pathname!=='/studio/new'){if(pictures)showText();setPictures(false);return}
+      if(!pictures)keepText()
+      setStep(typeof at==='number'?at:0)
+      setPictures(true)
+      setPrompt(pictureRequest.current)
+    }
+    window.addEventListener('popstate',turned)
+    return ()=>window.removeEventListener('popstate',turned)
+  },[game,pictures])
   const [loading,setLoading] = useState(true)
   const [refresh,setRefresh] = useState(0)
   const [resume,setResume]=useState<ReturnType<typeof resumeOffer>>()
@@ -1167,6 +1204,27 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     else void send('build')
   }
   const showBuildHint=text && !guided && !authorPlan?.format && !search && !working && !error && !recovered
+  const windows=<>
+    {walletOpen&&<Suspense fallback={<p role="status">Loading coins…</p>}>
+      <CoinWallet modal={()=>{setWalletOpen(false);setRefresh(value=>value+1)}}/></Suspense>}
+    {cloudOpen&&<Suspense fallback={<p role="status">Loading build modes…</p>}>
+      <CloudStudio funds={balance} getCoins={wallet===undefined?undefined:()=>{setCloudOpen(undefined);setWalletOpen(true)}} game={game} chatThread={thread} chatCursor={cursor} allowAuto={dimension==='auto'} idea={combinedBrief.text} context={combinedBrief} quickLimit={quickLimit}
+        guided={cloudOpen==='guided'} complex={complex} initial={cloudOpen==='status'?cloudJob:undefined} track={trackCloud}
+        close={()=>setCloudOpen(undefined)} onChange={setCloudActive}
+        format={cloudType==='fps'||cloudType==='arena'?nativeDimension(cloudType):cloudType} engine={native}
+        onQuick={brief=>{setQuickBuild(true);setPictures(false);choosePrompt(brief);setCloudOpen(undefined);input.current?.focus()}}/>
+    </Suspense>}
+  </>
+  if(pictures&&cloudEligible&&!game&&!messages.length&&!cloudJob&&!candidate&&!working&&(fresh||!loading))return <>
+    <Suspense fallback={<p role="status">Loading…</p>}>
+      <NewGame step={picks.choice?step:picks.kind?Math.min(step,1):0} go={turnPage} picks={picks} write={()=>turnPage('write')} send={primary}
+        pick={(next,request)=>{setPicks(next);pictureRequest.current=request;setPrompt(request);setError('')}}
+        getCoins={wallet===undefined?undefined:()=>setWalletOpen(true)} ready={canReview} direct={directBuild} starting={startingCloud} quote={quote}
+        problem={(typeof error==='string'?error:error.message)||reason||undefined}
+        resume={resume?.thread&&!loading?()=>location.assign('/studio?resume=1#thread='+resume.thread):undefined}/>
+    </Suspense>
+    {windows}
+  </>
   return <main className="chat-layout">
     <div className="studio-tabs" role="tablist" aria-label="Studio">
       {tabs.map(t=><button key={t} role="tab" id={'tab-'+t} aria-controls={'pane-'+t}
@@ -1210,6 +1268,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         {!game&&!chatBuild&&cloudJob&&!messages.length&&<div className="turn user"><p dir="auto">{cloudJob.prompt}</p><small>Build request</small></div>}
         {!chatBuild&&(game||!cloudJob)&&!messages.length && !sending && !working && !retry && <Intro key={dimension+format} game={game} dimension={dimension}
           format={current?.arena?'arena':format} choose={choosePrompt} disabled={!!busy || blocked}
+          pictures={cloudEligible&&!game&&(!prompt.trim()||prompt===pictureRequest.current)?()=>turnPage(0):undefined}
           browse={phone && gallery?()=>{
             switchTab('preview')
             requestAnimationFrame(()=>{
@@ -1444,15 +1503,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         idea={idea}/>}
       {(!phone || mobilePreview) && gallery}
     </section>
-    {walletOpen&&<Suspense fallback={<p role="status">Loading coins…</p>}>
-      <CoinWallet modal={()=>{setWalletOpen(false);setRefresh(value=>value+1)}}/></Suspense>}
-    {cloudOpen&&<Suspense fallback={<p role="status">Loading build modes…</p>}>
-      <CloudStudio funds={balance} getCoins={wallet===undefined?undefined:()=>{setCloudOpen(undefined);setWalletOpen(true)}} game={game} chatThread={thread} chatCursor={cursor} allowAuto={dimension==='auto'} idea={combinedBrief.text} context={combinedBrief} quickLimit={quickLimit}
-        guided={cloudOpen==='guided'} complex={complex} initial={cloudOpen==='status'?cloudJob:undefined} track={trackCloud}
-        close={()=>setCloudOpen(undefined)} onChange={setCloudActive}
-        format={cloudType==='fps'||cloudType==='arena'?nativeDimension(cloudType):cloudType} engine={native}
-        onQuick={brief=>{setQuickBuild(true);choosePrompt(brief);setCloudOpen(undefined);input.current?.focus()}}/>
-    </Suspense>}
+    {windows}
     {desk==='figures'&&game&&current&&<Suspense fallback={<p role="status">Opening tool…</p>}>
       <FigureStudio config={current} artwork={game.artwork} focus={figure} wallet={wallet} unavailable={!balance?.enabled||!!unavailable?'The AI is not available right now. You can still use the models you have.':undefined} close={()=>setDesk(undefined)}
         getCoins={()=>{setDesk(undefined);setWalletOpen(true)}} spent={()=>setRefresh(value=>value+1)}

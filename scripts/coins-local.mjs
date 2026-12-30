@@ -98,7 +98,7 @@ try{
   await snap('home-complex-phone',phone.page)
 
   phase='sizes in the Studio'
-  await p.goto('/studio/new')
+  await p.goto('/studio')
   const sizes=[
     ['A simple 2D game about a courier who jumps over puddles','Small game · Claude Haiku 5.5 · up to 40 coins'],
     ['A 2D platformer with three levels, enemies that patrol and a shop','Medium game · Claude Sonnet 5.6 · up to 250 coins'],
@@ -138,7 +138,7 @@ try{
 
   phase='a smaller model when the balance is low'
   await setBalance(60)
-  await p.goto('/studio/new')
+  await p.goto('/studio')
   await composer().fill('Build this game. '+sizes[2][0])
   await quote(p).getByText('Claude Opus 5.6 suits this idea better and needs 340 coins to start.').waitFor()
   await snap('studio-smaller')
@@ -155,7 +155,7 @@ try{
   await dialog.getByText('12 coins',{exact:true}).waitFor()
   await snap('studio-wallet')
   await dialog.getByRole('button',{name:/close/i}).first().click()
-  await phone.page.goto('/studio/new')
+  await phone.page.goto('/studio')
   await phone.page.getByLabel('Message Jotcade AI').fill('Build this game. '+sizes[0][0])
   await quote(phone.page).getByText('Needs 20 coins to start').waitFor()
   await snap('studio-phone',phone.page)

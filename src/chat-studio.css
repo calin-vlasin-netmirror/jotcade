@@ -69,6 +69,7 @@
 .chat-feed:has(.turn) { mask-image: linear-gradient(transparent, black 12px) }
 .chat-intro h2 { margin-bottom: .36em; font-size: clamp(1.3rem,1.75vw,1.6rem); line-height: 1.25; letter-spacing: -.035em }
 .chat-intro p, .chat-progress, .chat-review p, .preview-metadata p { color: var(--muted) }
+.chat-intro .intro-pictures { margin-top: .9rem }
 .chat-intro details { margin-top: 1rem; font-size: .92em }
 .chat-feed summary { cursor: pointer; color: var(--lime) }
 .idea-heading {

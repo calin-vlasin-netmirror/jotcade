@@ -254,7 +254,7 @@ function Empty({folder,first}:{folder:Folder;first:boolean}){
     <div>
       <h2>Make your first game</h2>
       <p>Start with an idea or try an example. Studio saves your first game as a private draft. Play it, make changes and share it when you’re ready.</p>
-      <a className="primary" href="/studio"><Plus/>Create a game</a>
+      <a className="primary" href="/studio/new"><Plus/>Create a game</a>
     </div>
   </div>
   const Icon=folders[folder].icon
@@ -373,7 +373,7 @@ export function MyGames({ username }: { username: string }) {
           </p>:<p>Work on drafts and share published games with players.</p>}
         </div>
         {(!collection||data.active.length+data.archived.length+data.trash.length>0||folder!=='active')&&
-          <a className="primary" href="/studio"><Plus aria-hidden="true"/>Create game</a>}
+          <a className="primary" href="/studio/new"><Plus aria-hidden="true"/>Create game</a>}
       </div>
       {collection && <nav className="project-folders" aria-label="Game folders">
         {(Object.keys(folders) as Folder[]).map(key=>{
