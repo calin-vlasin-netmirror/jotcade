@@ -394,6 +394,28 @@ test('a complex order on a tested base needs one AI answer for each step and no 
   expect((await advance(passed,undefined,'free')).task).toMatchObject({kind:'review',browserOnly:true,index:1})
   expect(await job('status',{id})).toMatchObject({status:'complete',version:2,verifiedVersion:2,calls:5,repairs:0})
 })
+test.each([['response',true],['visibility',true],['runtime',false]])('a picture that doubts a tested base is a note, a crash is not (%s)',async(reason,kept)=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',start)
+  await advance({design:{...onBase,steps:onBase.steps.slice(0,1)}})
+  await advance({candidate:won})
+  await advance({visual:{...rejected.visual!,reason}},undefined,'free')
+  const now=await job('status',{id})
+  if(kept){
+    expect(now).toMatchObject({status:'complete',version:1,calls:3,repairs:0,costMicros:expect.any(Number)})
+    expect(now.milestones).toMatchObject([{version:1,unverified:true,issueCount:1}])
+  }else expect(now).toMatchObject({status:'running',phase:'repair'})
+})
+test('a request about a pose does not send a tested base to the paid repair',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',{...start,prompt:'A gardener swings a watering can when I press Space.'})
+  await advance({design:{...onBase,steps:onBase.steps.slice(0,1)}})
+  const config=structuredClone(won.config) as ReturnType<typeof creativeWorld>,first=config.creative!.scripts[0]
+  first.source='// @jotcade-base {"base":"action"}\n'+first.source
+  await advance({candidate:{...won,config}})
+  await advance(passed,undefined,'free')
+  expect(await job('status',{id})).toMatchObject({status:'complete',repairs:0})
+})
 test.each([true,false])('a base that did not fit is no yardstick for later repairs (declined: %s)',async declined=>{
   const {job,advance}=fixture()
   const {id}=await job('start',start)

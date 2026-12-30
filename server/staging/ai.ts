@@ -43,7 +43,7 @@ import type {BrowserWorker} from '@cloudflare/puppeteer'
 import type {PlayerAssets} from '../vision/browser'
 import {reviewVisuals} from '../vision'
 import {reviewDirections} from '../vision/directions'
-import {actionAnimation} from '../vision/animation'
+import {actionAnimation,testedPoses} from '../vision/animation'
 import type {CloudTask, TaskOutput} from './cloudTasks'
 import {screen,screenInput} from './screening'
 type QuotaEnv={JOTCADE_ENV?:string;AI_DAILY_REQUESTS?:string;STAGING_TEST_MODE?:string}
@@ -284,7 +284,7 @@ export default {
             const game={title:design.title,description:'description' in base?base.description:design.concept,
               config:base,art:art??undefined,artwork:task.appearance?.artwork,kit:task.appearance?.kit}
             const player={game,files:task.files,assets:env.QA_ASSETS,binding:env.BROWSER,alternate:task.sampleAgain,responseProbe:task.responseProbe,
-              animationProbe:!task.directionPrior&&!engine&&index===design.steps.length-1?actionAnimation(prompt,task.responseProbe,task.sampleAgain):undefined}
+              animationProbe:!task.directionPrior&&!engine&&index===design.steps.length-1&&!testedPoses(world?.creative)?actionAnimation(prompt,task.responseProbe,task.sampleAgain):undefined}
             if(task.directionPrior){
               record({inputTokens:0,outputTokens:0,cachedTokens:0})
               if(!task.editing||engine||!world?.creative?.format||world.creative.format!==task.directionPrior.format)

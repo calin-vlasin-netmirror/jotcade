@@ -123,7 +123,7 @@ try{
   assert(board.width>250&&Math.abs(board.height-board.width)<2,'Map must fill a square editing area')
   await map.click({position:{x:.48*board.width,y:.18*board.height}})
   await page.getByText(/1 added/).waitFor()
-  await btn('Balance').click()
+  await page.getByTestId('director').getByRole('button',{name:'Balance',exact:true}).click()
   phase='bot preview'
   await page.getByTestId('balance-1').click()
   await page.getByTestId('balance-results').waitFor()

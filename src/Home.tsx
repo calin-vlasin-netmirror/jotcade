@@ -16,8 +16,8 @@ import {homeBuild,openStudio} from './studioHandoff'
 import {coins,complexQuote,gameCeiling,gameStart,quoteFor} from './coins'
 import {CoinQuote} from './CoinQuote'
 import {SizeChoice} from './SizeChoice'
-import {complexityOf} from './modelTiers'
-import {noticeHandles} from './director/BuildNotice'
+import type {complexityOf} from './complexity'
+import {noticeHandles} from './director/noticeHandles'
 import type {BuildRecord} from './director/jobs'
 import './home.css'
 import './catalog-access.css'
@@ -168,6 +168,7 @@ export function Home({ explore }: { explore: boolean }) {
   const [funds,setFunds]=useState<{coins?:number;claude?:boolean;unlimited?:boolean}>()
   // Start a build right from this page: invited testers, and creators with enough coins.
   const developer=!!funds&&(!!funds.unlimited||(funds.coins??0)>=gameStart('simple'))
+  const [sizeOf,setSizeOf]=useState<typeof complexityOf>()
   const [starting,setStarting]=useState(false)
   const [started,setStarted]=useState('')
   const [startError,setStartError]=useState('')
@@ -202,14 +203,15 @@ export function Home({ explore }: { explore: boolean }) {
   useEffect(()=>{
     if(import.meta.env.MODE!=='staging'||!owner||explore)return
     let active=true
-    void api<{enabled:boolean;unlimited?:boolean;coins?:number;claude?:boolean}>('/api/preview').then(r=>{
-      if(active)setFunds(r.enabled?r:undefined)
+    void Promise.all([api<{enabled:boolean;unlimited?:boolean;coins?:number;claude?:boolean}>('/api/preview'),import('./complexity')]).then(([r,size])=>{
+      if(!active)return
+      setSizeOf(()=>size.complexityOf);setFunds(r.enabled?r:undefined)
     }).catch(()=>{/* The normal creation and Studio actions remain available. */})
     return ()=>{active=false}
   },[owner,explore])
-  const build=developer&&owner&&!startError&&!started&&homeBuild(idea,engine)
+  const build=developer&&owner&&sizeOf&&!startError&&!started&&homeBuild(idea,engine)
   const [complex,setComplex]=useState(false)
-  const auto=build&&funds?quoteFor(complexityOf(idea),funds,true):undefined
+  const auto=build&&funds?quoteFor(sizeOf(idea),funds,true):undefined
   const large=build&&funds?complexQuote(funds,true):undefined
   const quote=complex?large:auto
   async function start(){

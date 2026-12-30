@@ -73,7 +73,8 @@ try{
       }
       return send({games,trash})
     }
-    if(req.method()!=='GET')issues.push('Unexpected write to '+url.pathname)
+    // My Games reads the coins of the account with a status request.
+    if(req.method()!=='GET'&&!(url.pathname==='/api/creator/plans'&&req.postDataJSON()?.action==='status'))issues.push('Unexpected write to '+url.pathname)
     return send({})
   })
   const btn=(name,scope=page)=>scope.getByRole('button',{name,exact:true})

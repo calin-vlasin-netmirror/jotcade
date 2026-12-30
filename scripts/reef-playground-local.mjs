@@ -78,7 +78,8 @@ try{
     try{
       await page.goto('/try#orbit.Lagoon.90.2')
       await flight.waitFor()
-      assert.deepEqual(scripts.filter(s=>/tryReef|pearlbound|free\/tuning/.test(s)),[])
+      // The game itself is one of the ready games of the catalog, its settings are not.
+      assert.deepEqual(scripts.filter(s=>/tryReef|free\/tuning/.test(s)),[])
       await button('2D Pearlbound').click()
       await poster.waitFor()
       assert.equal(hash(),'#pearl')

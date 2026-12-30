@@ -1,5 +1,6 @@
 import {expect,test} from 'vitest'
 import {figureCatalog,readPart} from '../../src/bases/action/figures'
+import {vehicleCatalog} from '../../src/bases/race/shapes'
 import {drawings,fitted} from './figures'
 
 const span=(lines:string[])=>{
@@ -32,6 +33,34 @@ test('rects that were given by their corner are drawn around their middle',()=>{
   // Two halves beside each other are meant that way.
   const halves=['rect -.4 0 .8 1.8 0 body','rect .4 0 .8 1.8 0 trim']
   expect(fitted(halves)).toEqual(halves)
+})
+test('rects that fall apart around their middle, or are only even by their corner, were given by the corner',()=>{
+  // An owl with two feet, each given by its left upper corner.
+  const owl=fitted(['circle 0 .1 .9 #8a6a4a','rect -0.51 0.61 0.39 0.43 0.11 #8a6a4a','rect 0.13 0.61 0.39 0.43 0.11 #8a6a4a'])
+  const [left,right]=owl.slice(1).map(line=>readPart(line)[3] as number)
+  expect(left+right).toBeCloseTo(0,1)
+  expect(right).toBeGreaterThan(.2)
+})
+test('a vehicle that was drawn facing right gets its nose to the top',()=>{
+  const boat=['rect -0.75 -0.15 1.1 0.42 0.08 body','triangle 0.35 -0.22 0.95 0 0.35 0.22 trim','circle -0.25 0 0.16 dark','circle 0.05 0 0.11 light']
+  const [drawn]=drawings([{id:'canalboat',turn:true,parts:boat}],{names:[]}),[hull,bow]=drawn.parts.map(readPart)
+  const [,,,ax,ay,bx,by,cx,cy]=bow as number[],[,,,hx,hy,w,h]=hull as number[]
+  expect(by).toBeLessThan(Math.min(ay,cy))
+  expect(Math.abs(bx)).toBeLessThan(.1)
+  expect(ax*cx).toBeLessThan(0)
+  expect(h).toBeGreaterThan(w*2)
+  // The hull ends where the bow begins.
+  expect(hy-h/2).toBeCloseTo(ay,1)
+  expect(Math.abs(hx)).toBeLessThan(.15)
+  // The same boat facing left, and one that already points up.
+  const left=boat.slice(1).map(line=>line.replace(/^triangle.*/,'triangle -.35 -.22 -.95 0 -.35 .22 trim')).concat('rect .2 0 1.1 .42 .08 body')
+  const nose=readPart(drawings([{id:'leftboat',turn:true,parts:left}],{names:[]})[0].parts[0]) as number[]
+  expect(nose[6]).toBeLessThan(Math.min(nose[4],nose[8]))
+  // Standing things are side views on purpose.
+  expect(readPart(drawings([{id:'train',turn:false,parts:boat}],{names:[]})[0].parts[1])[5]).toBeGreaterThan(.5)
+})
+test('built-in bodies from above keep their direction, wings and tracks too',()=>{
+  for(const {id,turn,parts} of [...figureCatalog,...vehicleCatalog])if(turn)expect(fitted(parts,false,true),id).toEqual(fitted(parts))
 })
 test('drawings of the right size stay as they are',()=>{
   for(const {parts} of figureCatalog)expect(fitted(parts).every(part=>readPart(part))).toBe(true)

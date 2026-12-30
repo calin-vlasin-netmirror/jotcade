@@ -10,7 +10,8 @@ import {MAX_CLOUD_BRIEF} from './director/types'
 import {ceilings,coins as amount,complexQuote,gameCeiling,quoteFor} from './coins'
 import {CoinQuote} from './CoinQuote'
 import {SizeChoice} from './SizeChoice'
-import {complexityOf,modelName,requestText,sourceSize} from './modelTiers'
+import {complexityOf} from './complexity'
+import {modelName,requestText,sourceSize} from './modelTiers'
 import {UserRequest} from './UserRequest'
 import {conversationBrief,needsChoiceReview,studioIntent,needsPlan,asksForReview,seeds,freeAlternative,repairHint} from './studioFlow'
 import type {BuildRecord} from './director/jobs'
@@ -657,7 +658,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         setMessages(history.messages)
         const offer=resumeOffer(history,thread,game)
         setResume(offer)
-        if(offer?.position){setCatchUp(false);setError('')}
+        // On a phone the offer is in Chat, and the empty preview would hide it.
+        if(offer?.position){setCatchUp(false);setError('');setTab('chat')}
         setCursor(history.cursor??history.messages.length)
         setBalance(quota)
       }).catch(reason=>{ if (active) setUnavailable(errorText(reason)) })

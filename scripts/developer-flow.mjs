@@ -22,6 +22,15 @@ function fixture(body){
   calls.push(name)
   if(name==='jotcade_plan_v1')return {reply:'1. '+first+' | draw: scena de început arată bila albastră fără input, după 1 tick\n2. '+second+' | visible #ff7722'}
   if(name==='jotcade_review_v1')return {checks:[{requirement:'Move right',status:'matched',evidence:'The ball moves right.'}],problems:[],tests:[]}
+  // A correction of a saved game is a small edit of its files, not a new program.
+  if(name==='jotcade_incremental_v1'){
+    const {files}=JSON.parse(body.input),swap=(id,before,after)=>{
+      assert(files.find(f=>f.id===id)?.source.includes(before),id+' without '+before)
+      return {id,line:0,before,after}
+    }
+    return {result:'patch',more:false,edits:[swap('draw','#2266ff','#ff7722'),
+      ...(regress?[swap('update','if(i.right)s.x+=4;','if(i.left)s.x+=4;')]:[])]}
+  }
   assert.equal(name,'jotcade_program_v1')
   const {current}=JSON.parse(body.input)
   return {result:'project',format:'2d',title:'Solar Drop',objective:'Use arrows to reach the far side.',memory:'Keep the ball in view.',

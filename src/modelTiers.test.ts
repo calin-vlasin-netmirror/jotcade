@@ -1,5 +1,6 @@
 import {expect,it} from 'vitest'
-import {complexityOf,higher,lower,modelName,nextTier,planComplexity} from './modelTiers'
+import {complexityOf} from './complexity'
+import {higher,lower,modelName,nextTier,planComplexity} from './modelTiers'
 
 it.each([
   'Pong','Make a snake game','fa-mi un joc simplu cu un șarpe','A basic quiz about planets',

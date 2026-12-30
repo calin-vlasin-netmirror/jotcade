@@ -2,14 +2,13 @@ import {UserRequest} from '../UserRequest'
 import {useCallback,useEffect,useMemo,useRef,useState,type MouseEvent} from 'react'
 import {Cloud,Play,Sparkles,X} from 'lucide-react'
 import type {BuildRecord} from './jobs'
+import {activeBuild,noticeHandles,type NoticeState} from './noticeHandles'
 import {api} from '../projects'
 
 type Props={job:BuildRecord;change:(job:BuildRecord)=>void;open:()=>void;dismiss:()=>void;showing?:boolean;preview?:()=>void}
 const phases={design:'Planning',build:'Building your game',contract:'Preparing checks',verify:'Testing gameplay',review:'Checking visuals',repair:'Repairing'}
 const status={complete:'Draft ready',ready:'Plan ready',stopped:'Build paused',cancelled:'Stopped'}
 
-type NoticeState={job?:BuildRecord;active:boolean}
-const activeBuild=(job:BuildRecord)=>job.status==='running'||job.status==='ready'||job.status==='stopped'
 
 export const diagnosisLabel={
   gameplay:'Gameplay issue reproduced',
@@ -76,32 +75,6 @@ export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:(
       </div>
     </div>
   </>
-}
-
-// Session handles belong to one conversation. The account's last handle can
-// indicate work in My builds, but cannot identify an untitled conversation.
-export function noticeHandles(owner:string,thread:string,projectId?:string){
-  const user=encodeURIComponent(owner)
-  const key='jotcade.background.v1.'+user+'.'+thread
-  const lastKey='jotcade.developer.v1.'+user
-  function save(id:string,submitted=false){
-    try{sessionStorage.setItem(key,id)}catch{/* Optional tab recovery. */}
-    if(submitted)try{localStorage.setItem(lastKey,id)}catch{/* Optional cross-tab indicator. */}
-  }
-  async function restore(read:(id:string)=>Promise<BuildRecord>,serverJobId?:string):Promise<NoticeState|undefined>{
-    let scoped:string|null=null,last:string|null=null
-    try{scoped=sessionStorage.getItem(key)}catch{/* Storage can be disabled. */}
-    if(!scoped)try{last=localStorage.getItem(lastKey)}catch{/* Optional. */}
-    const id=(scoped!==''&&serverJobId)||scoped||last
-    if(!id)return
-    const build=await read(id)
-    if(build.id!==id||build.status==='cancelled'||projectId&&build.projectId!==projectId)return
-    // An empty session value explicitly dismissed this notice. It must
-    // survive a reload without erasing a running job in another tab.
-    const attach=!!scoped||scoped===null&&(!!projectId||!!serverJobId)
-    return {job:attach?build:undefined,active:activeBuild(build)}
-  }
-  return {key,save,restore}
 }
 
 export function useBuildNotices(owner:string|undefined,thread:string,projectId:string|undefined,eligible:boolean,serverJobId?:string){

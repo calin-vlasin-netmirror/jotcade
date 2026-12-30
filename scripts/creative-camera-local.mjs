@@ -80,7 +80,7 @@ try{
     try{
       await open()
       const original=await pixelID()
-      const toggle=dialog.locator('.look-camera summary')
+      const toggle=dialog.locator('.look-camera:not(.light-picker) summary')
       const slider=key=>dialog.getByRole('slider',{name:'Camera '+key})
       assert.equal(await slider('orbit').count(),0)
       await activate(toggle)

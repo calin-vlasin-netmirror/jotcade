@@ -58,6 +58,8 @@ try{
       return send({})
     }
     if(!url.pathname.startsWith('/api/'))return route.continue()
+    // My Games reads the coins of the account with a status request.
+    if(url.pathname==='/api/creator/plans'&&request.postDataJSON()?.action==='status')return route.fulfill({json:{}})
     if(url.pathname!=='/api/games/insights'||request.method()!=='POST'){issues.push(url.pathname);return route.abort()}
     const body=request.postDataJSON(),send=json=>route.fulfill({json})
     assert.equal(body.project,id)

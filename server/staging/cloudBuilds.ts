@@ -16,7 +16,7 @@ import {editViolation} from '../../src/director/editScope'
 import {isVerificationStep} from '../director/planAudit'
 import {quickDesign} from '../director/quickChange'
 import {reviewOpinion} from '../creativeSignals'
-import {actionAnimation} from '../vision/animation'
+import {actionAnimation,testedPoses} from '../vision/animation'
 import {projectRequests,recordDirection} from './projectDirection'
 import type {CloudTask,Candidate,TaskOutput} from './cloudTasks'
 import {editSnapshot,games,projectCount,projectLimit} from './games'
@@ -24,7 +24,8 @@ import {jobWindow,policy,refund,reserve,settle,type SizedJob} from './usage'
 import {balance} from './coins'
 import {coinMode} from './studioCredits'
 import {affordable,buildCeiling,coins,costCeiling,extraCost,gameCeiling,gameStart,planCeiling} from '../../src/coins'
-import {asksComplex,complexityOf,higher,nextTier,planComplexity,sourceSize} from '../../src/modelTiers'
+import {complexityOf} from '../../src/complexity'
+import {asksComplex,higher,nextTier,planComplexity,sourceSize} from '../../src/modelTiers'
 import {userLimit} from './admin'
 import {pruneChangedRecoveries} from './buildRecovery'
 import {checkBuildChat,commitBuildChat,initBuildThreads,linkBuildChat,ownsBuildThread} from './buildThreads'
@@ -957,14 +958,20 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
     if(visual.status==='passed'&&!isBrowserEvidence(visual.browser,draft.config,visual.frames,draft.responseProbe))
       return reject('The player did not return verified browser frames. Retry this review to keep the same draft.','unverified')
     if(visual.status==='passed'&&!job.engine&&!job.directionFix&&job.index===design.steps.length-1){
-      const expected=actionAnimation(task.prompt,draft.responseProbe,task.sampleAgain)
+      const expected='kind' in draft.config&&testedPoses(draft.config.creative)?undefined:
+        actionAnimation(task.prompt,draft.responseProbe,task.sampleAgain)
       const measured=visual.browser?.animation
       if(expected&&(!measured||measured.actions!==expected.actions||!text(measured.observation,200)||
         JSON.stringify(measured.ticks)!==JSON.stringify(expected.ticks)))
         return reject('The requested animation needs a comparison against idle. The saved draft is safe.','unverified')
     }
     job.review=visual.summary
-    if(visual.status==='repair'){
+    // The test player has already won a new game of a tested base and lost it without
+    // playing. A single look that disagrees becomes a note. It is no reason to pay for
+    // a repair, which would only replace tested parts with new ones.
+    const doubt=visual.status==='repair'&&visual.reason!=='runtime'&&!!draft.autoplay?.base&&!job.index&&!job.editing&&!job.engine
+    if(doubt)job.unproven={version:job.version,base:job.stepBase??0,step:job.index,reason:visual.summary.slice(0,400)}
+    if(visual.status==='repair'&&!doubt){
       // A gameplay repair (including a missing hazard proof) has not used
       // the art pass. Allow that one-way transition, never alternate forever.
       const runtime=visual.reason==='runtime'
@@ -979,7 +986,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       recordCheck(job,runtime?'gameplay':'presentation',visual.summary)
       delete job.browserOnly
       job.phase='repair'
-    }else if(visual.status==='passed'&&job.unproven){
+    }else if((doubt||visual.status==='passed')&&job.unproven){
       const summary=job.unproven.reason
       keepDraft(db,job,now)
       job.milestones.at(-1)!.frames=visual.frames

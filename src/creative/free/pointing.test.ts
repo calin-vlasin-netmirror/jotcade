@@ -3,7 +3,7 @@ import {rally,orbit} from './examples'
 import {createFree,packFree} from './game'
 import {actors,momentScene,pointAt,pointBrief,quickPaint,quickWords} from './pointing'
 import {pinIn,saidIn} from '../../pin'
-import {complexityOf} from '../../modelTiers'
+import {complexityOf} from '../../complexity'
 
 const game=(base:typeof orbit,init:string,update:string,draw:string)=>({...base,
   scripts:[{id:'init',source:init},{id:'update',source:update+'if(i.pressA&&time>900)win();'},{id:'draw',source:draw}] as typeof base.scripts})

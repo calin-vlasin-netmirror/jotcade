@@ -1,6 +1,8 @@
 import type {AnimationProbe} from '../../src/qaAnimation'
 import type {ResponseProbe} from '../../src/director/jobs'
 import {inputs} from '../../src/creative/interactions'
+import {marker} from '../../src/bases/common'
+import type {CreativeProject} from '../../src/creative/types'
 
 const motion=/\b(?:anima(?:t\w*)?|animeaz\w*|pose[sd]?|gestur\w*|swing\w*|flap\w*|wield\w*|wave[sd]? (?:a |the |his |her |its )?(?:hand|arm|flag)\w*|waving|thrust\w*|poles?|sticks|be(?:te|tele|telor)|dea din|da din|loveste cu|flutur\w*|balans\w*|misca(?:rea)? (?:brat|lab|arip|sab|bat|bet)\w*)\b/
 const gesture=/\b(?:press\w*|apas\w*|move\w*|walk\w*|run\w*|merg\w*|alearg\w*|sage\w*|arrows?|jump\w*|sar\w*|attack\w*|atac\w*|strike\w*|dash\w*|boost\w*|slide\w*|dodge\w*|swim\w*|fly\w*|punch\w*|kick\w*|swing\w*|roll\w*|lovit\w*|rostogol\w*|alunec\w*|inot\w*|zbor\w*)\b/
@@ -47,6 +49,10 @@ export function actionAnimation(prompt:string,response?:ResponseProbe,alternate=
     if(command&&inputs(command))return {actions:'wait 6;'+command,ticks:alternate?[8,13,19]:[7,11,16]}
   }
 }
+
+/** A tested base draws poses that have their own tests, and its title card takes the first
+ * key. A short replay from the start would call a good game still. */
+export const testedPoses=(project?:CreativeProject)=>!!project?.scripts[0]?.source.startsWith(marker)
 
 export const animationSchema={
   type:'object',additionalProperties:false,required:['status','observation'],

@@ -25,7 +25,7 @@ import {creatorGoal,type CreatorScope} from './acceptance'
 import {isVerificationStep} from './planAudit'
 import {boostEvidence,pursuitBoostRequest} from './boostEvidence'
 import {animationEvidence,animationRequest,standaloneStroke} from './animationEvidence'
-import {actionAnimation} from '../vision/animation'
+import {actionAnimation,testedPoses} from '../vision/animation'
 import {pursuitRoute} from './pursuitRoute'
 import {adjudicateMechanics} from './adjudicate'
 import {verifyVisualProof} from './visualProof'
@@ -432,7 +432,7 @@ async function runStage(input:StageInput,key:string,send:typeof fetch,record:(u:
         playToTheEnd(game,input.preview&&input.index===input.design.steps.length-1?ask:undefined,{quickWin:oneTap(input.prompt,request.creatorChecks)}):undefined,
       measure:request.checkBoost||request.checkAnimation?game=>{
         speed=request.checkBoost?boostEvidence(game,input.prompt):undefined
-        pose=request.checkAnimation?animationEvidence(game,input.prompt):undefined
+        pose=request.checkAnimation&&!testedPoses(game)?animationEvidence(game,input.prompt):undefined
         solution=speed?.status==='measured'&&input.index===input.design.steps.length-1?pursuitRoute(game):undefined
         return {boost:speed,winningRoute:solution,animation:pose}
       }:undefined})
