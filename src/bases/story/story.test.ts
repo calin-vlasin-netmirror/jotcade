@@ -55,8 +55,8 @@ test('a player can close the game and go on at the same place with the same thin
   for(const pack of tape.slice(half))next.step(pack)
   expect(next.state.status).toBe('won')
 })
-test('every place can be walked: gates, people, things and enemies are reachable in every arrangement',()=>{
-  for(const spec of specs)for(let n=0;n<10;n++){
+test.each(specs)('every place of $title can be walked: gates, people, things and enemies are reachable in every arrangement',spec=>{
+  for(let n=0;n<10;n++){
     const other={...spec,title:spec.title+' '+n},all=sites(other)
     expect(all).toHaveLength(spec.places.length)
     for(const site of all){
@@ -67,13 +67,13 @@ test('every place can be walked: gates, people, things and enemies are reachable
       }
     }
   }
-  for(const spec of specs)for(let n=0;n<3;n++)expect(balanceStory({...spec,title:spec.title+' '+n}).fair,spec.title+n).toBe(true)
+  for(let n=0;n<3;n++)expect(balanceStory({...spec,title:spec.title+' '+n}).fair,spec.title+n).toBe(true)
 })
-test('every cause and effect of the simple rule runs, and explains itself in every language',()=>{
-  triggers.forEach((on,k)=>{
-    const spec=cleanStory({...island,twist:{name:'Rule '+on,hint:'A rule.',rule:{on,every:on==='time'||on==='button'?3:1,effect:effects[k%effects.length]},code:null}})
-    expect(flyStory(buildStory(spec),{look:90,limit:4000}).tick,on).toBeGreaterThan(3000)
-  })
+test.each(triggers.map((on,k)=>({on,effect:effects[k%effects.length]})))('the simple rule runs when $on, and does $effect',({on,effect})=>{
+  const spec=cleanStory({...island,twist:{name:'Rule '+on,hint:'A rule.',rule:{on,every:on==='time'||on==='button'?3:1,effect},code:null}})
+  expect(flyStory(buildStory(spec),{look:90,limit:4000}).tick,on).toBeGreaterThan(3000)
+})
+test('every effect of the simple rule runs, and explains itself in every language',()=>{
   for(const effect of effects)flyStory(buildStory(cleanStory({...station,twist:{name:'Quick '+effect,hint:'A rule.',rule:{on:'time',every:2,effect},code:null}})),{limit:900})
   for(const locale of ['en','ro','es','fr','de'] as const)for(const on of triggers)for(const effect of effects){
     const hint=ruleHint({...train,locale,twist:{...train.twist,rule:{on,every:12,effect}}})

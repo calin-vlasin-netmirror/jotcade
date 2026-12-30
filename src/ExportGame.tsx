@@ -4,13 +4,18 @@ import {Modal} from './ui'
 import {api,type ManagedProject} from './projects'
 import type {Game} from './catalog'
 type Props={project:ManagedProject}
+type Live=NonNullable<ManagedProject['live']>
+// The page of a game never names the private project behind it, so the two are
+// compared by address, number and rules.
+export const sameRelease=(game:Pick<Game,'slug'|'release'>,live:Pick<Live,'path'|'number'|'compatibility'>)=>
+  '/play/'+game.slug===live.path&&game.release?.number===live.number&&game.release.compatibility===live.compatibility
 export function ExportGame({project}:Props){
   const live=project.live
   if(!live||live.visibility!=='public'||!/^\/play\/[a-z0-9-]{1,64}$/.test(live.path))return null
-  return <ReleaseExport key={project.id+'-'+live.path+'-'+live.number+'-'+live.compatibility} id={project.id} live={live}/>
+  return <ReleaseExport key={live.path+'-'+live.number+'-'+live.compatibility} live={live}/>
 }
 
-function ReleaseExport({id,live}:{id:string;live:NonNullable<ManagedProject['live']>}){
+function ReleaseExport({live}:{live:Live}){
   const [open,show]=useState(false),[error,fail]=useState('')
   const [rights,confirm]=useState(false),[busy,wait]=useState(false)
   const [single,offer]=useState(false)
@@ -20,17 +25,16 @@ function ReleaseExport({id,live}:{id:string;live:NonNullable<ManagedProject['liv
     let closed=false
     // Inspect the live release. A draft can have different artwork or a different engine.
     void Promise.all([api<{game:Game}>('/api'+path),import('./pocket/export')]).then(([{game},{eligible}])=>{
-      if(!closed&&game.release?.gameId===id&&game.release.number===number&&game.release.compatibility===compatibility&&
-        '/play/'+game.slug===path)offer(eligible(game))
+      if(!closed&&sameRelease(game,{path,number,compatibility}))offer(eligible(game))
     }).catch(()=>{/* The full ZIP remains available for a fresh attempt. */})
     return ()=>{closed=true}
-  },[open,id,path,number,compatibility])
+  },[open,path,number,compatibility])
   async function save(html=false){
     if(!rights||busy||html&&!single)return
     wait(true);fail('')
     try{
       const {game}=await api<{game:Game}>('/api'+live.path)
-      if(game.release?.gameId!==id||game.release.number!==live.number||game.release.compatibility!==live.compatibility||'/play/'+game.slug!==live.path)throw Error('The release changed. Reload My Games.')
+      if(!sameRelease(game,live))throw Error('The release changed. Reload My Games.')
       const blob=html
         ?new Blob([await (await import('./pocket/export')).standalone(game)],{type:'text/html;charset=utf-8'})
         :new Blob([new Uint8Array(await (await import('./exportBundle')).gameBundle(game))],{type:'application/zip'})

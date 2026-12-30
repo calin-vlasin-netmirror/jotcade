@@ -332,9 +332,12 @@ try{
 
   phase='3D prompt picker, auto and explicit build'
   await page.setViewportSize({width:1280,height:860})
-  await page.goto('/studio?mode=creative')
+  await page.goto('/studio?mode=creative&format=3d')
   await btn('Skyline circuit').click()
-  assert.match(await page.getByLabel('Message Jotcade AI').inputValue(),/3D racing/)
+  const circuit=await page.getByLabel('Message Jotcade AI').inputValue()
+  assert.match(circuit,/3D racing/)
+  await page.goto('/studio?mode=creative')
+  await page.getByLabel('Message Jotcade AI').fill(circuit)
   await turn('Build',undefined,racing)
   await gamePath('3d')
   await page.goto('/studio?mode=creative&format=3d')

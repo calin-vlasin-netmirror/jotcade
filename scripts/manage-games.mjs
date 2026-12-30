@@ -65,6 +65,8 @@ async function openLibrary(mobile=false){
   await page.route('**/*',route=>{
     const req=route.request(),url=new URL(req.url())
     if(url.origin===origin && req.method()==='GET')return route.continue()
+    // The coins in the header are read with a POST. It changes nothing.
+    if(req.method()==='POST' && req.url()===origin+'/api/creator/plans' && req.postDataJSON()?.action==='status')return route.continue()
     if(expected && req.url()===origin+manage && req.method()==='POST'){
       const body=req.postDataJSON()
       if(body.action===expected.action && Array.isArray(body.targets) &&

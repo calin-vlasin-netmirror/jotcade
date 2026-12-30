@@ -3,48 +3,44 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+# The groups run at the same time and are listed in scripts/ci.mjs.
 jobs:
-  play:
+  checks:
+    name: ${{ matrix.group }} ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: unit, shard: 1/3 }
+          - { group: unit, shard: 2/3 }
+          - { group: unit, shard: 3/3 }
+          - { group: browsers, install: chromium firefox webkit }
+          - { group: release, install: chromium }
+          - { group: staging, install: chromium }
+          - { group: market, install: chromium }
+          - { group: creative, install: chromium }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run check
-      - run: node --test scripts/release-areas.test.mjs scripts/release-deploy.test.mjs
-      - run: npm run test:email
-      - run: npm run staging:test
-      - run: npm run test:portable
-      - run: npm run test:launch
-      - run: node scripts/director-live.mjs
-      - run: node scripts/director-improve.mjs
-      - run: node scripts/marketplace-local.mjs
-      - run: npm run test:art:studio
-      - run: npm run check:production
-      - run: npm run test:manage
-      - run: npm run test:npc
-      - run: npm run test:chains
-      - run: npm run test:3d
-      - run: npm run test:maze
-      - run: npm run test:patrol
-      - run: npm run test:creative
-      - run: npm run test:free
-      - run: npm run test:inspiration
-      - run: npm run test:free:performance
-      - run: npm run test:creative:performance
-      - run: npm run test:patrol:simulation
-      - run: npm run test:performance:3d
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - if: matrix.install
+        run: npx playwright install --with-deps ${{ matrix.install }}
+      - run: node scripts/ci.mjs ${{ matrix.group }} ${{ matrix.shard && format('--shard={0}', matrix.shard) }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
         with:
-          name: playwright-report
-          path: playwright-report/
+          name: failed-${{ matrix.group }}-${{ strategy.job-index }}
+          path: |
+            .tmp/ci/
+            .tmp/*.png
+            playwright-report/
+          include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore

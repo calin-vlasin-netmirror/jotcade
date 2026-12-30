@@ -197,7 +197,8 @@ export async function runStudio({ origin = staging, username, password }) {
     phase = 'My Games'
     await owner.getByRole('link', { name: 'My Games', exact: true }).click()
     await owner.waitForURL(/\/my-games\/?$/)
-    await owner.getByRole('link', { name: new RegExp(first, 'i') }).click()
+    // The card. Its picture is a second link with the same title in its name.
+    await owner.locator('a.card').filter({ hasText: first }).click()
     await button(owner, 'Game settings').click()
     await label(owner, 'Game title').waitFor()
     await owner.setViewportSize({ width: 1440, height: 900 })
@@ -286,7 +287,7 @@ export async function runStudio({ origin = staging, username, password }) {
     await retired(replacement.pathname)
     assert.equal(await inExplore(), true)
     await guest.goto('/explore')
-    await guest.locator('a[href="' + listed + '"]').first().waitFor()
+    await guest.locator('a[href^="' + listed + '"]').first().waitFor()
     await openGame(listed, second, 2)
     phase = 'public review permissions and initial rating'
     const reviewPath = listed.replace('/play/', '/api/reviews/')

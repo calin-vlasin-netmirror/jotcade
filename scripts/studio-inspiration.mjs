@@ -106,15 +106,21 @@ async function post(label,p=page){
 async function assertLayout(p,name){
   await p.evaluate(()=>document.fonts.ready)
   const version=p.locator('[data-testid="app-version"][data-version]')
+  // While someone types on a phone the version button stays away.
+  await composer(p).blur()
+  await version.waitFor()
+  await p.waitForTimeout(150)
   const label=await version.textContent()
   assert.match(label,/Staging\s*v\d+\.\d+\.\d+\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC/)
   assert(await version.evaluate(el=>{
     const r=el.getBoundingClientRect()
-    const composer=document.querySelector('.chat-bottom').getBoundingClientRect()
-    return el instanceof HTMLButtonElement && r.width>0 && r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
-      innerWidth-r.right<24 && innerHeight-r.bottom<24 &&
-      (r.left>=composer.right || r.top>=composer.bottom)
-  }), 'Version button must fit outside the chat controls on '+name)
+    // On a phone it moves to a free corner, so what counts is that no control is under it.
+    const free=[...document.querySelectorAll('.chat-bottom :is(button,textarea,a,select)')].every(node=>{
+      const c=node.getBoundingClientRect()
+      return !c.width||r.left>=c.right||r.right<=c.left||r.top>=c.bottom||r.bottom<=c.top
+    })
+    return el instanceof HTMLButtonElement && r.width>0 && r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight && free
+  }), 'Version button must not cover a chat control on '+name)
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
   const overflow=await p.locator('.chat-feed,.chat-compose,.chat-buttons,.reply-suggestions,.reply-sources').evaluateAll(
     nodes=>nodes.filter(n=>n.clientWidth && n.scrollWidth>n.clientWidth+2).map(n=>n.className))
@@ -171,8 +177,8 @@ try{
   browser=await chromium.launch()
   page=await openPage()
   await signup(page,creator)
-  phase='Auto mode recognizes a Romanian search request'
-  await page.goto('/studio')
+  phase='A 2D idea in Romanian asks for a search on its own'
+  await page.goto('/studio?mode=2d')
   await composer().fill(question)
   assert.equal(await search().getAttribute('aria-pressed'),'true')
   const {result}=await post('Send')
@@ -234,7 +240,7 @@ try{
   await other.context().close()
 
   phase='Switching off explicit web intent prevents a search and still gives ideas'
-  await page.goto('/studio')
+  await page.goto('/studio?mode=2d')
   await composer().fill(question)
   await search().click()
   assert.equal(await search().getAttribute('aria-pressed'),'false')
@@ -257,7 +263,7 @@ try{
   assert.deepEqual(calls.slice(-2),['web','jotcade_creative_chat_v1'])
 
   phase='Search and generate uses the first proposed design once'
-  await page.goto('/studio')
+  await page.goto('/studio?mode=2d')
   await composer().fill(question)
   const previous=calls.length
   await btn('Search & generate').click()
@@ -269,7 +275,7 @@ try{
 
   phase='An unsourced result never starts the second paid action'
   omitCitations=true
-  await page.goto('/studio')
+  await page.goto('/studio?mode=2d')
   await composer().fill(question)
   const before=calls.length
   const paused=await post('Search & generate')
@@ -281,7 +287,7 @@ try{
   assert.equal(calls[before],'web')
   assert(!calls.slice(before).includes('jotcade_world_v1'))
   assert.deepEqual(issues,[])
-  console.log('Studio inspiration passed. Auto, Creative, search controls, citations, editable suggestions, build, reload, privacy, mobile and release history.')
+  console.log('Studio inspiration passed. 2D, Creative, search controls, citations, editable suggestions, build, reload, privacy, mobile and release history.')
 }catch(error){
   console.error('Studio inspiration failed at',phase,error,issues)
   if(page)await page.screenshot({path:'.tmp/inspiration-failed.png'}).catch(()=>{})

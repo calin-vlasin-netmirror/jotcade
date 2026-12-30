@@ -85,7 +85,11 @@ export async function runPlayers(origin=staging,path='/play/rooftop-rush') {
     assert.equal(await tick(tablet),saved)
     assert.equal(await tablet.getByLabel('Score').textContent(),score)
     await button(tablet,'Resume').tap()
-    await tablet.waitForFunction(t=>Number(document.querySelector('[data-testid=game]').dataset.tick)>=t,saved+10)
+    await tablet.waitForFunction(t=>Number(document.querySelector('[data-testid=game]').dataset.tick)>=t,saved+54)
+    // Another move than on the phone, after the first jump of 52 ticks. A run
+    // that only goes on from the same moves is no conflict.
+    await button(tablet,'Jump').tap()
+    await tablet.waitForTimeout(120)
     await button(tablet,'Pause').tap()
     await status(tablet,'Saved to cloud')
     const next=await tick(tablet)

@@ -20,5 +20,5 @@ export default defineConfig(({mode}) => ({
   server: {
     watch: { ignored: ['**/test-results/**', '**/playwright-report/**', '**/.tmp/**'] },
   },
-  test: { include: ['src/**/*.test.ts', 'server/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.ts', 'server/**/*.test.ts'], setupFiles: ['src/test-pause.ts'] },
 }))
