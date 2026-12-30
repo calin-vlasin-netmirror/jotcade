@@ -1,5 +1,5 @@
 import type {CreativeProject} from '../../creative/types'
-import {blend,changeSpec,choice,compact,composition,folded,hex,marker,quote,readSpec,record,rows,visible,whole,words} from '../common'
+import {blend,changeSpec,choice,compact,composition,folded,hex,marker,quote,readSpec,record,rows,sealed,visible,whole,words} from '../common'
 import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,runState,decorFigures,tidy} from '../kit'
 import {flowModule,physicsModule,worldModule} from './engine'
 import {aimCatalog,aimNames} from './shapes'
@@ -101,14 +101,14 @@ watch();`},
   s.push=0;
 }`},
   ]
-  return {version:1,format:spec.view,title:spec.title,objective:spec.objective,
+  return sealed({version:1,format:spec.view,title:spec.title,objective:spec.objective,
     memory:`Made from the aim base: ${spec.goal}, ${spec.levels} stages, ${spec.shots} throws each. Own mechanic: ${spec.twist.name}. ${spec.twist.hint}`,
     scenes:[],scripts:[{id:'init',source:initFile(spec)},
       {id:'update',source:[composition(systems,[{actions:'a;wait 6',field:'s.phase',op:'gt',value:0}]),...systems.map(item=>'step_'+item.id+'();')].join('\n')},
       {id:'draw',source:'// Back to front: the field, everything on it, the readouts.\nground();\nscene();\npanel();'},
       ...tidy([...systems.map(item=>({id:item.id,source:start(item.id)+item.code+'\n}'})),
         {id:'twist',source:twistModule(spec)},
-        {id:'world',source:worldModule(spec)},{id:'physics',source:physicsModule(spec)},{id:'flow',source:flowModule(spec)},...viewModules(spec)])]}
+        {id:'world',source:worldModule(spec)},{id:'physics',source:physicsModule(spec)},{id:'flow',source:flowModule(spec)},...viewModules(spec)])]})
 }
 export const readAim=(project?:CreativeProject)=>readSpec(project,cleanAim,buildAim)
 export const changeAim=(project:CreativeProject,spec:AimSpec)=>changeSpec(project,spec,readAim,buildAim,twistModule)

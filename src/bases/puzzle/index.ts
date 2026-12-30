@@ -1,7 +1,7 @@
 import {backdropKinds,spriteKinds} from '../../creative/free/api'
 import type {CreativeProject} from '../../creative/types'
 import {figureCatalog,figureNames,ownFigures,readPart,type Row} from '../action/figures'
-import {blend,changeSpec,choice,codeLines,compact,composition,contrast,folded,hex,light,marker,quote,readSpec,record,rgb,rows,visible,whole,words} from '../common'
+import {blend,changeSpec,choice,codeLines,compact,composition,contrast,folded,hex,light,marker,quote,readSpec,record,rgb,rows,sealed,visible,whole,words} from '../common'
 import {shapeData} from './boards'
 import {contentCount,contentFields,randomFrom,roundTicks,siftContent} from './content'
 import {flowModule,toolsModule,twistModule} from './engine'
@@ -179,7 +179,7 @@ if(s.shake>0)s.shake--;`},
   for(let k=1;k<=s.rounds;k++)line+=s.won||k<s.round?'🟩':k===s.round?'🟥':'⬜';
   return line+' '+s.points;
 }`
-  return {version:1,format:'2d',title:spec.title,objective:spec.objective,
+  return sealed({version:1,format:'2d',title:spec.title,objective:spec.objective,
     memory:`Made from the puzzle base: ${spec.puzzle}, limit ${spec.limit}${spec.daily?', with a puzzle of the day':''}. Own mechanic: ${spec.twist.name}. ${spec.twist.hint}`,
     scenes:[],scripts:[
       {id:'init',source:initFile(spec)},
@@ -199,7 +199,7 @@ else{
       {id:'puzzle',source:kind.rules(spec)},
       {id:'flow',source:flowModule(spec,kind,{daily:Math.min(rounds(spec),dailyRounds(spec)),salt})+'\n'+share},
       ...viewModules(spec,kind),
-    ]}
+    ]})
 }
 const rounds=(spec:PuzzleSpec)=>spec.puzzle==='merge'?Math.min(spec.rounds,spec.pieces.length-4):spec.rounds
 export const readPuzzle=(project?:CreativeProject)=>readSpec(project,cleanPuzzle,buildPuzzle)

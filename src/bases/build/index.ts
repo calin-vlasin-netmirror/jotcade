@@ -2,7 +2,7 @@ import {backdropKinds,spriteKinds} from '../../creative/free/api'
 import type {CreativeProject} from '../../creative/types'
 import {figureCatalog,figureNames as actionNames,flatDecor,flatName,libraryBody,libraryFigures,libraryNature,ownFigures,readPart,sceneryFigures,spriteFigures} from '../action/figures'
 import {deepen} from '../action/index'
-import {blend,changeSpec,choice,codeLines,compact,composition,contrast,folded,hex,light,marker,quote,readSpec,record,rgb,rows,visible,whole,words} from '../common'
+import {blend,changeSpec,choice,codeLines,compact,composition,contrast,folded,hex,light,marker,quote,readSpec,record,rgb,rows,sealed,visible,whole,words} from '../common'
 import {fights,flowModule,foesModule,toolsModule,worksModule} from './engine'
 import {cleanGroundMap} from './map'
 import {cols,layout} from './maps'
@@ -209,7 +209,7 @@ else ending();`},
   s.push=0;
 }`},
   ]
-  return {version:1,format:spec.view,title:spec.title,objective:spec.objective,
+  return sealed({version:1,format:spec.view,title:spec.title,objective:spec.objective,
     memory:`Made from the building base: goal ${spec.goal}, map ${spec.map.shape}, ${spec.waves} waves. Own mechanic: ${spec.twist.name}. ${spec.twist.hint}`,
     scenes:[],scripts:[
       {id:'init',source:initFile(spec)},
@@ -223,7 +223,7 @@ else ending();`},
       {id:'flow',source:flowModule(spec)},
       ...viewModules(spec),
     // No empty lines from parts that a game does not use.
-    ].map(({id,source})=>({id,source:source.replace(/[ \t]+$/gm,'').replace(/\n{2,}/g,'\n').trim()}))}
+    ].map(({id,source})=>({id,source:source.replace(/[ \t]+$/gm,'').replace(/\n{2,}/g,'\n').trim()}))})
 }
 export const readBuild=(project?:CreativeProject)=>readSpec(project,cleanBuild,buildBuild)
 export const changeBuild=(project:CreativeProject,spec:BuildSpec)=>changeSpec(project,spec,readBuild,buildBuild,twistModule)

@@ -3,18 +3,15 @@ import {maxModules} from './modules'
 import {checkProject} from '../project'
 import type {CreativeProject} from '../types'
 import {createFree} from './game'
+import {hook,initHook,layoutId,updateEnd,updateStart} from './layoutHooks'
 import {checkBinding,controlled,guessBinding,hudPositions,numericFields,propProgram,validateEvents,type Action,type Binding,type Motion} from './propEvents'
 
 export type Placement={kind:string;x:number;y:number;z:number;size:number;angle:number;color:string;action?:Action;motion?:Motion}
 type Layer={items:Placement[];binding?:Binding}
 export const propLimit=32
-export const layoutId='placed_props'
+export {layoutId}
 const marker='// Jotcade placement v1 '
 const liveMarker='// Jotcade placement v2 '
-const hook='\n// Jotcade placement layer\npaintPlacedProps()'
-const initHook='\n// Jotcade placement events\ninitPlacedProps()'
-const updateStart='// Jotcade placement events\nbeginPlacedProps()\n'
-const updateEnd='\n// Jotcade placement events\nstepPlacedProps()'
 export const palette=(format:Format)=>format==='3d'?modelKinds:spriteKinds
 export const initialProp=(format:Format):Placement=>format==='3d'
   ?{kind:'tree',x:0,y:1,z:0,size:2,angle:0,color:'#5fd9b1'}

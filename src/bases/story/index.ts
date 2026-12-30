@@ -1,5 +1,5 @@
 import type {CreativeProject} from '../../creative/types'
-import {blend,changeSpec,choice,compact,composition,contrast,folded,hex,marker,readSpec,record,rows,visible,whole,words,quote,type Raw} from '../common'
+import {blend,changeSpec,choice,compact,composition,contrast,folded,hex,marker,readSpec,record,rows,sealed,visible,whole,words,quote,type Raw} from '../common'
 import {cast,decorFigures,flatDecor,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,round,runState,tidy} from '../kit'
 import {everyone,teamState} from '../crew'
 import {flatName,sceneryRole} from '../action/figures'
@@ -193,14 +193,14 @@ watch();`},
   ${crew?everyone(own):own}
 }`},
   ]
-  return {version:1,format:spec.view,title:spec.title,objective:spec.objective,
+  return sealed({version:1,format:spec.view,title:spec.title,objective:spec.objective,
     memory:`Made from the story base: ${spec.places.length} places, ${spec.people.length} people, ${spec.quests.length} quests. Own mechanic: ${spec.twist.name}. ${spec.twist.hint}`,
     scenes:[],scripts:[{id:'init',source:initFile(spec,crew)},
       {id:'update',source:[composition(systems,[{actions:'a;wait 6',field:'s.phase',op:'gt',value:0}]),...systems.map(item=>'step_'+item.id+'();')].join('\n')},
       {id:'draw',source:'// Back to front: the ground, everything on it, the readouts.\nground();\nscene();\npanel();'},
       ...tidy([...systems.map(item=>({id:item.id,source:start(item.id)+item.code+'\n}'})),
         {id:'twist',source:twistModule(spec)},
-        {id:'world',source:worldModule(spec,crew)},{id:'hero',source:heroModule(spec,crew)},...spec.foes.length||spec.boss?[{id:'enemies',source:foesModule(spec,crew)}]:[{id:'enemies',source:calm}],{id:'story',source:questModule(spec,crew)},{id:'flow',source:flowModule(spec,crew)},...viewModules(spec,crew)])]}
+        {id:'world',source:worldModule(spec,crew)},{id:'hero',source:heroModule(spec,crew)},...spec.foes.length||spec.boss?[{id:'enemies',source:foesModule(spec,crew)}]:[{id:'enemies',source:calm}],{id:'story',source:questModule(spec,crew)},{id:'flow',source:flowModule(spec,crew)},...viewModules(spec,crew)])]})
 }
 /** A story without enemies keeps the names that its own code may call. */
 const calm=`// Nobody fights in this story.

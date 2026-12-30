@@ -1,7 +1,7 @@
 import {backdropKinds} from '../../creative/free/api'
 import type {CreativeProject} from '../../creative/types'
 import {everyone,teamState} from '../crew'
-import {blend,choice,codeLines,compact,composition,changeSpec,folded,hex,light,marker,quote,readSpec,record,rgb,rows,visible,whole,words} from '../common'
+import {blend,choice,codeLines,compact,composition,changeSpec,folded,hex,light,marker,quote,readSpec,record,rgb,rows,sealed,visible,whole,words} from '../common'
 import {armStats,armsModule,heroModule,stageModule,type Plan} from './engine'
 import {figureCatalog,figureNames,flatDecor,flatName,libraryBody,libraryFigures,libraryScenery,ownFigures,readPart,sceneryRole,spriteFigures,type Row} from './figures'
 import {intakeMaps} from '../place'
@@ -237,7 +237,7 @@ else ending();`},
   ]
   const tests=[{actions:'right;wait 2;right 20',field:'s.p.x',op:'gt',value:spec.camera.startsWith('scroll')?500:spec.camera==='side2d'?880:spec.rhythm==='duel'?520:700}]
   const header=composition(systems,tests)
-  return {version:1,format:flatCamera(spec.camera)?'2d':'3d',title:spec.title,objective:spec.objective,
+  return sealed({version:1,format:flatCamera(spec.camera)?'2d':'3d',title:spec.title,objective:spec.objective,
     memory:`Made from the action base: ${spec.camera}, ${spec.goal}, ${spec.rhythm}. Own mechanic: ${spec.twist.name}. ${spec.twist.hint}`,
     scenes:[],scripts:[
       {id:'init',source:initFile(plan)},
@@ -248,7 +248,7 @@ else ending();`},
       {id:'stage_tools',source:stageModule(plan)},{id:'player',source:heroModule(plan)},{id:'arms',source:armsModule(plan)},
       {id:'foes',source:foesModule(plan)},{id:'chief',source:chiefModule(plan)},{id:'rounds',source:roundsModule(plan)},
       ...viewModules(spec,crew),
-    ]}
+    ]})
 }
 export const readAction=(project?:CreativeProject)=>readSpec(project,cleanAction,buildAction)
 export const changeAction=(project:CreativeProject,spec:ActionSpec)=>changeSpec(project,spec,readAction,buildAction,twistModule)

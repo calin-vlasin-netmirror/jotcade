@@ -1,4 +1,5 @@
 import type {CreativeProject} from '../creative/types'
+import {hook,initHook,layoutId,updateEnd,updateStart} from '../creative/free/layoutHooks'
 import {mixing} from './mix'
 
 // Shared by the tested bases: reading untrusted answers, colours that stay
@@ -64,11 +65,45 @@ export function composition(systems:{id:string;label:string;dependsOn:string[]}[
 }
 
 /** Studio keeps the chosen colours, music and light as comments around the drawing. */
-export const dressed=(source:string,made:string)=>
-  /^(?:\/\/ @jotcade-[a-z]+-v1 [^\n]*\n)*/.exec(source)![0]+made+/(?:\n\/\/ @jotcade-[a-z]+-v1 [^\n]*)*$/.exec(source)![0]
+const above=/^(?:\/\/ @jotcade-[a-z]+-v1 [^\n]*\n)*/,below=/(?:\n\/\/ @jotcade-[a-z]+-v1 [^\n]*)*$/
+export const dressed=(source:string,made:string)=>above.exec(source)![0]+made+below.exec(source)![0]
 type File={id:string;source:string}
-const same=(file:File,made:File)=>file.id===made.id&&
-  (file.source===made.source||file.id==='twist'||file.id==='draw'&&file.source===dressed(file.source,made.source))
+const seal=/^(\/\/ @jotcade-base \{)"seal":"(\w+)",/,unsealed=(source:string)=>source.replace(seal,'$1')
+const same=(file:File,made:File)=>file.id===made.id&&(file.source===made.source||file.id==='twist'||
+  file.id==='init'&&unsealed(file.source)===unsealed(made.source)||file.id==='draw'&&file.source===dressed(file.source,made.source))
+/** A short sum of the files that nobody but the base writes. */
+function sum(files:File[]){
+  let a=0x811c9dc5,b=0x1b873593
+  for(const {id,source} of files){
+    if(id==='twist')continue
+    const text=id+'\n'+(id==='init'?unsealed(source):id==='draw'?source.replace(above,'').replace(below,''):source)+'\n'
+    for(let k=0;k<text.length;k++){const code=text.charCodeAt(k);a=Math.imul(a^code,0x01000193);b=Math.imul(b^code,0x5bd1e995);b^=b>>>15}
+  }
+  return (a>>>0).toString(36)+(b>>>0).toString(36)
+}
+/**
+ * Notes in the first line of a game how its files looked when the base made them. A later version
+ * of the base makes other files of the same description. The game can still be changed then, as
+ * long as nobody has edited it.
+ */
+export function sealed(project:CreativeProject):CreativeProject{
+  const [init,...rest]=project.scripts,note=(mixing.byBrowser?'B':'A')+sum(project.scripts)
+  return {...project,scripts:[{...init,source:init.source.replace(marker+'{',marker+'{"seal":"'+note+'",')},...rest]}
+}
+/** The files without the things that were placed with the visual editor, and a way to put those back. */
+function lifted(project:CreativeProject):{bare:CreativeProject;back:(files:File[])=>File[]}{
+  const layer=project.scripts.find(file=>file.id===layoutId)
+  if(!layer)return {bare:project,back:files=>files}
+  const old=(id:string)=>project.scripts.find(file=>file.id===id)?.source??'',live=old('init').endsWith(initHook)
+  const drawn=old('draw'),at=drawn.lastIndexOf(hook),after=drawn.slice(at+hook.length)
+  const bare=project.scripts.filter(file=>file!==layer).map(({id,source})=>({id,source:
+    id==='draw'&&at>=0?drawn.slice(0,at)+after:
+    id==='init'&&live?source.slice(0,-initHook.length):
+    id==='update'&&live&&source.startsWith(updateStart)&&source.endsWith(updateEnd)?source.slice(updateStart.length,-updateEnd.length):source}))
+  return {bare:{...project,scripts:bare},back:files=>[...files.map(({id,source})=>({id,source:
+    id==='draw'&&at>=0?source.slice(0,source.length-after.length)+hook+after:
+    id==='init'&&live?source+initHook:id==='update'&&live?updateStart+source+updateEnd:source})),layer]}
+}
 /** Builds with lists mixed in the fixed way, or as the browser or server did it for older games. */
 function mixed<T>(byBrowser:boolean,make:()=>T){
   mixing.byBrowser=byBrowser
@@ -84,11 +119,12 @@ const mixedBy=<T>(project:CreativeProject,spec:T,build:(spec:T)=>CreativeProject
  * own mechanic may be edited by hand, every other file must be as it was made.
  */
 export function readSpec<T>(project:CreativeProject|undefined,clean:(value:unknown)=>T,build:(spec:T)=>CreativeProject):T|undefined{
-  const line=project?.scripts[0]?.source.split('\n',1)[0]
+  const line=project?.scripts[0]?.source.split('\n',1)[0],note=line&&seal.exec(line)?.[2]
   if(!project||!line?.startsWith(marker)||line.length>32_000)return
   try{
     const spec=clean(JSON.parse(line.slice(marker.length)))
-    if(mixedBy(project,spec,build)!==undefined)return spec
+    const {bare}=lifted(project)
+    if(note?.slice(1)===sum(bare.scripts)||mixedBy(bare,spec,build)!==undefined)return spec
   }catch{/* An edited header only means that the quick settings are not available. */}
 }
 /**
@@ -97,10 +133,11 @@ export function readSpec<T>(project:CreativeProject|undefined,clean:(value:unkno
  */
 export function changeSpec<T extends {title:string;objective:string;twist:object}>(project:CreativeProject,spec:T,
   read:(project:CreativeProject)=>T|undefined,build:(spec:T,crew?:number)=>CreativeProject,twist:(spec:T)=>string,crew=0):CreativeProject{
-  const before=read(project),next=mixed(!!before&&!!mixedBy(project,before,build),()=>build(spec,crew))
+  const before=read(project),{bare,back}=lifted(project),note=seal.exec(project.scripts[0]?.source??'')?.[2]
+  const next=mixed(!!before&&(note?note[0]==='B':!!mixedBy(bare,before,build)),()=>build(spec,crew))
   if(!before)return next
-  const own=project.scripts.find(file=>file.id==='twist')!
+  const own=bare.scripts.find(file=>file.id==='twist')!
   const kept=own.source!==twist(before)&&JSON.stringify(before.twist)===JSON.stringify(spec.twist)
   return {...project,...(before.title===spec.title?{}:{title:next.title}),...(before.objective===spec.objective?{}:{objective:next.objective}),
-    scripts:next.scripts.map(file=>file.id==='twist'&&kept?own:file.id==='draw'?{...file,source:dressed(project.scripts[2].source,file.source)}:file)}
+    scripts:back(next.scripts.map(file=>file.id==='twist'&&kept?own:file.id==='draw'?{...file,source:dressed(bare.scripts[2].source,file.source)}:file))}
 }

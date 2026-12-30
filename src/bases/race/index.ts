@@ -1,5 +1,5 @@
 import type {CreativeProject} from '../../creative/types'
-import {blend,changeSpec,choice,compact,composition,contrast,folded,hex,light,marker,quote,readSpec,record,rows,visible,whole,words} from '../common'
+import {blend,changeSpec,choice,compact,composition,contrast,folded,hex,light,marker,quote,readSpec,record,rows,sealed,visible,whole,words} from '../common'
 import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,round,runState,seeded,decorFigures,flatDecor,hasFront,tidy} from '../kit'
 import {everyone,teamState} from '../crew'
 import {jumbled} from '../mix'
@@ -167,7 +167,7 @@ ${crew?everyone('watch();'):'watch();'}`},
   ${crew?everyone(own):own}
 }`},
   ]
-  return {version:1,format:flatCamera(spec.camera)?'2d':'3d',title:spec.title,objective:spec.objective,
+  return sealed({version:1,format:flatCamera(spec.camera)?'2d':'3d',title:spec.title,objective:spec.objective,
     memory:`Made from the race base: goal ${spec.goal}, track ${spec.track.shape}, camera ${spec.camera}. Own mechanic: ${spec.twist.name}. ${spec.twist.hint}`,
     scenes:[],scripts:[{id:'init',source:initFile(spec,crew)},
       {id:'update',source:[composition(systems,[{actions:'a;wait 6',field:'s.phase',op:'gt',value:0}]),...systems.map(item=>'step_'+item.id+'();')].join('\n')},
@@ -175,7 +175,7 @@ ${crew?everyone('watch();'):'watch();'}`},
       ...tidy([...systems.map(item=>({id:item.id,source:start(item.id)+item.code+'\n}'})),
         {id:'twist',source:twistModule(spec)},
         {id:'track',source:trackModule(spec,crew)},{id:'driving',source:driveModule(spec,crew)},{id:'powers_',source:powerModule(spec,crew)},
-        {id:'others_',source:othersModule(spec,crew)},{id:'flow',source:flowModule(spec,crew)},...spec.cup?[{id:'cup',source:cupModule(spec,crew,crew?fresh(spec):'',''+beginOf(spec))},...spec.cup.rounds.map((_,k)=>roundFile(nextStage(spec,k,floorsOf(spec)),k))]:[],...viewModules(spec,crew)])]}
+        {id:'others_',source:othersModule(spec,crew)},{id:'flow',source:flowModule(spec,crew)},...spec.cup?[{id:'cup',source:cupModule(spec,crew,crew?fresh(spec):'',''+beginOf(spec))},...spec.cup.rounds.map((_,k)=>roundFile(nextStage(spec,k,floorsOf(spec)),k))]:[],...viewModules(spec,crew)])]})
 }
 export const readRace=(project?:CreativeProject)=>readSpec(project,cleanRace,buildRace)
 export const changeRace=(project:CreativeProject,spec:RaceSpec)=>changeSpec(project,spec,readRace,buildRace,twistModule)
