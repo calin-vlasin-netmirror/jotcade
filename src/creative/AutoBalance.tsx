@@ -73,7 +73,7 @@ export default function AutoBalance({project,close,preview}:{project:CreativePro
             <ul>{one.changes.map(({key,label,unit,from,to})=><li key={key}><span>{label}</span><b translate="no">{from+(unit??'')} → {to+(unit??'')}</b></li>)}</ul>
             <Winners share={one.share}/>
             <p>{won} of {games} win. A game takes about {clock(one.share.seconds)}.</p>
-            {!one.close&&<small>These settings do not get any closer to what you want.</small>}
+            {!one.close&&<small>This is closer to what you want, but not all the way.</small>}
             <button className="primary" onClick={()=>preview(one.project)}>Preview changes<ArrowRight aria-hidden="true"/></button>
           </article>
         })}

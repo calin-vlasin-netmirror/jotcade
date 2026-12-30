@@ -112,7 +112,7 @@ export function coinReport(db:SqlStorage,now:number):CoinReport{
 }
 
 const labels:Record<string,string>={rooftop_runner_v1:'New runner',rooftop_runner_edit_v1:'Runner edit',jotcade_art_v1:'AI art',
-  jotcade_model3d_v1:'3D model',jotcade_spatial_environment_v1:'Scenery',jotcade_discuss_v1:'Chat',jotcade_research_v1:'Web research',
+  jotcade_model3d_v1:'3D model',jotcade_figure_v1:'3D model',jotcade_spatial_environment_v1:'Scenery',jotcade_discuss_v1:'Chat',jotcade_research_v1:'Web research',
   jotcade_world_v1:'New 2D game',jotcade_world_edit_v1:'2D edit',jotcade_creative_v1:'Game build',jotcade_creative_chat_v1:'Chat or plan'}
 export function coinStatus(db:SqlStorage,owner:string,tester:boolean,active:boolean,now:number):CoinStatus{
   if(active)collect(db,owner,now)

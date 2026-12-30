@@ -24,7 +24,7 @@ export function parseArtRequest(value:unknown):ArtRequest|null {
 }
 
 export function imagePayload({slot,style,prompt}:ArtRequest) {
-  if (isModelSlot(slot)) throw new Error('Choose an image slot.')
+  if (isModelSlot(slot)||slot==='figure') throw new Error('Choose an image slot.')
   const opaque=slot==='background'||slot==='texture'||slot==='portrait'
   return {model:imageModel,n:1,size:slot==='background'?'1536x1024':'1024x1024',quality:'medium',
     output_format:'webp',output_compression:90,background:opaque?'opaque':'transparent',

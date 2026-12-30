@@ -23,7 +23,7 @@ export const swapText=(swaps:Swaps)=>swaps.size?swapMark+[...swaps].map(([from,t
 export const plainDraw=(source:string)=>source.replace(line,'')
 
 // Older models have their middle where these say, library models stand at half their size.
-const feet:Record<string,number>={car:.195,rock:.43,chest:.42}
+export const feet:Record<string,number>={car:.195,rock:.43,chest:.42}
 export function swapModel({op,args}:DrawCommand,swaps:Swaps){
   if(op!=='model')return
   const from=String(args[0]),to=swaps.get(from)

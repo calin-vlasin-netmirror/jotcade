@@ -57,6 +57,8 @@ export interface BuildSpec{
   words:string[]
   /** The field, when a person changed it by hand. */
   maps?:GroundMap[]
+  /** Figures drawn with a model that somebody chose. */
+  models?:Record<string,string>
 }
 
 /** What each building costs and does at its first level. Ranges are in fields, times in ticks of 1/30 s. */

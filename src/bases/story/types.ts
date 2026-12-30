@@ -60,6 +60,8 @@ export interface StorySpec extends Common{
   tune:StoryTune
   /** Places that a person changed by hand. */
   maps?:StoryMap[]
+  /** Figures drawn with a model that somebody chose. */
+  models?:Record<string,string>
 }
 
 /** The texts a player can see, in this order. A custom language gives its own. */

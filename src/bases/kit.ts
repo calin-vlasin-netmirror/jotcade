@@ -6,6 +6,7 @@ import {figureCatalog,figureNames as actionNames,flatDecor,flatName,hasFront,lib
 import {deepen} from './action/index'
 import type {Figure} from './action/types'
 import {flatFigure,solidFigure} from './action/views'
+import {chosenBody,type WithModels} from './place'
 import {blend,choice,codeLines,contrast,hex,light,quote,record,rgb,rows,visible,whole,words,type Raw} from './common'
 
 // Shared by the race, platform and aim bases: the parts of a description that
@@ -76,11 +77,13 @@ export function readSolid(line:string):(number|string)[]{
   return [Object.keys(solidShapes).indexOf(shape),color<0?list[1+count]:color,...list.slice(1,1+count).map(Number)]
 }
 /** Collects the figures that a game uses and gives each a place in s.forms. */
-export function cast(own:Figure[],catalogs:Figure[][],flat:boolean,solids:Solid={}){
+export function cast(own:Figure[],catalogs:Figure[][],flat:boolean,solids:Solid={},chosen:WithModels={}){
   const used:string[]=[],catalog=[...own,...catalogs.flat(),...figureCatalog]
   return {
     form(name:string){const at=used.indexOf(name);return at<0?used.push(name)-1:at},
     forms:()=>used.map(name=>{
+      const model=flat?undefined:chosenBody(chosen,name)
+      if(model)return {...model,turn:false,rows:[],s:[]}
       const mine=own.some(item=>item.id===name),lib=flat||mine?0:libraryBody(name)
       if(lib)return {k:name,lib,turn:false,rows:[],s:[]}
       if(!mine&&!catalog.some(item=>item.id===name))name=flatName(name)

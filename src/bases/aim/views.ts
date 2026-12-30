@@ -1,5 +1,6 @@
 import {quote} from '../common'
 import {bodySource,cardSource} from '../kit'
+import {chosenBody} from '../place'
 import {field} from './stages'
 import {forces,lane,upright,type AimSpec} from './types'
 
@@ -26,7 +27,7 @@ const marks:Record<Floor,string>={
 export const rolls=(name:string)=>/^(ball|snowball|orb9|bowl9)$/.test(name)
 function placesModule(spec:AimSpec){
   const flat=spec.view==='2d',up=upright(spec),{r}=forces(spec)
-  const round=spec.balls.every(item=>rolls(item.figure))
+  const round=spec.balls.every(item=>rolls(item.figure)&&(flat||!chosenBody(spec,item.figure)))
   return `// The camera and the drawing tools. Places are in units.
 function watch(){
   s.mid+=((s.phase?${up?'458':'0'}:${up?'306':'0'})-s.mid)*0.25;
@@ -100,7 +101,7 @@ function scene(){
     `box(m.x+r+0.42,-m.y+0.85,0,0.14,2.1,2.2,l.pale);box(m.x+r+0.34,-m.y+0.6,0,0.06,0.8,1,c.b);
     cylinder(m.x+r+0.62,-m.y/2+0.2,0,0.09,-m.y,l.steel);
     for(let k=0;k<14;k++){let a=k*0.449,z=a+0.449;line(m.x+cos(a)*r,-m.y,sin(a)*r,m.x+cos(z)*r,-m.y,sin(z)*r,c.a,0.12);line(m.x+cos(a)*r,-m.y,sin(a)*r,m.x+cos(a)*r*0.6,-m.y-0.9,sin(a)*r*0.6,l.pale,0.04);}`}
-    ${/^(hoop9|ball|coin)$/.test(spec.marks[0].figure)?'':`stand(s.forms[c.form],m.x,m.y+${flat?1.5:1.6},0.75,c.a,c.b,-1,-PI/2,0,14);`}
+    ${/^(hoop9|ball|coin)$/.test(spec.marks[0].figure)&&(flat||!chosenBody(spec,spec.marks[0].figure))?'':`stand(s.forms[c.form],m.x,m.y+${flat?1.5:1.6},0.75,c.a,c.b,-1,-PI/2,0,14);`}
   }`:`
   for(let m of s.marks)if(m.on){
     let c=s.targets[m.n],r=reach(m);

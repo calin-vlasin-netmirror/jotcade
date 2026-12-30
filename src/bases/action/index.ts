@@ -4,7 +4,7 @@ import {everyone,teamState} from '../crew'
 import {blend,choice,codeLines,compact,composition,changeSpec,folded,hex,light,marker,quote,readSpec,record,rgb,rows,sealed,visible,whole,words} from '../common'
 import {armStats,armsModule,heroModule,stageModule,type Plan} from './engine'
 import {figureCatalog,figureNames,flatDecor,flatName,libraryBody,libraryFigures,libraryScenery,ownFigures,readPart,sceneryRole,spriteFigures,type Row} from './figures'
-import {intakeMaps} from '../place'
+import {figureFor,intakeMaps,intakeModels,chosenBody} from '../place'
 import {fieldOf} from './field'
 import {actStats,chiefModule,flies,foesModule,isWeapon,roundsModule} from './foes'
 import {cleanFieldMap} from './map'
@@ -67,7 +67,7 @@ export function cleanAction(value:unknown):ActionSpec{
       rule:{on:choice(rule.on,triggers,'a cause'),every:whole(rule.every,1,30,'The amount of the cause'),effect:choice(rule.effect,effects,'an effect')},
       code:hooks(twist.code)},
     tune,words:locale==='custom'?rows(o.words,wordKeys.length,wordKeys.length,'interface words').map(v=>words(v,44,'the interface words')):[]}
-  return {...spec,...intakeMaps(o.maps,1,(raw,on)=>cleanFieldMap(spec,raw,on))}
+  return {...spec,...intakeMaps(o.maps,1,(raw,on)=>cleanFieldMap(spec,raw,on)),...intakeModels(o.models)}
 }
 
 const gains:Record<CardId,string>={dmg:'+24%',rate:'+20%',speed:'+12%',hp:'+1 ♥',heal:'♥ 100%',more:'+1',pierce:'+1',size:'+25%',crit:'+12% ×2.5',pull:'+70',ward:'+2',regen:'♥ …',skill:'-25%',twist:'+1'}
@@ -100,7 +100,7 @@ function initFile(plan:Plan){
     const at=used.indexOf(name)
     return at<0?used.push(name)-1:at
   }
-  form(hero.figure)
+  form(figureFor(spec,flat)(hero))
   const rhythm={steady:{hp:1,r:1,v:1},swarm:{hp:.5,r:.86,v:1.05},duel:{hp:2.7,r:1.3,v:1.05},ambush:{hp:.8,r:1,v:.95},march:{hp:.8,r:.95,v:.9}}[spec.rhythm]
   const ease={easy:.78,normal:1,hard:1.15}[spec.level]
   // The plain ones come first, so every round adds something new.
@@ -120,6 +120,8 @@ function initFile(plan:Plan){
   for(const [id,name] of spare)if(cards.length<5&&!cards.some(c=>c.id===id))cards.push({id,name})
   const deck=cards.map(c=>({id:c.id,name:c.name,gain:isWeapon(c.id)?'★':gains[c.id as CardId],lv:0,top:['heal','pull','pierce'].includes(c.id)?2:isWeapon(c.id)?3:4}))
   const forms=used.map(id=>{
+    const own3d=flat?undefined:chosenBody(spec,id)
+    if(own3d)return {...own3d,turn:false,rows:[]}
     const mine=spec.figures.some(item=>item.id===id),lib=flat||mine?0:libraryBody(id)
     if(lib)return {k:id,lib,turn:false,rows:[]}
     const name=mine?id:flatName(id),own=every(name)

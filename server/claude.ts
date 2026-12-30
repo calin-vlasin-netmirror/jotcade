@@ -31,6 +31,8 @@ const density=1.3
 const scaleLimits=(text:string,scale:number)=>text.replace(/\b(Stay (?:below|under)|Target) (\d{3,5})( output)? tokens/g,
   (_,lead,n,kind='')=>lead+' '+Math.floor(Number(n)*scale)+kind+' tokens')
 const haikuLong=100_000
+/** A picture costs one token for 28 by 28 pixels. A square of 1,120 has 1,600 of them. */
+const pictureBytes=1600*2.5
 // Bytes of a prompt for each token, on the safe side. The exact number is only
 // known after the bill.
 const promptDensity=2.5
@@ -42,6 +44,8 @@ export type CostLimit={micros:number;cost:(models:ModelUsage[])=>number|undefine
 
 type Body={instructions:string;input:unknown;max_output_tokens:number;model:string
   text:{format:{schema:Record<string,unknown>}}
+  /** Shown before the text. Only Claude gets it, so such a request has no backup. */
+  picture?:{type:'image/webp'|'image/jpeg'|'image/png';data:string}
   /** Another pass of this build opens with the same text up to `at`, and shares this schema. */
   cache?:{at:number;part:string;schema:Record<string,unknown>}
   /** A small job beside the build. The smallest model does it, whatever the size of the game. */
@@ -97,15 +101,16 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
     const body=JSON.parse(source) as Body
     if(!available||typeof body.input!=='string')return
     const shared=body.cache,lane=body.helper?routes.simple[background?'background':'live']:route
+    const measured=body.picture?source.replace(body.picture.data,' '.repeat(pictureBytes)):source
     const code=Math.ceil(body.max_output_tokens*(body.helper?density:scale))
-    const room=()=>affordable(lane.model,source,code+lane.thinking,!!shared,code+Math.min(lane.thinking,10_000))
+    const room=()=>affordable(lane.model,measured,code+lane.thinking,!!shared,code+Math.min(lane.thinking,10_000))
     const signal=AbortSignal.timeout(Math.max(1,timeout)),began=Date.now()
     const left=()=>timeout-(Date.now()-began)
     const attempt=async(limit:number)=>{
       try{return await request(body,limit,signal,left(),lane)}
       catch(error){
         if(body.spare){
-          const most=ceiling(source,limit)
+          const most=ceiling(measured,limit)
           add({...most,model:lane.model,cacheWriteTokens:0})
           onUsage?.({...most,outputTokens:Math.ceil(limit/scale)})
         }
@@ -147,7 +152,8 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
         system:shared?[{type:'text',text:scaleLimits(body.instructions.slice(0,shared.at),scale),cache_control:{type:'ephemeral'}},
           {type:'text',text:scaleLimits(body.instructions.slice(shared.at),scale)+
             '\nReturn this component with part "'+shared.part+'".'}]:scaleLimits(body.instructions,scale),
-        messages:[{role:'user',content:body.input as string}],
+        messages:[{role:'user',content:body.picture?[
+          {type:'image',source:{type:'base64',media_type:body.picture.type,data:body.picture.data}},{type:'text',text:body.input as string}]:body.input as string}],
         output_config:{effort:body.compact?'low':lane.effort,format:{type:'json_schema',
           schema:transformJSONSchema((shared?.schema??body.text.format.schema) as Parameters<typeof transformJSONSchema>[0]) as Record<string,unknown>}},
         // Haiku has no server-side fallback.

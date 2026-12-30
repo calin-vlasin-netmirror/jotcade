@@ -208,7 +208,7 @@ export function makeScene(compact:boolean,poster=false){
     camera.fov=Math.max(10,n(cam[6],135,55))
     camera.updateProjectionMatrix()
     generated.start(art,targets,seconds,level==='High'||level==='Ultra')
-    bodies.start(seconds,level,lines)
+    bodies.start(seconds,level,lines,art?.figures)
     rigPool.begin()
     let actors=0
     contacts.update(commands,poster||level==='Low'?24:level==='Medium'?48:96,key.castShadow)
@@ -260,7 +260,7 @@ export function makeScene(compact:boolean,poster=false){
       if(op==='model'){
         const size=n(a[4],10000)
         if(size<=0)continue
-        if(isLibraryKind(String(a[0]))&&bodies.ready(String(a[0]))){
+        if((isLibraryKind(String(a[0]))||art?.figures?.has(String(a[0])))&&bodies.ready(String(a[0]))){
           bodies.put(a,color(a[5]))
           continue
         }

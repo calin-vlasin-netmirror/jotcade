@@ -19,9 +19,9 @@ import {projectDirection,setDirection} from '../../graphicsDirector'
 import {DirectionPicker} from '../../graphics/DirectionPicker'
 
 const titles:Record<Backdrop,string>={aurora:'Aurora',grove:'Grove',reef:'Reef',dunes:'Dunes',orbit:'Orbit',skyline:'Skyline',meadow:'Meadow',tundra:'Snow peaks',castle:'Castle hall',stadium:'Stadium'}
-type Props={project:CreativeProject;artwork?:Artwork;close:()=>void;preview:(next:CreativeProject)=>void}
+type Props={project:CreativeProject;artwork?:Artwork;close:()=>void;preview:(next:CreativeProject)=>void;make?:(kind:string)=>void}
 const message=(error:unknown)=>error instanceof Error?error.message:'The scene could not be rendered.'
-export default function LookEditor({project,artwork,close,preview}:Props){
+export default function LookEditor({project,artwork,close,preview,make}:Props){
   const look=useMemo(()=>inspectLook(project,!!(artwork?.background||customSky(project.studio))),[project,artwork])
   const [theme,setTheme]=useState(look.sky?.kind)
   const [lighting,setLighting]=useState(()=>projectDirection(project))
@@ -141,7 +141,7 @@ export default function LookEditor({project,artwork,close,preview}:Props){
               </button>)}
             </div>
           </fieldset>:<p>{look.reason}</p>}
-          {!!names.length&&<ModelPicker names={names} swaps={swaps} change={next=>{revise();setSwaps(next)}}/>}
+          {!!names.length&&<ModelPicker names={names} swaps={swaps} change={next=>{revise();setSwaps(next)}} own={artwork} make={changed?undefined:make}/>}
           {!!swatch&&<fieldset>
             <legend>Object colors</legend>
             {group.layer&&<button type="button" className="locate-swatch" aria-pressed={locating}

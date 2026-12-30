@@ -60,7 +60,7 @@ function packAssets(db:SqlStorage,project:string,version:number,owner:string,kin
     JOIN art_assets a ON a.id=r.asset WHERE a.owner=? AND r.project=? AND r.version=?
     AND a.prompt NOT LIKE 'Marketplace model from @%'
     AND NOT EXISTS(SELECT 1 FROM lab_art_license l WHERE l.asset=a.id)
-    AND (a.slot IN ('modelHero','modelEnemy','modelProp'))=?
+    AND (a.slot IN ('modelHero','modelEnemy','modelProp','figure'))=?
     AND EXISTS(SELECT 1 FROM art_chunks WHERE asset=a.id) ORDER BY a.slot`,
     owner,project,version,+(kind==='models')).toArray().filter(item=>!publicRisk(item.style))
 }

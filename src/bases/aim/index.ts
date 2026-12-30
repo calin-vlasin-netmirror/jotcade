@@ -4,7 +4,7 @@ import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette
 import {flowModule,physicsModule,worldModule} from './engine'
 import {aimCatalog,aimNames} from './shapes'
 import {cleanStageMap} from './map'
-import {intakeMaps} from '../place'
+import {chosenBody,figureFor,intakeMaps,intakeModels} from '../place'
 import {stageOf} from './stages'
 import {twistModule} from './twist'
 import {acts,effects,events,fitting,floors,goals,hazards,hooks,mostCount,triggers,upright,useful,views,wordKeys,wordsFor,type AimSpec} from './types'
@@ -33,7 +33,7 @@ export function cleanAim(value:unknown):AimSpec{
   }
   const problem=conflict(spec)
   if(problem)throw Error(problem)
-  return {...spec,...intakeMaps(o.maps,spec.levels,(raw,on)=>cleanStageMap(spec,raw,on))}
+  return {...spec,...intakeMaps(o.maps,spec.levels,(raw,on)=>cleanStageMap(spec,raw,on)),...intakeModels(o.models)}
 }
 /** Choices that do not work together. */
 export function conflict(spec:AimSpec):string|undefined{
@@ -55,7 +55,7 @@ function initFile(spec:AimSpec){
   const colors={...palette(world.ground,look,flat),pattern:world.pattern,top:visible(world.top,world.ground,1.2),wall,wall2:blend(wall,'#05060c',.35),wood:wall,wood2:blend(wall,'#ffffff',.35),
     rock:stone,rock2:blend(stone,'#ffffff',.3),glass:blend(world.wall,'#cfefff',.72),steel:blend(world.ground,'#c8d2e0',.72),dust:blend(world.top,'#ffffff',.5),
     sand:'#e6cf95',sand2:'#c4a868',water:'#2f8fd0',ice:'#cdeefb'}
-  const {form,forms}=cast(spec.figures,[aimCatalog],flat),dressed=(item:{figure:string;color:string;trim:string})=>({form:form(item.figure),a:item.color,b:item.trim,round:rolls(item.figure)?1:0})
+  const {form,forms}=cast(spec.figures,[aimCatalog],flat,{},spec),dressed=(item:{figure:string;color:string;trim:string})=>({form:form(figureFor(spec,flat)(item)),a:item.color,b:item.trim,round:rolls(item.figure)&&(flat||!chosenBody(spec,item.figure))?1:0})
   const hero=dressed(spec.hero),kit=spec.balls.map(item=>({...dressed(item),act:item.act})),targets=spec.marks.map(dressed),foe=spec.rival&&dressed(spec.rival)
   const stages=Array.from({length:spec.levels},(_,k)=>stageOf(spec,k))
   return `${marker}${JSON.stringify(spec).replace(/[\u2028\u2029]/g,' ')}

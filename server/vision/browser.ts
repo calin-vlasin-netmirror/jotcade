@@ -1,6 +1,6 @@
 import type {BrowserWorker,Browser,Page,HTTPRequest} from '@cloudflare/puppeteer'
 import {Buffer} from 'node:buffer'
-import {isModelSlot} from '../../src/artwork'
+import {isGeometry} from '../../src/artwork'
 import {dedicatedEngine} from '../../src/director/engines'
 import type {BrowserEvidence,ResponseProbe} from '../../src/director/jobs'
 import type {CreativeProject} from '../../src/creative/types'
@@ -38,7 +38,7 @@ export async function resource(url:string,method:string,{game,files,assets}:Pick
     const id=u.pathname.slice('/api/artwork/'.length)
     const match=Object.entries(game.artwork??{}).find(([,asset])=>asset===id)
     if(!match||!files||!Object.hasOwn(files,id))return
-    return {body:Buffer.from(files[id],'base64'),contentType:isModelSlot(match[0])?'application/json':'image/webp'}
+    return {body:Buffer.from(files[id],'base64'),contentType:isGeometry(match[0])?'application/json':'image/webp'}
   }
   if(!/^\/(?:(?:assets|art|brand|models)\/[a-zA-Z0-9%_./@-]+|qa-player\.html|jotcade\.svg)$/.test(u.pathname))return
   const res=await assets.fetch(new Request(origin+u.pathname))

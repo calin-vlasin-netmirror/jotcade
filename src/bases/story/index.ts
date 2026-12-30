@@ -4,7 +4,7 @@ import {cast,decorFigures,flatDecor,intake,intakeTune,intakeTwist,intakeWords,no
 import {everyone,teamState} from '../crew'
 import {flatName,sceneryRole} from '../action/figures'
 import {platformCatalog,platformNames} from '../platform/shapes'
-import {intakeMaps} from '../place'
+import {figureFor,intakeMaps,intakeModels} from '../place'
 import {flowModule,foesModule,heroModule,questModule,worldModule} from './engine'
 import {cleanStoryMap} from './map'
 import {twistModule} from './twist'
@@ -73,7 +73,7 @@ export function cleanStory(value:unknown):StorySpec{
   }
   const problem=conflict(spec)
   if(problem)throw Error(problem)
-  return {...spec,...intakeMaps(o.maps,places.length,(raw,on)=>cleanStoryMap(spec,raw,on))}
+  return {...spec,...intakeMaps(o.maps,places.length,(raw,on)=>cleanStoryMap(spec,raw,on)),...intakeModels(o.models)}
 }
 /** Reasons why a story could not be finished. */
 export function conflict(spec:StorySpec):string|undefined{
@@ -104,8 +104,8 @@ export function conflict(spec:StorySpec):string|undefined{
 function initFile(spec:StorySpec,crew:number){
   const {places,level,look,people,items,foes,boss,quests,recipes,hero,pal,tune}=spec,flat=spec.view==='2d',w=wordsFor(spec),{toward}=plan(spec),laid=sites(spec)
   const colors=palette(blend(places[0].ground,'#1a2030',.35),look,flat)
-  const bodies=cast(spec.figures,[platformCatalog],flat),faces=flat?bodies:cast(spec.figures,[platformCatalog],true),icon=(name:string)=>faces.form(flatName(name))
-  const dressed=(item:{figure:string;color:string;trim:string})=>({form:bodies.form(item.figure),a:item.color,b:item.trim,i:icon(item.figure)})
+  const bodies=cast(spec.figures,[platformCatalog],flat,{},spec),faces=flat?bodies:cast(spec.figures,[platformCatalog],true),icon=(name:string)=>faces.form(flatName(name))
+  const dressed=(item:{figure:string;color:string;trim:string})=>({form:bodies.form(figureFor(spec,flat)(item)),a:item.color,b:item.trim,i:icon(item.figure)})
   const shown=(color:string)=>visible(color,colors.deep,4.6)
   const said=(text:string)=>pages(text)
   // What stands around a place outside its field.

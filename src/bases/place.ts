@@ -1,3 +1,4 @@
+import {isLibraryKind,libraryActor} from '../models3d/names'
 import {record,type Raw} from './common'
 
 // Maps that a person changed by hand. A base lays out every map by itself. The
@@ -12,6 +13,24 @@ export type OwnMap={on:number
   /** What the base took its dice from, where some of the map still comes from there. A new title then changes nothing. */
   named?:string;[list:string]:number|string|undefined|Row|Row[]}
 export type WithMaps={maps?:OwnMap[]}
+/** Figures that a 3D game draws with a model: the name of the figure and a kind of the library. */
+export type WithModels={models?:Record<string,string>}
+/** The body of a figure with a chosen model. 1 walks and turns, 2 stands. */
+export const chosenBody=({models}:WithModels,figure:string)=>{
+  const k=models&&Object.hasOwn(models,figure)?models[figure]:undefined
+  return k?{k,lib:libraryActor(k)?1:2}:undefined
+}
+/** The player has a place of their own, also when somebody else looks the same. */
+export const playerFigure='@hero'
+export const figureFor=(spec:WithModels&{hero?:{figure:string}},flat:boolean)=>(item:{figure:string})=>
+  !flat&&item===spec.hero&&chosenBody(spec,playerFigure)?playerFigure:item.figure
+export function intakeModels(value:unknown):WithModels{
+  if(value===undefined||value===null)return {}
+  const list=Object.entries(record(value,'the models'))
+  if(list.length>16||list.some(([figure,kind])=>!figure||figure.length>40||typeof kind!=='string'||!isLibraryKind(kind))||
+    new Set(list.map(([,kind])=>kind)).size!==list.length)throw Error('Check the models of the figures')
+  return list.length?{models:Object.fromEntries(list) as Record<string,string>}:{}
+}
 
 /** The four sides of a thing around its place, in the units of the map. */
 export type Box=[left:number,top:number,right:number,bottom:number]

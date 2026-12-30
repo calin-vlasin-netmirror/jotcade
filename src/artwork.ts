@@ -1,41 +1,73 @@
 import type { GameConfig } from './catalog'
 import {modelTargets} from './creative/modelTargets'
+import {assetKind} from './creative/free/api'
 import {isModelSpec,importByteLimit,type ModelSpec} from './modelSpec'
+import {isRecipe,type Recipe} from './figures/recipe'
 
 export type ImageSlot = 'background'|'hero'|'enemy'|'pickup'|'platform'|'decoration'|'texture'|'portrait'
 export type ModelSlot = 'modelHero'|'modelEnemy'|'modelProp'
 // One picture for each hero of a lane battle, named after the hero it shows.
 export type PortraitSlot = `portrait-${string}`
-export type ArtSlot = ImageSlot|ModelSlot|PortraitSlot
+// One made to order model for each kind of figure that a 3D game draws.
+export type FigureSlot = `figure-${string}`
+export type ArtSlot = ImageSlot|ModelSlot|PortraitSlot|FigureSlot
+/** Where the library keeps an asset. A figure fits any figure slot and any model slot. */
+export type Shelf = ImageSlot|ModelSlot|'figure'
 export const portraitSlot=(hero:string):PortraitSlot=>`portrait-${hero}`
 export const isPortraitSlot=(slot:string):slot is PortraitSlot=>/^portrait-[a-z][a-zA-Z0-9_-]{0,23}$/.test(slot)
+export const figureSlot=(kind:string):FigureSlot=>`figure-${kind}`
+export const isFigureSlot=(slot:string):slot is FigureSlot=>/^figure-[a-z][a-zA-Z0-9]{0,31}$/.test(slot)
 /** The library keeps all hero pictures on one shelf, so any of them fits any hero. */
-export const shelf=(slot:ArtSlot):ImageSlot|ModelSlot=>isPortraitSlot(slot)?'portrait':slot as ImageSlot|ModelSlot
+export const shelf=(slot:ArtSlot):Shelf=>isPortraitSlot(slot)?'portrait':isFigureSlot(slot)?'figure':slot as ImageSlot|ModelSlot
 export const isModelSlot=(slot:string):slot is ModelSlot=>slot==='modelHero'||slot==='modelEnemy'||slot==='modelProp'
+/** Stored as JSON, not as a picture. Takes the slot of a game and the shelf of an asset. */
+export const isGeometry=(slot:string)=>isModelSlot(slot)||slot==='figure'||isFigureSlot(slot)
 export const modelStyles=['Low poly','Voxel','Toy figurine','Fantasy','Sci-fi','Steampunk','Neon arcade','Cel shading']
 export type Artwork = Partial<Record<ArtSlot,string>>
-export type ArtRequest = {slot:ImageSlot|ModelSlot; prompt:string; style:string}
+export type ArtRequest = {slot:Shelf; prompt:string; style:string}
 export type ArtAsset = ArtRequest & {id:string; created:number}
 export const artStyles = ['Storybook','Pixel art','Painted fantasy','Cel shading','Low poly','Neon arcade','Watercolor','Realistic materials']
 export const artUrl = (id:string) => import.meta.env?.MODE==='portable'?'./artwork/'+encodeURIComponent(id)+'.'+(id.startsWith('model-')?'json':'png'):'/api/artwork/' + encodeURIComponent(id)
 
-export async function getModel(id:string):Promise<ModelSpec> {
+async function readGeometry(id:string):Promise<unknown> {
   const res=await fetch(artUrl(id),{cache:'no-store',signal:AbortSignal.timeout(12000)})
   if (!res.ok || res.headers.get('content-type')?.split(';')[0]!=='application/json' ||
     Number(res.headers.get('content-length'))>importByteLimit) throw new Error('This model is unavailable.')
   const text=await res.text()
-  if (text.length<=importByteLimit) {
-    const model:unknown=JSON.parse(text)
-    if (isModelSpec(model)) return model
+  return text.length<=importByteLimit?JSON.parse(text):undefined
+}
+const broken=()=>new Error('This model could not be displayed.')
+export async function getModel(id:string):Promise<ModelSpec> {
+  const model=await readGeometry(id)
+  if (isModelSpec(model)) return model
+  if (isRecipe(model)) {
+    const made=(await import('./figures/model')).recipeSpec(model)
+    if (made) return made
   }
-  throw new Error('This model could not be displayed.')
+  throw broken()
+}
+export async function getFigure(id:string):Promise<Recipe> {
+  const model=await readGeometry(id)
+  if (isRecipe(model)) return model
+  throw broken()
+}
+/** Games that draw figures by their kind can show an own model for each of them. */
+export const takesFigures=(config:GameConfig)=>'kind' in config&&config.kind==='world'&&!config.arena&&config.creative?.format==='3d'
+/** A game keeps an own model while its scripts still name the figure. */
+export function figureFits(slot:string,config:GameConfig){
+  if(!isFigureSlot(slot)||!takesFigures(config)||!('kind' in config)||config.kind!=='world')return false
+  const kind=slot.slice('figure-'.length)
+  return config.creative!.scripts.some(({source})=>{
+    for(const [,name] of source.matchAll(/['"]([a-zA-Z]+)['"]/g))if(assetKind(name)===kind)return true
+    return false
+  })
 }
 
 // Arena assignments name a roster entry. Once that entry is removed, do
 // not carry its private model into an unrelated revision or public release.
 export function retainedArtwork(config:GameConfig,previous:Artwork):Artwork {
   const arena='kind' in config&&config.kind==='world'?config.arena:undefined
-  return Object.fromEntries(artSlots(config).flatMap(slot=>
+  return Object.fromEntries([...artSlots(config),...Object.keys(previous).filter(slot=>figureFits(slot,config)) as ArtSlot[]].flatMap(slot=>
     previous[slot]&&(!arena||isPortraitSlot(slot)||isModelSlot(slot)&&arena.modelSlots?.[slot])?[[slot,previous[slot]]]:[]))
 }
 export function artSlots(config:GameConfig):ArtSlot[] {
@@ -83,4 +115,12 @@ export async function listArtwork():Promise<ArtAsset[]> {
 export async function generateArtwork(request:ArtRequest):Promise<{asset:ArtAsset;costMicros?:number}> {
   return artRequest({method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},
     body:JSON.stringify(request),signal:AbortSignal.timeout(155000)})
+}
+
+export type FigureTier='medium'|'complex'
+/** `picture`: a data address with a drawing or a photo. `base`: the model to change. */
+export type FigureRequest={prompt:string;tier:FigureTier;picture?:string;base?:Recipe}
+export async function generateFigure(request:FigureRequest):Promise<{asset:ArtAsset;recipe:Recipe;costMicros?:number;coins?:number}> {
+  return artRequest({method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},
+    body:JSON.stringify({slot:'figure',...request}),signal:AbortSignal.timeout(175000)})
 }

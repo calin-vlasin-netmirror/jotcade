@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
-import { artUrl,getModel,isModelSlot,isPortraitSlot,type Artwork,type ArtSlot,type ImageSlot,type ModelSlot } from './artwork'
+import { artUrl,getFigure,getModel,isFigureSlot,isModelSlot,isPortraitSlot,type Artwork,type ArtSlot,type ImageSlot,type ModelSlot } from './artwork'
 import type {ModelSpec} from './modelSpec'
+import type {ModelData} from './models3d/format'
 
-export type LoadedArtwork = Partial<Record<ImageSlot, HTMLImageElement> & Record<ModelSlot,ModelSpec>>
+export type LoadedArtwork = Partial<Record<ImageSlot, HTMLImageElement> & Record<ModelSlot,ModelSpec>>&{
+  /** Models made to order, by the kind of figure that they stand for. */
+  figures?:ReadonlyMap<string,ModelData>}
 const empty:LoadedArtwork = Object.freeze({})
 // Share an in-flight load between a cover and the player for the same revision.
 // Private artwork is never cached globally by ID or mixed into game rules.
@@ -28,18 +31,25 @@ export function loadArtwork(artwork?:Artwork):Promise<LoadedArtwork>{
   if(!artwork || !Object.keys(artwork).length)return Promise.resolve(empty)
   const current=loading.get(artwork)
   if(current)return current
-  const result:LoadedArtwork={}
+  const result:LoadedArtwork={},figures=new Map<string,ModelData>()
   const task=Promise.all((Object.keys(artwork) as ArtSlot[]).map(async slot=>{
     const id=artwork[slot]
     // Hero pictures load where they are shown.
     if(!id||isPortraitSlot(slot))return
+    if (isFigureSlot(slot)) {
+      try {
+        const [recipe,{recipeModel}]=await Promise.all([getFigure(id),import('./figures/model')])
+        figures.set(slot.slice('figure-'.length),recipeModel(recipe))
+      } catch { /* The figure of the game stays. */ }
+      return
+    }
     if (isModelSlot(slot)) {
       try { result[slot]=await getModel(id) } catch { /* Fall back to built-in geometry. */ }
       return
     }
     const image=await loadImage(id)
     if(image)result[slot]=image
-  })).then(()=>result).finally(()=>loading.delete(artwork))
+  })).then(()=>figures.size?{...result,figures}:result).finally(()=>loading.delete(artwork))
   loading.set(artwork,task)
   return task
 }

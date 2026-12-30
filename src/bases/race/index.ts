@@ -7,7 +7,7 @@ import {cupModule,cupOwn,cupState,floorsOf,intakeCup,onRound,pointsOf,roundFile}
 import {driveModule,flowModule,has,othersModule,powerModule,trackModule} from './engine'
 import {layout} from './layout'
 import {cleanTrackMap} from './map'
-import {intakeMaps,ownMap} from '../place'
+import {figureFor,intakeMaps,intakeModels,ownMap} from '../place'
 import {vehicleCatalog,vehicleNames,vehicleSolids} from './shapes'
 import {spot,trackOf,type Track} from './tracks'
 import {twistModule} from './twist'
@@ -43,7 +43,7 @@ export function cleanRace(value:unknown):RaceSpec{
   }
   const problem=conflict(spec)
   if(problem)throw Error(problem)
-  return {...spec,...intakeMaps(o.maps,1+(spec.cup?.rounds.length??0),(raw,on)=>cleanTrackMap(spec,raw,on))}
+  return {...spec,...intakeMaps(o.maps,1+(spec.cup?.rounds.length??0),(raw,on)=>cleanTrackMap(spec,raw,on)),...intakeModels(o.models)}
 }
 /** Choices that do not work together. */
 export function conflict(spec:RaceSpec):string|undefined{
@@ -94,7 +94,7 @@ const beginOf=(spec:RaceSpec)=>-(5+(fragile(spec)?0:Math.ceil(spec.rivals.length
 const fresh=(spec:RaceSpec)=>'let p=s.p;'+Object.entries(stage(spec).player).filter(([name])=>!['x','y','a','k','d','o','run'].includes(name)).map(([name,value])=>`p.${name}=${value};`).join('')
 function initFile(spec:RaceSpec,crew:number){
   const {goal,level,hero}=spec,flat=flatCamera(spec.camera),{road,things,decor,signs,path,colors,rivals,start,cars,map,mx,my,mz,player}=stage(spec)
-  const {form,forms}=cast(spec.figures,[vehicleCatalog],flat,vehicleSolids),dressed=(item:{figure:string;color:string;trim:string},ground=path)=>({form:form(item.figure),a:visible(item.color,ground,1.5),b:item.trim})
+  const {form,forms}=cast(spec.figures,[vehicleCatalog],flat,vehicleSolids,spec),dressed=(item:{figure:string;color:string;trim:string},ground=path)=>({form:form(figureFor(spec,flat)(item)),a:visible(item.color,ground,1.5),b:item.trim})
   const w=wordsFor(spec),top=round({grip:.8,slide:.82,heavy:.74,swift:.88}[hero.ride]*spec.tune.speed/100,3)
   const driver={...dressed(hero)}
   const racers=spec.rivals.map((item,k)=>({...dressed(item),name:item.name,style:item.style,fast:round({steady:1,sprinter:.98,rammer:.98,drifter:1,tricky:.98}[item.style]-k*.022,3),

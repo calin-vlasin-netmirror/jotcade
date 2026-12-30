@@ -1,7 +1,7 @@
 import type {CreativeProject} from '../creative/types'
 import {createFree,testProgram} from '../creative/free/game'
 import type {FreeFrame} from '../creative/free/api'
-import type {Lens,MapDesk,WithMaps} from './place'
+import {playerFigure,type Lens,type MapDesk,type WithMaps,type WithModels} from './place'
 import {changeAction,readAction} from './action'
 import {actionDesk} from './action/map'
 import {changeAim,readAim} from './aim'
@@ -33,6 +33,30 @@ export function mapTable(project?:CreativeProject):MapTable|undefined{
   for(const {base,desk,read,change} of tables){
     const spec=read(project)
     if(spec&&(desk as MapDesk<AnySpec>).names(spec as AnySpec).length)return {base,desk,spec,change} as MapTable
+  }
+}
+/** Somebody or something that the description of a game names, with the figure that shows it. */
+export type Actor={figure:string;/** What it looks like without a model. */looks:string;names:string[];role:'player'|'opponent'|'other';moves:boolean}
+export type CastTable={actors:Actor[];models:Record<string,string>;change:(project:CreativeProject,models:Record<string,string>)=>CreativeProject}
+const roles:Record<string,Actor['role']>={hero:'player',foes:'opponent',boss:'opponent',rivals:'opponent',rival:'opponent'}
+const movers=new Set([...Object.keys(roles),'people','pal','traffic','balls'])
+/** Who plays in a 3D game of a base. Two names with one figure look the same, so they stay together. */
+export function castTable(project?:CreativeProject):CastTable|undefined{
+  if(project?.format!=='3d')return
+  for(const {read,change} of tables){
+    const spec=read(project) as (WithModels&Record<string,unknown>)|undefined
+    if(!spec)continue
+    const actors=new Map<string,Actor>()
+    const order=['hero','pal','people','foes','boss','rivals','rival','traffic'],at=(key:string)=>(order.indexOf(key)+order.length+1)%(order.length+1)
+    for(const [key,value] of Object.entries(spec).sort(([a],[b])=>at(a)-at(b)))if(key!=='figures'&&value&&typeof value==='object')for(const part of Array.isArray(value)?value:[value]){
+      if(!part||typeof part.figure!=='string'||typeof part.name!=='string')continue
+      const figure=key==='hero'?playerFigure:part.figure as string,known=actors.get(figure)
+      if(!known)actors.set(figure,{figure,looks:part.figure,names:[part.name],role:roles[key]??'other',moves:movers.has(key)})
+      else if(!known.names.includes(part.name))known.names.push(part.name)
+    }
+    const {models={},...rest}=spec
+    return {actors:[...actors.values()],models,change:(now,next)=>
+      (change as (project:CreativeProject,spec:object)=>CreativeProject)(now,Object.keys(next).length?{...rest,models:next}:rest)}
   }
 }
 /** Whether a changed game still runs: everything in it has to be worked out and drawn in time. Says what is wrong, or nothing. */

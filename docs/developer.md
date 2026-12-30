@@ -46,7 +46,7 @@ The **Inspector** in the project file editor exposes editable constants, compone
 
 **Convert a private copy** keeps the source project intact. An adapted view keeps the underlying simulation and changes the drawing routines to a front-facing 3D view or 2D projection. This can alter appearance and requires compatible drawing commands. Streamed terrain, 3D environment presets and placement layers may need manual work. Use a separate AI rebuild for a different game structure. The AI receives selected design facts and a sample of the rules, so review gameplay after rebuilding. Classic bunker maps also support import into Creative FPS. Copies have their own history and no inherited public link.
 
-Maps can be changed by hand, see [Changing maps by hand](map-editor.md). Test players that find better settings are described in [Balancing](balance.md). Custom gameplay systems are documented in [Creative systems](creative-systems.md). Independent two-player rules and seat-specific cameras are covered in [Custom Duo](creative-duo.md).
+Maps can be changed by hand, see [Changing maps by hand](map-editor.md). Test players that find better settings are described in [Balancing](balance.md). Models made from words or a drawing are described in [3D models to order](figures.md). Custom gameplay systems are documented in [Creative systems](creative-systems.md). Independent two-player rules and seat-specific cameras are covered in [Custom Duo](creative-duo.md).
 
 ## Verify the release
 

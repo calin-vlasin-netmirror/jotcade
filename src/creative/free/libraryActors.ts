@@ -1,9 +1,10 @@
 import {Color,Matrix4,type PerspectiveCamera,type Scene,Vector3} from 'three'
 import {crowd,type Crowd,type Member} from '../../models3d/crowd'
-import type {Clip} from '../../models3d/format'
+import type {Clip,ModelData} from '../../models3d/format'
 import {readyModel} from '../../models3d/library'
 import type {DrawArg} from './api'
 import {bounded as n} from './drawing'
+import {feet} from './modelSwaps'
 
 type Actor={x:number;y:number;z:number;size:number;speed:number;lift:number;clip:string;phase:number;frame:number;old:number;blend:number;claimed:boolean}
 // What to show when a model has no clip of the asked name.
@@ -16,7 +17,7 @@ const nominal:Record<string,number>={walk:.9,run:2.4}
 export function libraryActors(world:Scene,camera:PerspectiveCamera){
   const crowds=new Map<string,{crowd:Crowd;actors:Actor[];next:Actor[];turn:number;idle:number}>()
   const at=new Matrix4(),place=new Vector3(),tint=new Color(),turned=new Matrix4()
-  let seconds=0,step=-1,detail=1,lines=720
+  let seconds=0,step=-1,detail=1,lines=720,own:ReadonlyMap<string,ModelData>|undefined
   function pick(clips:Map<string,Clip>,name:string){
     if(clips.has(name))return name
     return instead[name]?.find(other=>clips.has(other))??'idle'
@@ -32,8 +33,13 @@ export function libraryActors(world:Scene,camera:PerspectiveCamera){
     return best
   }
   return {
-    ready:(kind:string)=>!!readyModel(kind),
-    start(time:number,level:string,height:number){
+    ready:(kind:string)=>!!own?.has(kind)||!!readyModel(kind),
+    /** `figures`: models that were made for this game. They come before the library. */
+    start(time:number,level:string,height:number,figures?:ReadonlyMap<string,ModelData>){
+      if(figures!==own){
+        for(const {crowd} of crowds.values())crowd.dispose()
+        crowds.clear();own=figures
+      }
       const gap=time-seconds
       step=gap>=0&&gap<.5?gap:-1
       seconds=time;lines=height
@@ -41,11 +47,13 @@ export function libraryActors(world:Scene,camera:PerspectiveCamera){
       for(const item of crowds.values()){item.crowd.start();item.next=[];item.turn=0;for(const a of item.actors)a.claimed=false}
     },
     put(a:readonly DrawArg[],color:string){
-      const kind=String(a[0]),data=readyModel(kind),size=n(a[4],10000)
+      const kind=String(a[0]),made=own?.get(kind),data=made??readyModel(kind),size=n(a[4],10000)
       if(!data||size<=0)return
       let item=crowds.get(kind)
       if(!item){item={crowd:crowd(world,data),actors:[],next:[],turn:0,idle:0};item.crowd.start();crowds.set(kind,item)}
-      const x=n(a[1]),y=n(a[2]),z=n(a[3]),order=item.turn++
+      // Every figure made to order stands at half its size below its middle.
+      const low=made?feet[kind]??.5:.5
+      const x=n(a[1]),y=n(a[2])+size*(.5-low),z=n(a[3]),order=item.turn++
       at.makeScale(size,size,size).premultiply(turned.makeRotationY(n(a[6]))).setPosition(x,y,z)
       tint.setStyle(color)
       const strength=tint.r>.985&&tint.g>.985&&tint.b>.985?0:1
@@ -95,7 +103,7 @@ export function libraryActors(world:Scene,camera:PerspectiveCamera){
         if(item.idle>900){item.crowd.dispose();crowds.delete(kind)}
       }
     },
-    clear(){for(const {crowd} of crowds.values())crowd.dispose();crowds.clear();step=-1},
+    clear(){for(const {crowd} of crowds.values())crowd.dispose();crowds.clear();own=undefined;step=-1},
     dispose(){this.clear()},
   }
 }

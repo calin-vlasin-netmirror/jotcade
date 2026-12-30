@@ -1,9 +1,10 @@
 import {useMemo,useState} from 'react'
-import {ArrowRight,Box,RotateCcw} from 'lucide-react'
+import {ArrowRight,Box,RotateCcw,Sparkles} from 'lucide-react'
 import {tr} from '../../i18n/translate'
 import {libraryGroups,type LibraryGroup} from '../../models3d/names'
 import {groupLabels,groupOrder,modelLabel,sheetPlace} from '../../models3d/labels'
 import sheet from '../../models3d/sheet.webp'
+import {figureSlot,type Artwork} from '../../artwork'
 import type {Swaps} from './modelSwaps'
 import './model-picker.css'
 
@@ -14,7 +15,9 @@ export function ModelPicture({kind}:{kind:string}){
 }
 const groupOf=(kind:string)=>groupOrder.find(group=>libraryGroups[group].includes(kind))
 /** Swaps the models of a 3D game by hand. */
-export default function ModelPicker({names,swaps,change}:{names:string[];swaps:Swaps;change:(next:Swaps)=>void}){
+export default function ModelPicker({names,swaps,change,own,make}:{names:string[];swaps:Swaps;change:(next:Swaps)=>void;
+  /** Figures with a model that was made for this game. */
+  own?:Artwork;make?:(kind:string)=>void}){
   const [open,setOpen]=useState(''),[group,setGroup]=useState<LibraryGroup>('people'),[query,search]=useState('')
   const found=useMemo(()=>{
     const words=plain(query).trim()
@@ -36,7 +39,7 @@ export default function ModelPicker({names,swaps,change}:{names:string[];swaps:S
           setOpen(open===name?'':name);search('');setGroup(groupOf(now??name)??'people')
         }}>
           <ModelPicture kind={name}/>{now&&<><ArrowRight aria-hidden="true"/><ModelPicture kind={now}/></>}
-          <span>{modelLabel(now??name)}</span>
+          <span>{!now&&own?.[figureSlot(name)]?modelLabel(name)+' · own model':modelLabel(now??name)}</span>
         </button>
       })}
     </div>
@@ -44,6 +47,7 @@ export default function ModelPicker({names,swaps,change}:{names:string[];swaps:S
       <div className="model-search">
         <input type="search" value={query} placeholder="Search models" aria-label="Search models" onChange={e=>search(e.target.value)}/>
         <button type="button" disabled={!swaps.has(open)} onClick={()=>choose(open)}><RotateCcw aria-hidden="true"/>Original</button>
+        {make&&<button type="button" onClick={()=>make(open)}><Sparkles aria-hidden="true"/>Make your own model</button>}
       </div>
       {!query.trim()&&<div className="model-groups">
         {groupOrder.map(id=><button type="button" key={id} aria-pressed={id===group} onClick={()=>setGroup(id)}>{groupLabels[id]}</button>)}

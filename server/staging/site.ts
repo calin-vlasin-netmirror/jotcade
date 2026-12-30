@@ -547,7 +547,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
     if (!post && req.method!=='GET') return new Response(null,{status:405})
     const start=await studio()
     if (!post || start.status!==202) return start
-    const {id,request}=await start.json() as {id:string;request:object}
+    const {id,request}=await start.json() as {id:string;request:{slot?:unknown}}
     let usage:unknown=null
     try {
       const response=await env.GENERATOR.fetch(new Request('https://ai.internal/internal/artwork',{
@@ -561,7 +561,8 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
         await studio('/internal/settle',{id,usage,success:false})
         return Response.json({error:data.error||'Art generation is unavailable.'},{status:response.status})
       }
-      const saved=await studio('/internal/artwork',{id,request,usage,image:data.image,model:data.model})
+      // A drawing that somebody added is never stored. It ends with this request.
+      const saved=await studio('/internal/artwork',request.slot==='figure'?{id,usage,recipe:data.model}:{id,request,usage,image:data.image,model:data.model})
       if (saved.ok) return saved
     } catch { /* Settle exactly once, even on an interrupted transfer. */ }
     await studio('/internal/settle',{id,usage,success:false})

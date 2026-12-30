@@ -1,13 +1,13 @@
 import {createHash} from 'node:crypto'
 import type {R2Bucket,SqlStorage} from '@cloudflare/workers-types'
 import type {Artwork} from '../../src/artwork'
-import {isModelSlot} from '../../src/artwork'
+import {isGeometry} from '../../src/artwork'
 import type {Revision} from '../../src/projects'
 import type {ContestGame,ContestSettings} from '../../src/campaigns/spec'
-import {topicNames,type Finding,type ReviewTopic} from '../../src/releaseReview'
+import {topicNames,type Finding} from '../../src/releaseReview'
 import {readArtwork} from './artwork'
 import {publicStrings} from './safety'
-import {screenLimits,type ScreenInput,type Scores} from './screening'
+import {judge,limits,screenLimits,type ScreenInput,type Scores} from './screening'
 
 // Every game is checked before anyone else can open it. Text and pictures go to
 // an automatic check. What it notices waits for a person, and nothing goes live
@@ -26,23 +26,6 @@ export function initModeration(db:SqlStorage,env:Env){
 }
 export function setApproval(db:SqlStorage,approval:Approval){db.exec('UPDATE release_policy SET approval=? WHERE id=1',approval)}
 
-// Games are full of fights, so ordinary violence is left alone. The limits are
-// set per category and checked against real games. See docs/moderation.md.
-const limits:Record<string,[ReviewTopic,number]>={
-  'sexual/minors':['minors',.15],
-  'sexual':['sexual',.5],
-  'hate':['hate',.5],'hate/threatening':['hate',.5],
-  'harassment':['harassment',.9],'harassment/threatening':['harassment',.9],
-  'self-harm':['selfHarm',.5],'self-harm/intent':['selfHarm',.5],'self-harm/instructions':['selfHarm',.4],
-  'illicit':['illegal',.9],'illicit/violent':['illegal',.75],
-  'violence/graphic':['gore',.75],
-}
-function judge(scores:Scores,sample?:string):Finding[]{
-  return Object.entries(limits).flatMap(([category,[topic,limit]])=>{
-    const score=scores[category]??0
-    return score>=limit?[{topic,score:Math.round(score*100)/100,...(sample?{sample}:{picture:true})}]:[]
-  })
-}
 const worst=(all:Finding[])=>{
   const best=new Map<string,Finding>()
   for(const f of all)if((best.get(f.topic)?.score??-1)<f.score)best.set(f.topic,f)
@@ -139,7 +122,7 @@ export async function screenRequest(db:SqlStorage,env:Env,username:string,path:s
     if(!row||row.version!==body.version)return
     const draft=JSON.parse(row.contents) as Revision
     const lines=publicStrings(draft,typeof body.changelog==='string'?body.changelog.slice(0,280):'')
-    const pictures=Object.entries((draft.artwork??{}) as Artwork).filter(([slot])=>!isModelSlot(slot)).map(([,asset])=>asset as string)
+    const pictures=Object.entries((draft.artwork??{}) as Artwork).filter(([slot])=>!isGeometry(slot)).map(([,asset])=>asset as string)
     const images=[...new Set(pictures)].sort()
     const hash=contentHash(lines,images)
     let result=known(db,hash)

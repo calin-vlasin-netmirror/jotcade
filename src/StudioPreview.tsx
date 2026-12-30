@@ -32,7 +32,9 @@ const PlayLab=lazy(()=>import('./creative/PlayLab'))
 type Pointing=import('./creative/free/PointTool').Pointing
 type Props = { bench?:import('react').ReactNode|((point:()=>void)=>import('react').ReactNode); pointing?:Pointing; coming?:boolean; draft: Draft; hidden?: boolean; onStyle?:(style:ArtStyle)=>void; busy?:boolean; project?:PlayerProps['project']; playtest?:PlaytestReport
   onOccupied?:(occupied:boolean)=>void
-  onLook?:(next:import('./creative/types').CreativeProject)=>void; pinScope?:string; onReview?:(message:string)=>void; initialStage?:number; onStageChange?:(index:number)=>void; previewScenery?:boolean }
+  onLook?:(next:import('./creative/types').CreativeProject)=>void
+  /** Opens the window that makes 3D models, for one figure of the game. */
+  onModels?:(kind:string)=>void; pinScope?:string; onReview?:(message:string)=>void; initialStage?:number; onStageChange?:(index:number)=>void; previewScenery?:boolean }
 
 function StagePicker({stages,index,choose,shop,quests,npcChat,scene}:{stages:StageSpec[];index:number;choose:(i:number)=>void;shop?:boolean;quests?:boolean;npcChat?:boolean;scene?:Scene3D}) {
   const stage=stages[index]
@@ -120,7 +122,7 @@ function PreviewSession(props:Props&Carry){
   return <Panel key={props.hidden?'hidden':'visible'} {...props} recording={recording}/>
 }
 
-function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest, initialStage, onStageChange, previewScenery, pinScope, onReview, recording, onOccupied, pointing, coming, carry }: Props & Capture & Carry) {
+function Panel({ draft, bench, hidden, onStyle, onLook, onModels, busy, project, playtest, initialStage, onStageChange, previewScenery, pinScope, onReview, recording, onOccupied, pointing, coming, carry }: Props & Capture & Carry) {
   const scope = useRef<HTMLElement>(null)
   const unlockAudio = usePreviewAudio(scope)
   const poster = useRef<HTMLButtonElement>(null)
@@ -245,7 +247,8 @@ function Panel({ draft, bench, hidden, onStyle, onLook, busy, project, playtest,
     </div>
     {!session&&!expanded&&!styling&&!testing&&(typeof bench==='function'?bench(()=>play(undefined,true)):bench)}
     {styling&&creative?.format&&onLook&&<Suspense fallback={<p role="status">Opening art direction…</p>}>
-      <LookEditor project={creative} artwork={draft.artwork} close={()=>style(false)} preview={next=>{style(false);onLook(next)}}/>
+      <LookEditor project={creative} artwork={draft.artwork} close={()=>style(false)} preview={next=>{style(false);onLook(next)}}
+        make={onModels&&(kind=>{style(false);onModels(kind)})}/>
     </Suspense>}
     {testing&&creative?.format&&<Suspense fallback={<p role="status">Opening checks…</p>}>
       <PlayLab preview={onLook} recording={recording.current} pinScope={pinScope} onReview={onReview} project={creative} artwork={draft.artwork} close={()=>test(false)}/>

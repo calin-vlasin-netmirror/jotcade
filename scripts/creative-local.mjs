@@ -1,5 +1,5 @@
 // Two real staging Workers, ephemeral SQLite and a local OpenAI fixture.
-// `claude` answers the builds that go to Anthropic. `store` extends StudioStore.
+// `claude` answers the builds that go to Anthropic, `screen` the free safety check. `store` extends StudioStore.
 // `outbound` answers what the site itself asks other services.
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
@@ -13,6 +13,10 @@ export async function creativeLocal(fixture,issues,deployments={}) {
       if(deployments.claude&&req.url.startsWith('https://api.anthropic.com/v1/messages')){
         assert.equal(req.headers.get('authorization'),'Bearer claude-fixture')
         return stream(await req.json())
+      }
+      if(deployments.screen&&req.url==='https://api.openai.com/v1/moderations'){
+        const {input}=await req.json()
+        return Response.json({results:[input].flat().map(one=>({category_scores:deployments.screen(one)}))})
       }
       assert.equal(req.url,'https://api.openai.com/v1/'+(deployments.images?'images/generations':'responses'))
       assert.equal(req.headers.get('authorization'),'Bearer fixture')

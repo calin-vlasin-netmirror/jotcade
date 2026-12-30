@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Blocks, Box, Check, ChevronRight, Coins, Image, Layers, Library, LoaderCircle, Mountain, Palette,
-  Pause, Play, RotateCcw, ScanFace, Skull, Sparkles, Trees, UserRound, X,
+  Pause, PencilRuler, Play, RotateCcw, ScanFace, Skull, Sparkles, Trees, UserRound, X,
 } from 'lucide-react'
 import {
-  artSlots, artStyles, artUrl, generateArtwork, isModelSlot, isPortraitSlot, modelStyles, portraitSlot, shelf,
+  artSlots, artStyles, artUrl, generateArtwork, isFigureSlot, isModelSlot, isPortraitSlot, modelStyles, portraitSlot, shelf,
   type ArtAsset, type ArtSlot, type Artwork,
 } from './artwork'
 import { ModelPreview, ModelThumbnail, useModelStudio } from './ModelPreview'
@@ -13,6 +13,7 @@ import {artworkBrief,projectDirection} from './graphicsDirector'
 import {ReferencePalette} from './graphics/ReferencePalette'
 import {defaultScene,readScene} from './studio3d/scene'
 import {getHero} from './arena/catalog'
+import {modelLabel} from './models3d/labels'
 import type {ArenaSpec} from './arena/types'
 import type { Project } from './projects'
 import { api } from './projects'
@@ -33,6 +34,8 @@ const slots = {
   portrait: { name:'Hero portrait', icon:ScanFace, match:/\b(portrait|portret|headshot|selection|selecti|poze|chip|fata)\w*/, example:'A weathered frontier ranger with a silver star, a wide-brimmed hat and calm grey eyes' },
   modelHero: { name:'Hero 3D', icon:UserRound, match:/\b(hero|character|player|erou|personaj|jucator)\w*/, example:'A small astronaut with a round teal visor, orange boots and a jetpack' },
   modelEnemy: { name:'Enemy 3D', icon:Skull, match:/\b(enem|monster|guard|sentry|inamic|dusman|monstru|paznic|gardian)\w*/, example:'A brass beetle guard with glowing red eyes, steel claws and two horns' },
+  // Made and chosen in the window for 3D models. Art Studio only lists the change.
+  figure: { name:'3D model', icon:Box, match:/$^/, example:'' },
   modelProp: { name:'Object 3D', icon:Box, match:/\b(object|props?\b|pickup|coin|orb|gem|crate|key|obiect|moned|cristal|cutie|lada|chei|cartel)\w*/, example:'A floating amber crystal with two small gold rings and a navy base' },
 }
 
@@ -64,7 +67,7 @@ function visibilityNote(slot:ArtSlot,config:Project['config']){
   if(partial)return 'Custom environments hide this '+slot+' on the affected '+partial+'. Choose Environment → Reset to default for those '+partial+' to show it.'
 }
 function artworkTip(slot:ArtSlot,config:Project['config']) {
-  if (!isModelSlot(slot) || !('kind' in config) || config.kind!=='world') return tips[shelf(slot)]
+  if (!isModelSlot(slot) || !('kind' in config) || config.kind!=='world') return tips[shelf(slot) as ArtSlot]
   if(config.arena)return slot==='modelProp'?'Use a self-contained character file or a generated figurine for this slot.':'This hero will use the custom model in 3D battles. Stats, attacks and collisions stay the same. Remove it to restore the original outfit and visible upgrades.'
   if (config.creative) {
     const target=modelTargets(config.creative)[slot]
@@ -81,14 +84,16 @@ type Props = {
   prompt:string
   onClose:()=>void
   onPreview:(artwork:Artwork,assignments?:ArenaSpec['modelSlots'])=>void
+  /** Opens the window that makes 3D models from words or a drawing. */
+  onFigures?:()=>void
 }
 
 export function artChanges(before:Artwork={},after:Artwork={}) {
-  const portraits=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(isPortraitSlot)
+  const portraits=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(slot=>isPortraitSlot(slot)||isFigureSlot(slot)) as ArtSlot[]
   return [...Object.keys(slots) as ArtSlot[],...portraits].filter(slot=>before[slot]!==after[slot]).map(slot=>({
-    label:slots[shelf(slot)].name+(isPortraitSlot(slot)?' · '+slot.slice(9):isModelSlot(slot)?' model':' art'),
+    label:slots[shelf(slot)].name+(isPortraitSlot(slot)?' · '+slot.slice(9):isFigureSlot(slot)?' · '+modelLabel(slot.slice(7)):isModelSlot(slot)?' model':' art'),
     from:before[slot]?'Custom':'Default',
-    to:after[slot] ? (before[slot]?(isModelSlot(slot)?'New model':'New artwork'):'Custom') : 'Default',
+    to:after[slot] ? (before[slot]?(isModelSlot(slot)||isFigureSlot(slot)?'New model':'New artwork'):'Custom') : 'Default',
   }))
 }
 
@@ -121,7 +126,7 @@ function Swatch({id,slot}:{id:string;slot:ArtSlot}) {
   </>
 }
 
-export function ArtStudio({game,prompt,onClose,onPreview}:Props) {
+export function ArtStudio({game,prompt,onClose,onPreview,onFigures}:Props) {
   const dialog=useRef<HTMLDialogElement>(null)
   const preview=useRef<HTMLDivElement>(null)
   const capture=useRef<(()=>HTMLCanvasElement)|null>(null)
@@ -194,7 +199,7 @@ export function ArtStudio({game,prompt,onClose,onPreview}:Props) {
   const tipInEditor=model || slot==='texture' || slot==='background' || group==='portrait'
   // Every hero has a portrait, but one tile is enough to reach them.
   const tiles=options.filter((key,i)=>!isPortraitSlot(key)||options.findIndex(isPortraitSlot)===i)
-  const library=assets.filter(item=>item.slot===group)
+  const library=assets.filter(item=>item.slot===group||model&&item.slot==='figure')
   const selected=library.find(asset=>asset.id===id)
   const form=forms[slot] ?? {
     prompt:(slot===initial && prompt) || conceptOnly(selected?.prompt??'') || portraitBrief(slot),
@@ -217,7 +222,8 @@ export function ArtStudio({game,prompt,onClose,onPreview}:Props) {
     const next={...chosen}
     if (asset) {
       next[slot]=asset.id
-      update({prompt:conceptOnly(asset.prompt),style:asset.style})
+      if(asset.slot==='figure')setError('')
+      else update({prompt:conceptOnly(asset.prompt),style:asset.style})
     } else {
       delete next[slot]
       update(form)
@@ -379,6 +385,7 @@ export function ArtStudio({game,prompt,onClose,onPreview}:Props) {
               {options.filter(isPortraitSlot).map(key=><option key={key} value={key}>{heroName(key)+(chosen[key]?' ✓':'')}</option>)}
             </select>
           </label>}
+          {model&&onFigures&&<button type="button" className="outline art-figures" disabled={working} onClick={onFigures}><PencilRuler aria-hidden="true"/>Make from words or a drawing</button>}
           <label>{model?'Model style':'Art style'}
             <select data-testid="art-style" value={form.style} disabled={working} onChange={e=>update({style:e.target.value})}>
               {styles.map(style=><option key={style}>{style}</option>)}
@@ -450,7 +457,7 @@ export function ArtStudio({game,prompt,onClose,onPreview}:Props) {
             onClick={()=>choose(asset)}>
             {model ? <ModelThumbnail id={asset.id} studio={studio}/> :
               <img alt="" src={artUrl(asset.id)} loading="lazy"/>}
-            <span>{asset.style}</span>
+            <span>{asset.slot==='figure'?<bdi>{asset.prompt}</bdi>:asset.style}</span>
             {id===asset.id && <Check aria-hidden="true"/>}
           </button>)}
         </div>

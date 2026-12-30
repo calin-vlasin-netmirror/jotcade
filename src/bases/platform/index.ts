@@ -3,7 +3,7 @@ import {blend,changeSpec,choice,compact,composition,folded,hex,marker,quote,read
 import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,round,runState,decorFigures,tidy} from '../kit'
 import {everyone,teamState} from '../crew'
 import {flowModule,foesModule,heroModule,worldModule} from './engine'
-import {intakeMaps} from '../place'
+import {figureFor,intakeMaps,intakeModels} from '../place'
 import {levelOf} from './levels'
 import {cleanPlatformMap} from './route'
 import {platformCatalog,platformNames} from './shapes'
@@ -36,7 +36,7 @@ export function cleanPlatform(value:unknown):PlatformSpec{
   }
   const problem=conflict(spec)
   if(problem)throw Error(problem)
-  return {...spec,...intakeMaps(o.maps,spec.levels,(raw,on)=>cleanPlatformMap(spec,raw,on))}
+  return {...spec,...intakeMaps(o.maps,spec.levels,(raw,on)=>cleanPlatformMap(spec,raw,on)),...intakeModels(o.models)}
 }
 /** Choices that do not work together. */
 export function conflict(spec:PlatformSpec):string|undefined{
@@ -52,7 +52,7 @@ function initFile(spec:PlatformSpec,crew:number){
   const {world,level,look,goal,boss}=spec,flat=spec.view==='2d',w=wordsFor(spec),{speed,jump,fall}=motion(spec)
   const colors={...palette(world.ground,look,flat),pattern:world.pattern,top:visible(world.top,world.ground,1.25),under:blend(world.ground,'#05060c',.5),pit:world.pitColor,glow:blend(world.pitColor,'#ffffff',.45),
     steel:blend(world.ground,'#c8d2e0',.72),far:blend(world.ground,world.pattern,.5)+'55',dust:blend(world.top,'#ffffff',.5)}
-  const {form,forms}=cast(spec.figures,[platformCatalog],flat),dressed=(item:{figure:string;color:string;trim:string})=>({form:form(item.figure),a:item.color,b:item.trim})
+  const {form,forms}=cast(spec.figures,[platformCatalog],flat,{},spec),dressed=(item:{figure:string;color:string;trim:string})=>({form:form(figureFor(spec,flat)(item)),a:item.color,b:item.trim})
   const hero=dressed(spec.hero),kinds=spec.foes.map(item=>({...dressed(item),kind:item.kind})),chief=boss&&{...dressed(boss),name:boss.name},prize=dressed(spec.prize),exit=dressed(spec.door)
   const levels=Array.from({length:spec.levels},(_,k)=>levelOf(spec,k))
   const how=w.move.length+w.jump.length+spec.act.name.length+w.own.length+20

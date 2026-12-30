@@ -57,6 +57,8 @@ export type ActionSpec={
   tune:Tune
   /** The field, when a person changed it by hand. */
   maps?:FieldMap[]
+  /** Figures drawn with a model that somebody chose. */
+  models?:Record<string,string>
   words:string[]
 }
 export const tuneKeys=['damage','fireRate','heroSpeed','foeSpeed','foeHealth','foeCount','bossHealth'] as const

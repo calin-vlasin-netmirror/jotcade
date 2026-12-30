@@ -45,6 +45,7 @@ const CloudStudio=lazy(()=>import('./director/CloudStudio'))
 const CanvasDirector=lazy(()=>import('./creative/free/CanvasDirector'))
 const MapEditor=lazy(()=>import('./creative/MapEditor'))
 const AutoBalance=lazy(()=>import('./creative/AutoBalance'))
+const FigureStudio=lazy(()=>import('./figures/FigureStudio'))
 const AudioStudio=lazy(()=>import('./creative/AudioStudio'))
 const Checkup=lazy(()=>import('./creative/Checkup'))
 const Improve=lazy(()=>import('./creative/Improve'))
@@ -68,7 +69,7 @@ import { StudioPreview } from './StudioPreview'
 import { ArtStudio, artChanges } from './ArtStudio'
 import { EnvironmentStudio } from './EnvironmentStudio'
 import { environmentChanges, resetEnvironment, spatialChanges, spatialScopes } from './game3d/environmentUi'
-import { artSlots, isModelSlot, retainedArtwork } from './artwork'
+import { artSlots, figureFits, isModelSlot, retainedArtwork } from './artwork'
 import { galleryGames, worldGame } from './catalog'
 import {TemplateStudio} from './ArtDirection'
 import {activeKit,carryKit,templateDraft} from './artKits'
@@ -489,7 +490,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const previewPane = useRef<HTMLElement>(null)
   const pending = useRef(false)
   const leaving = useRef(false)
-  const [desk,setDesk]=useState<WorkspaceTool>()
+  const [desk,setDesk]=useState<WorkspaceTool>(),[figure,setFigure]=useState<string>()
   const [order,placeOrder]=useState<string>()
   const blocked = startingCloud || !!desk || !!cloudOpen || restoring || visualOpen || developer || !!working || !!candidate || artOpen || environmentOpen || directorOpen || sceneOpen || reviewFrame!==undefined || directorFrame!==undefined
   const regression=useMemo(()=>game&&candidate&&directorChecks(game.config,candidate.config,candidateIntent,previewReport),
@@ -554,7 +555,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     audioEdit(current.creative,text):undefined),[localKeys,localLight,localNumbers,current,text,search,retry,overQuick])
   const maps=useMemo(()=>tuned&&!!desks?.mapTable(current?.creative),[tuned,desks,current])
   const scaled=useMemo(()=>tuned&&!!desks&&!!current?.creative&&desks.canBalance(current.creative),[tuned,desks,current])
-  const shortcut=current?.creative?.format&&!search&&!retry&&!overQuick?workspaceCommand(text,!!game?.live,maps,scaled):undefined
+  const shortcut=current?.creative?.format&&!search&&!retry&&!overQuick?workspaceCommand(text,!!game?.live,maps,scaled,current?.creative?.format==='3d'):undefined
   const guided=preferDeveloper&&!instant&&!shortcut
   // Size, model and price of the build that the main button starts.
   const wanted=useMemo(()=>complexityOf(guided?combinedBrief.text:requestText(text||(game?'Apply the changes we just discussed.':'Build the game we just planned.'),messages),
@@ -800,7 +801,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       setSearchOverride(false)
     } else if (action==='build' ? !canBuild : action==='plan' ? !canPlan : !canSend) return
     if(shortcut&&action==='build'&&!environmentRequest&&!teamBrief){
-      setPrompt('');setDesk(shortcut);setError('');setNotice('');return
+      setPrompt('');setFigure(undefined);setDesk(shortcut);setError('');setNotice('');return
     }
     if(instant&&game&&current&&action==='build'&&!environmentRequest&&!teamBrief){
       if(localKeys===current.creative){setNotice('These controls are already active. No AI used.');return}
@@ -1015,7 +1016,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   function previewProject(next:CreativeProject){
     if(!game)return
     const config=creativeWorld(next)
-    const supported=artSlots(config)
+    const supported=[...artSlots(config),...Object.keys(game.artwork??{}).filter(slot=>figureFits(slot,config))]
     setCandidate({...game,config,...(game.artwork?{artwork:Object.fromEntries(Object.entries(game.artwork).filter(([key])=>supported.some(k=>k===key)))}:{})})
     setPreviewReport(undefined);setLocalPreview(true);setTab('preview');setSceneOpen(false);showTeam(undefined)
     setNotice('Preview ready. Apply to create a new version.');setError('')
@@ -1315,7 +1316,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           </button>:null}
           </div>
           {current?.creative?.format&&text.startsWith('/')&&!working&&!search&&<div className="studio-bench shortcuts" role="group" aria-label="Commands">
-            {(Object.keys(workspaceTools) as WorkspaceTool[]).filter(k=>(k!=='improve'||game?.live)&&(k!=='map'||maps)&&(k!=='balance'||scaled)).map(k=>
+            {(Object.keys(workspaceTools) as WorkspaceTool[]).filter(k=>(k!=='improve'||game?.live)&&(k!=='map'||maps)&&(k!=='balance'||scaled)&&(k!=='figures'||supportsModels)).map(k=>
               <button type="button" key={k} disabled={blocked||!!busy} onClick={()=>{setDesk(k);setPrompt('')}}>{workspaceTools[k]}</button>)}
           </div>}
           <div className="composer-tools" role="group" aria-label="Studio shortcuts">
@@ -1392,15 +1393,17 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       role={phone?'tabpanel':undefined} aria-label="Studio preview">
       {showing ? <>
         {livePreview&&<BuildPreviewStatus game={livePreview} job={cloudJob} editor={!game} load={loadPreview} open={()=>openCloud(cloudJob?'status':'advanced')}/>}
-        <StudioPreview onOccupied={setPreviewOccupied} onLook={game&&project?.format&&!blocked&&!busy?previewProject:undefined} pinScope={pinScope} draft={showing} hidden={!!desk || visualOpen || !!help || reviewFrame!==undefined || directorFrame!==undefined || sceneOpen || directorOpen || artOpen || environmentOpen || suspended || (phone&&!mobilePreview)}
+        <StudioPreview onOccupied={setPreviewOccupied} onLook={game&&project?.format&&!blocked&&!busy?previewProject:undefined} onModels={project?.format==='3d'?kind=>{setFigure(kind);setDesk('figures')}:undefined} pinScope={pinScope} draft={showing} hidden={!!desk || visualOpen || !!help || reviewFrame!==undefined || directorFrame!==undefined || sceneOpen || directorOpen || artOpen || environmentOpen || suspended || (phone&&!mobilePreview)}
           pointing={game&&save&&project?.format&&(!blocked&&!busy&&!attaching||coming==='running')?pointing:undefined} coming={coming==='running'}
           bench={point=>game&&current?.arena&&!candidate?<div className="studio-bench" role="group" aria-label="Quick edits">
             <button disabled={blocked||!!busy} onClick={()=>setDirectorOpen(true)}><SlidersHorizontal/>Arena editor</button>
             <button disabled={blocked||!!busy} onClick={()=>{setDirectorTab('Balance');setDirectorOpen(true)}}><Scale/>Balance</button>
+            <button disabled={blocked||!!busy} onClick={()=>{setFigure(undefined);setDesk('figures')}}><Box/>3D models</button>
           </div>:game&&project?.format&&!candidate&&<div className="studio-bench" role="group" aria-label="Quick edits">
             <button disabled={blocked||!!busy||attaching} onClick={point}><MousePointerClick/>Point and change</button>
             {maps&&<button disabled={blocked||!!busy} onClick={()=>setDesk('map')}><MapIcon/>Edit map</button>}
             {scaled&&<button disabled={blocked||!!busy} onClick={()=>setDesk('balance')}><Scale/>Balance</button>}
+            {project.format==='3d'&&<button disabled={blocked||!!busy} onClick={()=>{setFigure(undefined);setDesk('figures')}}><Box/>3D models</button>}
             <button disabled={blocked||!!busy} onClick={()=>setDesk('canvas')}><MousePointer2/>Edit scene</button>
             <button disabled={blocked||!!busy} onClick={()=>setDesk('audio')}><AudioLines/>Audio</button>
             <button disabled={blocked||!!busy} onClick={()=>setDesk('checkup')}><Gauge/>Performance</button>
@@ -1447,7 +1450,18 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         format={cloudType==='fps'||cloudType==='arena'?nativeDimension(cloudType):cloudType} engine={native}
         onQuick={brief=>{setQuickBuild(true);choosePrompt(brief);setCloudOpen(undefined);input.current?.focus()}}/>
     </Suspense>}
-    {desk&&game&&project?.format&&<Suspense fallback={<p role="status">Opening tool…</p>}>
+    {desk==='figures'&&game&&current&&<Suspense fallback={<p role="status">Opening tool…</p>}>
+      <FigureStudio config={current} artwork={game.artwork} focus={figure} wallet={wallet} unavailable={!balance?.enabled||!!unavailable?'The AI is not available right now. You can still use the models you have.':undefined} close={()=>setDesk(undefined)}
+        getCoins={()=>{setDesk(undefined);setWalletOpen(true)}} spent={()=>setRefresh(value=>value+1)}
+        preview={({artwork,creative,slots})=>{
+          setDesk(undefined)
+          const arena=current.arena&&slots?{...current.arena,modelSlots:slots}:undefined
+          if(arena&&!Object.keys(slots!).length)delete (arena as {modelSlots?:object}).modelSlots
+          setCandidate({...game,artwork,...(creative?{config:creativeWorld(creative)}:arena?{config:{...current,arena}}:{})})
+          setPreviewReport(undefined);setLocalPreview(true);setNotice('');setError('');setTab('preview')
+        }}/>
+    </Suspense>}
+    {desk&&desk!=='figures'&&game&&project?.format&&<Suspense fallback={<p role="status">Opening tool…</p>}>
       {desk==='map'&&<MapEditor project={project} artwork={game.artwork} close={()=>setDesk(undefined)}
         preview={next=>{setDesk(undefined);previewProject(next)}}/>}
       {desk==='balance'&&<AutoBalance project={project} close={()=>setDesk(undefined)}
@@ -1595,7 +1609,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     {environmentOpen && hasEnvironment && game && <EnvironmentStudio gameTitle={game.title} stages={landscapes} spatial={spatial}
       selected={selectedStage<(landscapes?.length??current?.creative?.scenes.length??1)?selectedStage:0} prompt={text} unavailable={canGenerateEnvironment?'':reason}
       onClose={()=>setEnvironmentOpen(false)} generate={request=>void send('build',request)}/>}
-    {artOpen && game && <ArtStudio game={game} prompt={text} onClose={()=>setArtOpen(false)}
+    {artOpen && game && <ArtStudio game={game} prompt={text} onClose={()=>setArtOpen(false)} onFigures={()=>{setArtOpen(false);setFigure(undefined);setDesk('figures')}}
       onPreview={(artwork,assignments)=>{
         setArtOpen(false)
         if(current?.arena&&assignments){

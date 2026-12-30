@@ -8,8 +8,8 @@
 .model-swaps button[aria-expanded=true],.model-swaps button[aria-pressed=true],.model-swaps button:hover:not(:disabled) { color:var(--lime); border-color:var(--lime); background:#bbff4222 }
 .model-swaps :focus-visible { outline:2px solid var(--lime); outline-offset:1px }
 .model-shelf { display:grid; gap:.5rem; border:1px solid #3c4258; border-radius:.75rem; background:#151927; padding:.6rem; min-width:0 }
-.model-search { display:flex; gap:.4rem }
-.model-search input { flex:1; min-width:0; min-height:44px; padding:.4rem .7rem; font-size:1rem; border:1px solid #525873; border-radius:.6rem; background:#171929; color:inherit }
+.model-search { display:flex; flex-wrap:wrap; gap:.4rem }
+.model-search input { flex:1 1 9rem; min-width:0; min-height:44px; padding:.4rem .7rem; font-size:1rem; border:1px solid #525873; border-radius:.6rem; background:#171929; color:inherit }
 .model-search button { display:inline-flex; align-items:center; gap:.35rem; padding:.4rem .7rem; min-height:44px }
 .model-search svg { width:1rem; height:1rem }
 .model-search button:disabled { opacity:.5 }

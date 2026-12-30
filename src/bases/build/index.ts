@@ -6,7 +6,7 @@ import {blend,changeSpec,choice,codeLines,compact,composition,contrast,folded,he
 import {fights,flowModule,foesModule,toolsModule,worksModule} from './engine'
 import {cleanGroundMap} from './map'
 import {cols,layout} from './maps'
-import {intakeMaps} from '../place'
+import {intakeMaps,intakeModels,chosenBody} from '../place'
 import {buildingCatalog,buildingNames} from './shapes'
 import {twistModule} from './twist'
 import {armed,bossActs,defaultTune,effects,finishes,floors,foeKinds,foeStats,goals,hooks,levels,locales,powers,roles,shapes,trades,triggers,tuneKeys,views,wordKeys,wordsFor,
@@ -58,7 +58,7 @@ export function cleanBuild(value:unknown):BuildSpec{
   }
   const problem=conflict(spec)
   if(problem)throw Error(problem)
-  return {...spec,...intakeMaps(o.maps,1,(raw,on)=>cleanGroundMap(spec,raw,on))}
+  return {...spec,...intakeMaps(o.maps,1,(raw,on)=>cleanGroundMap(spec,raw,on)),...intakeModels(o.models)}
 }
 /** Choices that do not work together. */
 export function conflict(spec:BuildSpec):string|undefined{
@@ -125,7 +125,8 @@ function initFile(spec:BuildSpec){
     const mine=spec.figures.some(item=>item.id===id),lib=flat||mine?0:libraryBody(id),name=mine||catalog.some(item=>item.id===id)?id:flatName(id)
     const own=catalog.find(item=>item.id===name)
     // The list below the map shows a detailed model as a drawing.
-    if(lib)return {k:id,lib,turn:false,rows:own?.parts.map(readPart)??[]}
+    const chosen=flat?undefined:chosenBody(spec,id)
+    if(chosen||lib)return {k:chosen?.k??id,lib:chosen?.lib??lib,turn:false,rows:own?.parts.map(readPart)??[]}
     if(!own)return {k:name,turn:false,rows:[]}
     const parts=own.parts.map(readPart)
     return {k:'',turn:own.turn,rows:flat?parts:deepen(parts,own.turn)}

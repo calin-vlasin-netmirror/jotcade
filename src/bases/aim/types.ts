@@ -49,6 +49,8 @@ export interface AimSpec extends Common{
   tune:AimTune
   /** Stages that a person changed by hand. */
   maps?:StageMap[]
+  /** Figures drawn with a model that somebody chose. */
+  models?:Record<string,string>
 }
 /** Seen from the side with a pull downwards, or a floor seen from above. */
 export const upright=({goal}:Pick<AimSpec,'goal'>)=>goal==='topple'||goal==='hoop'||goal==='targets'

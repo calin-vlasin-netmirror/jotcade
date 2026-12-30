@@ -4,11 +4,12 @@ import {coinMode,credits,initCredits,nextCredit,useCoins} from './studioCredits'
 import {initCoinLedger} from './coinLedger'
 import {balance,charge,coinReport,hold as holdCoins,initCoins} from './coins'
 import {modelCost,ratesVersion as modelRatesVersion} from './modelRates'
-import {buildCeiling,ceilings as coinCeilings,coinMicros,coins,coinsFor,planCeiling} from '../../src/coins'
+import {buildCeiling,figureCeiling,figureCost,ceilings as coinCeilings,coinMicros,coins,coinsFor,planCeiling} from '../../src/coins'
 import type {Tier} from '../../src/modelTiers'
 import {routePatience} from '../claude'
 import {creativeLimits} from '../../src/creative/limits'
 import {modelOperation} from './modelGeneration'
+import {figureOperation} from './figureOperation'
 import type { Policy, StudioUsage, UsagePeriod, UsageSummary } from '../../src/admin-types'
 
 // USD micros. Runner and Custom 2D use different input and output limits.
@@ -45,6 +46,7 @@ const ratesVersion = '2026-12-21'
 const promptVersion = { create: 'rooftop_runner_v1', edit: 'rooftop_runner_edit_v1',
   art:'jotcade_art_v1',
   model3d:modelOperation,
+  figure:figureOperation,
   environment:'jotcade_spatial_environment_v1',
   discuss:'jotcade_discuss_v1', research:'jotcade_research_v1', npc:'jotcade_guide_v2', runnerChat:'rooftop_runner_edit_v1',
   world:'jotcade_world_v1', worldEdit:'jotcade_world_edit_v1',
@@ -167,6 +169,7 @@ export function summary(db: SqlStorage, now: number): UsageSummary {
         WHEN 'jotcade_research_v1' THEN 'Web research'
         WHEN 'jotcade_art_v1' THEN 'AI art'
         WHEN 'jotcade_model3d_v1' THEN '3D model'
+        WHEN 'jotcade_figure_v1' THEN '3D model'
         WHEN 'jotcade_spatial_environment_v1' THEN 'Environment'
         WHEN 'jotcade_creative_chat_v1' THEN 'Creative chat'
         WHEN 'jotcade_creative_v1' THEN 'Creative build'
@@ -243,7 +246,7 @@ export function reserve(db: SqlStorage, username: string, id: string, allowance:
   }
   const build=operation==='creative'||operation==='creativeRecovery'
   const hold = job && build ? buildReserveMicros[job.tier] : job && operation==='creativeDiscuss' ? planReserveMicros[job.tier] :
-    operation==='model3d' ? 25_000 : operation==='art' ? 100_000 : (operation==='creative'||operation==='creativeRecovery') ? creativeReserveMicros :
+    operation==='figure' ? figureCost(job?.tier) : operation==='model3d' ? 25_000 : operation==='art' ? 100_000 : (operation==='creative'||operation==='creativeRecovery') ? creativeReserveMicros :
     operation==='research' ? researchReserveMicros : operation==='discuss' ? discussReserveMicros :
     operation==='world' || operation==='worldEdit' || operation==='environment' || operation==='creativeDiscuss' ? worldReserveMicros :
     conversation || operation==='runnerChat' ? chatReserveMicros : reserveMicros
@@ -274,7 +277,7 @@ export function reserve(db: SqlStorage, username: string, id: string, allowance:
 }
 
 export const priceOf=(operation:keyof typeof promptVersion,job?:Pick<SizedJob,'tier'>)=>operation==='creative'||operation==='creativeRecovery'?
-  buildCeiling(job?.tier??'medium'):job&&operation==='creativeDiscuss'?planCeiling(job.tier):operation==='npc'?0:coinCeilings[operation]
+  buildCeiling(job?.tier??'medium'):job&&operation==='creativeDiscuss'?planCeiling(job.tier):operation==='figure'?figureCeiling(job?.tier):operation==='npc'?0:coinCeilings[operation]
 
 function reported(usage: StudioUsage | null, research:boolean): usage is StudioUsage {
   return !!usage && [usage.inputTokens, usage.cachedTokens, usage.outputTokens]

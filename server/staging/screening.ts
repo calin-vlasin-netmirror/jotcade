@@ -1,3 +1,5 @@
+import type {Finding,ReviewTopic} from '../../src/releaseReview'
+
 // Runs in the AI Worker, which holds the key. The checking service is free and
 // returns a score per category. The site decides what the scores mean, so
 // nothing about the creator or the game leaves with the request.
@@ -34,4 +36,22 @@ export async function screen(input:ScreenInput,key:string,send:typeof fetch=fetc
       return Object.fromEntries(scores)
     })
   }
+}
+
+// Games are full of fights, so ordinary violence is left alone. The limits are
+// set per category and checked against real games. See docs/moderation.md.
+export const limits:Record<string,[ReviewTopic,number]>={
+  'sexual/minors':['minors',.15],
+  'sexual':['sexual',.5],
+  'hate':['hate',.5],'hate/threatening':['hate',.5],
+  'harassment':['harassment',.9],'harassment/threatening':['harassment',.9],
+  'self-harm':['selfHarm',.5],'self-harm/intent':['selfHarm',.5],'self-harm/instructions':['selfHarm',.4],
+  'illicit':['illegal',.9],'illicit/violent':['illegal',.75],
+  'violence/graphic':['gore',.75],
+}
+export function judge(scores:Scores,sample?:string):Finding[]{
+  return Object.entries(limits).flatMap(([category,[topic,limit]])=>{
+    const score=scores[category]??0
+    return score>=limit?[{topic,score:Math.round(score*100)/100,...(sample?{sample}:{picture:true})}]:[]
+  })
 }

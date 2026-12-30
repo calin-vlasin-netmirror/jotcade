@@ -1,8 +1,10 @@
 import {contestOpen} from './campaigns'
 import type { SqlStorage, R2Bucket, DurableObjectState } from '@cloudflare/workers-types'
-import { artSlots,isModelSlot,shelf,type ArtAsset,type ArtSlot,type Artwork } from '../../src/artwork'
+import { artSlots,figureFits,isGeometry,isModelSlot,shelf,type ArtAsset,type ArtSlot,type Artwork } from '../../src/artwork'
 import {isModelSpec,modelByteLimit,importByteLimit} from '../../src/modelSpec'
+import {isRecipe} from '../../src/figures/recipe'
 import {modelOperation} from './modelGeneration'
+import {figureOperation,parseFigureRequest} from './figures'
 import type { GameConfig } from '../../src/catalog'
 import type { StudioUsage } from '../../src/admin-types'
 import { parseArtRequest, maxArtBytes } from './artGeneration'
@@ -42,13 +44,14 @@ export function validArtwork(value:unknown,config:GameConfig):value is Artwork|u
   if (value===undefined) return true
   if (!value || typeof value!=='object' || Array.isArray(value)) return false
   const slots:string[]=artSlots(config)
-  return Object.entries(value).every(([slot,id])=>slots.includes(slot) && typeof id==='string' && uuid.test(id))
+  return Object.entries(value).every(([slot,id])=>(slots.includes(slot)||figureFits(slot,config)) && typeof id==='string' && uuid.test(id))
 }
 
 export function ownsArtwork(db:SqlStorage,username:string,artwork?:Artwork) {
   return Object.entries(artwork??{}).every(([slot,id])=>db.exec(
-    `SELECT 1 FROM art_assets WHERE id=? AND owner=? AND slot=?
-      AND NOT EXISTS(SELECT 1 FROM lab_art_license l WHERE l.asset=art_assets.id AND l.ended=1)`,id,username,shelf(slot as ArtSlot)).toArray().length===1)
+    `SELECT 1 FROM art_assets WHERE id=? AND owner=? AND slot IN (?,?)
+      AND NOT EXISTS(SELECT 1 FROM lab_art_license l WHERE l.asset=art_assets.id AND l.ended=1)`,id,username,shelf(slot as ArtSlot),
+      isModelSlot(slot)?'figure':shelf(slot as ArtSlot)).toArray().length===1)
 }
 
 export function artLibrary(db:SqlStorage,username:string,req:Request,body:unknown,now:number,unlimited:boolean) {
@@ -114,8 +117,14 @@ export function artLibrary(db:SqlStorage,username:string,req:Request,body:unknow
     db.exec('INSERT INTO art_chunks VALUES(?,?,?)',asset.id,0,bytes)
     return Response.json({asset})
   }
-  const request=parseArtRequest(body)
   const id=req.headers.get('Idempotency-Key')
+  if(body&&typeof body==='object'&&'slot' in body&&body.slot==='figure'){
+    const figure=parseFigureRequest(body)
+    if(!figure||!id)return fail('Describe the model in up to 800 characters or add a picture.',400)
+    const check=reserve(db,username,id,user.allowance??policy(db).defaultAllowance,now,'figure',unlimited,false,{tier:figure.tier,background:false})
+    return check.ok?Response.json({id,request:figure},{status:202}):fail(check.error,check.status)
+  }
+  const request=parseArtRequest(body)
   if (!request || !id) return fail('Select an art type and style and describe your idea in up to 800 characters.',400)
   const check=reserve(db,username,id,user.allowance??policy(db).defaultAllowance,now,isModelSlot(request.slot)?'model3d':'art',unlimited)
   return check.ok ? Response.json({id,request},{status:202}) : fail(check.error,check.status)
@@ -186,15 +195,17 @@ export function decodeHeroSheet(encoded:unknown,wide=false){
 export async function finishArtwork(state:DurableObjectState,bucket:R2Bucket|undefined,body:Record<string,unknown>) {
   const db=state.storage.sql
   const {id}=body
-  const request=parseArtRequest(body.request)
+  const figure=isRecipe(body.recipe)?body.recipe:undefined
+  // The library lists a figure by the name that it got.
+  const request=figure?{slot:'figure' as const,prompt:figure.name,style:'Toy figurine'}:parseArtRequest(body.request)
   if (!request || typeof id!=='string') return fail('Invalid artwork receipt.',400)
-  const model=isModelSlot(request.slot)
+  const model=isGeometry(request.slot)
   // Provider costs survive logout. Only a matching reservation can create a library entry.
   const pending=()=>db.exec<{username:string}>(`SELECT username FROM ai_usage JOIN accounts USING(username)
-    WHERE id=? AND prompt_version=? AND finished IS NULL`,id,model?modelOperation:'jotcade_art_v1').toArray()[0]?.username
+    WHERE id=? AND prompt_version=? AND finished IS NULL`,id,figure?figureOperation:model?modelOperation:'jotcade_art_v1').toArray()[0]?.username
   const owner=pending()
   const usage=(body.usage??null) as StudioUsage|null
-  const bytes=model ? (isModelSpec(body.model)?Buffer.from(JSON.stringify(body.model)):undefined) :
+  const bytes=figure ? Buffer.from(JSON.stringify(figure)) : model ? (isModelSpec(body.model)?Buffer.from(JSON.stringify(body.model)):undefined) :
     decodeArtwork(body.image,request.slot==='background')
   if (model && bytes && bytes.length>modelByteLimit) return fail('Model data is too large.',422)
   const asset={...request,id:crypto.randomUUID(),created:Date.now()}
@@ -218,7 +229,7 @@ export async function finishArtwork(state:DurableObjectState,bucket:R2Bucket|und
       }
     }
     const cost=settle(db,id,true,usage,Date.now())
-    return Response.json({asset,costMicros:cost?.costMicros})
+    return Response.json({asset,...(figure?{recipe:figure}:{}),costMicros:cost?.costMicros,...(cost?.coins===undefined?{}:{coins:cost.coins})})
   })
 }
 
@@ -243,7 +254,7 @@ export function fetchArtwork(db:SqlStorage,username:string|null,id:string,bucket
     AND NOT EXISTS(SELECT 1 FROM blocked_games b WHERE b.project=p.id)
     AND NOT EXISTS(SELECT 1 FROM project_lifecycle l WHERE l.project=p.id AND l.trashed_at IS NOT NULL)
     LIMIT 1`,id,row.owner).toArray().length && !contestArt(db,id)) return missing()
-  const model=isModelSlot(row.slot)
+  const model=isGeometry(row.slot)
   const headers={'Content-Type':mimeType(model),'Cross-Origin-Resource-Policy':'same-origin','Cache-Control':'private, no-store'}
   // Every picture that a model made leaves with the mark, also in an export.
   const marked=(bytes:ArrayBuffer)=>model||row.imported?bytes:markAi(bytes)
@@ -259,7 +270,7 @@ export function fetchArtwork(db:SqlStorage,username:string|null,id:string,bucket
 export async function readArtwork(db:SqlStorage,id:string,bucket?:R2Bucket):Promise<ArrayBuffer|null>{
   const row=db.exec<{remote:number;slot:string}>('SELECT remote,slot FROM art_assets WHERE id=?',id).toArray()[0]
   if(!row)return null
-  if(row.remote)return (await bucket?.get(key(id,isModelSlot(row.slot))))?.arrayBuffer()??null
+  if(row.remote)return (await bucket?.get(key(id,isGeometry(row.slot))))?.arrayBuffer()??null
   const parts=db.exec<{bytes:ArrayBuffer}>('SELECT bytes FROM art_chunks WHERE asset=? ORDER BY part',id).toArray()
   return parts.length?new Blob(parts.map(p=>p.bytes)).arrayBuffer():null
 }

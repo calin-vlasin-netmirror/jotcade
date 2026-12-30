@@ -1,6 +1,6 @@
 import {strFromU8,strToU8,unzipSync,zipSync} from 'fflate'
 import {worldGame,type Game} from './catalog'
-import {isModelSlot,artUrl,type ArtSlot} from './artwork'
+import {isGeometry,artUrl,type ArtSlot} from './artwork'
 import {usedModels} from './creative/free/usedModels'
 import {modelCredits,modelFiles} from './models3d/travel'
 import {modelFile} from './models3d/library'
@@ -39,7 +39,7 @@ export async function gameBundle(source:Game,get:typeof fetch=fetch){
   if(!root['index.html']||Object.keys(root).some(p=>p.includes('..')||!/^[\w./-]+$/.test(p)||p.startsWith('/')))throw Error('Invalid runtime.')
   for(const [slot,id] of Object.entries(source.artwork??{})){
     if(!id||!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid art reference.')
-    const model=isModelSlot(slot)
+    const model=isGeometry(slot)
     const asset=await get(artUrl(id),{redirect:'error',credentials:'omit'})
     const mime=asset.headers.get('content-type')?.split(';')[0]
     if(!asset.ok||!(model?mime==='application/json':mime&&/^image\/(png|webp|jpeg)$/.test(mime)))throw Error('Could not package '+slot+'. Check this release.')

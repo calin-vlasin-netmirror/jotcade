@@ -49,6 +49,8 @@ export interface PlatformSpec extends Common{
   tune:PlatformTune
   /** Levels that a person changed by hand. */
   maps?:PlatformMap[]
+  /** Figures drawn with a model that somebody chose. */
+  models?:Record<string,string>
 }
 /** Numbers of a hero, in units and ticks. One unit is the height of a step. */
 export const motion=({hero}:Pick<PlatformSpec,'hero'>)=>({

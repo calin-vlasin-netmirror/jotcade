@@ -21,6 +21,8 @@ import {deployment,type DeploymentEnv} from './deployment'
 import {parseArtRequest,requestImage} from './artGeneration'
 import {requestModel} from './modelGeneration'
 import {isModelSlot} from '../../src/artwork'
+import {figureCost} from '../../src/coins'
+import {parseFigureRequest,requestFigure} from './figures'
 import {applySpatialResponse,prepareSpatial,spatialOnly} from '../spatial'
 import {requestStructured} from '../openai'
 import {prepareMap,checkMapPatch} from '../battlefieldEdit'
@@ -356,7 +358,14 @@ export default {
         }
       }
       if (art) {
-        const request=parseArtRequest(await req.json())
+        const asked:unknown=await req.json(),figure=parseFigureRequest(asked)
+        if(figure){
+          const {status,remaining}=await quota(env,id)
+          if(status!==201)return failure(status,'Model request unavailable.',remaining)
+          const send=builder(env,figure.tier,false,figureCost(figure.tier))
+          return requestFigure(figure,key,send,input=>screen(input,key),usage=>receipt(usage,send))
+        }
+        const request=parseArtRequest(asked)
         if (!request) return failure(400,'Choose an art slot, style and prompt.')
         const {status,remaining}=await quota(env,id)
         if (status!==201) return failure(status,'Art request unavailable.',remaining)

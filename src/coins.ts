@@ -19,8 +19,12 @@ export const creditCoins=50
 
 // The most one request can cost. The unused part goes back after the request.
 export const ceilings={create:2,edit:2,runnerChat:2,discuss:3,research:25,creativeDiscuss:10,
-  world:12,worldEdit:12,environment:12,art:30,model3d:6} as const
+  world:12,worldEdit:12,environment:12,art:30,model3d:6,figure:70} as const
 export type PaidOperation=keyof typeof ceilings|'plan'|'build'
+// A 3D model made to order. The larger model draws finer and thinks longer.
+const figures={medium:140_000,complex:300_000}
+export const figureCost=(tier?:Tier)=>figures[tier==='complex'?'complex':'medium']
+export const figureCeiling=(tier?:Tier)=>coinsFor(figureCost(tier))
 const sized:Record<Tier,{plan:number;build:number;game:number}>={
   simple:{plan:5,build:15,game:40},
   medium:{plan:40,build:100,game:250},

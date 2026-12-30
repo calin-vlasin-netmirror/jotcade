@@ -58,6 +58,8 @@ export interface RaceSpec extends Common{
   cup?:Cup
   /** Tracks that a person changed by hand. */
   maps?:TrackMap[]
+  /** Figures drawn with a model that somebody chose. */
+  models?:Record<string,string>
   tune:RaceTune
 }
 export const flatCamera=(camera:RaceSpec['camera'])=>camera.endsWith('2d')

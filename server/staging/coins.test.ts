@@ -2,7 +2,7 @@ import {buildSync} from 'esbuild'
 import {convertV4MiniflareOptions,Miniflare} from 'miniflare'
 import {afterAll,beforeAll,expect,test} from 'vitest'
 import {offers} from '../../src/studioOffers'
-import {buildCeiling,ceilings,coinMicros,costCeiling,extraCost,gameCeiling,gameStart,gifts,giftTotal,planCeiling} from '../../src/coins'
+import {buildCeiling,ceilings,coinMicros,costCeiling,extraCost,figureCeiling,gameCeiling,gameStart,gifts,giftTotal,planCeiling} from '../../src/coins'
 import type {PlanStatus} from '../../src/studioOffers'
 import type {BuildRecord} from '../../src/director/jobs'
 import type {ModelUsage,UsageSummary} from '../../src/admin-types'
@@ -425,6 +425,49 @@ test('failed work is free, but not without end',async()=>{
   for(;tries<20;tries++)if((await build(cookie,medium,meter(75),422)).status===429)break
   expect(tries).toBe(4)
   expect((await wallet(cookie)).balance).toBe(400)
+})
+
+test('a 3D model costs what it used, joins the library and goes into a game, but its drawing is not kept',async()=>{
+  const {join,reply,send,seen,wallet,json,budget,sql}=fixture()
+  await budget()
+  const cookie=await join('sculptor','sculptor@example.com'),picture='data:image/jpeg;base64,/9j/'+'QUJD'.repeat(100)
+  const model={figure:1,name:'Red fox',lines:['ball body #e8762c at 0,30,0 size 40','ball head #e8762c at 0,66,0 size 34']}
+  const make=(body:object={})=>send('/api/artwork',{slot:'figure',prompt:'A red fox',tier:'medium',...body},cookie)
+  await reply({model},meter(17))
+  const made=await json<{asset:{id:string;slot:string;prompt:string};recipe:object;coins:number;costMicros:number}>(make({picture}))
+  expect(made).toMatchObject({asset:{slot:'figure',prompt:'Red fox'},recipe:model,coins:17,costMicros:17*coinMicros})
+  expect((await seen()).body).toMatchObject({slot:'figure',picture,tier:'medium'})
+  expect((await wallet(cookie)).balance).toBe(383)
+  expect((await wallet(cookie)).recent[0]).toMatchObject({coins:17})
+  const stored=await send('/api/artwork/'+made.asset.id,undefined,cookie)
+  expect(await stored.json()).toEqual(model)
+  expect((await json<{assets:{id:string;slot:string}[]}>(send('/api/artwork',undefined,cookie))).assets).toMatchObject([{id:made.asset.id,slot:'figure'}])
+  for(const {name} of await sql<{name:string}>("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'"))
+    expect(JSON.stringify(await sql('SELECT * FROM "'+name+'"')),name).not.toContain('QUJDQUJD')
+
+  // Failed and impossible requests are free. A detailed model has its own limit.
+  await reply({error:'This model did not come out well.'},meter(20),422)
+  expect((await make()).status).toBe(422)
+  expect((await make({tier:'simple'})).status).toBe(400)
+  expect((await make({prompt:''})).status).toBe(400)
+  await reply({model},meter(400,'claude-opus-5-6'))
+  expect(await json(make({tier:'complex'}))).toMatchObject({coins:figureCeiling('complex')})
+  expect((await wallet(cookie)).balance).toBe(383-figureCeiling('complex'))
+  await reply({model:{...model,lines:['alert(1)']}},meter(5))
+  expect((await make()).status).toBeGreaterThanOrEqual(400)
+
+  // Only a figure that the game draws takes it, and only from its owner.
+  const village=(kind:string)=>creativeWorld(applyProgram({result:'project',format:'3d',title:'Village',objective:'Walk to the gate',memory:'',init:['s.x=0;'],
+    draw:["camera(0,5,9,0,0,0,50);model('"+kind+"',s.x,.5,0,1,'#ff0000',0);"],update:[],modules:[],
+    composition:{systems:[{id:'finish',label:'Walk',dependsOn:[],update:['if(i.right)s.x+=.1;if(i.pressA){score(1);win();}']}],
+      tests:[{actions:['a'],field:'won',op:'eq',value:1}],remove:[]}},'3d'))
+  const save=(who:string,config:object,artwork:object)=>send('/api/games',{draft:{title:'Village',description:'A small village',prompt:'A village',config,artwork}},who)
+  const saved=await save(cookie,village('wolf'),{'figure-wolf':made.asset.id})
+  expect([saved.status,(await saved.json() as {error?:string}).error]).toEqual([200,undefined])
+  expect((await save(cookie,village('hero'),{'figure-wolf':made.asset.id})).status).toBe(400)
+  const thief=await join('thief','thief@example.com')
+  expect((await save(thief,village('wolf'),{'figure-wolf':made.asset.id})).status).toBeGreaterThanOrEqual(400)
+  expect((await send('/api/artwork/'+made.asset.id,undefined,thief)).status).toBe(404)
 })
 
 test('smaller requests use their own prices',()=>{
