@@ -1,6 +1,8 @@
 import {blend} from '../common'
 import {decorAt,round,seeded} from '../kit'
 import {jumbled} from '../mix'
+import {ownMap} from '../place'
+import {deep,ownLevel} from './route'
 import {motion,type PlatformSpec} from './types'
 
 // Levels from tested pieces. x goes right and y goes down, in units; a body
@@ -12,8 +14,9 @@ export type Level={
   /** The way to the exit: x, y, what (0 a place, 1 on a solid, 2 a thing to collect), number. */
   way:number[][]
 }
-const deep=16
 export function levelOf(spec:PlatformSpec,n:number):Level{
+  const own=ownMap(spec,n)
+  if(own)return ownLevel(spec,own,n)
   // Easier dangers also draw a new way, so a hard spot never stays.
   const random=seeded(spec.title+'level'+n+(spec.tune.dangers===100?'':spec.tune.dangers)),{goal,hazards,foes,world,boss}=spec,run=goal==='run',last=n===spec.levels-1
   const hard=Math.min(1,(spec.levels>1?n/(spec.levels-1)*.55:.25)+{easy:0,normal:.18,hard:.42}[spec.level])*Math.min(1.25,spec.tune.dangers/100)

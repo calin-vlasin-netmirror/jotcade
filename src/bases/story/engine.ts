@@ -197,7 +197,7 @@ function muster(all){
     let d=q.dens[k];
     if(d[3]>s.clock||d[4])continue;${when(crew,'\n    p=nearest(d[1],d[2]);')}
     let big=d[0]<0;
-    if(big?!hunted(-1):!all&&hypot(d[1]-p.x,d[2]-p.y)<(asked(d[0])?4.5:9))continue;
+    if(big?!hunted(-1):!all&&${/* on a map of one's own a single den must do */when(spec.maps,'s.clock<d[3]+150&&')}hypot(d[1]-p.x,d[2]-p.y)<(asked(d[0])?4.5:9))continue;
     let hp=big?s.bossHp:s.foeHp;
     d[4]=1;
     s.foes.push({n:d[0],den:k,x:d[1],y:d[2],x0:d[1],y0:d[2],r:big?1.15:0.55,hp:hp,max:hp,face:-1,a:3.14,t:dice(60),act:0,kx:0,ky:0,flash:0,born:big?40:0,late:0});

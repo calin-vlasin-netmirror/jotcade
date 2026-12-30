@@ -127,6 +127,7 @@ function start9(){
 function sceneModule(spec:RaceSpec,crew:number){
   const flat=flatCamera(spec.camera),{rivals,traffic,goal,pads,blocks,prize,fuel}=spec
   const reach=flat?'abs(q.x-s.cx)<50&&abs(q.y-s.cy)<50':spec.camera==='chase3d'?'abs(q.x-p.x)+abs(q.y-p.y)<120':'abs(q.x-s.cx)<42&&abs(q.y-s.cy)<42'
+  const placed=(kind:string)=>spec.maps?.some(map=>map.things.some(item=>item[0]===kind))
   const mines=has(spec,'mine')||rivals.some(item=>item.style==='tricky')
   return `// Everything on the road, back to front.
 function scene(){
@@ -134,9 +135,9 @@ function scene(){
   for(let b of s.things){
     let q=b;
     if(b.on>0&&b.k!=='boost'&&b.k!=='ramp'&&b.k!=='slick'||!(${reach}))continue;
-    let c=cos(b.a),e=sin(b.a);${when(pads.boost,`
-    if(b.k==='boost'){for(let k=0;k<2;k++){let x=b.x+c*(k*1.5-0.4),y=b.y+e*(k*1.5-0.4);stripe(x-c*0.9-e*1.3,y-e*0.9+c*1.3,x+c*0.5,y+e*0.5,s.clock%12<6===(k>0)?l.accent:l.pale,${flat?.42:.24});stripe(x-c*0.9+e*1.3,y-e*0.9-c*1.3,x+c*0.5,y+e*0.5,s.clock%12<6===(k>0)?l.accent:l.pale,${flat?.42:.24});}continue;}`)}${when(pads.slick,`
-    if(b.k==='slick'){disc(b.x,b.y,1.7,l.slick);disc(b.x+0.9,b.y+0.8,0.9,l.slick);disc(b.x-0.5,b.y-0.4,0.5,l.shine);continue;}`)}${when(pads.ramp,flat?`
+    let c=cos(b.a),e=sin(b.a);${when(pads.boost||placed('boost'),`
+    if(b.k==='boost'){for(let k=0;k<2;k++){let x=b.x+c*(k*1.5-0.4),y=b.y+e*(k*1.5-0.4);stripe(x-c*0.9-e*1.3,y-e*0.9+c*1.3,x+c*0.5,y+e*0.5,s.clock%12<6===(k>0)?l.accent:l.pale,${flat?.42:.24});stripe(x-c*0.9+e*1.3,y-e*0.9-c*1.3,x+c*0.5,y+e*0.5,s.clock%12<6===(k>0)?l.accent:l.pale,${flat?.42:.24});}continue;}`)}${when(pads.slick||placed('slick'),`
+    if(b.k==='slick'){disc(b.x,b.y,1.7,l.slick);disc(b.x+0.9,b.y+0.8,0.9,l.slick);disc(b.x-0.5,b.y-0.4,0.5,l.shine);continue;}`)}${when(pads.ramp||placed('ramp'),flat?`
     if(b.k==='ramp'){for(let k=0;k<4;k++)stripe(b.x+c*(k*0.8-1.2)-e*1.8,b.y+e*(k*0.8-1.2)+c*1.8,b.x+c*(k*0.8-1.2)+e*1.8,b.y+e*(k*0.8-1.2)-c*1.8,k===3?l.accent:k%2?l.kerb:l.pale,0.8);continue;}`:`
     if(b.k==='ramp'){box(b.x,0.45,b.y,3.8,0.16,3.4,l.kerb,-(b.a+PI/2),0.26);box(b.x+c*1.5,0.86,b.y+e*1.5,3.8,0.18,0.4,l.accent,-(b.a+PI/2),0.26);continue;}`)}${when(fuel==='box',flat?`
     if(b.k==='box'){orb(b.x,b.y,1.25+0.12*sin(time*5+b.d),l.accent,0);tag('?',b.x,b.y,26,l.onAccent);continue;}`:`

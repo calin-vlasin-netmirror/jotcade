@@ -387,7 +387,7 @@ export function createFree(p:CreativeProject,tape='',snapshot?:FreeSnapshot,pair
     if(cost>30000000)throw Error('Replay exceeds simulation budget')
   }
   cue='';source=undefined
-  return {state,step,frame,snapshot:save,takeSource(){const xyz=source;source=undefined;return xyz},eventValue:(key:string)=>events.get(key),currentStage:()=>level,drawCost:()=>lastDrawCost,takeCue(){const current=cue;cue='';return current}}
+  return {state,step,frame,snapshot:save,/** Only for pictures: the map editor looks at a place of its choice. */touch(change:(s:Fields)=>void){change(env.s)},takeSource(){const xyz=source;source=undefined;return xyz},eventValue:(key:string)=>events.get(key),currentStage:()=>level,drawCost:()=>lastDrawCost,takeCue(){const current=cue;cue='';return current}}
 }
 
 export function testProgram(p:CreativeProject){

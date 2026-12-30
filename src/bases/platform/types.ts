@@ -1,4 +1,5 @@
 import {wordBook,type Common,type Part,type Twist} from '../kit'
+import type {PlatformMap} from './route'
 
 // Data that a model (or a person) chooses for one game about running and
 // jumping. The rules are in engine.ts, so a new game is a short description.
@@ -46,6 +47,8 @@ export interface PlatformSpec extends Common{
   door:Part
   twist:Twist<Trigger,Effect,Hook>
   tune:PlatformTune
+  /** Levels that a person changed by hand. */
+  maps?:PlatformMap[]
 }
 /** Numbers of a hero, in units and ticks. One unit is the height of a step. */
 export const motion=({hero}:Pick<PlatformSpec,'hero'>)=>({

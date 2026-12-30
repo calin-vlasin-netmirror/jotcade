@@ -157,11 +157,11 @@ ${zonesSource(spec)}
 function s9(x,y,z,tx,ty,tz,f){camera(x,y,7.2+s.jolt,tx,ty,tz,f);}`)}`
 }
 function zonesSource(spec:AimSpec){
-  const flat=spec.view==='2d',{goal}=spec,list=spec.hazards.filter(name=>['sand','water','ice','slope'].includes(name))
+  const flat=spec.view==='2d',{goal}=spec,list=spec.hazards.filter(name=>['sand','water','ice','slope'].includes(name)),own=spec.maps?.some(map=>map.zones.length)
   const rings=goal==='slide'?flat?`
   {let m=s.marks[0],r=reach(m);disc(m.x,m.y,r*1.1,s.targets[0].a);disc(m.x,m.y,r*0.7,l.pale);disc(m.x,m.y,r*0.36,s.targets[0].b);disc(m.x,m.y,r*0.1,l.pale);}`:`
   {let m=s.marks[0],r=reach(m);cylinder(m.x,-0.02,m.y,r*1.1,0.08,s.targets[0].a);cylinder(m.x,0,m.y,r*0.7,0.08,l.pale);cylinder(m.x,0.02,m.y,r*0.36,0.08,s.targets[0].b);}`:''
-  if(!list.length)return rings
+  if(!list.length&&!own)return rings
   return `  for(let q of s.zones){
     ${flat?`let x=seenX(q.x-q.w,0),y=seenY(0,q.y-q.h),w=q.w*${2*z},h=q.h*${2*z};
     rect(x,y,w,h,q.k===1?l.sand:q.k===2?l.water:q.k===3?l.ice:l.pattern,26);

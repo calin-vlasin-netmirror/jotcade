@@ -36,8 +36,8 @@ export function closest(points:readonly (readonly number[])[],gap:number,width:n
   for(let a=0;a<n;a++)for(let b=a+far;b<n&&b-a<=n-far;b++)if(!skip(a,b))best=Math.min(best,Math.hypot(points[a][0]-points[b][0],points[a][1]-points[b][1]))
   return best
 }
-export function trackOf({title,track}:Pick<RaceSpec,'title'|'track'>):Track{
-  const random=seeded(title+track.shape),width=roadWidth[track.width],mirror=random()<.5?-1:1,angle=random()*6.283,stretch=.88+random()*.24
+export function trackOf({title,track}:Pick<RaceSpec,'title'|'track'>,named=title):Track{
+  const random=seeded(named+track.shape),width=roadWidth[track.width],mirror=random()<.5?-1:1,angle=random()*6.283,stretch=.88+random()*.24
   const base=corners[track.shape].map(([x,y]):Point=>[(x+(random()-.5)*.1)*stretch,(y+(random()-.5)*.1)*mirror])
   const smooth:Point[]=base.flatMap((p1,k)=>{
     const n=base.length,p0=base[(k+n-1)%n],p2=base[(k+1)%n],p3=base[(k+2)%n]
@@ -73,6 +73,16 @@ export function trackOf({title,track}:Pick<RaceSpec,'title'|'track'>):Track{
   }
 }
 const way=(points:readonly Point[],k:number)=>{const a=points[k],b=points[(k+1)%points.length];return Math.atan2(b[1]-a[1],b[0]-a[0])}
+/** The nearest place on the track, as `spot` counts it, and how far it is from the middle of the road. */
+export function closeTo(track:Track,x:number,y:number){
+  const {rows,gap}=track,n=rows.length
+  let best={d:0,o:0,far:Infinity}
+  for(let k=0;k<n;k++){
+    const p=rows[k],q=rows[(k+1)%n],u=q[0]-p[0],v=q[1]-p[1],t=Math.max(0,Math.min(1,((x-p[0])*u+(y-p[1])*v)/(u*u+v*v||1))),far=Math.hypot(p[0]+u*t-x,p[1]+v*t-y)
+    if(far<best.far)best={d:(k+t)*gap,o:(x-p[0]-u*t)*-v+(y-p[1]-v*t)*u<0?-far:far,far}
+  }
+  return best
+}
 /** The place at distance d along the track and o to its right. */
 export function spot({rows,gap}:Track,d:number,o:number){
   const n=rows.length,f=((d/gap)%n+n)%n,k=Math.floor(f),t=f-k,p=rows[k],q=rows[(k+1)%n],a=p[2]+turn(p[2],q[2])*t

@@ -4,7 +4,9 @@ import {figureCatalog,figureNames as actionNames,flatDecor,flatName,libraryBody,
 import {deepen} from '../action/index'
 import {blend,changeSpec,choice,codeLines,compact,composition,contrast,folded,hex,light,marker,quote,readSpec,record,rgb,rows,visible,whole,words} from '../common'
 import {fights,flowModule,foesModule,toolsModule,worksModule} from './engine'
+import {cleanGroundMap} from './map'
 import {cols,layout} from './maps'
+import {intakeMaps} from '../place'
 import {buildingCatalog,buildingNames} from './shapes'
 import {twistModule} from './twist'
 import {armed,bossActs,defaultTune,effects,finishes,floors,foeKinds,foeStats,goals,hooks,levels,locales,powers,roles,shapes,trades,triggers,tuneKeys,views,wordKeys,wordsFor,
@@ -56,7 +58,7 @@ export function cleanBuild(value:unknown):BuildSpec{
   }
   const problem=conflict(spec)
   if(problem)throw Error(problem)
-  return spec
+  return {...spec,...intakeMaps(o.maps,1,(raw,on)=>cleanGroundMap(spec,raw,on))}
 }
 /** Choices that do not work together. */
 export function conflict(spec:BuildSpec):string|undefined{
@@ -143,7 +145,7 @@ function initFile(spec:BuildSpec){
   if(!flat)for(const road of roads)for(const at of [0,1])road[at]=Math.max(.5,Math.min(at?8.5:14.5,road[at]))
   const at=(k:number)=>[k%cols+.5,Math.floor(k/cols)+.5]
   const lodes=plan.cells.flatMap((cell,k)=>cell===3?[at(k)]:[])
-  const decor=plan.cells.flatMap((cell,k)=>cell===2?[k]:[]).map((k,n)=>({k:flat?flatDecor(map.decor[n%2]):map.decor[n%2],x:at(k)[0],y:at(k)[1],z:40+n*7%14,c:blend(map.pattern,n%3?look.good:look.accent,.25+n%4*.1)}))
+  const {decor}=plan
   const ease={easy:.78,normal:1,hard:1.2}[level],purse={easy:190,normal:160,hard:140}[level]+(fight?0:60)
   const life=Math.max(1,Math.round({easy:25,normal:20,hard:15}[level]*spec.tune.core/100))
   const target=Math.max(3,Math.round(spec.minutes*(goal==='people'?fight?8:16:fight?10:28)*{easy:.75,normal:1,hard:1.2}[level]*spec.tune.target/100))

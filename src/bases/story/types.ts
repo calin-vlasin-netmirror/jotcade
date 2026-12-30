@@ -1,4 +1,5 @@
 import {wordBook,type Common,type Part,type Twist} from '../kit'
+import type {StoryMap} from './map'
 
 // Data that a model (or a person) chooses for one adventure: places, people
 // who talk, quests, things in a bag and what can be made of them. The rules
@@ -57,6 +58,8 @@ export interface StorySpec extends Common{
   ending:string
   twist:Twist<Trigger,Effect,Hook>
   tune:StoryTune
+  /** Places that a person changed by hand. */
+  maps?:StoryMap[]
 }
 
 /** The texts a player can see, in this order. A custom language gives its own. */

@@ -5,6 +5,8 @@ import {buildRace,cleanRace,type RaceSpec} from './index'
 // A test player for the race base. It reads the state, thinks a few times a
 // second and uses the arrow keys and Space like a person.
 export type RaceResult={status:'running'|'won'|'lost';tick:number;score:number;lap:number;got:number;hp:number;hits:number;place:number
+  /** The race of a cup, from 0. */
+  here:number
   update:number;draw:number;commands:number;tape:number[]}
 const L=1,R=2,D=8,A=16,B=32
 const turn=(a:number,b:number)=>{const d=(b-a)%(2*Math.PI);return d>Math.PI?d-2*Math.PI:d<-Math.PI?d+2*Math.PI:d}
@@ -64,7 +66,7 @@ export function flyRace(project:CreativeProject,{skill=2,limit=0,look=0,start=12
   // A cup has up to four races.
   limit||=project.scripts.some(file=>file.id==='cup')?30_000:12_000
   const mind=mindRace(project,{skill,start}),{state,out,s}=fly(project,mind,{limit,look})
-  return {...state,...out,lap:s.lap,got:s.got,hp:s.hp,hits:mind.hits,place:s.at9}
+  return {...state,...out,lap:s.lap,got:s.got,hp:s.hp,hits:mind.hits,place:s.at9,here:s.round??0}
 }
 export type FairRace={spec:RaceSpec;project:CreativeProject;tries:number;fair:boolean;win?:RaceResult}
 /** Drives the whole game and makes it easier in small steps until it can be won. */

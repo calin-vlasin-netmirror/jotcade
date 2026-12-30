@@ -1,5 +1,6 @@
 import {wordBook,type Common,type Part,type Twist} from '../kit'
 import type {Cup} from './cup'
+import type {TrackMap} from './map'
 
 // Data that a model (or a person) chooses for one racing or driving game. The
 // rules are in engine.ts, so a new game is a short description, never a program.
@@ -55,6 +56,8 @@ export interface RaceSpec extends Common{
   twist:Twist<Trigger,Effect,Hook>
   /** More races on other tracks, with points and a garage. Only for the goal race. Left out when there is just one. */
   cup?:Cup
+  /** Tracks that a person changed by hand. */
+  maps?:TrackMap[]
   tune:RaceTune
 }
 export const flatCamera=(camera:RaceSpec['camera'])=>camera.endsWith('2d')

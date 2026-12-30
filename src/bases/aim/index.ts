@@ -3,6 +3,8 @@ import {blend,changeSpec,choice,compact,composition,folded,hex,marker,quote,read
 import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,runState,decorFigures,tidy} from '../kit'
 import {flowModule,physicsModule,worldModule} from './engine'
 import {aimCatalog,aimNames} from './shapes'
+import {cleanStageMap} from './map'
+import {intakeMaps} from '../place'
 import {stageOf} from './stages'
 import {twistModule} from './twist'
 import {acts,effects,events,fitting,floors,goals,hazards,hooks,mostCount,triggers,upright,useful,views,wordKeys,wordsFor,type AimSpec} from './types'
@@ -31,7 +33,7 @@ export function cleanAim(value:unknown):AimSpec{
   }
   const problem=conflict(spec)
   if(problem)throw Error(problem)
-  return spec
+  return {...spec,...intakeMaps(o.maps,spec.levels,(raw,on)=>cleanStageMap(spec,raw,on))}
 }
 /** Choices that do not work together. */
 export function conflict(spec:AimSpec):string|undefined{

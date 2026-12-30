@@ -1,4 +1,5 @@
 import type {backdropKinds} from '../../creative/free/api'
+import type {FieldMap} from './map'
 
 /**
  * A complete wave action game as a short list of choices. The base turns them
@@ -54,6 +55,8 @@ export type ActionSpec={
   twist:Twist
   /** Per cent, 100 is the balance the base chose. */
   tune:Tune
+  /** The field, when a person changed it by hand. */
+  maps?:FieldMap[]
   words:string[]
 }
 export const tuneKeys=['damage','fireRate','heroSpeed','foeSpeed','foeHealth','foeCount','bossHealth'] as const

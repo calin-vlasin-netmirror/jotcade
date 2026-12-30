@@ -1,4 +1,5 @@
 import {wordBook,type Common,type Part,type Twist} from '../kit'
+import type {StageMap} from './map'
 
 // Data that a model (or a person) chooses for one game about aiming: a sling
 // at towers, a ball at a basket, arrows, minigolf, sliding stones, bowling or
@@ -46,6 +47,8 @@ export interface AimSpec extends Common{
   hazards:Hazard[]
   twist:Twist<Trigger,Effect,Hook>
   tune:AimTune
+  /** Stages that a person changed by hand. */
+  maps?:StageMap[]
 }
 /** Seen from the side with a pull downwards, or a floor seen from above. */
 export const upright=({goal}:Pick<AimSpec,'goal'>)=>goal==='topple'||goal==='hoop'||goal==='targets'

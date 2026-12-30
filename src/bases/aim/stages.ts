@@ -1,6 +1,7 @@
 import {blend} from '../common'
 import {decorAt,round,seeded} from '../kit'
 import {jumbled} from '../mix'
+import {ownMap} from '../place'
 import {forces,mostCount,needOf,type AimSpec} from './types'
 
 // Lays out one stage. Everything is numbers, so a person can edit a stage and
@@ -20,7 +21,14 @@ export type Stage={
   decor:(number|string)[][]
 }
 export const field={x:12,y:7.2,w:11.4,h:5.7}
+/** One stage as the game plays it: laid out here, or as a person left it. */
 export function stageOf(spec:AimSpec,n:number):Stage{
+  const stage=laidOut(spec,n),own=ownMap(spec,n)
+  if(!own)return stage
+  const {ball,walls,zones,marks,things,balls,decor}=own as unknown as Omit<Stage,'ball'|'decor'>&{ball:Stage['ball'][];decor:Stage['decor']},{goal}=spec
+  return {...stage,ball:ball[0],walls,zones,marks,things,balls,decor,need:goal==='topple'?things.filter(b=>!b[0]).length:goal==='pocket'?balls.length:goal==='pins'?Math.min(stage.need,balls.length):stage.need}
+}
+export function laidOut(spec:AimSpec,n:number):Stage{
   const random=seeded(spec.title+'stage'+n+(spec.tune.size===100?'':spec.tune.size)),{goal,hazards,world,marks:kinds,levels,tune}=spec,{r}=forces(spec)
   const between=(a:number,b:number)=>a+(b-a)*random(),has=(name:typeof hazards[number])=>hazards.includes(name),size=tune.size/100
   const hard=Math.min(1,(levels>1?n/(levels-1)*.55:.25)+{easy:0,normal:.18,hard:.42}[spec.level]),need=needOf(spec),flip=random()<.5?-1:1

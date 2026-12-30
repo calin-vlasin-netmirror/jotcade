@@ -1,3 +1,6 @@
+import {blend} from '../common'
+import {flatDecor} from '../kit'
+import {ownMap} from '../place'
 import {randomFrom} from '../puzzle/content'
 import type {BuildSpec,Shape} from './types'
 
@@ -26,10 +29,13 @@ function walk(corners:Point[]){
   }
   return steps
 }
-export type Layout={ways:number[][];cells:number[];core:number;gates:number[]}
+export type Decor={k:string;x:number;y:number;z:number;c:string}
+export type Layout={ways:number[][];cells:number[];core:number;gates:number[];decor:Decor[]}
+const middleOf=(k:number)=>[k%cols+.5,Math.floor(k/cols)+.5]
+export const diceOf=(spec:BuildSpec)=>spec.title+spec.map.shape+spec.goal
 /** cells: 0 free, 1 way, 2 blocked by scenery, 3 rich ground, 4 core. */
 export function layout(spec:BuildSpec):Layout{
-  const random=randomFrom(spec.title+spec.map.shape+spec.goal),dice=(n:number)=>Math.floor(random()*n)
+  const random=randomFrom(ownMap(spec,0)?.named??diceOf(spec)),dice=(n:number)=>Math.floor(random()*n)
   const {shape}=spec.map,variants=ways[shape],flipX=random()<.5,flipY=random()<.5
   const flip=([c,r]:Point):Point=>[flipX?cols-1-c:c,flipY?lines-1-r:r]
   const chosen=variants[dice(variants.length)].map(corners=>walk(corners.map(flip)))
@@ -43,6 +49,13 @@ export function layout(spec:BuildSpec):Layout{
     for(let y=r-far;y<=r+far;y++)for(let x=c-far;x<=c+far;x++)if(x>=0&&y>=0&&x<cols&&y<lines&&(x!==c||y!==r))list.push(y*cols+x)
     return list}
   // Rich ground lies in small groups. Scenery never closes a gap beside the way.
+  const own=ownMap(spec,0),plan={ways:chosen.map(steps=>steps.flat()),cells,core,gates}
+  if(own){
+    // What a person changed by hand stands in place of what follows here.
+    for(const [x,y] of own.rich)cells[Math.floor(+y)*cols+Math.floor(+x)]=3
+    for(const d of own.decor)cells[Math.floor(+d[2])*cols+Math.floor(+d[1])]=2
+    return {...plan,decor:own.decor.map(([k,x,y,z,c])=>({k:String(k),x:+x,y:+y,z:+z,c:String(c)}))}
+  }
   const makers=spec.buildings.some(({role})=>role==='maker')
   for(let group=0,tries=0;makers&&group<4&&tries<200;tries++){
     const k=dice(cells.length)
@@ -56,5 +69,6 @@ export function layout(spec:BuildSpec):Layout{
     if(cells[k]||around(k).some(q=>cells[q]===2||cells[q]===4)||shape!=='none'&&shape!=='open'&&around(k).filter(q=>cells[q]===1).length>1)continue
     cells[k]=2;n++
   }
-  return {ways:chosen.map(steps=>steps.flat()),cells,core,gates}
+  const {map,look,view}=spec,flat=view==='2d'
+  return {...plan,decor:cells.flatMap((cell,k)=>cell===2?[k]:[]).map((k,n)=>({k:flat?flatDecor(map.decor[n%2]):map.decor[n%2],x:middleOf(k)[0],y:middleOf(k)[1],z:40+n*7%14,c:blend(map.pattern,n%3?look.good:look.accent,.25+n%4*.1)}))}
 }

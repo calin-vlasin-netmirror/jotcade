@@ -4,7 +4,9 @@ import {cast,decorFigures,flatDecor,intake,intakeTune,intakeTwist,intakeWords,no
 import {everyone,teamState} from '../crew'
 import {flatName,sceneryRole} from '../action/figures'
 import {platformCatalog,platformNames} from '../platform/shapes'
+import {intakeMaps} from '../place'
 import {flowModule,foesModule,heroModule,questModule,worldModule} from './engine'
+import {cleanStoryMap} from './map'
 import {twistModule} from './twist'
 import {bossActs,edges,effects,events,floors,foeKinds,gifts,hooks,placeKinds,sources,tasks,triggers,uses,views,weapons,wordKeys,wordsFor,type Item,type Quest,type StorySpec} from './types'
 import {materials,nameSize,viewModules} from './views'
@@ -71,7 +73,7 @@ export function cleanStory(value:unknown):StorySpec{
   }
   const problem=conflict(spec)
   if(problem)throw Error(problem)
-  return spec
+  return {...spec,...intakeMaps(o.maps,places.length,(raw,on)=>cleanStoryMap(spec,raw,on))}
 }
 /** Reasons why a story could not be finished. */
 export function conflict(spec:StorySpec):string|undefined{

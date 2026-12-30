@@ -3,7 +3,9 @@ import {blend,changeSpec,choice,compact,composition,folded,hex,marker,quote,read
 import {cast,intake,intakeTune,intakeTwist,intakeWords,noEvents,ownCalls,palette,round,runState,decorFigures,tidy} from '../kit'
 import {everyone,teamState} from '../crew'
 import {flowModule,foesModule,heroModule,worldModule} from './engine'
+import {intakeMaps} from '../place'
 import {levelOf} from './levels'
+import {cleanPlatformMap} from './route'
 import {platformCatalog,platformNames} from './shapes'
 import {twistModule} from './twist'
 import {acts,bossActs,effects,events,floors,foeKinds,goals,hazards,hooks,leaps,motion,pits,rides,triggers,views,wordKeys,wordsFor,type PlatformSpec} from './types'
@@ -34,7 +36,7 @@ export function cleanPlatform(value:unknown):PlatformSpec{
   }
   const problem=conflict(spec)
   if(problem)throw Error(problem)
-  return spec
+  return {...spec,...intakeMaps(o.maps,spec.levels,(raw,on)=>cleanPlatformMap(spec,raw,on))}
 }
 /** Choices that do not work together. */
 export function conflict(spec:PlatformSpec):string|undefined{

@@ -5,7 +5,7 @@ import {buildStory,cleanStory,type StorySpec} from './index'
 // A test player for the adventure base. It follows the marked way through the
 // main quests like a careful person: walks around things, talks, gathers,
 // makes what is missing, and fights when it has to.
-export type StoryResult={status:'running'|'won'|'lost';tick:number;score:number;done:number;falls:number;hits:number;wrong:number
+export type StoryResult={status:'running'|'won'|'lost';tick:number;score:number;done:number;falls:number;hits:number;wrong:number;here:number
   update:number;draw:number;commands:number;tape:number[]}
 const L=1,R=2,U=4,D=8,A=16,B=32,C=64,cell=.5
 const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]
@@ -114,7 +114,7 @@ export function mindStory(project:CreativeProject,{skill=2,start=12}={}):Mind{
 }
 export function flyStory(project:CreativeProject,{skill=2,limit=30_000,look=0,start=12}={}):StoryResult{
   const mind=mindStory(project,{skill,start}),{state,out,s}=fly(project,mind,{limit,look})
-  return {...state,...out,done:s.done,falls:s.falls,hits:mind.hits,wrong:s.wrong}
+  return {...state,...out,done:s.done,falls:s.falls,hits:mind.hits,wrong:s.wrong,here:s.here}
 }
 export type FairStory={spec:StorySpec;project:CreativeProject;tries:number;fair:boolean;win?:StoryResult}
 /** Plays the whole story and makes it easier in small steps until it can be finished. */

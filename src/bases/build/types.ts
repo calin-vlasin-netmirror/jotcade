@@ -1,4 +1,5 @@
 import type {Figure} from '../action/types'
+import type {GroundMap} from './map'
 
 // Data that a model (or a person) chooses for one building game. The rules are
 // in engine.ts, so a new game is a short description, never a new program.
@@ -54,6 +55,8 @@ export interface BuildSpec{
   twist:{name:string;hint:string;rule:{on:Trigger;every:number;effect:Effect};code:Record<Hook,string[]>|null}
   tune:BuildTune
   words:string[]
+  /** The field, when a person changed it by hand. */
+  maps?:GroundMap[]
 }
 
 /** What each building costs and does at its first level. Ranges are in fields, times in ticks of 1/30 s. */

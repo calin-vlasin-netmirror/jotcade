@@ -2,7 +2,7 @@ import {amount} from './amounts'
 import {backdropKinds} from '../creative/free/api'
 import type {Dial} from '../creative/free/tuning'
 import type {CreativeProject} from '../creative/types'
-import {figureCatalog,figureNames as actionNames,flatDecor,flatName,hasFront,libraryBody,libraryFigures,libraryScenery,ownFigures,readPart,spriteFigures} from './action/figures'
+import {figureCatalog,figureNames as actionNames,flatDecor,flatName,hasFront,libraryBody,libraryFigures,libraryScenery,ownFigures,readPart,sceneryFigures,spriteFigures} from './action/figures'
 import {deepen} from './action/index'
 import type {Figure} from './action/types'
 import {flatFigure,solidFigure} from './action/views'
@@ -340,3 +340,9 @@ export const decorFigures=[...spriteFigures,...libraryScenery]
 export {figureCatalog,flatDecor,hasFront,spriteFigures}
 /** One decoration of a list as [kind, turn] for a flat game or a game in 3D. */
 export const decorAt=(kind:string,flat:boolean,turn:number):[string,number]=>[flat?flatDecor(kind):kind,hasFront(kind)?3.14:turn]
+const wider=['oak','spruce','palmtree','deadtree','cactus','shrub','tulip','toadstools','boulder','rocks','crystals','logs','haybale','torch','lamppost','signpost','tombstone','fountain','tent','stall','cottage','windmill','watchtower','ruin','column'].filter(kind=>decorFigures.includes(kind))
+/** The scenery that a person can add to a map by hand: what the game has already, then more. In a flat game many kinds share a drawing. */
+export function sceneryChoices(own:string[],flat:boolean,shown=(kind:string)=>flat?flatDecor(kind):kind):{kind:string;more:boolean}[]{
+  const first=[...new Set(own.map(shown))]
+  return [...first.map(kind=>({kind,more:false})),...(flat?sceneryFigures:wider).filter(kind=>!first.includes(kind)).map(kind=>({kind,more:true}))]
+}

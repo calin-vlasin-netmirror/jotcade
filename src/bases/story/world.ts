@@ -1,6 +1,8 @@
 import {blend} from '../common'
 import {decorAt,round,seeded} from '../kit'
 import {sceneryRole} from '../action/figures'
+import {ownMap} from '../place'
+import {ownSite} from './map'
 import type {StorySpec} from './types'
 
 // Lays out every place of a story. Solid things always keep a gap that is
@@ -19,7 +21,7 @@ export type Site={
   /** [enemy or -1 for the boss, x, y] */
   dens:[number,number,number][]
 }
-const sizes={wild:[34,24],town:[32,22],hall:[23,13.4],road:[42,9]} as const
+export const sizes={wild:[34,24],town:[32,22],hall:[23,13.4],road:[42,9]} as const
 export const mainQuests=(spec:Pick<StorySpec,'quests'>)=>spec.quests.flatMap((quest,k)=>quest.main?[k]:[])
 export const outer=[[1,0],[0,-1],[-1,0],[0,1]] as const
 
@@ -61,9 +63,16 @@ const asked=(spec:StorySpec,item:number)=>spec.quests.reduce((n,quest)=>n+(quest
 export const demand=(spec:StorySpec,item:number)=>asked(spec,item)+
   spec.recipes.reduce((n,recipe)=>n+(recipe.needs.find(need=>need.item===item)?.count??0)*Math.max(1,asked(spec,recipe.makes)),0)
 
+/** The shape of a place and the sides on which its gates are. */
+export const kindOf=(spec:StorySpec,on:number)=>[spec.places[on].kind,...plan(spec).links.flatMap(({a,b,side})=>[...a===on?[side]:[],...b===on?[(side+2)%4]:[]])].join(' ')
+/** How large a decoration is, and how much room it takes from the hero. */
+export function roleOf(spec:StorySpec,kind:string){
+  const role=sceneryRole(kind),mine=spec.figures.some(item=>item.id===kind),big=!mine&&(role.building||role.bulky)
+  return {kind,big,once:role.once,own:mine,foot:big?(role.building?1.35:1.2):role.green||role.own?.42:.45,size:big?(role.building?1.75:1.6):kind==='tree'||role.green?1.15:role.own?.95:spec.view==='2d'?.54:.72}
+}
 const tints=['#4f9d4a','#d8c07a','#7fb7d6']
 export function sites(spec:StorySpec):Site[]{
-  const {places,people,items,foes,boss}=spec,{opens,links}=plan(spec),flat=spec.view==='2d',own=spec.figures.map(item=>item.id)
+  const {places,people,items,foes,boss}=spec,{opens,links}=plan(spec),flat=spec.view==='2d'
   const random=seeded(spec.title+places.length),between=(a:number,b:number)=>a+random()*(b-a)
   const made=places.map((place,k):Site=>{const [w,h]=sizes[place.kind];return {name:place.name,w,h,kind:place.kind,gates:[],props:[],folk:[],things:[],wells:[],dens:[]}})
   for(const {a,b,side} of links){
@@ -89,10 +98,7 @@ export function sites(spec:StorySpec):Site[]{
       return [round(middle[0]+taken.length*.01),round(middle[1])]
     }
     // Houses first, so that people can stand in front of them.
-    const roles=place.decor.map(kind=>{
-      const role=sceneryRole(kind),mine=own.includes(kind),big=!mine&&(role.building||role.bulky)
-      return {kind,big,once:role.once,own:mine,foot:big?(role.building?1.35:1.2):role.green||role.own?.42:.45,size:big?(role.building?1.75:1.6):kind==='tree'||role.green?1.15:role.own?.95:flat?.54:.72}
-    })
+    const roles=place.decor.map(kind=>roleOf(spec,kind))
     const prop=(role:typeof roles[number],x:number,y:number,scale=1)=>{
       const [kind,turn]=role.own?[role.kind,0]:decorAt(role.kind,flat&&!['house'].includes(role.kind),round(random()*6.2,1))
       site.props.push([flat&&role.big?'house':kind,x,y,round(role.foot*scale),round(role.size*scale),role.big||flat?blend(place.pattern,tints[site.props.length%3],role.big?.25:.3+random()*.4):role.own?place.border:'#ffffff',turn])
@@ -126,5 +132,5 @@ export function sites(spec:StorySpec):Site[]{
     // Drawn from back to front.
     site.props.sort((p,q)=>+p[2]-+q[2])
   })
-  return made
+  return made.map((site,k)=>{const map=ownMap(spec,k);return map?ownSite(site,map):site})
 }

@@ -160,11 +160,13 @@ export function mindPlatform(project:CreativeProject,{skill=2,start=12}={}):Mind
         }
         // Going on with a jump that was planned a moment ago, or it would be put off for ever.
         const gone=t-made
-        if(plan.jump+plan.hold>gone||plan.again+12>gone&&plan.again>=0)offer({...plan,jump:plan.jump-gone,again:plan.again<0?-1:Math.max(0,plan.again-gone),stop:plan.stop&&Math.max(1,plan.stop-gone)},9)
+        if(plan.jump+plan.hold>gone||plan.again+12>gone&&plan.again>=0)offer({...plan,...(plan.again>=0&&plan.again<gone?{jump:plan.again-gone,hold:12,again:-1}:{jump:plan.jump-gone,again:plan.again<0?-1:plan.again-gone}),stop:plan.stop&&Math.max(1,plan.stop-gone)},9)
         for(const dir of dirs){
           offer({dir,jump:-1,hold:0,again:-1})
           if(dir&&!rules.run)for(const stop of [4,14])offer({dir,jump:-1,hold:0,again:-1,stop})
           for(const jump of dir===dirs[0]?delays:dir?delays.slice(0,2):delays.slice(0,1))for(const hold of skill>1?[5,16]:[16])offer({dir,jump:held&&!jump?1:jump,hold,again:-1})
+          // A step that is higher than one jump: both jumps are planned from the ground.
+          if(p.on&&rules.leap==='double'&&dir===dirs[0]&&p.y-way[next][1]>s.jump*s.jump/2/s.fall*.8)for(const jump of delays)offer({dir,jump:held&&!jump?1:jump,hold:14,again:jump+17})
           if(!p.on){
             if(held)for(const hold of [5,rules.leap==='glide'?46:14])offer({dir,jump:0,hold,again:-1})
             if(rules.leap==='double'&&p.more>0||rules.leap==='wall')for(const again of [1,6,12])offer({dir,jump:-1,hold:0,again})
