@@ -7,11 +7,14 @@ try {
     $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($key)
     try {
         [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) | node --experimental-strip-types scripts/stripe-coins.mjs
-        if ($LASTEXITCODE -ne 0) { throw 'Stopped. The message above says why.' }
     } finally {
         [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
         $key.Dispose()
     }
+} catch {
+    Write-Host ('Stopped: ' + $_.Exception.Message)
 } finally {
     Pop-Location
+    # A window opened only for this script would close before the message is read.
+    [void](Read-Host 'Press Enter to close')
 }

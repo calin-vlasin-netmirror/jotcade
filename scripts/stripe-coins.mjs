@@ -3,7 +3,7 @@
 // Run it through scripts/stripe-coins.ps1, which asks for the key without showing it.
 import {spawnSync} from 'node:child_process'
 import {pathToFileURL} from 'node:url'
-import {readFileSync} from 'node:fs'
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {createHmac} from 'node:crypto'
 import {offers} from '../src/studioOffers.ts'
 import market from '../server/staging/stripeSandbox.json' with {type:'json'}
@@ -16,14 +16,27 @@ const names=['COINS_TEST_SECRET','COINS_TEST_SIGNING','COINS_TEST_SETUP']
 const countries='CA US AT BE BG CH CY CZ DE DK EE ES FI FR GB GR HR HU IE IT LI LT LU LV MT NL NO PL PT RO SE SI SK AU HK JP SG'.split(' ')
 function assert(ok,message){ if(!ok)throw new Error(message) }
 
+// Says what is wrong with a pasted key without repeating any part of it that is secret.
+export function keyProblem(key){
+  if(/^sk_test_[a-zA-Z0-9]{20,}$/.test(key))return
+  const kind=key.match(/^(sk_live_|pk_test_|pk_live_|rk_test_|rk_live_|whsec_)/)?.[1]
+  const seen=!key?'Nothing was pasted.':kind?'The pasted key starts with '+kind+'.':
+    (key.match(/sk_test_/g)?.length??0)>1?'The key was pasted more than once.':'The pasted text is not a Stripe secret key.'
+  return seen+' Expected a sandbox secret key that starts with sk_test_. Nothing was changed.'
+}
+// Whatever a message holds, no key or signing secret reaches the screen or the file.
+export const clean=(text,key='')=>(key?text.split(key).join('[key]'):text).replace(/\b(?:[srp]k_(?:test|live)_|whsec_)[A-Za-z0-9*]+/g,'[key]')
+
 export async function provision(key,send=fetch,now=Date.now()){
-  assert(/^sk_test_[a-zA-Z0-9]{20,}$/.test(key),'Expected a sandbox secret key that starts with sk_test_. Nothing was changed.')
+  const problem=keyProblem(key)
+  assert(!problem,problem)
   const word=x=>typeof x==='string'&&/^[a-z_]{1,60}$/.test(x)?x:'unknown'
   const call=async(path,params,idempotency)=>{
     const r=await send('https://api.stripe.com/v1'+path,{method:params?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(20000),
       headers:{Authorization:'Bearer '+key,'Stripe-Version':shop.version,...(idempotency?{'Idempotency-Key':'jotcade-coins-v1-'+idempotency}:{})},
       body:params?new URLSearchParams(params):undefined})
     const data=await r.json()
+    assert(r.status!==401,'Stripe does not accept this key. Copy the secret key of the coins sandbox again.')
     assert(r.ok,'Stripe '+path.split('?')[0]+' '+r.status+' '+word(data.error?.code)+' '+word(data.error?.param))
     assert(data.livemode!==true,'Live object refused')
     return data
@@ -73,9 +86,19 @@ function wrangler(env,action,payload){
   if(action==='list')return JSON.parse(run.stdout).map(s=>s.name)
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  // The window may close before anyone reads it, so the outcome is also kept in a file that git ignores.
+  let key=''
+  const report=text=>{
+    const line=clean(text,key)
+    try{mkdirSync('.tmp',{recursive:true});writeFileSync('.tmp/stripe-coins-result.txt',new Date().toISOString()+' '+line+'\n')}catch{/* The screen still shows it. */}
+    return line
+  }
   try{
     assert(!process.stdin.isTTY,'Use the hidden prompt in scripts/stripe-coins.ps1.')
-    const key=readFileSync(0,'utf8').trim(),env=await checkAccount()
+    key=readFileSync(0,'utf8').trim()
+    const problem=keyProblem(key)
+    assert(!problem,problem)
+    const env=await checkAccount()
     assert(!wrangler(env,'list').some(name=>names.includes(name)),'Staging already has a coin shop. Remove the three COINS_TEST_ secrets first. docs/coin-payments.md says how.')
     const values=await provision(key)
     wrangler(env,'bulk',values)
@@ -95,10 +118,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
       status=await probe().catch(()=>0)
     }
     assert(status===204,'Staging answered '+status+' to a signed test message.')
-    console.log('Done. Coins on staging are now sold through Stripe Managed Payments, in test mode.')
+    console.log(report('Done. Coins on staging are now sold through Stripe Managed Payments, in test mode.'))
     console.log('Buy a pack on '+back+' with the test card 4242 4242 4242 4242.')
   }catch(e){
-    console.error(e instanceof Error?e.message:'Setup failed.')
+    console.error('\nStopped: '+report(e instanceof Error?e.message:'Setup failed.'))
     process.exitCode=1
   }
 }

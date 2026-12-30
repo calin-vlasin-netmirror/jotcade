@@ -17,7 +17,7 @@ Coins are sold through [Stripe Managed Payments](https://docs.stripe.com/payment
 2. In that sandbox, open Settings, Managed Payments, and turn it on. Stripe asks you to accept its terms.
 3. Copy the secret key that starts with `sk_test_` and run `./scripts/stripe-coins.ps1` in PowerShell. Type the key in the hidden prompt.
 
-The script checks the account and its country, opens and closes one trial checkout to prove that Managed Payments works, creates the portal and the webhook, saves three secrets on staging and sends a signed test message. The key is never shown or saved on the computer.
+The script checks the account and its country, opens and closes one trial checkout to prove that Managed Payments works, creates the portal and the webhook, saves three secrets on staging and sends a signed test message. The key is never shown or saved on the computer. The window stays open until you press Enter. The outcome, without the key, is also in `.tmp/stripe-coins-result.txt`.
 
 Then buy a pack on staging with the card `4242 4242 4242 4242`. An email address such as `test+location_FR@example.com` shows the page as a buyer in France sees it.
 

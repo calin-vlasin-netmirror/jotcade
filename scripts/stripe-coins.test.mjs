@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import market from '../server/staging/stripeSandbox.json' with {type:'json'}
 import shop from '../server/staging/coinShop.json' with {type:'json'}
-import {provision} from './stripe-coins.mjs'
+import {clean,keyProblem,provision} from './stripe-coins.mjs'
 
 const key='sk_test_'+'x'.repeat(32),now=Date.UTC(2026,0,5)
 function stub({id='acct_coins',country='RO',managed=true,hooks=[]}={}){
@@ -36,6 +36,17 @@ test('refuses a live key, the market account and unsupported countries before an
     await assert.rejects(provision(key,send,now),reason)
     assert.deepEqual(posts,[])
   }
+})
+test('explains a wrong key without showing it',async()=>{
+  assert.equal(keyProblem(key),undefined)
+  for(const [text,reason] of [['',/Nothing was pasted/],['pk_test_'+'x'.repeat(99),/starts with pk_test_\./],['rk_test_'+'x'.repeat(99),/starts with rk_test_\./],
+    [key+key,/more than once/],['hello there',/not a Stripe secret key/]]){
+    assert.match(keyProblem(text),reason)
+    assert.doesNotMatch(keyProblem(text),/xxx|hello/)
+  }
+  await assert.rejects(provision(key,async()=>Response.json({error:{message:'Invalid API Key provided: '+key}},{status:401}),now),
+    e=>/does not accept this key/.test(e.message)&&!e.message.includes('xxx'))
+  assert.equal(clean('a '+key+' b sk_test_12***89 c whsec_abc',key),'a [key] b [key] c [key]')
 })
 test('stops when Managed Payments is off, without repeating the text of Stripe',async()=>{
   const off=stub({managed:false})
