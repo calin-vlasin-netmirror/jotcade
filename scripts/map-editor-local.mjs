@@ -1,6 +1,7 @@
-// The map editor in the real Studio on a local site: opens a game, moves and
-// adds things, waits for the test player, applies and saves the new version,
-// opens it again. In English and Romanian, on a computer and on a phone.
+// The map editor and Balance in the real Studio on a local site: opens a game,
+// moves and adds things, waits for the test player, applies and saves the new
+// version, opens it again. Then test players look for settings that make the
+// game hard, and the first offer is applied. In English and Romanian, on a computer and on a phone.
 // Never invokes a paid endpoint.
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
@@ -16,10 +17,10 @@ const samples=Object.fromEntries(allBaseGames().map(([name,text])=>[name,JSON.pa
 const {origin,local,login}=await creativeLocal(()=>{throw Error('No paid requests expected')},issues)
 const browser=await chromium.launch({args:process.argv.includes('--gpu')?['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']:['--enable-unsafe-swiftshader']})
 const words={
-  en:{open:'Edit map',title:'Edit the map',added:/ added\.$/,moved:/ moved\.$/,done:/The test player finished the game in \d+:\d\d\./,use:'Review in Studio',apply:'Apply changes',review:'Review in Chat',changed:/ · changed$/},
-  ro:{open:'Modifică harta',title:'Modifică harta',added:/^Ai adăugat: /,moved:/^Ai mutat: /,done:/Jucătorul de test a terminat jocul în \d+:\d\d\./,use:'Verifică în Studio',apply:'Aplică modificările',review:'Verifică în Chat',changed:/ · modificat$/},
+  en:{open:'Edit map',title:'Edit the map',added:/ added\.$/,moved:/ moved\.$/,done:/The test player finished the game in \d+:\d\d\./,use:'Review in Studio',apply:'Apply changes',review:'Review in Chat',changed:/ · changed$/,balance:'Balance',level:'Balance the game',hard:/^Hard/,start:'Start the test games',more:'Play again',take:'Preview changes'},
+  ro:{open:'Modifică harta',title:'Modifică harta',added:/^Ai adăugat: /,moved:/^Ai mutat: /,done:/Jucătorul de test a terminat jocul în \d+:\d\d\./,use:'Verifică în Studio',apply:'Aplică modificările',review:'Verifică în Chat',changed:/ · modificat$/,balance:'Echilibru',level:'Echilibrează jocul',hard:/^Greu/,start:'Pornește partidele de test',more:'Joacă din nou',take:'Previzualizează modificările'},
 }
-const rounds=[['platform 0 2d','en',1360,900],['story 0 3d','ro',1360,900],['race 0 3d','en',390,844],['aim 0 2d','ro',390,844],['action 1 2d','en',844,390],['build 4 2d','en',1360,900],['race 5 2d','ro',1024,768]]
+const rounds=[['platform 0 2d','en',1360,900],['story 0 3d','ro',1360,900],['race 0 3d','en',390,844],['aim 0 2d','ro',390,844],['action 1 2d','en',844,390],['build 4 2d','en',1360,900],['race 5 2d','ro',1024,768],['puzzle 1','ro',390,844]]
 const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7)
 let step='',page
 try{
@@ -35,6 +36,8 @@ try{
     await page.addInitScript(language=>localStorage.setItem('jotcade.language',language),language)
     step=name+' open';await page.goto('/studio/'+game.id)
     if(width<900)await page.locator('.studio-mobile-tabs button, [role=tab]').filter({hasText:/Preview|Previzualizare|Joc/}).first().click().catch(()=>{})
+    let version=1
+    if(!name.startsWith('puzzle')){
     await page.getByRole('button',{name:t.open,exact:true}).first().click()
     const dialog=page.getByRole('dialog',{name:t.title});await dialog.locator('.hand-map').waitFor()
     await dialog.locator('.me-view p[role=status]').waitFor({state:'detached'});await page.waitForTimeout(700);await shot(1)
@@ -76,11 +79,28 @@ try{
     assert(count>0)
     // Closing after a change asks first, closing without one does not.
     step=name+' close';await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'})
-    console.log('ok',name,language,width+'x'+height,'things',count)
+    version=2;console.log('ok',name,language,width+'x'+height,'things',count)
+    }
+    step=name+' balance';await page.getByRole('button',{name:t.balance,exact:true}).first().click()
+    const level=page.getByRole('dialog',{name:t.level});await level.getByRole('button',{name:t.hard}).click();await shot(4)
+    await level.getByRole('button',{name:t.start}).click();const began=Date.now()
+    await level.getByRole('button',{name:t.more}).waitFor({timeout:150_000})
+    console.log('  ',(await level.locator('.ab-busy,.ab-good,.ab-bad').allInnerTexts()).join(' '),'offers',await level.locator('.ab-way').count(),Math.round((Date.now()-began)/1000)+'s')
+    await shot(5)
+    if(await level.locator('.ab-way').count()){
+      step=name+' take an offer';await level.locator('.ab-way').first().scrollIntoViewIfNeeded();await shot(6)
+      await level.locator('.ab-way').first().getByRole('button',{name:t.take}).click();await level.waitFor({state:'detached'})
+      const review=page.getByRole('button',{name:t.review,exact:true});await page.waitForTimeout(400);if(await review.isVisible())await review.click()
+      await page.getByRole('button',{name:t.apply}).first().click()
+      const now=async()=>(await (await context.request.get('/api/games/'+game.id)).json()).game
+      for(let k=0;k<40&&(await now()).version===version;k++)await page.waitForTimeout(250)
+      const saved=await now(),line=saved.config.creative.scripts[0].source.split('\n')[0],spec=JSON.parse(line.slice('// @jotcade-base '.length))
+      assert.equal(saved.version,version+1);assert.equal(spec.maps?.length??0,version-1,'the map stays');console.log('   applied',JSON.stringify(spec.tune))
+    }else await page.keyboard.press('Escape')
     await page.close()
   }
   assert.deepEqual(issues,[])
-  console.log('Map editor: all passed.')
+  console.log('Maps and balance: all passed.')
 }catch(error){
   console.error('Failed at',step,error.message);await page?.screenshot({path:'.tmp/map-failed.png'}).catch(()=>{});process.exitCode=1
 }finally{await browser.close();await local?.dispose?.()}

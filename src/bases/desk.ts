@@ -15,6 +15,7 @@ import {raceDesk} from './race/map'
 import {changeStory,readStory} from './story'
 import {storyDesk} from './story/map'
 
+export {canBalance} from './level'
 // Finds how the maps of a game can be changed by hand, whatever base made it.
 export type AnySpec=WithMaps&{title:string}
 export type MapTable={base:string;desk:MapDesk<AnySpec>;spec:AnySpec;change:(project:CreativeProject,spec:AnySpec)=>CreativeProject}

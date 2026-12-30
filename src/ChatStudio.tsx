@@ -44,6 +44,7 @@ const CoinWallet=lazy(()=>import('./CreatorPlans').then(m=>({default:m.CreatorPl
 const CloudStudio=lazy(()=>import('./director/CloudStudio'))
 const CanvasDirector=lazy(()=>import('./creative/free/CanvasDirector'))
 const MapEditor=lazy(()=>import('./creative/MapEditor'))
+const AutoBalance=lazy(()=>import('./creative/AutoBalance'))
 const AudioStudio=lazy(()=>import('./creative/AudioStudio'))
 const Checkup=lazy(()=>import('./creative/Checkup'))
 const Improve=lazy(()=>import('./creative/Improve'))
@@ -58,7 +59,7 @@ const Director=lazy(()=>import('./arena/studio/Director'))
 import {
   ArrowUpRight, Box, Check, ChevronDown, ChevronRight, CircleHelp, FolderOpen, Gamepad2, LoaderCircle, LockKeyhole,
   Map as MapIcon, MousePointer2, MousePointerClick, AudioLines, Gauge, ChartNoAxesColumn, Undo2, Users, WandSparkles, Maximize2, PencilLine, CircleAlert,
-  ClipboardList, Layers, Globe, MessageCircle, Palette, Plus, Send, SlidersHorizontal, Sparkles, Trees,
+  ClipboardList, Layers, Globe, MessageCircle, Palette, Plus, Scale, Send, SlidersHorizontal, Sparkles, Trees,
 } from 'lucide-react'
 import { api, type Draft, type Project } from './projects'
 import { Brand, Modal, SceneArt } from './ui'
@@ -551,7 +552,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const instant=useMemo(()=>localKeys??localLight??localNumbers?.project??(current?.creative?.format&&text&&!search&&!retry&&!overQuick&&!needsPlan(text)?
     audioEdit(current.creative,text):undefined),[localKeys,localLight,localNumbers,current,text,search,retry,overQuick])
   const maps=useMemo(()=>tuned&&!!desks?.mapTable(current?.creative),[tuned,desks,current])
-  const shortcut=current?.creative?.format&&!search&&!retry&&!overQuick?workspaceCommand(text,!!game?.live,maps):undefined
+  const scaled=useMemo(()=>tuned&&!!desks&&!!current?.creative&&desks.canBalance(current.creative),[tuned,desks,current])
+  const shortcut=current?.creative?.format&&!search&&!retry&&!overQuick?workspaceCommand(text,!!game?.live,maps,scaled):undefined
   const guided=preferDeveloper&&!instant&&!shortcut
   // Size, model and price of the build that the main button starts.
   const wanted=useMemo(()=>complexityOf(guided?combinedBrief.text:requestText(text||(game?'Apply the changes we just discussed.':'Build the game we just planned.'),messages),
@@ -1306,7 +1308,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           </button>:null}
           </div>
           {current?.creative?.format&&text.startsWith('/')&&!working&&!search&&<div className="studio-bench shortcuts" role="group" aria-label="Commands">
-            {(Object.keys(workspaceTools) as WorkspaceTool[]).filter(k=>(k!=='improve'||game?.live)&&(k!=='map'||maps)).map(k=>
+            {(Object.keys(workspaceTools) as WorkspaceTool[]).filter(k=>(k!=='improve'||game?.live)&&(k!=='map'||maps)&&(k!=='balance'||scaled)).map(k=>
               <button type="button" key={k} disabled={blocked||!!busy} onClick={()=>{setDesk(k);setPrompt('')}}>{workspaceTools[k]}</button>)}
           </div>}
           <div className="composer-tools" role="group" aria-label="Studio shortcuts">
@@ -1388,6 +1390,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           bench={point=>game&&project?.format&&!candidate&&<div className="studio-bench" role="group" aria-label="Quick edits">
             <button disabled={blocked||!!busy||attaching} onClick={point}><MousePointerClick/>Point and change</button>
             {maps&&<button disabled={blocked||!!busy} onClick={()=>setDesk('map')}><MapIcon/>Edit map</button>}
+            {scaled&&<button disabled={blocked||!!busy} onClick={()=>setDesk('balance')}><Scale/>Balance</button>}
             <button disabled={blocked||!!busy} onClick={()=>setDesk('canvas')}><MousePointer2/>Edit scene</button>
             <button disabled={blocked||!!busy} onClick={()=>setDesk('audio')}><AudioLines/>Audio</button>
             <button disabled={blocked||!!busy} onClick={()=>setDesk('checkup')}><Gauge/>Performance</button>
@@ -1436,6 +1439,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     </Suspense>}
     {desk&&game&&project?.format&&<Suspense fallback={<p role="status">Opening tool…</p>}>
       {desk==='map'&&<MapEditor project={project} artwork={game.artwork} close={()=>setDesk(undefined)}
+        preview={next=>{setDesk(undefined);previewProject(next)}}/>}
+      {desk==='balance'&&<AutoBalance project={project} close={()=>setDesk(undefined)}
         preview={next=>{setDesk(undefined);previewProject(next)}}/>}
       {desk==='canvas'&&<CanvasDirector project={project} artwork={game.artwork} close={()=>setDesk(undefined)}
         preview={next=>{setDesk(undefined);previewProject(next)}} discuss={request=>{setDesk(undefined);discussChange(request)}}/>}

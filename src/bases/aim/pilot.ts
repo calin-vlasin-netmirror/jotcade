@@ -70,7 +70,7 @@ function plan(s:State,goal:Goal,skill:number,home?:(x:number,y:number)=>number){
   return {pick,best,sure:best>=(goal==='golf'?900:goal==='pins'?30:goal==='slide'?-1e9:goal==='pocket'?0:60)}
 }
 /** `skill` 0 does nothing, 1 is a beginner, 2 a good player. */
-export function flyAim(project:CreativeProject,{skill=2,limit=16_000,look=0,start=12,unsteady=.025}={}):AimResult{
+export function flyAim(project:CreativeProject,{skill=2,limit=16_000,look=0,start=12,unsteady=.025,seed=0}={}):AimResult{
   const sim=createFree(project),out={update:0,draw:0,commands:0},tape:number[]=[],goal=/"goal":"(\w+)"/.exec(project.scripts[0].source)![1] as Goal
   let queue:number[]=[],home:ReturnType<typeof wayHome>|undefined,level='',waits=0,thrown=0,s:State={}
   const send=(pack:number)=>{
@@ -95,7 +95,7 @@ export function flyAim(project:CreativeProject,{skill=2,limit=16_000,look=0,star
       if(sure||++waits>7||!s.walls.some((b:State)=>b.f)&&!s.marks.some((m:State)=>m.f)){
         waits=0;thrown++
         // A beginner knows where to throw, but the hand is not that steady.
-        if(skill<2)pick=pull(goal,pick.aim+Math.sin(thrown*7.13)*unsteady,Math.max(.1,Math.min(1,pick.force+Math.sin(thrown*4.7)*unsteady)))
+        if(skill<2)pick=pull(goal,pick.aim+Math.sin((thrown+seed*3.3)*7.13)*unsteady,Math.max(.1,Math.min(1,pick.force+Math.sin((thrown+seed*5.9)*4.7)*unsteady)))
         queue=[packFree(held,...pick.from as [number,number]),packFree(held,...pick.to as [number,number]),packFree(0,...pick.to as [number,number])]
         send(queue.shift()!);continue
       }

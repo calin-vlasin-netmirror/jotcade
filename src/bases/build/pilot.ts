@@ -20,10 +20,10 @@ export function onScreen(view:'2d'|'3d',c:number):[number,number]{
   return [480+dx/depth/.32492*270,270-up/depth/.32492*270]
 }
 /** `skill` 0 does nothing, 1 builds anywhere, 2 plays with a plan. */
-export function flyBuild(project:CreativeProject,{skill=2,limit=30_000,look=0,pace=24}={}):BuildResult{
+export function flyBuild(project:CreativeProject,{skill=2,limit=30_000,look=0,pace=24,seed:own=0}={}):BuildResult{
   const sim=createFree(project),view=project.format as '2d'|'3d'
   const out={update:0,draw:0,commands:0},tape:number[]=[]
-  let at=[400,270],line:number[]=[],wait=6,seed=77
+  let at=[400,270],line:number[]=[],wait=6,seed=77+own*7919
   const random=()=>(seed=seed*16807%2147483647)/2147483647
   const tap=(x:number,y:number)=>{at=[Math.round(x),Math.round(y)];line.push(packFree(click,at[0],at[1]),packFree(0,at[0],at[1]),packFree(0,at[0],at[1]))}
   const field=(c:number)=>tap(...onScreen(view,c))

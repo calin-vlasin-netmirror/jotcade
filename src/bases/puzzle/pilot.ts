@@ -17,10 +17,10 @@ const arrows=[up,right,down,left]
 /** Ticks that a person thinks before a move. */
 const thought:Record<Puzzle,number>={guess:240,search:210,cross:12,groups:300,wheel:150,quiz:120,pairs:45,pipes:18,mirrors:70,lights:55,push:12,sort:50,merge:14,blocks:60,numbers:150,match:70}
 
-export function flyPuzzle(project:CreativeProject,{skill=2,limit=30_000,look=0,day=0,pace=1}={}):PuzzleResult{
+export function flyPuzzle(project:CreativeProject,{skill=2,limit=30_000,look=0,day=0,pace=1,seed:own=0}={}):PuzzleResult{
   const sim=createFree(project),puzzle=(/"puzzle":"(\w+)"/.exec(project.scripts[0].source)?.[1]??'quiz') as Puzzle
   const out={update:0,draw:0,commands:0},tape:number[]=[],events:Record<string,unknown>={}
-  let at=[480,270],line:number[]=day?[packDay(day)]:[],wait=4,seed=77,round=0,words:string[]=[]
+  let at=[480,270],line:number[]=day?[packDay(day)]:[],wait=4,seed=77+own*7919,round=0,words:string[]=[]
   const random=()=>(seed=seed*16807%2147483647)/2147483647
   const some=<T>(list:T[])=>list[Math.floor(random()*list.length)]
   const tap=(x:number,y:number)=>{at=[x,y];line.push(packFree(click,x,y),packFree(0,x,y),packFree(0,x,y))}
@@ -41,7 +41,7 @@ export function flyPuzzle(project:CreativeProject,{skill=2,limit=30_000,look=0,d
         return m.join()
       }
       words=words.filter(word=>b.rows.every((row:State)=>judge(word,row.t)===row.m.join()))
-      type([...some(skill>1?words:s.list as string[]),'Enter'])
+      type([...some(skill>1||random()<.6?words:s.list as string[]),'Enter'])
     },
     search(s,b){const w=b.w.find((w:State)=>!w.f);if(w){field(s,w.a);field(s,w.z)}},
     cross(s,b){
