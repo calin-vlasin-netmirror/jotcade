@@ -30,7 +30,7 @@ type Fields={schema:{properties:Record<string,unknown>};guide:readonly string[]}
 type Base={read:(project?:CreativeProject)=>unknown;clean:(value:unknown)=>unknown;change:(project:CreativeProject,spec:never)=>CreativeProject
   fields:(view:'2d'|'3d')=>Fields;/** How own figures are fitted into their box. */figures?:{stands?:boolean;turns?:boolean};note?:string}
 const bases:Base[]=[
-  {read:readAction,clean:cleanAction,change:changeAction,fields:actionFields,note:'damage covers the weapon and the skill.'},
+  {read:readAction,clean:cleanAction,change:changeAction,fields:actionFields,note:'damage covers every attack of the player: the weapon, the skill and what upgrades add. No number covers only one of them, so when the request makes one attack hit harder or softer, change damage and do not return code for it.'},
   {read:readAim,clean:cleanAim,change:changeAim,fields:()=>aimFields,figures:{stands:true}},
   {read:readBuild,clean:cleanBuild,change:changeBuild,fields:()=>buildFields,figures:{stands:true}},
   {read:readPlatform,clean:cleanPlatform,change:changePlatform,fields:()=>platformFields,figures:{stands:true}},
