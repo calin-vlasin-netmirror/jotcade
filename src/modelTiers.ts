@@ -1,5 +1,5 @@
 import type {GameDesign} from './director/types'
-import {basesFor} from './director/baseWords'
+import {basesFor,forOne,sharedBases} from './director/baseWords'
 import {saidIn} from './pin'
 
 // Jotcade picks the model from the size of the request. The Studio shows the
@@ -52,7 +52,9 @@ const requirements=(text:string)=>text.split(/[\n;.!?]+|,|\s(?:and|then|plus|si|
 export function complexityOf(prompt:string,sourceBytes=0):Tier{
   const text=plain(saidIn(prompt))
   const editing=sourceBytes>0
-  let score=systems.reduce((n,[pattern,weight])=>pattern.test(text)?n+weight:n,0)
+  // Friends share the games of some tested bases without any work on it.
+  const counted=!editing&&basesFor(text).some(name=>sharedBases.includes(name))?forOne(text):text
+  let score=systems.reduce((n,[pattern,weight])=>pattern.test(counted)?n+weight:n,0)
   const parts=requirements(text)
   score+=parts>=14?3:parts>=9?2:parts>=5?1:0
   const rules=text.match(conditions)?.length??0

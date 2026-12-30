@@ -1,10 +1,32 @@
-# Creative two-player rooms
+# Rooms for playing together
 
 ## Hosting a session
 
-Publish a Creative 2D, 3D or FPS game as public or unlisted. Open its play page and choose **Play together**. **Co-op** creates one shared game, while **Versus** creates a simultaneous race on the same course. Send a friend the invite link or the 12-character code. Both players may be guests. A guest keeps a seat in the same browser tab. An account keeps its seat across devices. Two people sharing the same account should use separate guest sessions instead.
+Publish a Creative 2D, 3D or FPS game as public or unlisted. Open its play page and choose **Play together**. Choose one of the ways to play that the game offers. Send a friend the invite link or the 12-character code. Both players may be guests. A guest keeps a seat in the same browser tab. An account keeps its seat across devices. Two people sharing the same account should use separate guest sessions instead.
 
 The host starts each round. Both players can pause or resume. Leaving pauses an active game until both seats are occupied and a player resumes. The room keeps the score across rematches. To rejoin, use the invite or paste the code into **Play together** on the same release.
+
+## Rooms for two to four friends
+
+Every published 2D or 3D game made in the Studio opens a room for up to four players. No account is needed to join.
+
+| Mode | Games | What happens |
+| --- | --- | --- |
+| **Play as a team** | Tested bases `platformWorld`, `waveAction`, `storyWorld` | Everybody has their own hero in one world. Friends share the goal, and a hero who falls comes back sooner when somebody stands close. |
+| **Race on one track** | Tested base `raceTrack` | Everybody drives their own vehicle on the same track. The first across the line wins the round. |
+| **Challenge friends** | All other 2D and 3D games, and the bases above too | Everybody plays the same game alone at the same time. The first to win takes the round, then the most points. A round lasts ten minutes at most. |
+
+The host is the first seat that is online. The host starts a round with two or more players and can start a rematch. A round goes on when somebody leaves. Their hero sleeps until they are back. Somebody who joins late watches the others and plays from the next round. Everybody who plays can pause and resume. Wins are counted for each seat.
+
+The room sends keys, never pictures or positions. In team rooms the server puts the keys of all seats together for every tick, and each browser computes the same world from them. Every 90 ticks the server adds a fingerprint of its own world, and a browser that differs asks for a fresh copy. In a challenge every browser plays its own run and the server replays the keys, so points and wins come from the server. `src/creative/free/exact.ts` rounds the results of trigonometry and powers in rooms, so Chrome, Firefox, Safari and the server get the same numbers.
+
+`src/bases/party.ts` turns the saved data of a tested base into a game for several heroes, with the game's own mechanic, colours and keys. Before a team room opens, the server tries the game with two and four players. A game whose own mechanic only works for one player is refused with a hint to choose **Challenge friends**.
+
+A request such as “a co-op platform game” or “kart racing for two players” may use these bases, because all players do the same. Different roles, one keyboard for two or more than four players still need a custom game. The words are in `src/director/baseWords.ts`.
+
+Checks: `npx vitest run src/bases/party.test.ts server/staging/group.test.ts server/staging/duo.test.ts` and `node scripts/studio-duo.mjs --friends --gpu`, which opens up to four browser windows, leaves, returns and pauses.
+
+## Rooms for two
 
 Co-op controls depend on the project.
 

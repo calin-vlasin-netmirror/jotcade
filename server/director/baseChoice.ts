@@ -1,3 +1,4 @@
+import {sharedBases} from '../../src/director/baseWords'
 import {testedBases,type TestedBase} from '../../src/director/types'
 
 // What the planner reads about the tested bases that baseWords.ts offers.
@@ -35,5 +36,7 @@ const common=[
   'A tested base is finished, balanced and tested, so prefer it to custom whenever its core play is what the player does in the request. Everything visible is drawn for each game: a subject, creature, vehicle, object or place that a base does not name always fits. One explicit rule that a base does not name fits too, because it becomes the mechanic of this game only. Example: collecting salad gives a turbo.',
   'Choose custom only when the core play is another kind of game, or when at least two explicit rules cannot be made with the base and its own mechanic. Never choose custom because the request is short, unusual or funny.',
 ]
+const together='Two to four friends can play every finished game of '+sharedBases.join(', ')+' together from a link: each has their own hero or vehicle in the same world, and the Studio adds this by itself. So a request for co-op, multiplayer or two players fits these bases when all players do the same. Plan the game for one player, write nothing about other players in the step prompt, and say in the summary that friends join with Play together after publishing.'
 export const basesGuide=(names:readonly TestedBase[])=>names.length?'\n'+[...common,...testedBases.filter(name=>names.includes(name)).map(name=>guides[name]),
+  ...names.some(name=>sharedBases.includes(name))?[together]:[],
   ...names.length>1?['Several tested bases are offered because the request uses words of each. Choose the one whose core play is the core of the request.']:[]].join('\n'):''

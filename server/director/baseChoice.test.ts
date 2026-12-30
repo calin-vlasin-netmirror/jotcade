@@ -44,6 +44,16 @@ test.each([
   ['Visual novel despre liceu',false],['A co-op adventure',false],['Platform adventure with a fox',false],['Turn-based RPG with cards',false],['Farming RPG with seasons',false],['Tower defense',false],['Un joc cu pisici care prind pește',false],
   ['Quiz about history',false],['A racing game',false],
 ] as const)('adventure · %s: %s',(text,fits)=>{expect(storyFits(plain(text))).toBe(fits)})
+test('friends who all do the same share a tested base, and other wishes for several players stay custom',()=>{
+  const offered=(text:string)=>basesFor(plain(text))
+  for(const [text,name] of [['Racing for two players','raceTrack'],['Un joc de curse pentru doi jucători','raceTrack'],['A co-op adventure','storyWorld'],['Platformer for two players','platformWorld'],
+    ['Multiplayer zombie waves with friends','waveAction'],['Online multiplayer kart racing for 4 players','raceTrack'],['Cooperative platform game about two foxes','platformWorld'],['O aventură multijucător pe o insulă','storyWorld']] as const)
+    expect(offered(text),text).toContain(name)
+  for(const text of ['Darts for two players','Sudoku multiplayer','A MOBA for 4 players','Racing on split screen for two players','Co-op platformer where one player builds bridges and the other jumps','PvP arena shooter multiplayer first person',
+    'Curse pentru doi jucători pe aceeași tastatură'])expect(offered(text),text).toEqual([])
+  expect(basesGuide(['raceTrack'])).toContain('Play together')
+  expect(basesGuide(['puzzleBoard'])).not.toContain('Play together')
+})
 test('a flat base is never offered for 3D, and every base has a guide that names it',()=>{
   expect(basesFor('sudoku with numbers','2d')).toEqual(['puzzleBoard'])
   expect(basesFor('sudoku with numbers','3d')).toEqual([])

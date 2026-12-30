@@ -44,12 +44,14 @@ export function DuoPlayer({slug,version,project,artwork,close}:Props){
     return ()=>clearTimeout(timer)
   },[dialogue])
   // Rooms for up to four play the game on every screen. The server only sends the keys of the others.
+  // What the server says before the board of a new round is there.
+  const early=useRef<Parameters<ReturnType<typeof groupScreen>['receive']>[0][]>([])
   const [round,setRound]=useState<Begin>(),[standing,setStanding]=useState<Scores|Over>()
-  const [party,setParty]=useState<'team'|'race'>()
+  const [party,setParty]=useState<'team'|'race'>(),[checked,setChecked]=useState(!project.format)
   const screen=useRef<ReturnType<typeof groupScreen>>(undefined)
   useEffect(()=>{
     let here=true
-    if(project.format)void import('../../bases/party').then(m=>{if(here)setParty(m.partyKind(project))}).catch(()=>{})
+    if(project.format)void import('../../bases/party').then(m=>{if(here)setParty(m.partyKind(project))}).catch(()=>{}).finally(()=>{if(here)setChecked(true)})
     return ()=>{here=false}
   },[project])
   const [tape,setTape]=useState(''),[watch,setWatch]=useState(false)
@@ -108,6 +110,7 @@ export function DuoPlayer({slug,version,project,artwork,close}:Props){
       handle=duoBoard(canvas.current,round.project??project,artwork,put,round.mode==='rivals'&&usesTyping(project))
       const own=handle
       board.current=own;screen.current=engine
+      for(const message of early.current.splice(0))engine.receive(message)
       own.mute(muted)
       draw(engine.frame())
       let before=performance.now()
@@ -138,6 +141,9 @@ export function DuoPlayer({slug,version,project,artwork,close}:Props){
   const running=useRef(playing)
   running.current=playing
   useEffect(()=>{board.current?.active(playing)},[playing])
+  // The lobby can be scrolled down on a small screen. A round starts with the whole board in view.
+  const top=useRef<HTMLElement>(null)
+  useEffect(()=>{if(active)top.current?.scrollIntoView({block:'start'})},[active])
   useEffect(()=>{
     if(!replaying)return
     const onError=()=>{setWatch(false);fail('This replay could not be played. The match result is saved.')}
@@ -206,10 +212,10 @@ export function DuoPlayer({slug,version,project,artwork,close}:Props){
             if(msg.phase!=='finished'){setWatch(false);setTape('')}
             if(!isGroup(msg.mode)&&!msg.online.every(Boolean)){setMessages([]);draft('')}
             attempts=0;setRoom(msg);setBusy(false)
-          }else if(msg.type==='begin'){setStanding(undefined);setRound(msg)
-          }else if(msg.type==='steps'||msg.type==='state')screen.current?.receive(msg)
+          }else if(msg.type==='begin'){early.current=[];screen.current=undefined;setStanding(undefined);setRound(msg)
+          }else if(msg.type==='steps'||msg.type==='state'){if(screen.current)screen.current.receive(msg);else early.current.push(msg)}
           else if(msg.type==='scores')setStanding(msg)
-          else if(msg.type==='over'){screen.current?.receive(msg);setStanding(msg)
+          else if(msg.type==='over'){if(screen.current)screen.current.receive(msg);else early.current.push(msg);setStanding(msg)
           }else if(msg.type==='replay'){setTape(msg.tape);setWatch(true)
           }else if(msg.type==='voice'||msg.type==='signal')voice.current?.receive(msg)
           else if(msg.type==='frame'){setView(msg);draw(msg)}
@@ -246,7 +252,7 @@ export function DuoPlayer({slug,version,project,artwork,close}:Props){
   const buttons=project.format?[['KeyA','←'],['KeyW','↑'],['KeyS','↓'],['KeyD','→'],['Space','A'],['KeyE','B'],['KeyQ','C']]:
     [...(role==='Gunner'?[]:[['KeyA','←'],['KeyW','↑'],['KeyS','↓'],['KeyD','→'],['Space','Jump'],['KeyE','Use']]),
       ...(role==='Driver'?[]:[['KeyF','Fire'],['KeyR','Reload']])]
-  return <section className={'duo-mode'+(active?' duo-active':'')} data-testid="duo-player" data-phase={room?.phase??'select'}>
+  return <section ref={top} className={'duo-mode'+(active?' duo-active':'')} data-testid="duo-player" data-phase={room?.phase??'select'}>
     <header><button className="outline" data-testid="duo-leave" onClick={()=>{
       if(!room?.cup){close();return}
       stop.current();setRoom(undefined);setView(undefined);setBusy(false);returnToCup(true);edit('')
@@ -255,7 +261,7 @@ export function DuoPlayer({slug,version,project,artwork,close}:Props){
     {!room?<div className="duo-card">
       <h2>Play together</h2>
       <p>Invite friends to a private room. Everybody can play as a guest.</p>
-      <div className="duo-options">
+      {!checked?<p role="status">Looking at the ways to play this game…</p>:<div className="duo-options">
         {party&&<button className="duo-custom" disabled={busy} data-testid="duo-party" onClick={()=>connect('party')}><Users/><strong>{party==='race'?'Race on one track':'Play as a team'} · 2–4</strong><span>{party==='race'?'Everybody drives their own vehicle against friends and rivals.':'Everybody has their own hero in the same world.'}</span></button>}
         {project.format&&<button className={party?undefined:'duo-custom'} disabled={busy} data-testid="duo-rivals" onClick={()=>connect('rivals')}><Swords/><strong>Challenge friends · 2–4</strong><span>Everybody plays this game at once. The first to win, or the most points.</span></button>}
         {sharedWorld&&<button className="duo-custom" disabled={busy} data-testid="duo-world" onClick={()=>connect(customGame?'custom':'coop',code,true)}><Users/><strong>Shared world</strong><span>Host or resume a two-player save for this release. Lasts 7 days. Sign in to host.</span></button>}
@@ -264,7 +270,7 @@ export function DuoPlayer({slug,version,project,artwork,close}:Props){
         {!project.format&&<button disabled={busy} data-testid="duo-versus" onClick={()=>connect('versus')}><Swords/><strong>Versus</strong><span>Race through the same game on separate screens.</span></button>}
         {!project.format&&<button disabled={busy} data-testid="duo-duel" onClick={()=>connect('duel')}><Swords/><strong>FPS duel</strong><span>Fight head to head on a static map with solo missions disabled.</span></button>}
         <button disabled={busy} data-testid="duo-skirmish" onClick={()=>connect('skirmish')}><Gamepad2/><strong>Skirmish</strong><span>Bonus strategy map. Train troops and attack the rival base.</span></button>
-      </div>
+      </div>}
       <form onSubmit={e=>{e.preventDefault();connect('join')}}>
         <input aria-label="Room code" data-testid="duo-code" required placeholder="Enter room code" maxLength={12} pattern="[A-F0-9]{12}" value={code} onChange={e=>edit(e.target.value.trim().toUpperCase())}/>
         <button className="primary" data-testid="duo-join" disabled={busy||code.length!==12}>Join room</button>
@@ -293,13 +299,13 @@ export function DuoPlayer({slug,version,project,artwork,close}:Props){
           {!skirmish&&project.audio!=='silent'&&<button className="outline" aria-label={muted?'Unmute game sound':'Mute game sound'} onClick={()=>{board.current?.mute(!muted);mute(!muted)}}>{muted?<VolumeX size={18}/>:<Volume2 size={18}/>}</button>}
           {playing&&!room.cup&&!(group&&mine>=(room.crew??0))&&<button className="outline" aria-label="Pause match" data-testid="duo-pause" onClick={()=>send('pause')}><Pause size={18}/></button>}
           {replaying&&<button className="outline" data-testid="duo-stop-replay" onClick={()=>setWatch(false)}>Stop replay</button>}
+          {group&&room.mode==='rivals'&&standing&&<div className="duo-ranks" data-testid="duo-ranks">{standing.scores.map((n,k)=>
+            <span key={k} aria-current={k===mine||undefined} style={{borderColor:hues[k]}}>P{k+1} <b>{n}</b>{standing.states?.[k]==='won'?' ★':standing.states?.[k]==='lost'?' ✕':standing.states?.[k]==='away'?' …':''}</span>)}</div>}
         </div>
         <div className="duo-view">
           <canvas data-testid="duo-board" tabIndex={0} aria-label="Multiplayer game" ref={canvas}/>
           {!skirmish&&project.format===undefined&&playing&&<span className="duo-reticle">+</span>}
           {ping&&<output>{ping}</output>}
-          {group&&room.mode==='rivals'&&standing&&<div className="duo-ranks" data-testid="duo-ranks">{standing.scores.map((n,k)=>
-            <span key={k} aria-current={k===mine||undefined} style={{borderColor:hues[k]}}>P{k+1} <b>{n}</b>{standing.states?.[k]==='won'?' ★':standing.states?.[k]==='lost'?' ✕':standing.states?.[k]==='away'?' …':''}</span>)}</div>}
           {group&&playing&&mine>=(room.crew??0)&&<output>The others are playing. You join the next round.</output>}
           {(group&&ended?late:!playing&&!replaying)&&<div className="duo-overlay">
             <strong>{busy?'Reconnecting…':group&&ended?result==='draw'?'Draw':result==='won'?'Team victory!':result==='lost'?room.mode==='party'&&!team?'Nobody made it':'Team defeated':result===mine?'You win!':typeof result==='number'?'P'+(result+1)+' wins!':'':ended?result==='draw'?'Draw':custom&&result==='won'?'Team victory!':custom&&result==='lost'?'Team defeated':result==='won'||result===mine?'You win!':'Game over':ready?'Game paused':'Waiting for your partner'}</strong>
@@ -317,7 +323,7 @@ export function DuoPlayer({slug,version,project,artwork,close}:Props){
           <div className="duo-pad"><span>Train</span>{squads.map((s,i)=><button className="outline" data-testid={'duo-train-'+i}
             disabled={army.energy<s.cost||army.ready>battle.tick||count>=MAX_ARMY} key={s.name} onClick={()=>send(String(i+1))}>{s.name} · {s.cost}</button>)}</div>
         </>}
-        {playing&&!skirmish&&<div className="duo-pad">{buttons.map(([key,label])=><button className="outline" key={key} onPointerDown={e=>{
+        {playing&&!skirmish&&<div className="duo-pad duo-keys">{buttons.map(([key,label])=><button className="outline" key={key} onPointerDown={e=>{
           e.currentTarget.setPointerCapture(e.pointerId);board.current?.button(key,true)
         }} onLostPointerCapture={()=>board.current?.button(key,false)}>{label}</button>)}</div>}
         <p>{info} {duel?'The duel uses static cover and disables solo mission rules.':skirmish?'P1 commands cyan. P2 commands coral.':project.objective}</p>

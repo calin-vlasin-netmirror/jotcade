@@ -15,8 +15,12 @@ it.each([
 it.each([
   'A 3D open world RPG with quests, inventory and boss fights',
   'Un RPG cu misiuni, inventar, magazin, niveluri și un boss final',
-  'Multiplayer shooter with waves of enemies, weapon upgrades and loot',
+  'Multiplayer first person shooter with waves of enemies, weapon upgrades and loot',
 ])('sends many systems to the strongest model: %s',prompt=>expect(complexityOf(prompt)).toBe('complex'))
+it('does not count friends who share a tested base',()=>{
+  expect(complexityOf('Multiplayer shooter with waves of enemies, weapon upgrades and loot')).toBe('medium')
+  expect(complexityOf('Kart racing for two players')).toBe(complexityOf('Kart racing'))
+})
 it('reads an edit together with the size of the game',()=>{
   expect(complexityOf('Make the player faster',60_000)).toBe('simple')
   expect(complexityOf('schimbă culoarea fundalului',60_000)).toBe('simple')

@@ -43,6 +43,14 @@ export function storyFits(t:string,rich=false){
     !(rich?elsewhere:/\b(?:first.person|persoana (?:intai|1)|fps|moba|dota|league of legends|multi.?player|multijucator|two players?|2 players?|doi jucatori|co-?op|platform\w*|side.?scroll\w*|metroidvania|rogue\w*|visual novel|sudoku|quiz|trivia|chess|sah|cards? game|joc de carti|deck|turn.based|pe ture|tower.defen[cs]e|tycoon|simulator|farm\w*|ferma|racing|race|karts?|football|fotbal|soccer|minecraft|voxel\w*|sandbox|waves?|horde?\w*|swarm\w*|endless|runner|match.?3|physics|fizica|flying|zbor\w*)\b/).test(t)
 }
 
+/** Friends can play the games of these bases together, each with their own hero, without a rule about it. */
+export const sharedBases:readonly TestedBase[]=['waveAction','raceTrack','platformWorld','storyWorld']
+const friends=/\b(?:(?:local|online) )?(?:co.?op(?:erativ\w*)?|multi.?player|multijucator|(?:two|2|doi|three|3|trei|four|4|patru|mai multi|more|several) ?(?:players?|jucatori))\b/g
+// Different roles, one screen for two or more than four players need rules of their own.
+const apart=/\b(?:split.?screen|(?:same|one|shared?) (?:keyboard|screen|device|computer|phone)|aceeasi (?:tastatura|tableta)|acelasi (?:ecran|calculator|telefon)|one (?:player|of them|person)\b.*\bother|players? (?:one|two|1|2)\b|p1\b.*\bp2|unul\b.*\bcelalalt|jucatorul (?:unu|doi|1|2)|asymmetric\w*|asimetric\w*|different roles|roluri diferite|pvp|deathmatch|massive\w*|mmo\w*|battle royale|(?:five|six|eight|ten|cinci|sase|opt|zece|[5-9]|\d{2,}) (?:players?|jucatori))\b/
+/** A request for friends who all do the same, without the words about the friends. */
+export const forOne=(t:string)=>apart.test(t)?t:t.replace(friends,' ')
+
 const choices:{name:TestedBase;fits:(t:string,rich?:boolean)=>boolean}[]=[
   {name:'waveAction',fits:actionFits},
   {name:'puzzleBoard',fits:(t,rich)=>puzzleFits(t,rich)&&!(rich&&elsewhere.test(t))},
@@ -54,4 +62,4 @@ const choices:{name:TestedBase;fits:(t:string,rich?:boolean)=>boolean}[]=[
 ]
 /** The bases that the words of a request could mean. */
 export const basesFor=(t:string,format?:'2d'|'3d',rich=false)=>
-  choices.filter(({name,fits})=>!(format==='3d'&&flatOnly.includes(name))&&fits(t,rich)).map(({name})=>name)
+  choices.filter(({name,fits})=>!(format==='3d'&&flatOnly.includes(name))&&fits(sharedBases.includes(name)?forOne(t):t,rich)).map(({name})=>name)
