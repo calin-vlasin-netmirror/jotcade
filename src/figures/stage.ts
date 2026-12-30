@@ -2,6 +2,12 @@ import {CircleGeometry,Color,DirectionalLight,HemisphereLight,Matrix4,Mesh,PCFSo
 import {crowd} from '../models3d/crowd'
 import type {ModelData} from '../models3d/format'
 
+/** How far a figure sticks out to the sides, seen from above. A spider needs more room than a cat. */
+function reachOf({position,corners}:ModelData){
+  let far=0
+  for(let i=0;i<corners;i++)far=Math.max(far,Math.hypot(position[i*3],position[i*3+2]))
+  return far
+}
 export type View={yaw:number;pitch:number;clip?:string;seconds?:number}
 /** One graphics context draws the large preview and every small picture. */
 export function figureStage(){
@@ -14,18 +20,18 @@ export function figureStage(){
   const floor=new Mesh(new CircleGeometry(3,40),new ShadowMaterial({opacity:.34}))
   floor.rotation.x=-Math.PI/2;floor.position.y=-.5;floor.receiveShadow=true
   world.add(sun,floor)
-  let shown:{data:ModelData;body:ReturnType<typeof crowd>}|undefined
+  let shown:{data:ModelData;body:ReturnType<typeof crowd>;reach:number}|undefined
   const at=new Matrix4(),tint=new Color('#fff')
   return {
     draw(canvas:HTMLCanvasElement,data:ModelData,{yaw,pitch,clip:name='idle',seconds=0}:View){
-      if(shown?.data!==data){shown?.body.dispose();shown={data,body:crowd(world,data)}}
-      const {body}=shown,clip=data.clips.get(name)??data.clips.get('idle'),{width,height}=canvas
+      if(shown?.data!==data){shown?.body.dispose();shown={data,body:crowd(world,data),reach:reachOf(data)}}
+      const {body,reach}=shown,clip=data.clips.get(name)??data.clips.get('idle'),{width,height}=canvas
       const share=clip?clip.loop?seconds/clip.seconds%1:Math.min(1,seconds/clip.seconds):0,frame=clip?clip.start+share*(clip.frames-1):0
       const from=Math.floor(frame)
       body.start()
       body.add(at,{from,to:clip?Math.min(from+1,clip.start+clip.frames-1):0,mix:frame-from,flash:0,tint,strength:0,far:false})
       body.finish()
-      const away=2.75/Math.min(1,width/height)
+      const away=Math.max(2.75/Math.min(1,width/height),reach*(4.1*height/width+.75),reach+2.15)
       camera.aspect=width/height
       camera.position.set(-Math.sin(yaw)*Math.cos(pitch)*away,Math.sin(pitch)*away,-Math.cos(yaw)*Math.cos(pitch)*away)
       camera.lookAt(0,.02,0);camera.updateProjectionMatrix()

@@ -88,10 +88,11 @@ type Props = {
   onFigures?:()=>void
 }
 
-export function artChanges(before:Artwork={},after:Artwork={}) {
+/** `names`: what the game calls a figure that borrows a name of the library. */
+export function artChanges(before:Artwork={},after:Artwork={},names:Record<string,string>={}) {
   const portraits=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(slot=>isPortraitSlot(slot)||isFigureSlot(slot)) as ArtSlot[]
   return [...Object.keys(slots) as ArtSlot[],...portraits].filter(slot=>before[slot]!==after[slot]).map(slot=>({
-    label:slots[shelf(slot)].name+(isPortraitSlot(slot)?' · '+slot.slice(9):isFigureSlot(slot)?' · '+modelLabel(slot.slice(7)):isModelSlot(slot)?' model':' art'),
+    label:slots[shelf(slot)].name+(isPortraitSlot(slot)?' · '+slot.slice(9):isFigureSlot(slot)?' · '+(names[slot]??modelLabel(slot.slice(7))):isModelSlot(slot)?' model':' art'),
     from:before[slot]?'Custom':'Default',
     to:after[slot] ? (before[slot]?(isModelSlot(slot)||isFigureSlot(slot)?'New model':'New artwork'):'Custom') : 'Default',
   }))

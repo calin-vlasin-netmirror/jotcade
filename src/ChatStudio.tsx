@@ -444,6 +444,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const [working,setWorking] = useState<Action|'save'>()
   const [sending,setSending] = useState('')
   const [candidate,setCandidate] = useState<Draft>()
+  const [figureNames,setFigureNames] = useState<Record<string,string>>({})
   const [previewReport,setPreviewReport]=useState<PlaytestReport>()
   const [savedReport,setSavedReport]=useState<{id:string;version:number;report:PlaytestReport}>()
   const [localPreview,setLocalPreview]=useState(false)
@@ -1072,7 +1073,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     ? environmentChanges(landscapes,candidate.config.stages) : []
   const spatialEdits=current && candidate && worldGame(candidate.config) ? spatialChanges(current,candidate.config) : []
   const environmentCount=environmentEdits.reduce((count,e)=>count+e.last-e.first+1,0)
-  const artworkChanges = game && candidate ? artChanges(game.artwork,candidate.artwork) : []
+  const artworkChanges = game && candidate ? artChanges(game.artwork,candidate.artwork,figureNames) : []
   const pinScope=pinKey(owner,game?.id)
   const review = candidate && !working && <div className="chat-review">
     <strong>{game ? 'Review your preview' : restored?'Recovered preview':'Draft not saved'}</strong>
@@ -1453,8 +1454,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     {desk==='figures'&&game&&current&&<Suspense fallback={<p role="status">Opening tool…</p>}>
       <FigureStudio config={current} artwork={game.artwork} focus={figure} wallet={wallet} unavailable={!balance?.enabled||!!unavailable?'The AI is not available right now. You can still use the models you have.':undefined} close={()=>setDesk(undefined)}
         getCoins={()=>{setDesk(undefined);setWalletOpen(true)}} spent={()=>setRefresh(value=>value+1)}
-        preview={({artwork,creative,slots})=>{
-          setDesk(undefined)
+        preview={({artwork,creative,slots,names})=>{
+          setDesk(undefined);setFigureNames(names)
           const arena=current.arena&&slots?{...current.arena,modelSlots:slots}:undefined
           if(arena&&!Object.keys(slots!).length)delete (arena as {modelSlots?:object}).modelSlots
           setCandidate({...game,artwork,...(creative?{config:creativeWorld(creative)}:arena?{config:{...current,arena}}:{})})

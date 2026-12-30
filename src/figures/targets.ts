@@ -46,7 +46,7 @@ export function targetsOf(config:GameConfig):Target[]{
   const kinds=config.creative?modelTargets(config.creative):{}
   return artSlots(config).filter(isModelSlot).map(id=>({id,label:kinds[id]?modelLabel(kinds[id]!):roles[id]}))
 }
-const slotOf=({id,hero,figure}:Target,{slots,models}:Cast):ArtSlot|undefined=>hero?shelves.find(slot=>slots[slot]===hero):figure?models[figure]?figureSlot(models[figure]):undefined:id as ArtSlot
+export const slotOf=({id,hero,figure}:Target,{slots,models}:Cast):ArtSlot|undefined=>hero?shelves.find(slot=>slots[slot]===hero):figure?models[figure]?figureSlot(models[figure]):undefined:id as ArtSlot
 export const modelOf=(target:Target,cast:Cast)=>{const slot=slotOf(target,cast);return slot&&cast.artwork[slot]}
 /** An arena shows up to three heroes with their own model. */
 export const hasRoom=(target:Target,cast:Cast)=>!target.hero||!!slotOf(target,cast)||shelves.some(slot=>!cast.slots[slot])

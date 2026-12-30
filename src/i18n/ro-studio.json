@@ -3704,7 +3704,7 @@
 "This run has ended. Choose Run test or remove a move to change it.":"Tura s-a încheiat. Alege Rulează testul sau scoate o mișcare ca să o schimbi.",
 "This selection already uses the default scenery.":"Selecția folosește deja peisajul implicit.",
 "This setup link expired. Continue to get a new one.":"Linkul de configurare a expirat. Continuă ca să primești altul.",
-"This takes about a minute. If you close this window, the model still goes to My models.":"Durează cam un minut. Dacă închizi fereastra, modelul ajunge tot la Modelele mele.",
+"This takes up to a minute. If you close this window, the model still goes to My models.":"Durează cel mult un minut. Dacă închizi fereastra, modelul ajunge tot la Modelele mele.",
 "This template is unavailable.":"Șablonul nu este disponibil.",
 "This tournament seat is reserved.":"Locul din turneu este rezervat.",
 "This version runs, but no check confirmed the step. Play it, then keep it or go back.{}":"Versiunea rulează, dar nicio verificare nu a confirmat pasul. Joac-o, apoi păstreaz-o sau revino.{*}",

@@ -13,7 +13,7 @@ import {readDrawing} from './drawing'
 import {recipeModel} from './model'
 import type {Recipe} from './recipe'
 import {figureStage,type FigureStage} from './stage'
-import {castOf,giveModel,hasRoom,modelOf,targetsOf,withCast} from './targets'
+import {castOf,giveModel,hasRoom,modelOf,slotOf,targetsOf,withCast} from './targets'
 import './figure-studio.css'
 
 const ideas=['A round robot with one wheel and a smiling screen','A purple dragon with tiny wings and a striped belly','A pirate cat with an eye patch and a short sword','A red fire truck with a ladder']
@@ -73,7 +73,7 @@ type Props={
   /** Undefined for accounts that create without coins. */
   wallet?:number;unavailable?:string;getCoins:()=>void;spent:()=>void
   close:()=>void
-  preview:(next:{artwork:Artwork;creative?:CreativeProject;slots?:ArenaSpec['modelSlots']})=>void
+  preview:(next:{artwork:Artwork;/** What the game calls the figures that changed. */names:Record<string,string>;creative?:CreativeProject;slots?:ArenaSpec['modelSlots']})=>void
 }
 /** Makes 3D models from words or a drawing and puts them in the game. */
 export default function FigureStudio({config,artwork={},prompt='',focus,wallet,unavailable,getCoins,spent,close,preview}:Props){
@@ -110,7 +110,7 @@ export default function FigureStudio({config,artwork={},prompt='',focus,wallet,u
   // The library is read once for each opening.
   },[])
   async function show(id:string){
-    try{const recipe=await find(id);if(alive.current){setOpen({id,recipe});setChange('');setError('')}}
+    try{const recipe=await find(id);if(alive.current){setOpen({id,recipe});setChange('');setError('');setNote('');setInstead('')}}
     catch{if(alive.current)setError('This model could not be opened.')}
   }
   async function add(file?:File){
@@ -121,7 +121,7 @@ export default function FigureStudio({config,artwork={},prompt='',focus,wallet,u
   const price=figureCeiling(tier),poor=wallet!==undefined&&wallet<price
   async function make(kind:'make'|'change'){
     if(busy||poor||unavailable)return
-    setBusy(kind);setError('');setNote('')
+    setBusy(kind);setError('');setNote('');setInstead('')
     try{
       const made=await generateFigure(kind==='change'?{prompt:change.trim(),tier,base:open!.recipe}:{prompt:words.trim(),tier,...(drawing?{picture:drawing}:{})})
       recipes.current.set(made.asset.id,Promise.resolve(made.recipe))
@@ -145,7 +145,8 @@ export default function FigureStudio({config,artwork={},prompt='',focus,wallet,u
       const next=withCast(changeModels(world.creative,swaps),cast)
       if(next!==world.creative)creative=next
     }
-    preview({artwork:cast.artwork,...(creative?{creative}:{}),...(arena?{slots:cast.slots}:{})})
+    const names=Object.fromEntries(changed.flatMap(target=>{const slot=slotOf(target,cast)??slotOf(target,first);return slot&&target.figure?[[slot,target.label]]:[]}))
+    preview({artwork:cast.artwork,names,...(creative?{creative}:{}),...(arena?{slots:cast.slots}:{})})
   }
   const data=useMemo(()=>open&&recipeModel(open.recipe),[open]),ready=words.trim().length>0||!!drawing
   const cost=wallet===undefined?'One AI request.':'Up to '+amount(price)+'. You pay only for what it uses.'
@@ -156,7 +157,7 @@ export default function FigureStudio({config,artwork={},prompt='',focus,wallet,u
           <label htmlFor="figure-words">What should it be?</label>
           <textarea id="figure-words" value={words} maxLength={800} rows={3} dir="auto" disabled={!!busy}
             placeholder={drawing?'Optional: say what the drawing shows':'A pirate cat with an eye patch and a short sword'} onChange={e=>write(e.target.value)}/>
-          {!words&&!drawing&&<div className="figure-ideas" role="group" aria-label="Ideas">{ideas.map(idea=><button type="button" key={idea} onClick={()=>write(idea)}>{idea}</button>)}</div>}
+          {!drawing&&<div className="figure-ideas" role="group" aria-label="Ideas">{ideas.map(idea=><button type="button" key={idea} onClick={()=>write(idea)}>{idea}</button>)}</div>}
           {drawing?<div className="figure-drawing"><img src={drawing} alt="Your drawing"/><button type="button" disabled={!!busy} onClick={()=>setDrawing('')}><Trash2 aria-hidden="true"/>Remove</button></div>:
             <label className="figure-upload"><ImagePlus aria-hidden="true"/><span>Add a drawing or a photo</span>
               <input type="file" accept="image/*" disabled={!!busy} onChange={e=>{void add(e.target.files?.[0]);e.target.value=''}}/></label>}
@@ -167,7 +168,7 @@ export default function FigureStudio({config,artwork={},prompt='',focus,wallet,u
           </div>
           <button type="button" className="primary" disabled={!ready||!!busy||poor||!!unavailable} onClick={()=>void make('make')}>
             {busy==='make'?<LoaderCircle className="figure-wait" aria-hidden="true"/>:<Sparkles aria-hidden="true"/>}{busy==='make'?'Making the model…':'Make the model'}</button>
-          <small>{busy?'This takes about a minute. If you close this window, the model still goes to My models.':cost}</small>
+          <small>{busy?'This takes up to a minute. If you close this window, the model still goes to My models.':cost}</small>
           {poor&&<p className="figure-poor">You have {amount(wallet)}. <button type="button" onClick={getCoins}>Get coins</button></p>}
           {unavailable&&<p role="status">{unavailable}</p>}
           {error&&<p role="alert">{error}</p>}

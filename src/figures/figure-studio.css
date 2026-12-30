@@ -37,7 +37,7 @@ dialog:has(.figure-studio) .dialog-body { padding:clamp(.9rem,3vw,1.6rem) }
 .figure-studio button:disabled { opacity:.5 }
 .figure-empty { display:grid; place-items:center; align-content:center; gap:.6rem; min-height:19rem; border:1px dashed #434a63; border-radius:.9rem; padding:1.5rem; text-align:center }
 .figure-empty svg { width:2.4rem; height:2.4rem; color:#8d9abc }
-.figure-shelf { display:grid; grid-template-columns:repeat(auto-fill,minmax(7.2rem,1fr)); gap:.5rem; max-height:20rem; overflow:auto; padding:2px }
+.figure-shelf { display:grid; grid-template-columns:repeat(auto-fill,minmax(7.2rem,1fr)); grid-auto-rows:max-content; gap:.5rem; max-height:22rem; overflow:auto; padding:2px }
 .figure-shelf button { display:grid; justify-items:center; align-content:start; gap:.2rem; padding:4px 4px .45rem; overflow-wrap:anywhere; font-size:.82rem; line-height:1.25 }
 .figure-shelf canvas { width:100%; aspect-ratio:12/11; border-radius:.5rem; background:#3a4763 }
 .figure-poor button { min-height:0; color:var(--lime); font-weight:680; text-decoration:underline }
