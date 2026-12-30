@@ -481,6 +481,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const [directorFrame,showDirector]=useState<string>()
   const [candidateIntent,setCandidateIntent]=useState('')
   const [simulations,runSimulations]=useState(0)
+  const [directorTab,setDirectorTab]=useState<'Balance'>()
   const [environmentOpen,setEnvironmentOpen]=useState(false)
   const [selectedStage,setSelectedStage]=useState(0)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -778,6 +779,12 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       setDirectorOpen(true)
       setPrompt('')
       setNotice('Running a local bot simulation. No AI used.')
+      return
+    }
+    if(current?.arena&&!blocked&&action!=='plan'&&!search&&workspaceCommand(text,false,false,true)==='balance'){
+      setDirectorTab('Balance')
+      setDirectorOpen(true)
+      setPrompt('')
       return
     }
     if(teamBrief){
@@ -1387,7 +1394,10 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         {livePreview&&<BuildPreviewStatus game={livePreview} job={cloudJob} editor={!game} load={loadPreview} open={()=>openCloud(cloudJob?'status':'advanced')}/>}
         <StudioPreview onOccupied={setPreviewOccupied} onLook={game&&project?.format&&!blocked&&!busy?previewProject:undefined} pinScope={pinScope} draft={showing} hidden={!!desk || visualOpen || !!help || reviewFrame!==undefined || directorFrame!==undefined || sceneOpen || directorOpen || artOpen || environmentOpen || suspended || (phone&&!mobilePreview)}
           pointing={game&&save&&project?.format&&(!blocked&&!busy&&!attaching||coming==='running')?pointing:undefined} coming={coming==='running'}
-          bench={point=>game&&project?.format&&!candidate&&<div className="studio-bench" role="group" aria-label="Quick edits">
+          bench={point=>game&&current?.arena&&!candidate?<div className="studio-bench" role="group" aria-label="Quick edits">
+            <button disabled={blocked||!!busy} onClick={()=>setDirectorOpen(true)}><SlidersHorizontal/>Arena editor</button>
+            <button disabled={blocked||!!busy} onClick={()=>{setDirectorTab('Balance');setDirectorOpen(true)}}><Scale/>Balance</button>
+          </div>:game&&project?.format&&!candidate&&<div className="studio-bench" role="group" aria-label="Quick edits">
             <button disabled={blocked||!!busy||attaching} onClick={point}><MousePointerClick/>Point and change</button>
             {maps&&<button disabled={blocked||!!busy} onClick={()=>setDesk('map')}><MapIcon/>Edit map</button>}
             {scaled&&<button disabled={blocked||!!busy} onClick={()=>setDesk('balance')}><Scale/>Balance</button>}
@@ -1562,15 +1572,17 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         choose={value=>{showDirector(undefined);discussChange(value)}}/>
     </Suspense>}
     {directorOpen && current?.arena && game && <Suspense fallback={<p>Loading editor…</p>}>
-      <Director spec={current.arena} simulations={simulations} close={()=>{runSimulations(0);setDirectorOpen(false);setNotice('')}}
-        review={frame=>{runSimulations(0);setDirectorOpen(false);showDirector(frame)}} discuss={summary=>{
+      <Director spec={current.arena} simulations={simulations} start={directorTab} close={()=>{runSimulations(0);setDirectorTab(undefined);setDirectorOpen(false);setNotice('')}}
+        review={frame=>{runSimulations(0);setDirectorTab(undefined);setDirectorOpen(false);showDirector(frame)}} discuss={summary=>{
         setDirectorOpen(false)
+        setDirectorTab(undefined)
         runSimulations(0)
         setNotice('')
         setTab('chat')
         choosePrompt(summary)
       }} preview={next=>{
         runSimulations(0)
+        setDirectorTab(undefined)
         const config=arenaWorld(next,current.title)
         setCandidate({...game,config,artwork:game.artwork?retainedArtwork(config,game.artwork):undefined,
           description:game.description===current.description?config.description:game.description})

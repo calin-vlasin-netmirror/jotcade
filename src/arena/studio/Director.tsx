@@ -19,7 +19,7 @@ import {ArtPanel} from './ArtDirection'
 import {pruneSlots} from '../direction'
 
 const tabs=['Match','Art direction','Map','Heroes','Shop','Files','Balance'] as const
-type Props={spec:ArenaSpec;close:()=>void;preview:(s:ArenaSpec)=>void;simulations:number;discuss:(text:string)=>void;review?:(frame:string)=>void}
+type Props={spec:ArenaSpec;close:()=>void;preview:(s:ArenaSpec)=>void;simulations:number;discuss:(text:string)=>void;review?:(frame:string)=>void;start?:'Balance'}
 function Modules({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
   const files=modulesFor(spec)
   const [name,pick]=useState<ModuleName>('match.json')
@@ -61,9 +61,9 @@ function Modules({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
     <p role="status">{message||'Use Load module before switching files. Public games include these settings.'}</p>
   </div>
 }
-export default function Director({spec,close,preview,simulations,discuss,review}:Props){
+export default function Director({spec,close,preview,simulations,discuss,review,start}:Props){
   const modal=useRef<HTMLDialogElement>(null)
-  const [tab,select]=useState<typeof tabs[number]>(simulations?'Balance':'Match')
+  const [tab,select]=useState<typeof tabs[number]>(simulations?'Balance':start??'Match')
   const [rounds,auto]=useState(simulations)
   const [stack,set]=useState<ArenaSpec[]>([spec])
   const [error,report]=useState('')
@@ -103,7 +103,7 @@ export default function Director({spec,close,preview,simulations,discuss,review}
       {tab==='Heroes'&&<HeroPanel spec={s} edit={edit}/>}
       {tab==='Shop'&&<ShopPanel spec={s} edit={edit}/>}
       {tab==='Files'&&<Modules spec={s} edit={edit}/>}
-      {tab==='Balance'&&<Balance spec={s} rounds={rounds} discuss={JSON.stringify(spec)===JSON.stringify(s)?discuss:undefined}/>}
+      {tab==='Balance'&&<Balance spec={s} rounds={rounds} edit={edit} discuss={JSON.stringify(spec)===JSON.stringify(s)?discuss:undefined}/>}
     </div>
     {error&&<p role="alert">{error}</p>}
     <footer><button disabled={stack.length<2} onClick={()=>{set(stack.slice(0,-1));report('')}}><Undo2 size={16}/>Undo</button>

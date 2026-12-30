@@ -25,6 +25,25 @@
 .rb-panel .rb-band b{width:12px;height:12px;border-radius:50%;background:var(--lime);border:2px solid #101422;position:absolute;top:-2px;margin-left:-6px;z-index:2}
 .rb-panel .rb-method summary{color:#bfe0ff;cursor:pointer;padding-block:8px}
 .rb-panel .rb-method p{margin-bottom:8px;font-size:.94rem}
+.rb-panel .rs-box{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);background:#151b2c;border:1px solid #3c4866;border-radius:14px;padding:16px}
+.rb-panel .rs-box p,.rb-panel .rs-box h4,.rb-panel .rs-box ul{margin:0;overflow-wrap:anywhere}
+.rb-panel .rs-box svg{width:17px;height:17px;flex:none}
+.rb-panel .rs-box button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px}
+.rb-panel .rs-busy{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.rb-panel .rs-busy p,.rb-panel p.rs-good,.rb-panel p.rs-bad{display:flex;gap:8px;align-items:flex-start}
+.rb-panel .rs-good{color:#c9fa76}
+.rb-panel .rs-bad{color:#ffd298}
+.rb-panel .rs-good svg,.rb-panel .rs-bad svg{margin-top:3px}
+.rb-panel .rs-now{display:grid;gap:9px}
+.rb-panel .rs-box ul{list-style:none;padding:0;display:grid;gap:5px}
+.rb-panel .rs-edges li{display:grid;grid-template-columns:minmax(0,8rem) minmax(2rem,1fr) 3rem;gap:10px;align-items:center;font-size:.94rem}
+.rb-panel .rs-edges i{height:9px;border-radius:9px;background:linear-gradient(90deg,#353b55 calc(50% - 1px),#edf5ff 0 calc(50% + 1px),#353b55 0);overflow:hidden}
+.rb-panel .rs-edges i b{display:block;height:100%;background:#46e5ffb0}
+.rb-panel .rs-edges small{text-align:right}
+.rb-panel .rs-box article{display:grid;gap:10px;border-top:1px solid #3c4866;padding-top:13px}
+.rb-panel .rs-box article>ul:first-of-type li{display:flex;gap:14px;justify-content:space-between;align-items:center;border-bottom:1px solid #2b3550;padding-bottom:5px}
+.rb-panel .rs-box article li small{display:block;color:#b7c6dc}
+.rb-panel .rs-box article li>b{white-space:nowrap;color:#def7b8}
 @media(max-width:560px){
   .rift-director .rb-panel{gap:12px;font-size:.94rem}
   .rb-panel .rb-results{padding:10px;gap:7px;grid-template-columns:minmax(0,1fr)}

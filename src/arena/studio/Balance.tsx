@@ -3,6 +3,7 @@ import type {ArenaSpec} from '../types'
 import {getHero} from '../catalog'
 import {teamNames} from '../world'
 import {estimate,summary,type Snapshot} from './balanceReport'
+import {Suggest} from './Suggest'
 import './balance.css'
 
 function Results({r,spec}:{r:Snapshot;spec:ArenaSpec}){
@@ -71,7 +72,8 @@ function Results({r,spec}:{r:Snapshot;spec:ArenaSpec}){
     </details>
   </>
 }
-export function Balance({spec,rounds,discuss}:{spec:ArenaSpec;rounds:number;discuss?: (summary:string)=>void}){
+export function Balance({spec,rounds,discuss,edit}:{spec:ArenaSpec;rounds:number;discuss?: (summary:string)=>void;edit:(next:ArenaSpec)=>void}){
+  const [changed,note]=useState(false)
   const job=useRef<Worker>(undefined)
   const [snapshot,show]=useState<Snapshot>()
   const [status,set]=useState('')
@@ -105,6 +107,8 @@ export function Balance({spec,rounds,discuss}:{spec:ArenaSpec;rounds:number;disc
     }catch{stop('Unable to start the simulation on this device.')}
   }
   return <section className="rd-stack rb-panel">
+    <Suggest spec={spec} use={next=>{note(true);edit(next)}}/>
+    {changed&&<p role="status" className="rs-good">The settings are changed. Choose Preview changes to keep them, or Undo.</p>}
     <h3>Match balance</h3>
     <p>Run bot matches locally. In batches of 10 or 100, each lineup plays both sides of the same map. Repeat a batch after an edit to compare the same draft seeds.</p>
     <div className="rd-tools">

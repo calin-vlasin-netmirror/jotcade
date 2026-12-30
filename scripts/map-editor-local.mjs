@@ -11,8 +11,9 @@ import {creativeLocal} from './creative-local.mjs'
 const fixture=buildSync({bundle:true,write:false,format:'esm',stdin:{resolveDir:process.cwd(),contents:[
   "export {creativeWorld} from './src/creative/project'",
   "export {allBaseGames} from './server/staging/baseGames.fixture'",
+  "export {arenaWorld} from './src/arena/project'",
 ].join('\n')}})
-const {creativeWorld,allBaseGames}=await import('data:text/javascript;base64,'+Buffer.from(fixture.outputFiles[0].contents).toString('base64'))
+const {creativeWorld,allBaseGames,arenaWorld}=await import('data:text/javascript;base64,'+Buffer.from(fixture.outputFiles[0].contents).toString('base64'))
 const samples=Object.fromEntries(allBaseGames().map(([name,text])=>[name,JSON.parse(text)])),issues=[]
 const {origin,local,login}=await creativeLocal(()=>{throw Error('No paid requests expected')},issues)
 const browser=await chromium.launch({args:process.argv.includes('--gpu')?['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist']:['--enable-unsafe-swiftshader']})
@@ -97,6 +98,32 @@ try{
       const saved=await now(),line=saved.config.creative.scripts[0].source.split('\n')[0],spec=JSON.parse(line.slice('// @jotcade-base '.length))
       assert.equal(saved.version,version+1);assert.equal(spec.maps?.length??0,version-1,'the map stays');console.log('   applied',JSON.stringify(spec.tune))
     }else await page.keyboard.press('Escape')
+    await page.close()
+  }
+  // The arena has its own search: match length and heroes.
+  for(const [language,width,height] of [['en',1360,900],['ro',390,844]])if(!only||only==='arena'){
+    step='arena '+language+' create';const config=arenaWorld(),t=words[language],r=language==='ro',shot=part=>page.screenshot({path:'.tmp/map-arena-'+language+'-'+part+'.png'})
+    config.arena={...config.arena,teamSize:3,lanes:1,minutes:6,heroes:config.arena.heroes.slice(0,6),rules:{...config.arena.rules,towerHp:5000,coreHp:8000}}
+    const {game}=await post('/api/games',{draft:{config,title:'Bot arena',description:'A small arena for tests.',prompt:'Temporary private arena test'}})
+    page=await context.newPage();await page.setViewportSize({width,height});page.setDefaultTimeout(20000)
+    page.on('pageerror',err=>issues.push('arena: '+err.message.slice(0,160)))
+    await page.addInitScript(language=>localStorage.setItem('jotcade.language',language),language)
+    step='arena '+language+' open';await page.goto('/studio/'+game.id)
+    if(width<900)await page.locator('.studio-mobile-tabs button, [role=tab]').filter({hasText:/Preview|Previzualizare|Joc/}).first().click().catch(()=>{})
+    await page.getByRole('button',{name:t.balance,exact:true}).first().click();const editor=page.getByTestId('director')
+    await editor.getByTestId('balance-suggest').waitFor();await shot(1)
+    step='arena '+language+' search';await editor.getByTestId('balance-suggest').click();const began=Date.now()
+    await editor.getByTestId('balance-suggest').waitFor({timeout:240_000})
+    console.log('  ',Math.round((Date.now()-began)/1000)+'s',(await editor.locator('.rs-now p').allInnerTexts()).join(' | '),'offers',await editor.locator('.rs-box article').count())
+    await shot(2);const offer=editor.locator('.rs-box article').first();await offer.scrollIntoViewIfNeeded();await shot(3)
+    await editor.locator('.rs-box article').last().scrollIntoViewIfNeeded();await shot(4)
+    step='arena '+language+' use';await offer.locator('button').click();await editor.locator('p.rs-good[role=status]').waitFor();await shot(5)
+    await editor.getByTestId('director-preview').click();await editor.waitFor({state:'detached'})
+    step='arena '+language+' apply';const review=page.getByRole('button',{name:t.review,exact:true});await page.waitForTimeout(400);if(await review.isVisible())await review.click()
+    await page.getByRole('button',{name:t.apply}).first().click()
+    let saved
+    for(let k=0;k<40&&!saved;k++){await page.waitForTimeout(250);const now=(await (await context.request.get('/api/games/'+game.id)).json()).game;if(now.version===2)saved=now}
+    assert(saved,'not saved');assert(saved.config.arena.rules.towerHp<5000);console.log('ok arena',language,JSON.stringify(saved.config.arena.rules))
     await page.close()
   }
   assert.deepEqual(issues,[])
