@@ -28,8 +28,8 @@ export function parseFigureRequest(value:unknown):FigureTask|undefined{
   return {slot,prompt:prompt.trim(),tier,...(picture?{picture}:{}),...(base?{base}:{})}
 }
 
-const schema={type:'object',additionalProperties:false,required:['look','problem','name','lines'],properties:{
-  look:{type:'string'},problem:{type:'string'},name:{type:'string'},lines:{type:'array',items:{type:'string'}},
+const schema={type:'object',additionalProperties:false,required:['look','problem','note','name','lines'],properties:{
+  look:{type:'string'},problem:{type:'string'},note:{type:'string'},name:{type:'string'},lines:{type:'array',items:{type:'string'}},
 }}
 export function figureBody({prompt,tier,picture,base}:FigureTask){
   const amount=tier==='complex'?'Use 45 to 90 lines. Take care of small details, layers of clothing, seams and accessories on all sides.':
@@ -69,7 +69,8 @@ export async function requestFigure(task:FigureTask,key:string,send:typeof fetch
       meter=JSON.stringify({inputTokens:0,cachedTokens:0,outputTokens:0})
       return reply({error:'The AI is busy. Try again in a minute. Nothing was charged.'},503)
     }
-    const problem=typeof answer.problem==='string'?answer.problem.replace(/[<>\u0000-\u001f]/g,' ').trim().slice(0,240):''
+    const said=(value:unknown)=>typeof value==='string'?value.replace(/[<>\u0000-\u001f]/g,' ').trim().slice(0,240):''
+    const problem=said(answer.problem),note=said(answer.note)
     if(problem)return reply({error:problem},422)
     const {recipe,faults}=makeRecipe(answer.name,answer.lines)
     if(!recipe||!solid(recipe)){
@@ -77,7 +78,7 @@ export async function requestFigure(task:FigureTask,key:string,send:typeof fetch
       return reply({error:'This model did not come out well. Try again or describe it in other words. Nothing was charged.'},422)
     }
     if(faults.length)console.log('Figure lines left out',faults.length,faults.slice(0,3))
-    return reply({model:recipe},200)
+    return reply({model:recipe,...(note?{note}:{})},200)
   }catch(error){
     const issue=error instanceof PreviewError&&error.issue
     return reply({error:issue==='declined'?'The AI did not want to make this. Describe an original figure for all ages.':

@@ -85,7 +85,7 @@ export default function FigureStudio({config,artwork={},prompt='',focus,wallet,u
   },[config,focus,first])
   const [cast,setCast]=useState(first),[words,write]=useState(prompt.length<=800?prompt:''),[drawing,setDrawing]=useState(''),[tier,setTier]=useState<FigureTier>('medium')
   const [assets,setAssets]=useState<ArtAsset[]>([]),[loading,setLoading]=useState(true),[open,setOpen]=useState<{id:string;recipe:Recipe}>()
-  const [change,setChange]=useState(''),[busy,setBusy]=useState<''|'make'|'change'>(''),[error,setError]=useState(''),[note,setNote]=useState('')
+  const [change,setChange]=useState(''),[busy,setBusy]=useState<''|'make'|'change'>(''),[error,setError]=useState(''),[note,setNote]=useState(''),[instead,setInstead]=useState('')
   const [stage,setStage]=useState<FigureStage>(),alive=useRef(true),result=useRef<HTMLElement>(null)
   const recipes=useRef(new Map<string,Promise<Recipe>>())
   const [find]=useState(()=>(id:string)=>{
@@ -130,7 +130,7 @@ export default function FigureStudio({config,artwork={},prompt='',focus,wallet,u
       // A changed model takes the place of the one it came from.
       if(kind==='change')setCast(now=>targets.reduce((next,target)=>modelOf(target,next)===open!.id?giveModel(target,next,made.asset.id,config):next,now))
       setOpen({id:made.asset.id,recipe:made.recipe});setChange('')
-      setNote('Saved in My models.'+(made.coins?' It used '+amount(made.coins)+'.':''))
+      setInstead(made.note??'');setNote('Saved in My models.'+(made.coins?' It used '+amount(made.coins)+'.':''))
       requestAnimationFrame(()=>result.current?.scrollIntoView({block:'nearest',behavior:'smooth'}))
     }catch(reason){if(alive.current)setError(said(reason))}
     finally{spent();if(alive.current)setBusy('')}
@@ -176,6 +176,7 @@ export default function FigureStudio({config,artwork={},prompt='',focus,wallet,u
           {open&&data?<>
             <h3><bdi>{open.recipe.name}</bdi></h3>
             {stage&&<Turntable key={open.id} stage={stage} data={data} name={open.recipe.name}/>}
+            {instead&&<p role="status"><bdi dir="auto" translate="no">{instead}</bdi></p>}
             {note&&<p role="status">{note}</p>}
             <form className="figure-change" onSubmit={e=>{e.preventDefault();if(change.trim())void make('change')}}>
               <label htmlFor="figure-change">Change this model</label>

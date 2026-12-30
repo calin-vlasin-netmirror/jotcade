@@ -10,13 +10,15 @@ export type Joint={name:string;kind:Piece['bone'];pair:number;
   /** Where the limb ends. */
   end:Vec
   /** The lower half of an arm or a leg. */
-  lower?:boolean}
+  lower?:boolean
+  /** An arm that hangs down further than this angle goes into the body. */
+  clear?:number}
 export type Layer={at:number[];up:number[];paint:number[];glow:number[]
   /** Two joints and the share of the first for each corner. */
   pull:number[];tris:number[]}
 export type Figure={name:string;joints:Joint[];near:Layer;far:Layer;box:{low:Vec;high:Vec}
   living:boolean;faults:string[]}
-type Part={piece:Piece;side:number;near:Shell;far:Shell;rigid:boolean;joint:number}
+type Part={piece:Piece;side:number;near:Shell;far:Shell;rigid:boolean;joint:number;/** Something in the hand. It does not bend with the elbow. */held?:boolean}
 const {PI,sin,cos,abs,max,min,sign,hypot,round}=Math
 
 /** The rows of a rotation about X, then Y, then Z. */
@@ -116,7 +118,9 @@ function eye(piece:Piece,side:number):Made[]{
   }
   return out
 }
-function smile(parts:Part[],piece:Piece):Made[]{
+function smile(all:Part[],piece:Piece):Made[]{
+  // A long nose or whiskers in front of the mouth do not carry it.
+  const parts=all.filter(({piece:{shape,path}})=>shape!=='tube'||path.reduce((sum,p)=>sum+(p[3]??1),0)/path.length>piece.size[0]*.4)
   const [w,h,d]=piece.size,thick=max(.7,min(d,h)/2.4),bend=piece.style==='sad'?-1:1,[x,y,z]=piece.at
   const flat=Array.from({length:7},(_,i)=>{const t=i/3-1;return [x+t*w/2,y+bend*(t*t-.5)*h] as const})
   const land=(px:number,py:number)=>{const on=press(parts,piece,[px,py,z]);return on?.at??[px,py,z] as Vec}
@@ -267,14 +271,11 @@ function skeleton(parts:Part[]):Joint[]{
   }
   for(const [name,list] of groups){
     const {bone:kind,pair}=list[0].piece,side=list[0].side,{low,high}=bounds(list.map(p=>p.far)),mid=times(add(low,high),.5)
-    const tubes=list.filter(p=>p.piece.shape==='tube').sort((a,b)=>reach(b.piece)-reach(a.piece)),limb=tubes[0]
     const target:Vec=kind==='arm'?[0,core.low[1]+(core.high[1]-core.low[1])*.85,heart[2]]:kind==='leg'?[mid[0]*.6,all.high[1],mid[2]]:heart
+    const line=['arm','leg','wing','tail'].includes(kind)?limbOf(list,target,kind==='arm'||kind==='leg',tall):undefined,limb=line?.path
     let pivot:Vec,end:Vec
-    if(limb&&['arm','leg','wing','tail'].includes(kind)){
-      const flip=limb.side!==0&&sign(limb.piece.path.reduce((sum,p)=>sum+p[0],0))!==limb.side?-1:1
-      const ends=[limb.piece.path[0],limb.piece.path[limb.piece.path.length-1]].map(p=>[p[0]*flip,p[1],p[2]] as Vec)
-      ;[pivot,end]=long(sub(ends[0],target))<=long(sub(ends[1],target))?ends:[ends[1],ends[0]]
-    }else if(kind==='head'){pivot=[mid[0],low[1]+(high[1]-low[1])*.08,mid[2]*.7+heart[2]*.3];end=[mid[0],high[1],mid[2]]}
+    if(limb){pivot=limb[0];end=limb[limb.length-1]}
+    else if(kind==='head'){pivot=[mid[0],low[1]+(high[1]-low[1])*.08,mid[2]*.7+heart[2]*.3];end=[mid[0],high[1],mid[2]]}
     else if(kind==='leg'){pivot=[mid[0],high[1]-(high[1]-low[1])*.06,mid[2]];end=[mid[0],low[1],mid[2]]}
     else if(kind==='wheel'||kind==='spin'){pivot=mid;end=mid}
     else{
@@ -283,25 +284,73 @@ function skeleton(parts:Part[]):Joint[]{
       const some=corners.slice(0,max(1,round(corners.length*.08)))
       pivot=times(some.reduce((sum,p)=>add(sum,p),[0,0,0] as Vec),1/some.length);end=corners[corners.length-1]
     }
-    const at=joints.push({name,kind,pair,side,parent:0,pivot,end})-1
+    const at=joints.push({name,kind,pair,side,parent:0,pivot,end,...(kind==='arm'&&side?{clear:clearOf(trunk,pivot,long(sub(end,pivot)),side)}:{})})-1
     for(const p of list)p.joint=at
     // Arms and legs that are long enough get a knee or an elbow.
-    if((kind==='arm'||kind==='leg')&&limb&&long(sub(end,pivot))>tall*.16)
-      joints.push({name:name+'-lower',kind,pair,side,parent:at,pivot:middle(limb,pivot),end,lower:true})
+    if((kind==='arm'||kind==='leg')&&limb&&long(sub(end,pivot))>tall*.16){
+      joints.push({name:name+'-lower',kind,pair,side,parent:at,pivot:middle(limb),end,lower:true})
+      if(kind==='arm')hold(list,limb,line.thick,tall)
+    }
   }
   return joints
 }
-const reach=(piece:Piece)=>piece.path.slice(1).reduce((sum,p,i)=>sum+hypot(p[0]-piece.path[i][0],p[1]-piece.path[i][1],p[2]-piece.path[i][2]),0)
+/** The angle from straight down at which an arm passes the widest part of the body. */
+function clearOf(trunk:Part[],pivot:Vec,length:number,side:number){
+  let most=0
+  for(const {far} of trunk)for(let i=0;i<far.at.length/3;i++){
+    const p=spot(far,i),down=pivot[1]-p[1],out=(p[0]-pivot[0])*side,away=hypot(down,out)
+    if(down>0&&out>0&&away>length*.35&&away<length&&abs(p[2]-pivot[2])<length*.4)most=max(most,Math.atan2(out,down)+.14)
+  }
+  return most
+}
+const reach=(path:Vec[])=>path.slice(1).reduce((sum,p,i)=>sum+long(sub(p,path[i])),0)
+/** The line that an arm or a leg follows, from the body to the hand. A broom in the hand can be longer than the arm. */
+function limbOf(list:Part[],target:Vec,bends:boolean,tall:number):{path:Vec[];thick:number}|undefined{
+  const tubes=list.filter(p=>p.piece.shape==='tube').map(({piece,side})=>{
+    const flip=side!==0&&sign(piece.path.reduce((sum,p)=>sum+p[0],0))!==side?-1:1
+    const path=piece.path.map(p=>[p[0]*flip,p[1],p[2]] as Vec),thick=piece.path.reduce((sum,p)=>sum+(p[3]??1),0)/path.length
+    if(long(sub(path[0],target))>long(sub(path[path.length-1],target)))path.reverse()
+    return {path,thick,rank:(bends?long(sub(path[0],target)):0)-reach(path)*(bends?.3:1)}
+  }).sort((a,b)=>a.rank-b.rank)
+  const [first,...others]=tubes
+  if(!first)return
+  let path=first.path
+  // An upper and a lower arm that were drawn one by one.
+  if(bends)for(const next of others){
+    const end=path[path.length-1],last=next.path[next.path.length-1]
+    if(next.thick>=first.thick*.6&&long(sub(next.path[0],end))<tall*.06&&long(sub(last,path[0]))>long(sub(end,path[0]))+tall*.04)path=[...path,...next.path.slice(1)]
+  }
+  return {path,thick:first.thick}
+}
+/** Marks what the hand holds: thin sticks that pass through the hand, and what is fixed to them. */
+function hold(list:Part[],limb:Vec[],thick:number,tall:number){
+  const hand=limb[limb.length-1],boxes=list.map(p=>bounds([p.far])),apart=(p:Vec)=>min(...limb.slice(1).map((b,i)=>off(p,limb[i],b)))
+  const meets=(a:{low:Vec;high:Vec},b:{low:Vec;high:Vec})=>[0,1,2].every(k=>a.low[k]<b.high[k]+1.5&&b.low[k]<a.high[k]+1.5)
+  list.forEach((part,k)=>{
+    const {piece}=part,path=piece.path,{low,high}=boxes[k]
+    if(piece.shape!=='tube'||path.reduce((sum,p)=>sum+(p[3]??1),0)/path.length>thick*.6)return
+    const flip=sign(path.reduce((sum,p)=>sum+p[0],0))*part.side<0?-1:1,line=path.map(p=>[p[0]*flip,p[1],p[2]] as Vec)
+    part.held=long(sub(high,low))>thick*3&&min(...line.slice(1).map((b,i)=>off(hand,line[i],b)))<tall*.1&&max(...line.map(apart))>thick*2
+  })
+  for(let round=0;round<3;round++)list.forEach((part,k)=>{
+    const {low,high}=boxes[k]
+    if(!part.held&&apart(times(add(low,high),.5))>thick*2)part.held=list.some((other,n)=>other.held&&meets(boxes[k],boxes[n]))
+  })
+}
+/** How far a point is from a line between two others. */
+function off(p:Vec,a:Vec,b:Vec){
+  const d=sub(b,a),t=max(0,min(1,dot(sub(p,a),d)/max(1e-6,dot(d,d))))
+  return long(sub(p,add(a,times(d,t))))
+}
 /** Half way along a limb. */
-function middle(limb:Part,pivot:Vec):Vec{
-  const path=limb.piece.path,flip=sign(path.reduce((sum,p)=>sum+p[0],0))*limb.side<0?-1:1
-  let left=reach(limb.piece)/2
+function middle(path:Vec[]):Vec{
+  let left=reach(path)/2
   for(let i=1;i<path.length;i++){
-    const a=path[i-1],b=path[i],l=hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])
-    if(l>=left)return [0,1,2].map(k=>(a[k]+(b[k]-a[k])*left/max(l,1e-6))*(k?1:flip)) as Vec
+    const a=path[i-1],b=path[i],l=long(sub(b,a))
+    if(l>=left)return [0,1,2].map(k=>a[k]+(b[k]-a[k])*left/max(l,1e-6)) as Vec
     left-=l
   }
-  return pivot
+  return path[0]
 }
 
 /** Soft shade where pieces meet. Every piece counts as a ball of its size. */
@@ -324,7 +373,7 @@ function join(parts:Part[],colors:Made[],joints:Joint[],level:'near'|'far',{low,
     const joint=joints[part.joint],lower=joints.findIndex(j=>j.lower&&j.parent===part.joint),knee=joints[lower]
     const axis=knee&&sub(knee.end,joint.pivot),whole=axis?dot(axis,axis):1,bendAt=knee?dot(sub(knee.pivot,joint.pivot),axis!)/whole:0
     const share=(p:Vec)=>1-bend((dot(sub(p,joint.pivot),axis!)/whole-bendAt+.11)/.22)
-    const center=balls[k].c,fixed=knee&&part.rigid?(dot(sub(center,joint.pivot),axis!)/whole<bendAt?1:0):undefined
+    const center=balls[k].c,fixed=knee&&part.held?0:knee&&part.rigid?(dot(sub(center,joint.pivot),axis!)/whole<bendAt?1:0):undefined
     for(let i=0;i<shell.along.length;i++){
       const p=spot(shell,i),n=shell.up.slice(i*3,i*3+3) as Vec,t=shell.along[i]
       const lit=made.glow?1:shade(p,n,k,balls,low[1],max(1,high[1]-low[1]))

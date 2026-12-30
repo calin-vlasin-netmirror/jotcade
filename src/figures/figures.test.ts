@@ -150,3 +150,23 @@ it('gives the rest of the site a model with six joints',()=>{
     expect(spec.parts.reduce((n,p)=>n+p.vertices!.length,0)).toBeGreaterThan(9000)
   }
 })
+it('holds a broom that is longer than the arm, and keeps raised arms up',()=>{
+  const recipe=(...lines:string[])=>makeRecipe('Test',lines).recipe!
+  const witch=buildFigure(recipe('tube body #6b3a8c path 0,8,0,16 0,28,0,12 0,48,0,9','ball head #efc29a at 0,61,0 size 30,29,28','tube head #e5b08a path 0,61,13,3 0,56,26,2.6 0,52,30,1.4',
+    'eyes head #3f8a4a at 6,65,14 size 6,7,3','smile head #8a2a3a at 0,52,13 style open size 11,6,2','tube arm #6b3a8c path -8,46,0,4.5 -17,40,0,3.8 -23,37,7,4.2',
+    'tube arm #8a5a30 path -25,75,9,1.7 -24,45,10,1.6 -25,18,9,1.7','ball arm #d9a441 at -25,11,9 size 14,16,12','tube arm #6b3a8c path 8,46,0,4.5 16,39,1,3.8 19,30,4,4.2'))
+  const right=witch.joints.findIndex(j=>j.kind==='arm'&&j.side<0&&!j.lower),lower=witch.joints.findIndex(j=>j.lower&&j.parent===right)
+  expect(witch.joints[right].pivot).toEqual([-8,46,0])
+  expect(witch.joints[right].end).toEqual([-23,37,7])
+  // Every corner of the broom follows the hand, so its stick stays straight.
+  const broom=[...Array(witch.near.at.length/3).keys()].filter(i=>witch.near.at[i*3]<-20&&(witch.near.at[i*3+1]>52||witch.near.at[i*3+1]<24))
+  expect(broom.length).toBeGreaterThan(20)
+  expect(broom.every(i=>witch.near.pull[i*3+1]===lower&&witch.near.pull[i*3+2]===0)).toBe(true)
+  // The mouth is on the face, not on the tip of the nose.
+  const red=[...Array(witch.near.at.length/3).keys()].filter(i=>{const [r,g,b]=witch.near.paint.slice(i*3,i*3+3);return r>70&&g<r*.45&&b<r*.6&&witch.near.at[i*3+1]<58})
+  expect(red.length).toBeGreaterThan(8)
+  expect(Math.max(...red.map(i=>witch.near.at[i*3+2]))).toBeLessThan(19)
+  const monster=buildFigure(recipe('ball body #5cb560 at 0,48,0 size 52,68,40','eyes body #262626 at 13,67,14 size 12','tube arm #2f6e36 path 23,52,0,2.2 35,59,0,2 40,68,1,1.9 mirror','tube leg #2f6e36 path 10,20,0,2.6 12,11,0,2.4 12,2,0,2.5 mirror'))
+  const arm=monster.joints.find(j=>j.kind==='arm'&&!j.lower)!
+  for(const move of movesOf(monster))if(!move.falls)for(const t of [0,.25,.5,.75])expect(Math.abs(move.pose(arm,t)?.turn?.[2]??0),move.name).toBeLessThan(.5)
+})

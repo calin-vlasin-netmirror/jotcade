@@ -93,8 +93,8 @@ export const figureGuide=[
     'Check the numbers: does each part touch the one it belongs to, and does nothing hide the eyes?',
   ].join('\n'),
   'SAFE. Everything is for all ages. Original fictional designs only: dress every person fully, no nudity, no blood, no hate signs, no brands, no text, no known protected characters and no real people. When a known character is asked for, make an original one with the same role in other colors and another shape.',
-  'ANSWER. look: two or three sentences about what you see or imagine, the proportions, the main colors and what makes it special. problem: empty, or one short sentence for the person when you cannot make it, in the language of the request. name: two or three words in the language of the request. lines: the shapes.',
-  'EXAMPLES\n'+Object.values(figureExamples).map(one=>JSON.stringify({look:one.look,problem:'',name:one.name,lines:one.lines})).join('\n'),
+  'ANSWER. look: two or three sentences about what you see or imagine, the proportions, the main colors and what makes it special. problem: almost always empty. Only for a real person or for something that does not suit all ages: one short sentence, in the language of the request, that says why it is not possible and what to ask for instead. Then lines is one ball, and you do not say that you made something. note: empty, or one short sentence in the language of the request when you made something else than was asked, such as an original character in place of a known one. name: two or three words in the language of the request. lines: the shapes.',
+  'EXAMPLES\n'+Object.values(figureExamples).map(one=>JSON.stringify({look:one.look,problem:'',note:'',name:one.name,lines:one.lines})).join('\n'),
 ].join('\n\n')
 
 export const pictureGuide=[

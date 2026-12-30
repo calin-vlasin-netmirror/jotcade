@@ -120,7 +120,7 @@ export async function generateArtwork(request:ArtRequest):Promise<{asset:ArtAsse
 export type FigureTier='medium'|'complex'
 /** `picture`: a data address with a drawing or a photo. `base`: the model to change. */
 export type FigureRequest={prompt:string;tier:FigureTier;picture?:string;base?:Recipe}
-export async function generateFigure(request:FigureRequest):Promise<{asset:ArtAsset;recipe:Recipe;costMicros?:number;coins?:number}> {
+export async function generateFigure(request:FigureRequest):Promise<{asset:ArtAsset;recipe:Recipe;costMicros?:number;coins?:number;/** What the AI made instead. */note?:string}> {
   return artRequest({method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},
     body:JSON.stringify({slot:'figure',...request}),signal:AbortSignal.timeout(175000)})
 }

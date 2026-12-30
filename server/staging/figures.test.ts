@@ -22,7 +22,7 @@ const stream=(answer:object,stop='end_turn')=>new Response([
   ['message_delta',{delta:{stop_reason:stop,stop_sequence:null},usage:{output_tokens:1400}}],
   ['message_stop',{}],
 ].map(([type,data])=>'event: '+type+'\ndata: '+JSON.stringify({type,...data as object})+'\n\n').join(''),{headers:{'Content-Type':'text/event-stream'}})
-const good={look:'A fox.',problem:'',name:'Red fox',lines:fox.lines}
+const good={look:'A fox.',problem:'',note:'',name:'Red fox',lines:fox.lines}
 
 test('the worked examples follow the guide, look whole and move',()=>{
   for(const one of Object.values(figureExamples)){
@@ -88,6 +88,8 @@ test('nothing unsafe is sent, and a check that does not answer stops the request
 })
 test('a photo of a person, a broken model and a stopped answer end with a reason and keep their cost on record',async()=>{
   const run=(answer:object,stop?:string)=>requestFigure({...ask,picture},'',withClaude(async()=>stream(answer,stop),'fixture','medium',false,most('medium')),calm,receipt)
+  const buddy=await run({...good,note:'<i>Known characters are protected, so this is an original one.'})
+  expect([buddy.status,await buddy.json()]).toMatchObject([200,{model:{name:'Red fox'},note:'i Known characters are protected, so this is an original one.'}])
   const person=await run({...good,problem:'Photos of people cannot be used. <b>Try a drawing.',lines:['ball body #ffffff at 0,0,0 size 1']})
   expect([person.status,(await person.json() as {error:string}).error]).toEqual([422,'Photos of people cannot be used.  b Try a drawing.'])
   const broken=await run({...good,lines:['sorry','I cannot']})

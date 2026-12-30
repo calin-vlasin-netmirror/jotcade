@@ -556,14 +556,14 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
       const meter=response.headers.get('X-Jotcade-Metering')
       if (meter && meter!=='unknown') usage=JSON.parse(meter)
       else if (!meter && [400,409,429,503].includes(response.status)) usage={inputTokens:0,cachedTokens:0,outputTokens:0}
-      const data=await response.json() as {image?:unknown;model?:unknown;error?:string}
+      const data=await response.json() as {image?:unknown;model?:unknown;error?:string;note?:unknown}
       if (!response.ok) {
         await studio('/internal/settle',{id,usage,success:false})
         return Response.json({error:data.error||'Art generation is unavailable.'},{status:response.status})
       }
       // A drawing that somebody added is never stored. It ends with this request.
       const saved=await studio('/internal/artwork',request.slot==='figure'?{id,usage,recipe:data.model}:{id,request,usage,image:data.image,model:data.model})
-      if (saved.ok) return saved
+      if (saved.ok) return typeof data.note==='string'?Response.json({...await saved.json() as object,note:data.note},{status:saved.status}):saved
     } catch { /* Settle exactly once, even on an interrupted transfer. */ }
     await studio('/internal/settle',{id,usage,success:false})
     return Response.json({error:'Could not save the artwork. Check your library before trying again.'},{status:502})

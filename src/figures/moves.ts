@@ -26,13 +26,27 @@ export function movesOf(figure:Figure):Move[]{
     if(has('spin'))return [{name:'idle',seconds:1.2,loop:true,frames:17,pose:(j,t)=>j.kind==='spin'?{turn:spinning(j,t)}:undefined}]
     return []
   }
+  // The hand with something in it strikes. Without hands the head does.
+  const armed=joints.filter(j=>j.kind==='arm'&&!j.lower).sort((a,b)=>a.side-b.side)[0]?.side??0
   const upright=pairs.size<=1,legs=pairs.size>0,arms=has('arm'),wings=has('wing'),flying=wings&&!legs,wheels=has('wheel')
+  /** How far an arm points away from straight down. */
+  const spread=(j:Joint)=>{const x=j.end[0]-j.pivot[0],y=j.end[1]-j.pivot[1];return hypot(x,y)<tall*.05?0:atan2(abs(x),-y)}
   /** Turns arms that stretch out to the side down towards the body. */
   const lowered=(j:Joint,most:number)=>{
-    const x=j.end[0]-j.pivot[0],y=j.end[1]-j.pivot[1]
-    if(hypot(x,y)<tall*.05)return 0
-    const out=atan2(abs(x),-y),want=min(out,most*rad)
+    const out=spread(j),want=min(out,max(most*rad,j.clear??0))
     return -(j.side||1)*(out-want)
+  }
+  /** Arms that were drawn up in the air stay up, as in the drawing. */
+  const raised=(j:Joint)=>spread(j)>105*rad
+  const aloft:Record<string,(j:Joint,t:number)=>Partial<Turn>|undefined>={
+    walk:(j,t)=>({turn:[sin(t*round+(j.side>0?PI:0))*9*rad,0,(j.side||1)*sin(t*round*2)*4*rad]}),
+    run:(j,t)=>({turn:[sin(t*round+(j.side>0?PI:0))*16*rad,0,(j.side||1)*sin(t*round*2)*7*rad]}),
+    jump:(j,t)=>({turn:[0,0,(j.side||1)*(9+sin(t*round)*4)*rad]}),
+    attack:(j,t)=>{const wind=keys(t,[0,0],[.34,1],[.52,-1],[.7,-.8],[1,0]);return {turn:[(wind>0?-26*wind:-92*wind)*(j.side===armed?1:.35)*rad,0,0]}},
+    cast:(j,t)=>{const up=keys(t,[0,0],[.3,1],[.7,1],[1,0]);return {turn:[(34+sin(t*round*5)*5)*up*rad,0,0]}},
+    block:(j,t)=>({turn:[(58+sin(t*round)*2)*rad,0,0]}),
+    hit:(_,t)=>({turn:[-22*keys(t,[0,0],[.22,1],[1,0])*rad,0,0]}),
+    cheer:(j,t)=>({turn:[0,0,(j.side||1)*sin(t*round*3)*17*keys(t,[0,0],[.16,1],[.84,1],[1,0])*rad]}),
   }
   const tail=(j:Joint,t:number,wide:number,speed=1)=>({turn:[0,sin(t*round*speed-.6)*wide*rad,0] as Vec})
   const flap=(j:Joint,t:number,wide:number,lift=0)=>({turn:[0,0,(j.side||1)*(sin(t*round-j.pair*.7)*wide+lift)*rad] as Vec})
@@ -54,7 +68,8 @@ export function movesOf(figure:Figure):Move[]{
   const body=(slide:number,pitch=0,roll=0,yaw=0,grow=0):Partial<Turn>=>({slide:[0,slide*tall,0],turn:[pitch*rad,yaw*rad,roll*rad],grow:[1-grow*.5,1+grow,1-grow*.5]})
   const crawl=!legs&&!wings&&!wheels,long=lengthy>tall*1.4
   const list:Move[]=[]
-  const make=(name:string,seconds:number,loop:boolean,pose:Move['pose'],falls=false)=>list.push({name,seconds,loop,frames:max(9,Math.round(seconds*16)+1),pose,falls})
+  const make=(name:string,seconds:number,loop:boolean,pose:Move['pose'],falls=false)=>list.push({name,seconds,loop,frames:max(9,Math.round(seconds*16)+1),falls,
+    pose:(j,t)=>{const upper=j.kind==='arm'&&aloft[name]&&(j.lower?joints[j.parent]:j);return upper&&raised(upper)?j.lower?undefined:aloft[name](j,t):pose(j,t)}})
   make('idle',flying?.8:2.4,true,(j,t)=>{
     if(j.kind==='body')return flying?body(sin(t*round)*.03,2):body(0,0,0,0,sin(t*round)*(crawl&&!long?.035:.012))
     if(j.kind==='head')return {turn:[sin(t*round+.5)*1.6*rad,sin(t*round)*3*rad,0]}
@@ -90,8 +105,6 @@ export function movesOf(figure:Figure):Move[]{
     if(j.kind==='tail')return {turn:[14*rad,soft*2*rad,0]}
     if(j.kind==='wheel')return {turn:[t*round,0,0]}
   })
-  // The hand with something in it strikes. Without hands the head does.
-  const armed=joints.filter(j=>j.kind==='arm'&&!j.lower).sort((a,b)=>a.side-b.side)[0]?.side??0
   make('attack',.62,false,(j,t)=>{
     const wind=keys(t,[0,0],[.34,1],[.52,-1],[.7,-.8],[1,0])
     if(j.kind==='body')return arms?body(0,wind<0?-wind*10:-wind*5,0,armed*wind*-24):
