@@ -1,4 +1,4 @@
-import {lazy,Suspense,useEffect,useRef,useState,type CSSProperties} from 'react'
+import {lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
 import {createPortal} from 'react-dom'
 import {ArenaCover,ArenaLoading} from '../ArenaCover'
 import {supportsFrost} from '../frostveil/compatible'
@@ -7,7 +7,8 @@ import {arenaHeroes,getHero} from '../catalog'
 import {teamNames} from '../world'
 import {abilityFacts,weaponFacts} from '../facts'
 import {Facts} from './Facts'
-import {HeroPictures} from '../pictures'
+import {HeroPictures,HeroWays} from '../pictures'
+import {waysOf} from '../frostveil/appearance'
 import {api} from '../../projects'
 import {useArenaNet} from '../net/client'
 import type {ArenaSpec,Hero} from '../types'
@@ -113,7 +114,8 @@ function Rankings({net,close}:{net:Net;close:()=>void}){
   </div>
 }
 export default function ArenaPlayer(props:Props){
-  return <HeroPictures.Provider value={props.artwork}><Arena {...props}/></HeroPictures.Provider>
+  const ways=useMemo(()=>waysOf(arenaHeroes(props.spec)),[props.spec])
+  return <HeroPictures.Provider value={props.artwork}><HeroWays.Provider value={ways}><Arena {...props}/></HeroWays.Provider></HeroPictures.Provider>
 }
 function Arena({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Props){
   const net=useArenaNet(release)

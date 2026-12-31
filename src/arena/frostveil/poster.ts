@@ -2,6 +2,7 @@ import * as T from 'three'
 import type {LoadedArtwork} from '../../loadArtwork'
 import {drawing,type Drawing} from '../../graphics/drawing'
 import {createFilm} from '../../graphics/film'
+import {drawsInSoftware} from '../../graphics/hardware'
 import type {ArenaSpec,Hero,Point,Unit} from '../types'
 import {arenaHeroes} from '../catalog'
 import {arenaBases,towards} from '../world'
@@ -16,8 +17,9 @@ import {makeTerrain} from './terrain'
 import {tau,terrainRandom} from './terrainGround'
 import {terrainKit} from './terrainKit'
 
-/** `heroes` is the cover with the game's own heroes. `map` is the whole battlefield. */
-export type Shot='heroes'|'map'
+/** `heroes` is the cover with the game's own heroes. `map` is the whole battlefield.
+ * `world` is the soft view behind the cover, for a hero that stands in front of it. */
+export type Shot='heroes'|'map'|'world'
 export type PosterJob={spec:ArenaSpec;shot:Shot;width:number;height:number;level:Quality;title?:string
   models?:Pick<LoadedArtwork,'modelHero'|'modelEnemy'|'modelProp'|'recipes'>}
 const seed=11
@@ -52,9 +54,9 @@ function backdrop(dark:T.Color,bright:T.Color){
   sky.colorSpace=T.SRGBColorSpace
   return sky
 }
-// Two small copies, each the average of a ring of shifted ones.
-function soften(source:Drawing,width:number,height:number){
-  for(const [step,reach] of [[2,width*.0016],[4,width*.0011]]){
+// Small copies, each the average of a ring of shifted ones.
+function soften(source:Drawing,width:number,height:number,copies=2){
+  for(const [step,reach] of [[2,width*.0016],[4,width*.0011]].slice(0,copies)){
     const c=drawing(Math.round(width/step),Math.round(height/step)),b=c.getContext('2d')!
     b.imageSmoothingQuality='high'
     for(let i=0;i<13;i++){
@@ -100,9 +102,7 @@ export async function arenaPoster({spec,shot,width,height,level,title,models}:Po
   }
   const canvas=drawing(width,height)
   const engine=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:true})
-  // Some browsers hand out a software renderer all the same. It would keep the processor busy for a long time.
-  const gl=engine.getContext(),names=gl.getExtension('WEBGL_debug_renderer_info')
-  if(/swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(names?names.UNMASKED_RENDERER_WEBGL:gl.RENDERER)))){
+  if(drawsInSoftware(engine)){
     engine.dispose();engine.forceContextLoss()
     throw Error('No graphics hardware')
   }
@@ -155,7 +155,7 @@ export async function arenaPoster({spec,shot,width,height,level,title,models}:Po
     const guard=order.findIndex((h,i)=>i>0&&h.role==='warden')
     if(guard>0&&guard!==2)[order[2],order[guard]]=[order[guard],order[2]]
     const spots=[[-1,30,.1,1.42,0,1],[-30,10,.3,1.3,0,.6],[30,8,-.3,1.27,0,0],[-60,-12,.42,1.3,0,.35],[64,-8,-.5,1.32,0,.5]]
-    const actors=order.map((hero,i)=>{
+    const actors=(shot==='world'?[]:order).map((hero,i)=>{
       const [x,z,turn,size,strike,intro]=spots[i],p=spot(x,0,z)
       // An own model cheers with both arms up, which would cover its neighbors. It stands instead.
       const own=Object.values(settings.modelSlots??{}).includes(hero.id)
@@ -211,6 +211,7 @@ export async function arenaPoster({spec,shot,width,height,level,title,models}:Po
     // them and small, and that picture stands behind the sharp foreground.
     for(const root of actors)root.visible=false
     engine.render(scene,camera)
+    if(shot==='world')return soften(canvas,width,height,1)
     const behind=new T.CanvasTexture(soften(canvas,width,height))
     behind.colorSpace=T.SRGBColorSpace
     drop.push(()=>behind.dispose())
@@ -236,8 +237,8 @@ export async function arenaPoster({spec,shot,width,height,level,title,models}:Po
       if(u.hp&&(fort||shot==='map'))place(u,u,u.team?-Math.PI/4:Math.PI*.75)
     }
     await rest()
-    if(shot==='map')map()
-    else heroes()
+    const soft=shot==='map'?map():heroes()
+    if(soft)return soft
     const picture=drawing(width,height),b=picture.getContext('2d') as CanvasRenderingContext2D
     b.drawImage(canvas,0,0)
     if(shot==='heroes'){

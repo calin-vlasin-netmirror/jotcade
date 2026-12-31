@@ -101,7 +101,7 @@ describe('Native Frostveil map edits',()=>{
     expect(()=>move(frostSpec,'core-0',900,140)).toThrow(/side/)
     expect(()=>move(frostSpec,'tower-0-1',30,30)).toThrow(/lane/)
     expect(()=>move(frostSpec,'tree-12-12',190,320)).toThrow(/available/)
-    expect(()=>editMap(frostSpec,{op:'remove',id:'core-0'})).toThrow(/stay/)
+    expect(()=>editMap(frostSpec,{op:'remove',id:'core-0'})).toThrow(/only be moved/)
     expect(()=>editMap(frostSpec,{op:'add',kind:'rock',x:500,y:500})).toThrow(/space/)
     expect(frostSpec).toEqual(before)
   })

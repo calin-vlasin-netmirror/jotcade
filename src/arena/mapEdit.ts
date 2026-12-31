@@ -1,5 +1,5 @@
 import {crossings} from './bridges'
-import type {ArenaSpec,Point,Road,Terrain} from './types'
+import {ruleLimits,type ArenaSpec,type Point,type Road,type Terrain} from './types'
 import {arenaBases,arenaMap,laneDistanceSq,laneNames,point,sortRoads,sq,towerPosition,towersPerLane} from './world'
 
 export type MapObject=Point & {id:string;kind:Terrain['kind']|'tower'|'core'|'waypoint';label:string}
@@ -46,6 +46,26 @@ export function fitMap(spec:ArenaSpec):ArenaSpec{
     else delete next.mapEdits
   }
   return next
+}
+/** Choose how many towers stand on each lane. The inner ones spread out evenly again. */
+export function withTowers(spec:ArenaSpec,each:number):ArenaSpec{
+  const {towersPerLane:_,...rules}=spec.rules??{},{rules:__,...plain}=spec
+  const next:ArenaSpec=each===ruleLimits.towersPerLane[0]?plain:{...plain,rules:{...rules,towersPerLane:each}}
+  if(!next.rules&&Object.keys(rules).length)next.rules=rules
+  if(next.mapEdits)next.mapEdits=Object.fromEntries(Object.entries(next.mapEdits).filter(([id])=>!/^tower-\d-\d-\d$/.test(id)))
+  return fitMap(next)
+}
+/** Take one tower off the map, with its counterparts on every lane of both sides.
+ * The match stays fair, and the other towers stay where they are. */
+export function withoutTower(spec:ArenaSpec,id:string):ArenaSpec{
+  const each=towersPerLane(spec),step=Number(/^tower-\d-\d-(\d)$/.exec(id)?.[1]??0)
+  if(each===1)throw new Error('Each lane needs at least one tower.')
+  const {paths}=arenaMap(spec),next=withTowers(spec,each-1),mapEdits={...next.mapEdits}
+  for(const team of teams)for(const [lane,path] of paths.entries())for(let i=0;i<each-1;i++){
+    const at=towerPosition(spec,path,team,lane,i<step?i:i+1)
+    mapEdits['tower-'+team+'-'+lane+(i?'-'+i:'')]={x:Math.round(at.x),y:Math.round(at.y)}
+  }
+  return {...next,mapEdits}
 }
 /** Choose the route of every lane, or none to follow the landscape. Bends and towers
  * that were moved by hand belong to the old route. The cores stay where they are. */
@@ -109,7 +129,7 @@ export function editMap(spec:ArenaSpec,change:MapChange):ArenaSpec{
   const found=change.op==='add'?undefined:terrain.find(t=>terrainId(t)===change.id)
   if(change.op!=='add'&&!found){
     if(!mapObjects(spec).some(t=>t.id===change.id))throw new Error('Select an available map object.')
-    if(!at)throw new Error('Cores, towers and lane bends can be moved but must stay on the map.')
+    if(!at)throw new Error('Cores, towers and lane bends can only be moved here. Choose the number of towers in the Arena editor, under Map.')
     next.mapEdits={...spec.mapEdits,[change.id]:at}
   }else{
     if(found){

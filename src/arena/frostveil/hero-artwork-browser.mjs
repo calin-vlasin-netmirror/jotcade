@@ -84,8 +84,7 @@ try{
   const mesh=await res.json()
   assert.equal(mesh.rig.bones.length,2)
   assert(mesh.rig.clips.length>0)
-  await page.locator('.fv-grid').getByRole('button',{name:'Vaeli',exact:true}).click()
-  await btn('Enter battle').click()
+  // The first hero is chosen, and the match starts at once.
   await page.waitForFunction(()=>Number(document.querySelector('.fv-match')?.dataset.tick)>5)
   await shot('glb-loaded')
   assert.deepEqual(issues,[])

@@ -7,6 +7,7 @@ import {modulesFor,parseModules} from '../src/arena/studio/modules'
 import {suggestStudioEngine,turnBody} from '../src/studioChat'
 import {getHero} from '../src/arena/catalog'
 import {arenaMap,towersPerLane} from '../src/arena/world'
+import {withoutTower} from '../src/arena/mapEdit'
 import {validArena} from '../src/arena/spec'
 import {appearances,roadNames} from '../src/arena/types'
 
@@ -143,6 +144,23 @@ describe('Arena director',()=>{
     expect(playtest.repaired).toBe(true)
     expect(towersPerLane(next.arena)).toBe(3)
     expect(validArena(next.arena)).toBe(true)
+  })
+  it('removes a tower from every lane of a finished game and says so',()=>{
+    const {config}=buildArena(fresh,{...result,lanes:3,teamSize:5,rules:[{name:'towersPerLane',value:3},{name:'towerHp',value:1800}],heroes:[hero],items:[item]})
+    const request=arenaRequest('scoate câte un turn din mijloc de pe fiecare linie',config,[])
+    expect(JSON.parse(JSON.parse(request.body).input).current.rules.towersPerLane).toBe(3)
+    const {config:next,playtest}=buildArena(request,{supported:true,heroes:[],items:[],terrain:[],rules:[{name:'towersPerLane',value:2}],
+      wishes:[{want:'un turn mai puțin pe linie',in:'match',heroes:[]}]})
+    expect(next.arena).toEqual({...config.arena,rules:{...config.arena.rules,towersPerLane:2}})
+    expect(playtest.checks.filter(c=>c.status==='unverified')).toHaveLength(1)
+    expect(arenaSummary(next.title,next.arena,config.arena)).toMatch(/^Changed · Towers on each lane 3 → 2\. “/)
+    expect(arenaSummary(next.title,next.arena,config.arena,['“turn doar sus”: The battle engine cannot do this yet.'])).toContain('Not done · “turn doar sus”: The battle engine')
+    // Towers that a creator took off the map by hand can come back.
+    const byHand={...next,arena:withoutTower(config.arena,'tower-0-1-1')}
+    const {config:again}=buildArena(arenaRequest('înapoi trei turnuri',byHand,[]),{supported:true,heroes:[],items:[],terrain:[],rules:[{name:'towersPerLane',value:3}]})
+    expect(towersPerLane(again.arena)).toBe(3)
+    // A new game has nothing to compare with.
+    expect(arenaSummary(next.title,next.arena)).toMatch(/^“/)
   })
   it('compiles every match rule by name and holds it inside its limits',()=>{
     const {config}=buildArena(fresh,{...result,rules:[{name:'towerArmor',value:900},{name:'critPower',value:210},{name:'maxLevel',value:20},

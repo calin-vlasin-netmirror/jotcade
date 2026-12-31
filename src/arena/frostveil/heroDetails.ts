@@ -28,9 +28,22 @@ export function waist(g:Sculpture,c:Wardrobe){
   for(const s of sides){
     const hip=s*w
     if(c.hero.design?.cape!==false)insignia(g,c,s)
-    // Overlapping tassets, beveled lower rim and fastening pins.
+    // A caster wears long panels, which make a skirt around the legs. The
+    // others have overlapping tassets with a beveled lower rim and fastening
+    // pins: three on a warden, two on a ranger and one on an assassin.
+    if(c.caster){
+      const silk=tint(mail,accent,.3)
+      g.finishAs('cloth')
+      for(const [z,low] of [[2.1,3.4],[-1.9,2.5]] as const){
+        g.skin([[hip+s*1.75,low,z*1.28,1.52,1.62],[hip+s*1.05,low+4.6,z*1.1,1.7,1.72],[hip+s*.1,13.3,z*.8,1.32,1.46]],silk,8)
+        g.skin([[hip+s*1.8,low-.36,z*1.3,1.6,1.7],[hip+s*1.7,low+.4,z*1.26,1.58,1.68]],trim,8)
+      }
+      g.finishAs()
+      g.shaft([hip+s*.7,12.6,3.3],[hip+s*1.9,3.9,4.5],.2,.3,trim,5)
+      g.gem(hip+s*1.86,3.7,4.6,.62,1.1,.4,ice,4)
+    }
     g.finishAs(heavy?'steel':'leather')
-    for(let i=0;i<3;i++){
+    for(let i=c.caster?3:heavy?0:c.build==='assassin'?2:1;i<3;i++){
       const x=hip+s*(.86-i*.31),y=8.5+i*1.68
       g.skin([[x+s*.38,y,2.23,1.42,1.45],[x,y+.5,2.25,1.84,1.74],
         [x-s*.47,y+2.14,1.86,1.54,1.49]],tint(mail,accent,.04+.045*i),7)

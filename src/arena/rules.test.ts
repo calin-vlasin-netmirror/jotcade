@@ -5,7 +5,7 @@ import {arrangeRoads,coreOpen,guardedTower,laneNames,roadBends,roadCrossing,road
 import {buyItem,gainXP,recalculate,sellItem,spawnWave,ultimateLevel,useItem} from './units'
 import {attack,cast,poisonTick} from './combat'
 import {bossName} from './boss'
-import {mapObjects,editMap,fitMap,mapIssue,withRoads} from './mapEdit'
+import {mapObjects,editMap,fitMap,mapIssue,withRoads,withTowers,withoutTower} from './mapEdit'
 import {unitMapId} from './frostveil/models'
 import {abilityFacts,itemFacts,weaponFacts} from './facts'
 import {direction} from './direction'
@@ -251,6 +251,30 @@ describe('Heroes, weapons and items a creator can shape',()=>{
     for(const bad of [{extra:[{stat:'luck',amount:4}]},{extra:Array(4).fill({stat:'hp',amount:4})},{power:9000},{active:undefined,power:40}])
       expect(validItem({...sigil,...bad}),JSON.stringify(bad)).toBe(false)
     expect(itemFacts(sigil)).toBe('+20 attack · +30 armor · +200 health · Shield 700')
+  })
+  it('takes one tower off every lane and leaves the others where they stand',()=>{
+    const towers=(s:ArenaSpec)=>mapObjects(s).filter(o=>o.kind==='tower'),near=(a:{x:number;y:number},b:{x:number;y:number})=>sq(a,b)<=2
+    for(const landscape of ['valley','highlands','delta','crossing'] as const)for(const lanes of [1,2,3] as const)for(const each of [2,3])for(let step=0;step<each;step++){
+      const start:ArenaSpec={...defaultArena(),lanes,art:{...direction(defaultArena()),landscape},rules:{towerHp:900,towersPerLane:each}}
+      if(!validArena(start))continue
+      const next=withoutTower(start,'tower-1-0'+(step?'-'+step:'')),before=towers(start),after=towers(next)
+      expect(validArena(next),[landscape,lanes,each,step].join()).toBe(true)
+      expect(after).toHaveLength(2*lanes*(each-1))
+      expect(after.every(t=>before.some(o=>near(o,t)))).toBe(true)
+      // The chosen step is gone on both sides of every lane.
+      const id=(o:{id:string})=>Number(o.id.split('-')[3]??0)
+      for(const o of before)expect(after.some(t=>near(o,t)),o.id).toBe(id(o)!==step)
+      expect(createArena(next,4).units.filter(u=>u.kind==='tower')).toHaveLength(after.length)
+      expect(next.rules?.towerHp).toBe(900)
+    }
+    expect(()=>withoutTower(defaultArena(),'tower-0-0')).toThrow(/at least one/)
+  })
+  it('spreads the towers again when their number is chosen',()=>{
+    const start:ArenaSpec={...defaultArena(),rules:{towersPerLane:3}},erased=withoutTower(start,'tower-0-0-1')
+    expect(withTowers(withTowers(start,2),3)).toEqual(start)
+    expect(withTowers(start,1).rules).toBeUndefined()
+    expect(towersPerLane(withTowers(erased,1))).toBe(1)
+    expect(validArena(withTowers(erased,3))).toBe(true)
   })
   it('names each tower of a match like the object on the map',()=>{
     for(const towers of [1,2,3])for(const lanes of [1,2,3] as const){

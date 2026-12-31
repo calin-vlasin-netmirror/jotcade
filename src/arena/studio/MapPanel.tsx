@@ -1,8 +1,9 @@
 import {useState} from 'react'
 import type {ArenaSpec,Terrain} from '../types'
-import {arenaMap,arenaBases,sq} from '../world'
-import {editMap,mapObjects} from '../mapEdit'
+import {arenaMap,arenaBases,sq,towersPerLane} from '../world'
+import {editMap,mapObjects,withoutTower,withTowers} from '../mapEdit'
 import {palette} from '../ArenaCover'
+import {Castle} from 'lucide-react'
 import {LanesPanel,type Drawing} from './LanesPanel'
 export function MapPanel({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
   const [tool,select]=useState<Terrain['kind']|'erase'|'move'>('tree')
@@ -27,8 +28,11 @@ export function MapPanel({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
       }else if(tool==='erase'||tool==='move'){
         const nearby=objects.filter(o=>sq(o,{x,y})<32**2).sort((a,b)=>sq(a,{x,y})-sq(b,{x,y}))[0]
         if(tool==='move')return pick(nearby?.id??'')
-        if(!nearby)return note('Tap a tree, rock, camp or shop to remove it.')
-        edit(editMap(spec,{op:'remove',id:nearby.id}))
+        if(!nearby)return note('Tap a tree, rock, camp, shop or tower to remove it.')
+        if(nearby.kind==='tower'){
+          edit(withoutTower(spec,nearby.id))
+          note('One tower fewer on every lane, for both sides.')
+        }else edit(editMap(spec,{op:'remove',id:nearby.id}))
       }else edit(editMap(spec,{op:'add',kind:tool,x,y}))
     }catch(e){note(e instanceof Error?e.message:'Try a different position.')}
   }
@@ -59,6 +63,11 @@ export function MapPanel({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
     </svg>
     <div className="rd-stack">
       <LanesPanel spec={spec} edit={edit} drawing={drawing} draw={d=>{draw(d);pick('');note('')}}/>
+      <h3>Towers</h3>
+      <div className="rd-tools rd-towers" role="group" aria-label="Towers on each lane">{[1,2,3].map(n=>
+        <button key={n} aria-pressed={towersPerLane(spec)===n} aria-label={n+(n===1?' tower on each lane':' towers on each lane')} onClick={()=>{edit(withTowers(spec,n));pick('');note('')}}>
+          {Array.from({length:n},(_,i)=><Castle key={i} size={19} aria-hidden="true"/>)}</button>)}</div>
+      <p>On each lane, for each side. To choose which one goes, pick erase and tap a tower.</p>
       <h3>Terrain</h3>
       <p>{tool==='move'?'Select a feature, tower, core or lane bend. Tap its new position to move it.':'Choose a tool and tap the map. Trees and rocks block movement. Camps spawn neutral enemies. Shops sell equipment.'}</p>
       <div className="rd-tools rd-kinds">{(['move','tree','rock','camp','shop','erase'] as const).map(t=><button key={t} aria-pressed={t===tool} onClick={()=>{select(t);draw(undefined);pick('');note('')}}>{t}</button>)}</div>

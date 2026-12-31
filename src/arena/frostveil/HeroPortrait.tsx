@@ -1,9 +1,10 @@
-import {memo,useLayoutEffect,useRef} from 'react'
+import {memo,useContext,useLayoutEffect,useRef} from 'react'
+import {HeroWays} from '../pictures'
 import type {Hero} from '../types'
 import {requestPortrait} from './portraitQueue'
 
 // Tiles are shared by the picker, the score table and the health bar.
-const cache=new WeakMap<Hero,Promise<HTMLCanvasElement>|HTMLCanvasElement>()
+const cache=new WeakMap<Hero,Map<number|undefined,Promise<HTMLCanvasElement>|HTMLCanvasElement>>()
 
 function paint(canvas:HTMLCanvasElement,face:Uint8ClampedArray,hero:Hero,large:boolean){
   const ctx=canvas.getContext('2d')
@@ -60,24 +61,26 @@ function border(ctx:CanvasRenderingContext2D,n:number,[dim,bright,mid,stone]:rea
   }
 }
 
-function tile(hero:Hero,size:number){
-  let picture=cache.get(hero)
+function tile(hero:Hero,size:number,way?:number){
+  const drawn=cache.get(hero)??new Map<number|undefined,Promise<HTMLCanvasElement>|HTMLCanvasElement>()
+  cache.set(hero,drawn)
+  let picture=drawn.get(way)
   if(!picture){
-    picture=new Promise<HTMLCanvasElement>(done=>{requestPortrait(hero,size,false,face=>{
+    picture=new Promise<HTMLCanvasElement>(done=>{requestPortrait(hero,size,false,way,face=>{
       const canvas=document.createElement('canvas')
       canvas.width=canvas.height=size
       paint(canvas,face,hero,false)
-      cache.set(hero,canvas)
+      drawn.set(way,canvas)
       done(canvas)
     })})
-    cache.set(hero,picture)
+    drawn.set(way,picture)
   }
   return picture
 }
 
 export const HeroPortrait=memo(function HeroPortrait({hero,large=false}:{hero:Hero;large?:boolean}){
   const ref=useRef<HTMLCanvasElement>(null),shown=useRef('')
-  const size=large?896:208
+  const size=large?896:208,way=useContext(HeroWays)?.get(hero.id)
   useLayoutEffect(()=>{
     const canvas=ref.current,context=canvas?.getContext('2d')
     if(!canvas||!context)return
@@ -96,14 +99,14 @@ export const HeroPortrait=memo(function HeroPortrait({hero,large=false}:{hero:He
       delete canvas.dataset.drawn
     }
     let stop=()=>{}
-    if(large)stop=requestPortrait(hero,size,true,face=>draw(()=>paint(canvas,face,hero,true)))
+    if(large)stop=requestPortrait(hero,size,true,way,face=>draw(()=>paint(canvas,face,hero,true)))
     else{
-      const picture=tile(hero,size)
+      const picture=tile(hero,size,way)
       if(picture instanceof HTMLCanvasElement)draw(()=>context.drawImage(picture,0,0))
       else void picture.then(ready=>draw(()=>context.drawImage(ready,0,0)))
     }
     return ()=>{current=false;stop()}
-  },[hero,large,size])
+  },[hero,large,size,way])
   return <span aria-hidden className="fv-portrait" data-hero={hero.id} style={{background:'none',overflow:'hidden'}}>
     <canvas ref={ref} width={size} height={size} style={{width:'100%',height:'100%',display:'block'}}/>
   </span>

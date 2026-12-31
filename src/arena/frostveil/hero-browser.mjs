@@ -96,6 +96,7 @@ try{
     assert.equal(stats.geometries,0)
     assert.equal(stats.textures,0)
     assert(stats.calls>=20&&stats.calls<=30)
-    assert(stats.triangles<={lod:32500,direct:52000,frostveil:80000,design:96000}[group])
+    // The two close-up sets wear their full costumes. A match uses the other two.
+    assert(stats.triangles<={lod:32500,direct:52000,frostveil:145000,design:160000}[group])
   }
 }finally{await browser.close()}

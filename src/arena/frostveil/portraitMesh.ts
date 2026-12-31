@@ -1,9 +1,10 @@
-import {Color} from 'three'
-import type {Hero,Portrait} from '../types'
-import {arm,body,head,wardrobe} from './modelHeroes'
-import {Sculpture,sides,white,tint} from './modelGeometry'
-import {wing} from './specialists'
-import {standing} from './characterRig'
+import {Color,Group,Matrix4,Vector3} from 'three'
+import type {Hero,Portrait,Unit} from '../types'
+import {wardrobe,type Wardrobe} from './modelHeroes'
+import {white,tint} from './modelGeometry'
+import {figure} from './characterRig'
+import {animateHero} from './heroMotion'
+import {stand} from './heroStance'
 
 // Edge functions over the pixels of one projected triangle, front faces only.
 // `visit` receives the pixel index and the weights of the second and third corner.
@@ -30,40 +31,57 @@ const lights:Record<NonNullable<Portrait['light']>,Light>={
   moon:{key:[.58,.72,.38],warm:[.68,.9,1.32],cool:[.42,.56,.98],rim:1.35},
   magic:{key:[.24,-.42,.87],warm:[1.2,.8,1.32],cool:[.5,.6,1.1],rim:1.7},
 }
-// Everything wider than a face shows hands and weapon, so it uses the whole costume.
-// How many units of the model fit in the picture, and the height of its centre.
-const crops={face:{small:14.5,wide:21,at:27.3},bust:{small:27,wide:34,at:23.8},full:{small:41,wide:46,at:16.4}} as const
+// How many units of the hero fit in the picture. The usual picture is a little wider than a face.
+const crops={face:{small:15.5,wide:23},usual:{small:19,wide:46},bust:{small:28,wide:34},full:{small:47,wide:50}} as const
+
+// The costume in the stance of the hero screen. The joints are applied here,
+// vertex by vertex, as the graphics card does it for a hero in the battle.
+function posed(c:Wardrobe,way?:number){
+  const {rig,geometry}=figure(c),root=new Group(),{position,normal,skinIndex,skinWeight}=geometry.attributes
+  root.add(rig.bones.hips)
+  root.updateMatrixWorld(true)
+  const joints=rig.list.map(bone=>({bone,rest:bone.matrixWorld.clone().invert()}))
+  const motion=animateHero(rig.bones,c,{hp:1,cooldowns:[]} as unknown as Unit,0,root)
+  // Cloth and hair settle over a few steps.
+  for(let t=0;t<=1.2;t+=.1)motion.pose(t,false,0)
+  stand(rig.bones,c,0,way)
+  root.updateMatrixWorld(true)
+  const moves=joints.map(({bone,rest})=>new Matrix4().multiplyMatrices(bone.matrixWorld,rest).elements)
+  const p=position.array as Float32Array,n=normal.array as Float32Array,joint=skinIndex.array,share=skinWeight.array
+  for(let i=0;i<position.count;i++){
+    const x=p[3*i],y=p[3*i+1],z=p[3*i+2],nx=n[3*i],ny=n[3*i+1],nz=n[3*i+2]
+    let px=0,py=0,pz=0,mx=0,my=0,mz=0
+    for(let k=4*i;k<4*i+4;k++){
+      const w=share[k]/255
+      if(!w)continue
+      const m=moves[joint[k]]
+      px+=w*(m[0]*x+m[4]*y+m[8]*z+m[12]);py+=w*(m[1]*x+m[5]*y+m[9]*z+m[13]);pz+=w*(m[2]*x+m[6]*y+m[10]*z+m[14])
+      mx+=w*(m[0]*nx+m[4]*ny+m[8]*nz);my+=w*(m[1]*nx+m[5]*ny+m[9]*nz);mz+=w*(m[2]*nx+m[6]*ny+m[10]*nz)
+    }
+    const length=1/Math.max(1e-6,Math.hypot(mx,my,mz))
+    p[3*i]=px;p[3*i+1]=py;p[3*i+2]=pz
+    n[3*i]=mx*length;n[3*i+1]=my*length;n[3*i+2]=mz*length
+  }
+  return {geometry,face:new Vector3(0,4,1).applyMatrix4(rig.bones.head.matrixWorld)}
+}
 
 // Reuse the actual costume for the picker and HUD. A small CPU renderer avoids
 // creating WebGL contexts for the draft or relying on remote images. It lights
 // each pixel with a shadowed key, a cool fill and a rim in the hero's colour.
-export function portraitMesh(hero:Hero,size:number,large=false){
+export function portraitMesh(hero:Hero,size:number,large=false,way?:number){
   const c=wardrobe(hero,tint(hero.color,white,.6))
-  const {framing,angle,light='studio'}=hero.portrait??{},look=lights[light],crop=framing&&crops[framing]
-  function upper(){
-    const g=new Sculpture(false,true,true)
-    body(g,c)
-    g.attach(-1)
-    head(g,c)
-    for(const s of sides){
-      g.attach(-1,[s*(c.heavy?7.15:5.7),20.8,0])
-      arm(g,c,s)
-      if(c.form==='dragon'){
-        g.attach(-1,[0,21,-2.6])
-        wing(g,c,s)
-      }
-    }
-    return g.finish()
-  }
-  const geometry=framing==='face'||!framing&&!large?upper():standing(c),{position,normal,color,glaze,inlay}=geometry.attributes
+  const {framing='usual',angle,light='studio'}=hero.portrait??{},look=lights[light]
+  const {geometry,face}=posed(c,way),{position,normal,color,glaze,inlay}=geometry.attributes
   const faces=geometry.index!,count=position.count
-  // Small tiles are drawn at twice their size and averaged, which removes the
-  // stairs along blades, hair and shoulders.
-  const fine=large?1:2,side=size*fine
+  // Drawn at twice the size and averaged, which removes the stairs along
+  // blades, hair and shoulders.
+  const fine=2,side=size*fine
   const yaw=angle!==undefined?angle*Math.PI/180:large?.38:(c.pattern&1?.25:-.25)
   const cs=Math.cos(yaw),sn=Math.sin(yaw)
-  const scale=side/(crop?crop[large?'wide':'small']*(c.form==='dragon'?1.12:1):large?34:c.heavy||c.form==='dragon'?23:20)
-  const focus=crop?crop.at:large?23.8:c.heavy?27:26.7
+  const span=crops[framing][large?'wide':'small']*(c.heavy||c.form==='dragon'?1.14:1),scale=side/span
+  // The face keeps its place in every framing, in the upper part of a wide one.
+  const middle=face.x*cs+face.z*sn,whole=framing==='full'||framing==='usual'&&large
+  const focus=whole?span*.43:face.y+(framing==='bust'?-.17*span:framing==='face'?.6:-.06*span)
   const view=new Float32Array(count*3),shade=new Float32Array(count*3),points=new Float32Array(count*3),lamp=new Float32Array(count*3)
   // Key light from the upper left. `kx,ky,kz` points towards it in view space.
   const [kx,ky,kz]=look.key.map(v=>v/Math.hypot(...look.key))
@@ -74,7 +92,7 @@ export function portraitMesh(hero:Hero,size:number,large=false){
     const x=position.getX(i),y=position.getY(i)-focus,z=position.getZ(i),d=z*cs-x*sn
     const vx=x*cs+z*sn,vy=y+d*.086,vz=d-y*.086
     view.set([vx,vy,vz],3*i)
-    points.set([side*.5+scale*vx,side*.5-scale*vy,vz],3*i)
+    points.set([side*.5+scale*(vx-(whole?0:middle)),side*.5-scale*vy,vz],3*i)
     const nd=normal.getZ(i)*cs-normal.getX(i)*sn
     shade.set([normal.getX(i)*cs+normal.getZ(i)*sn,normal.getY(i)+nd*.086,nd-normal.getY(i)*.086],3*i)
     lamp.set([map*.5+reach*(vx*rx+vz*rz),map*.56-reach*(vx*ux+vy*uy+vz*uz),vx*kx+vy*ky+vz*kz],3*i)

@@ -275,8 +275,10 @@ export function head(g:Sculpture,c:Wardrobe,motion?:Rig['ids']){
     if(c.highMaterials){
       const brow=tint(ink,hair,.045)
       const peak:V=[s*2.51,28.29,3.93]
-      g.shaft([s*.72,27.89,4.3],[s*1.33,28.04,4.32],.074,.157,brow,7)
-      g.shaft([s*1.33,28.04,4.32],peak,.157,.114,brow,7)
+      // Fighters frown, healers look kind.
+      const frown=heavy||c.build==='assassin'?-.27:c.build==='support'?.12:-.06
+      g.shaft([s*.72,27.89+frown,4.32],[s*1.33,28.04+frown*.45,4.33],.092,.18,brow,7)
+      g.shaft([s*1.33,28.04+frown*.45,4.33],peak,.18,.124,brow,7)
       g.tip(peak,[s*3.51,28.1,3.54],.114,brow,7)
     }else{
       g.shaft([s*.69,27.71,4.41],[s*2.16,28.03,4.14],.15,.23,ink)
@@ -387,7 +389,8 @@ export function head(g:Sculpture,c:Wardrobe,motion?:Rig['ids']){
 }
 export function arm(g:Sculpture,c:Wardrobe,s:number){
   const {trim,mail,accent,heavy}=c
-  const w=heavy?4.5:3.03
+  // An archer keeps the arm with the bow free and guards the other one.
+  const w=heavy?4.5:c.build==='assassin'?2.62:c.build==='ranger'?s>0?2.55:3.4:c.build==='mage'?2.8:3.03
   g.finishAs('leather')
   g.shaft([0,.41,0],[s*.71,-4.65,.66],w*.72,1.78,ink)
   g.finishAs('steel')

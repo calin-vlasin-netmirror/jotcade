@@ -755,7 +755,10 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
           const original=isWorldSpec(base?.config)?readScene(base.config):undefined
           if(original&&isWorldSpec(data.config)&&supportsStudio(data.config))data.config=writeScene(data.config,original)
           if (!isWorldSpec(data.config)) throw Error('Invalid game.')
-          reply=data.config.arena ? arenaSummary(data.config.title,data.config.arena,isWorldSpec(base?.config)?base.config.arena:undefined)
+          // A wish that the arena could not carry out has a check of its own. Balance is always open.
+          const undone=data.config.arena?(data.playtest as PlaytestReport|undefined)?.checks.filter(c=>c.status==='unverified'&&c.requirement!=='Late game and balance')
+            .map(c=>'“'+c.requirement+'”: '+c.evidence):undefined
+          reply=data.config.arena ? arenaSummary(data.config.title,data.config.arena,isWorldSpec(base?.config)?base.config.arena:undefined,undone)
             : isWorldSpec(base?.config) ? describeEdit(base.config,data.config)
             : 'Your playable preview of “'+data.config.title+'” is ready. '+data.config.instructions
           const playtest=data.config.creative||data.config.arena?data.playtest as PlaytestReport|undefined:undefined

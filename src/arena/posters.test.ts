@@ -11,6 +11,9 @@ test('a picture is drawn again only when something visible changed',()=>{
   expect(posterKey({...spec,theme:'volcanic'},'heroes')).not.toBe(key)
   expect(posterKey({...spec,heroes:spec.heroes.slice(1)},'heroes')).not.toBe(key)
   expect(posterKey(spec,'map')).not.toBe(key)
+  // The land behind the hero selection looks the same whoever plays there.
+  expect(posterKey({...spec,heroes:spec.heroes.slice(1)},'world')).toBe(posterKey(spec,'world'))
+  expect(posterKey({...spec,theme:'volcanic'},'world')).not.toBe(posterKey(spec,'world'))
   // An own model counts only once a hero wears it.
   const artwork={modelHero:'a'.repeat(32)} as unknown as Artwork
   expect(posterKey(spec,'heroes',artwork)).toBe(key)

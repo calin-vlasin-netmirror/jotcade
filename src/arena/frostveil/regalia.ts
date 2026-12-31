@@ -124,7 +124,7 @@ export function outfitWeapon(g:Sculpture,c:Wardrobe,s:number,weapon:HeroDesign['
     g.tip([1,-5,12],[1,-5,16],1.15,ice)
     return
   }
-  const blade=weapon==='sword',start=blade?-10:weapon==='staff'?-17:-12
+  const blade=weapon==='sword',start=blade?-10:weapon==='staff'?-21.3:-12
   g.rod([1,start,5],[1,blade?-1:5,5],.71,mail)
   g.gem(1,start,5,1.01,1.7,1.01,gold)
   if(blade){

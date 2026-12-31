@@ -1,25 +1,25 @@
 import {ruleLimits,rule,type ArenaSpec,type RuleName} from '../types'
 import {defaultArena,matchLimits} from '../spec'
+import {withTowers} from '../mapEdit'
+import {ruleNames,type MatchName} from '../ruleNames'
 import {Group,NumberField,TextField} from './controls'
 
-type MatchName=keyof typeof matchLimits
-type Row=readonly [RuleName|MatchName,string]
-const groups:readonly {title:string;about:string;rows:readonly Row[]}[]=[
+const groups:readonly {title:string;about:string;rows:readonly (RuleName|MatchName)[]}[]=[
   {title:'Towers and cores',about:'Outer towers fall first. A side opens the enemy core by destroying every tower of one lane.',rows:[
-    ['towersPerLane','Towers on each lane'],['towerHp','Tower HP'],['towerArmor','Tower armor'],['towerPower','Tower damage (%)'],['towerSpeed','Tower attack speed (%)'],
-    ['towerRange','Tower range'],['backdoor','Hero damage without soldiers nearby (%)'],['coreHp','Core HP'],['coreArmor','Core armor'],['coreDamage','Core damage']]},
+    'towersPerLane','towerHp','towerArmor','towerPower','towerSpeed',
+    'towerRange','backdoor','coreHp','coreArmor','coreDamage']},
   {title:'Soldiers',about:'Waves grow stronger during the match. Siege soldiers join near the end.',rows:[
-    ['creeps','Units per wave'],['waveSeconds','Wave interval (s)'],['creepHp','Soldier health (%)'],['creepDamage','Soldier damage (%)'],['creepArmor','Soldier armor'],
-    ['creepSpeed','Soldier speed'],['rangedCreeps','Shooters in every four'],['creepGrowth','Growth during the match (%)'],['siegePower','Siege strength (%)']]},
+    'creeps','waveSeconds','creepHp','creepDamage','creepArmor',
+    'creepSpeed','rangedCreeps','creepGrowth','siegePower']},
   {title:'Camps and boss',about:'The boss needs Neutral boss switched on in Art direction.',rows:[
-    ['neutralPower','Neutral power (%)'],['neutralRespawn','Camp returns after (s)'],['campGold','Gold for a camp'],['bossHp','Boss health (%)'],['bossDamage','Boss damage (%)'],
-    ['bossSpawn','Boss arrives after (s)'],['bossRespawn','Boss returns after (s)'],['bossGold','Gold for the boss'],['bossShield','Shield for the winners']]},
+    'neutralPower','neutralRespawn','campGold','bossHp','bossDamage',
+    'bossSpawn','bossRespawn','bossGold','bossShield']},
   {title:'Gold',about:'The gold rate multiplies every reward.',rows:[
-    ['startingGold','Starting gold'],['goldRate','Gold (%)'],['passiveGold','Gold every second'],['creepGold','Gold for a soldier'],['killGold','Gold for a hero'],
-    ['towerGold','Gold for a tower'],['deathGold','Gold lost when defeated'],['sellBack','Selling returns (%)']]},
+    'startingGold','goldRate','passiveGold','creepGold','killGold',
+    'towerGold','deathGold','sellBack']},
   {title:'Levels and fights',about:'Armor 100 halves the damage a hero takes.',rows:[
-    ['xpRate','Experience (%)'],['maxLevel','Highest level'],['ultimateLevel','Fourth ability opens at level'],['respawnSeconds','Base respawn (s)'],
-    ['respawnPerLevel','More respawn for each level (s)'],['critPower','Critical hit damage (%)'],['spellPierce','Armor ignored by abilities (%)'],['itemCooldown','Item cooldown (s)']]},
+    'xpRate','maxLevel','ultimateLevel','respawnSeconds',
+    'respawnPerLevel','critPower','spellPierce','itemCooldown']},
 ]
 const usualMatch=defaultArena()
 const isRule=(key:RuleName|MatchName):key is RuleName=>key in ruleLimits
@@ -36,7 +36,8 @@ export function RulesPanel({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}
     }
     if(Object.keys(rules).length)next.rules=rules
     else delete next.rules
-    edit(next)
+    // Another number of towers spreads them out again.
+    edit('towersPerLane' in changes?withTowers(next,rule(next,'towersPerLane')):next)
   }
   function rename(which:'blue'|'red'|'boss',name:string){
     const names={...spec.names,[which]:name}
@@ -48,11 +49,11 @@ export function RulesPanel({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}
   return <div className="rd-stack">
     <p>Change any number and press Enter. The lime mark shows what differs from an ordinary match.</p>
     {groups.map(({title,about,rows},i)=>{
-      const own=rows.filter(([key])=>current(key)!==usual(key))
+      const own=rows.filter(key=>current(key)!==usual(key))
       return <Group key={title} title={title} open={!i||own.length>0} changed={own.length}
-        reset={()=>set(Object.fromEntries(own.map(([key])=>[key,usual(key)])))}>
+        reset={()=>set(Object.fromEntries(own.map(key=>[key,usual(key)])))}>
         <p>{about}</p>
-        <div className="rd-grid">{rows.map(([key,label])=><NumberField key={key} label={label} value={current(key)} usual={usual(key)}
+        <div className="rd-grid">{rows.map(key=><NumberField key={key} label={ruleNames[key]} value={current(key)} usual={usual(key)}
           range={isRule(key)?[ruleLimits[key][1],ruleLimits[key][2]]:matchLimits[key]} change={value=>set({[key]:value})}/>)}</div>
       </Group>
     })}

@@ -25,5 +25,18 @@
 @media(max-width:740px) and (orientation:portrait),(max-aspect-ratio:4/5){
   .fv-grid[data-scroll=true]{max-height:none}
   .fv-hero h1[data-long=true]{font-size:6vw}
+  .fv-custom .fv-hero{margin-top:clamp(120px,23vh,260px)}
+  .fv-custom .fv-draft>.fv-cap{display:none}
   .fv-custom .fv-cover{background:radial-gradient(ellipse 90% 34% at 48% 20%,var(--horizon),var(--sky) 85%,#040915)}
+}
+.fv-home .arena-world{position:absolute;left:-9%;top:0;width:118%;height:100%;object-fit:cover;object-position:50% 60%;filter:brightness(.8);animation:fv-dawn 1.1s ease-out both}
+@keyframes fv-dawn{from{opacity:0}}
+.fv-stand{position:absolute;inset:0;z-index:1;mask-image:linear-gradient(#000 88%,transparent)}
+.fv-stand canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+.fv-stand canvas:active{cursor:grabbing}
+@media(max-width:740px) and (orientation:portrait),(max-aspect-ratio:4/5){
+  .fv-stand{height:56vh}
+}
+@media(prefers-reduced-motion:reduce){
+  .fv-home .arena-world{animation:none}
 }

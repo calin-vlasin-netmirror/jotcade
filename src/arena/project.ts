@@ -1,6 +1,8 @@
 import type {WorldSpec} from '../game2d/rules'
 import type {ArenaSpec} from './types'
 import {defaultArena} from './spec'
+import {ruleNames,type MatchName} from './ruleNames'
+import {defaultRules,rule,type RuleName} from './types'
 export function arenaPrompt(prompt:string){
   const s=prompt.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
     .replace(/\b(?:no|without|not|fara|nu(?: mai)?(?: vreau)?)\s+(?:(?:a|un|joc|de tip)\s+)*(?:moba|frostveil|dota|riftbound|league of legends)\b/g,'')
@@ -25,14 +27,29 @@ export function arenaWorld(arena:ArenaSpec=defaultArena(),title='Riftbound'):Wor
     instructions:'Pick a hero and push with your wave. Buy gear at a shop, defend your towers and destroy the enemy core.',
     variables:[],objects:[],rules:[]}
 }
-// Describe the validated draft, so a chat reply cannot promise unbuilt features.
-export function arenaSummary(title:string,spec:ArenaSpec,before?:ArenaSpec){
+// Every setting whose value differs, with the old and the new one.
+function changes(spec:ArenaSpec,before:ArenaSpec){
+  const plain=(v:unknown)=>v===true?'on':v===false?'off':String(v)
+  const settings=[['teamSize','Team size'],['lanes','Lanes'],['theme','Region'],['weather','3D weather'],['timeOfDay','3D lighting'],['difficulty','Bot skill'],['fog','Fog of war']] as const
+  const match:MatchName[]=['minutes','startingGold','towerPower','waveSeconds']
+  return [
+    ...(Object.keys(defaultRules) as RuleName[]).filter(k=>rule(spec,k)!==rule(before,k)).map(k=>ruleNames[k]+' '+rule(before,k)+' → '+rule(spec,k)),
+    ...match.filter(k=>spec[k]!==before[k]).map(k=>ruleNames[k]+' '+before[k]+' → '+spec[k]),
+    ...settings.filter(([k])=>(spec[k]??'dynamic')!==(before[k]??'dynamic')).map(([k,name])=>name+' '+plain(before[k]??'dynamic')+' → '+plain(spec[k]??'dynamic')),
+  ]
+}
+/** Describe the validated draft, so a chat reply cannot promise unbuilt features.
+ * What changed and what could not be done come first. */
+export function arenaSummary(title:string,spec:ArenaSpec,before?:ArenaSpec,undone:string[]=[]){
+  const changed=before?changes(spec,before):[]
   const heroes=spec.customHeroes?.filter(h=>spec.heroes.includes(h.id)&&
     JSON.stringify(before?.customHeroes?.find(prev=>prev.id===h.id))!==JSON.stringify(h))??[]
   const items=spec.customItems?.filter(i=>JSON.stringify(before?.customItems?.find(prev=>prev.id===i.id))!==JSON.stringify(i))??[]
   const names=(entries:{name:string}[])=>entries.slice(0,3).map(e=>e.name).join(', ')+(entries.length>3?' and '+(entries.length-3)+' more':'')
   const time=!spec.timeOfDay||spec.timeOfDay==='dynamic'?'day/night cycle':spec.timeOfDay
   return [
+    changed.length?'Changed · '+changed.slice(0,8).join(', ')+(changed.length>8?' and '+(changed.length-8)+' more':'')+'.':'',
+    undone.length?'Not done · '+undone.slice(0,3).join(' '):'',
     '“'+title+'” is ready for 3D practice. '+spec.teamSize+'v'+spec.teamSize+' · '+spec.lanes+(spec.lanes===1?' lane':' lanes')+' · '+spec.minutes+' min · '+spec.difficulty+' bots.',
     'Map · '+spec.theme+' · '+(!spec.weather||spec.weather==='dynamic'?'dynamic weather':spec.weather)+' · '+time+' · fog of war '+(spec.fog?'on':'off')+'.',
     spec.art?'Art · '+[spec.art.style,spec.art.landscape,spec.art.settlement,spec.art.wildlife&&'wildlife',spec.art.bridges&&'breakable bridges',spec.art.boss&&'neutral boss',spec.art.weatherEffects&&'storm slowdown'].filter(Boolean).join(' · ')+'.':'',

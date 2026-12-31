@@ -1,4 +1,4 @@
-import type {Hero} from '../types'
+import type {Hero,HeroDesign} from '../types'
 
 export type Appearance=NonNullable<Hero['appearance']>
 type Role=Hero['role']
@@ -39,3 +39,20 @@ export function appearanceOf(hero:Hero):Appearance{
   return fallback[hero.role][heroPattern(hero.id)&1]
 }
 export const silhouetteOf=(form:Appearance)=>silhouettes[form]
+
+export type Held=HeroDesign['weapon']|'cannon'
+const usual={ranger:'bow',warden:'sword',mage:'staff',support:'staff',assassin:'daggers'} as const
+/** What the hero has in its hands. */
+export function holds(hero:Hero):Held{
+  const form=appearanceOf(hero)
+  return hero.design?.weapon??(form==='automaton'?'cannon':form==='dragon'?'claws':usual[silhouettes[form]])
+}
+/** Heroes with the same weapon take turns, so that a roster does not stand in line. */
+export function waysOf(heroes:Hero[]){
+  const taken:Partial<Record<Held,number>>={}
+  return new Map(heroes.map(hero=>{
+    const held=holds(hero),way=taken[held]??0
+    taken[held]=way+1
+    return [hero.id,way] as const
+  }))
+}

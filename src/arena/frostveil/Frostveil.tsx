@@ -1,12 +1,12 @@
-import {useEffect,useRef,useState,useReducer} from 'react'
+import {useContext,useEffect,useMemo,useRef,useState,useReducer} from 'react'
 import {CircleHelp,Coins,Shield,Swords,Target,Pause,ListOrdered,Play,House,ChevronRight,Check,Minus,Plus,Crosshair,ArrowRight,RotateCcw} from 'lucide-react'
 import {type ArenaSpec,HZ,rule} from '../types'
-import {getHero,getItem} from '../catalog'
+import {arenaHeroes,getHero,getItem} from '../catalog'
 import {coreOpen,inShop,homeBase,point,laneNames,towersPerLane} from '../world'
 import {frostSpec,lore,preferredLane} from './spec'
-import {appearanceOf,isFrostHero} from './appearance'
+import {appearanceOf,isFrostHero,waysOf} from './appearance'
 import {supportsFrost} from './compatible'
-import {ArenaLoading,palette} from '../ArenaCover'
+import {ArenaLoading,ArenaWorld,palette} from '../ArenaCover'
 import {Brand,Screen,Guide,Portrait,Spell,Modal,Shop,Scores,Gear} from './bits'
 import {mountField} from './field'
 import {FrostAudio} from './audio'
@@ -23,6 +23,9 @@ import './cinema.css'
 import './draft.css'
 import {connectCheck,lastCheck} from '../visualCheck'
 import HeroStage from './HeroStage'
+import HeroStand from './HeroStand'
+import {HeroPictures,HeroWays} from '../pictures'
+import {portraitSlot} from '../../artwork'
 
 const difficulty=['easy','normal','hard'] as const
 const describe=(hero:ReturnType<typeof getHero>)=>{
@@ -61,6 +64,10 @@ export default function Frostveil({spec=frostSpec,artwork,title=supportsFrost(sp
   const hero=getHero(spec,id)!
   const profile=describe(hero)!,lanes=laneNames(spec)
   const classic=supportsFrost(spec)&&isFrostHero(hero)
+  const roster=useContext(HeroWays),ways=useMemo(()=>roster??waysOf(arenaHeroes(spec)),[roster,spec])
+  // A painted or uploaded picture stays a picture. Every other hero stands there as a model.
+  const painted=!!useContext(HeroPictures)?.[portraitSlot(id)]||classic&&!hero.portrait
+  const [flat,flatten]=useState(false)
   const [sky,,horizon,light]=palette[spec.theme]
   const start=()=>{
     error('');load(true)
@@ -110,7 +117,9 @@ export default function Frostveil({spec=frostSpec,artwork,title=supportsFrost(sp
       <div className={'fv-home'+(!classic?' fv-custom':id==='vaeli'?'':' alternate')} data-theme={spec.theme}
         style={{'--sky':sky,'--horizon':horizon,'--light':light} as React.CSSProperties}>
         <div className="fv-cover"/>
-        {(!classic||id!=='vaeli'||!!hero.portrait)&&<div className="fv-art" key={`portrait-${id}`}><Portrait hero={hero} large/></div>}
+        {!classic&&<ArenaWorld spec={spec} artwork={artwork}/>}
+        {!painted&&!flat?skins&&<HeroStand hero={hero} spec={spec} ways={ways} skins={skins} label={hero.name} fail={()=>flatten(true)}/>:
+          (!classic||id!=='vaeli'||!!hero.portrait)&&<div className="fv-art" key={`portrait-${id}`}><Portrait hero={hero} large/></div>}
         <div className="fv-snow" aria-hidden>{snow}</div>
         <div className="fv-top">
           <Brand title={title}/>

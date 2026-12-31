@@ -5,18 +5,18 @@ import type {PosterReply,PosterRequest} from './frostveil/poster.worker'
 import type {ArenaSpec} from './types'
 
 // Raise this after a visible change to the terrain, the heroes or the picture.
-const version=1
+const version=2
 const shelf='jotcade-arena-posters',kept=40
 export type {Shot}
 
 /** Only what a picture shows. Changing a price or a damage value keeps the picture. */
 export function posterKey(spec:ArenaSpec,shot:Shot,artwork?:Artwork){
   const {theme,art,lanes,teamSize,roads,removed,terrain,mapEdits,visualEdits,sculpt,meshEdits,studio,modelSlots,timeOfDay,rules}=spec
-  const heroes=spec.heroes.map(id=>{
+  const heroes=shot==='world'?[]:spec.heroes.map(id=>{
     const h=spec.customHeroes?.find(h=>h.id===id)
     return h?[id,h.name,h.role,h.color,h.appearance,h.design]:id
   })
-  const models=(['modelHero','modelEnemy','modelProp'] as const).map(slot=>modelSlots?.[slot]&&artwork?.[slot])
+  const models=shot==='world'?[]:(['modelHero','modelEnemy','modelProp'] as const).map(slot=>modelSlots?.[slot]&&artwork?.[slot])
   return JSON.stringify([version,shot,theme,art,lanes,teamSize,roads,removed,terrain,mapEdits,visualEdits,sculpt,meshEdits,studio,modelSlots,
     timeOfDay,rules?.towersPerLane,heroes,models])
 }

@@ -39,6 +39,20 @@ export function ArenaCover({spec,shot='heroes',artwork}:{spec:ArenaSpec;shot?:Sh
     {drawn?.url&&<img key={drawn.url} src={drawn.url} alt="" decoding="async"/>}
   </div>
 }
+/** A soft view of the game's own land, for a hero that stands in front of it. */
+export function ArenaWorld({spec,artwork}:{spec:ArenaSpec;artwork?:Artwork}){
+  const key=posterKey(spec,'world',artwork)
+  const [url,show]=useState<string>()
+  const wanted=useRef({spec,artwork})
+  useEffect(()=>{wanted.current={spec,artwork}})
+  useEffect(()=>{
+    let gone=false
+    const {spec,artwork}=wanted.current
+    void poster(spec,'world',artwork).then(url=>{if(!gone)show(url)})
+    return ()=>{gone=true}
+  },[key])
+  return url?<img className="arena-world" src={url} alt="" decoding="async"/>:null
+}
 /** The cover fills the screen while the 3D battle is being built. */
 export function ArenaLoading({spec,artwork}:{spec:ArenaSpec;artwork?:Artwork}){
   return <div className="arena-loading" role="status">
