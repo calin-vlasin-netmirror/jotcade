@@ -66,3 +66,7 @@ dialog:has(.look-editor) .dialog-body { padding:clamp(.9rem,3vw,1.6rem); display
   .look-editor footer .primary { flex:1.7 }
 }
 @media(max-height:540px) { .look-layout section { position:static } }
+.look-scenery { display:flex; align-items:center; gap:.7rem; min-height:44px; padding:.6rem .75rem; border:1px solid #3c4258; border-radius:.75rem; background:#151927; cursor:pointer }
+.look-scenery input { width:1.2rem; height:1.2rem; flex:none; accent-color:var(--lime) }
+.look-scenery span { font-weight:650 }
+.look-scenery small { display:block; font-weight:500 }

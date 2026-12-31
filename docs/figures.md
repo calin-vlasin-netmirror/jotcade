@@ -13,7 +13,7 @@ eyes head #4a2a12 at 7,68,44 size 7,9,4
 
 - `shapes.ts` and `build.ts` turn the lines into one shaded body. Loose parts are pulled to their neighbour, eyes and mouths are pressed onto the face.
 - `moves.ts` finds joints from the part names (head, arm, leg1 to leg4, wing, tail, wheel) and works out the moves for two legs, four or more legs, wings, wheels or none.
-- `model.ts` makes the same data that the model library uses, so a figure is drawn like any library model. For arenas and first person games it makes a version with six joints.
+- `model.ts` makes the same data that the model library uses, so a figure is drawn like any library model. First person games and the older 3D games get a version with six joints and flat colors.
 
 A recipe is 2 to 6 KB. It is stored as an asset of the kind `figure` and built again in the browser of every player.
 
@@ -31,7 +31,7 @@ A recipe is 2 to 6 KB. It is stored as an asset of the kind `figure` and built a
 
 - A kind that the game draws (`model('wolf', …)`) gets an own model through the artwork slot `figure-wolf`. It comes before the library and before a model chosen by hand.
 - Heroes and enemies of the seven bases are often drawn from simple shapes. The window then writes `models` into the description of the game (`src/bases/place.ts`), for example `{"@hero":"knight"}`. The hero is drawn as the library knight, and the slot `figure-knight` replaces that knight. Without the asset people see the knight. Taking the model back restores the game exactly.
-- An arena uses its three model slots and `modelSlots`, as Art Studio does.
+- An arena uses its three model slots and `modelSlots`, as Art Studio does. `src/arena/frostveil/figureHero.ts` draws the hero from its recipe with all its joints. The arm goes back while the match prepares a blow and comes down when it lands.
 
 ## Checks
 

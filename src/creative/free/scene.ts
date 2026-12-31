@@ -15,7 +15,7 @@ import {isLibraryKind,libraryGroups} from '../../models3d/names'
 import {materialLayer} from './surfaces'
 import type {ArtDirection} from '../../graphicsDirector'
 import {contactLayer} from './contacts'
-import type {DrawCommand} from './api'
+import type {DrawCommand,SceneCommand} from './api'
 import {bounded as n,type ColorReader} from './drawing'
 import {modelParts,type Shape} from './models'
 import type {atmosphere} from './scenery'
@@ -179,7 +179,7 @@ export function makeScene(compact:boolean,poster=false){
     batch.setMatrixAt(batch.count,object.matrix)
     batch.setColorAt(batch.count++,color)
   }
-  function update(commands:DrawCommand[],color:ColorReader,horizon:Color,texture?:HTMLImageElement,
+  function update(commands:SceneCommand[],color:ColorReader,horizon:Color,texture?:HTMLImageElement,
     art?:LoadedArtwork,targets?:ModelTargets,seconds=0,scenery?:Scenery,look?:ArtDirection,allowHaze=false,lines=720){
     setSurface(texture,scenery)
     cursor=0;stable=reader===color

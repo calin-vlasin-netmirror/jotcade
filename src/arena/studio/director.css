@@ -23,10 +23,11 @@
 .rd-content { padding:20px 22px; overflow:auto; overscroll-behavior:contain }
 .rd-stack { display:grid; gap:16px; min-width:0; align-content:start }
 .rd-stack h3 {margin:0}
-.rd-cover { height:135px; position:relative; overflow:hidden; border-radius:14px; margin-bottom:16px }
-.rd-cover div { position:absolute; inset:0; background:linear-gradient(90deg,#070e21ef,transparent); display:grid; align-content:center; gap:4px; padding-left:18px }
-.rd-cover b { font-size:1.4rem }
-.rd-cover b::first-letter { text-transform:uppercase }
+.rd-pictures { display:grid; gap:14px; grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:18px }
+.rd-pictures figure { margin:0; border-radius:14px; overflow:hidden; background:#212439 }
+.rd-pictures .arena-cover { height:auto; aspect-ratio:16/9 }
+.rd-pictures figcaption { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 8px 8px 14px }
+.rd-pictures button { display:inline-flex; align-items:center; gap:6px }
 .rd-grid,.rd-list {display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}
 .rd-grid label,.rd-tools label {display:grid; gap:5px; font-size:.92rem; color:#c8cce2}
 .rd-grid select:not(.rd-plain),.rd-kinds button {text-transform:capitalize}
@@ -43,6 +44,7 @@
 .rd-stack progress {width:100%;accent-color:var(--lime)}
 .rd-stack textarea {font:14px/1.4 monospace; resize:vertical; width:100%; background:#0e1020}
 @media(max-width:640px){
+  .rd-pictures {grid-template-columns:minmax(0,1fr)}
   .rd-map { grid-template-columns:1fr }
   .rift-director nav { display:grid;grid-template-columns:repeat(3,1fr);padding:0 12px 10px;gap:4px }
   .rift-director nav button { padding-inline:5px }

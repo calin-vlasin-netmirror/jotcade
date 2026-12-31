@@ -1,5 +1,6 @@
 import {lazy,Suspense,useEffect,useRef,useState,type CSSProperties} from 'react'
 import {createPortal} from 'react-dom'
+import {ArenaCover,ArenaLoading} from '../ArenaCover'
 import {supportsFrost} from '../frostveil/compatible'
 import {ArrowLeft,Check,ChevronRight,Copy,DoorOpen,Eye,Gamepad2,Play,Radio,RotateCcw,Swords,Trophy,Users,X} from 'lucide-react'
 import {arenaHeroes,getHero} from '../catalog'
@@ -127,6 +128,8 @@ function Arena({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Prop
   const [join,showJoin]=useState(!!code)
   const [online,toggleOnline]=useState(()=>!!code||new URLSearchParams(location.search).get('online')==='1')
   const [three,setThree]=useState(true)
+  // Without WebGL 2 there is only the flat map.
+  const solid=typeof WebGL2RenderingContext!=='undefined'
   function connect(m:ConnectMode,id=selected.id){
     select(id)
     gameMode(m);net.connect(m,id,m==='private'||m==='quick'?undefined:code.trim())
@@ -169,8 +172,8 @@ function Arena({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Prop
     </div>
   }
   if(arena3D||demo&&net.phase==='idle'&&!ranking)return createPortal(
-    <Suspense fallback={<p>Loading 3D arena…</p>}>
-      <Frostveil spec={spec} artwork={artwork} title={title} initialHero={selected.id} exit={demo?onExit:()=>open3D(false)}
+    <Suspense fallback={<ArenaLoading spec={spec} artwork={artwork}/>}>
+      <Frostveil spec={spec} artwork={artwork} title={title} initialHero={selected.id} instant={arena3D} exit={demo?onExit:()=>open3D(false)}
         online={demo?{active:online,toggle:toggleOnline,actions:options}:undefined}
         onStart={()=>{if(release&&!demo)void api('/api/play/'+release,{round:crypto.randomUUID(),release:releaseNumber}).catch(()=>{})}}/>
     </Suspense>,document.body)
@@ -181,6 +184,7 @@ function Arena({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Prop
     ranking?<Rankings net={net} close={()=>rank(false)}/>:
     net.phase!=='idle'?<Roster net={net} spec={spec} mode={mode}/>:
     <div className="rf-card rf-pick">
+      <div className="rf-cover"><ArenaCover spec={spec} artwork={artwork}/>{title&&<b>{title}</b>}</div>
       <div className="rf-line rf-head">
         <div><small>{spec.teamSize}v{spec.teamSize} · {spec.lanes} {spec.lanes===1?'lane':'lanes'} · {spec.theme} · {spec.minutes} min</small>
           <h2>Choose your hero</h2></div>
@@ -232,14 +236,15 @@ function Arena({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Prop
       </div>}
       {net.error&&<p role="alert" className="rf-error">{net.error}</p>}
       <div className="rf-actions">
-        <button className="rf-btn rf-cta" data-testid={supportsFrost(spec)?'frostveil-practice':'arena-3d'} onClick={()=>open3D(true)}><Gamepad2/>{supportsFrost(spec)?'Frostveil 3D · solo':'Play 3D solo'}</button>
-        <button className="rf-btn" data-testid="arena-practice" onClick={()=>solo(true)}><Gamepad2/>Practice vs bots</button>
+        {solid&&<button className="rf-btn rf-cta" data-testid={supportsFrost(spec)?'frostveil-practice':'arena-3d'} onClick={()=>open3D(true)}><Gamepad2/>Play in 3D</button>}
         {release?<><button className="rf-btn" data-testid="arena-quick" title="Match by rating. Guests play unranked." onClick={()=>connect('quick')}><Swords/>Quick match</button>
           <button className="rf-btn" data-testid="arena-private" onClick={()=>connect('private')}><Radio/>Private room</button>
           <button className="rf-btn" data-testid="arena-invite" onClick={()=>showJoin(!join)} aria-expanded={join}><DoorOpen/>{join?'Hide code':'Enter code'}</button></>
           :null}
       </div>
       <p className="rf-queue-info">{release?'Quick match pairs similar ratings. Guests play in a separate unranked queue. Private rooms fill empty seats with bots.':'Publish to unlock 3D online play, spectator links and replays.'}</p>
+      {solid?<p className="rf-flat">Slow device? <button data-testid="arena-practice" onClick={()=>solo(true)}>Play the simple flat map</button></p>:
+        <button className="rf-btn rf-cta" data-testid="arena-practice" onClick={()=>solo(true)}><Gamepad2/>Practice vs bots</button>}
     </div>}
   </div>
 }

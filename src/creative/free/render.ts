@@ -16,6 +16,8 @@ import {modelTargets,type ModelTargets} from '../modelTargets'
 import {loadModels,readyModel} from '../../models3d/library'
 import {usedModels} from './usedModels'
 import type {CreativeProject} from '../types'
+import {dresser,type Dresser} from './dressing'
+import {dressingLayer} from './dressing/layer'
 import type {LoadedArtwork} from '../../loadArtwork'
 import {backdropMap} from '../../game3d/artwork'
 import {spatialFor,type SpatialEnvironment} from '../../game3d/spatialEnvironment'
@@ -50,7 +52,7 @@ function makeThree(canvas:HTMLCanvasElement,compact:boolean,poster:boolean){
   device.shadowMap.enabled=true
   device.shadowMap.type=PCFSoftShadowMap
   const {world,camera,lights,update,setShadows,dispose}=makeScene(compact,poster)
-  let vista:ReturnType<typeof panorama>|undefined
+  let vista:ReturnType<typeof panorama>|undefined,scene:ReturnType<typeof dressingLayer>|undefined
   const finish=cinematic(device,{compact,poster})
   const color=colorReader(),solid=colorReader(true)
   const overlay=document.createElement('canvas')
@@ -129,7 +131,7 @@ function makeThree(canvas:HTMLCanvasElement,compact:boolean,poster:boolean){
     }
     if(canvas.width!==w||canvas.height!==h)device.setSize(w,h,false)
   }
-  function draw(frame:FreeFrame,artwork?:LoadedArtwork,targets?:ModelTargets,env?:SpatialEnvironment,stage?:CreativeProject['studio'],look?:ArtDirection,feedback=0,feel?:Feel){
+  function draw(frame:FreeFrame,artwork?:LoadedArtwork,targets?:ModelTargets,env?:SpatialEnvironment,stage?:CreativeProject['studio'],look?:ArtDirection,feedback=0,feel?:Feel,dress?:Dresser,detail=graphicsLevel(compact)){
     if(current!==stage){
       studio?.dispose()
       current=stage
@@ -182,12 +184,18 @@ function makeThree(canvas:HTMLCanvasElement,compact:boolean,poster:boolean){
       colors.needsUpdate=true
     }
     light.update(!image&&!scenery&&!override&&!top.equals(bottom)&&graphicsLevel(compact)!=='Low',top,bottom,frame.tick/30)
-    update(frame.commands,solid,bottom,env?undefined:artwork?.texture,artwork,targets,frame.tick/30,scenery,
+    // The place around the game is furnished here. The game itself never learns of it.
+    const set=env||stage||terrainArgs?undefined:dress?.frame(frame.commands,detail)
+    update(set?.commands??frame.commands,solid,bottom,env?undefined:artwork?.texture,artwork,targets,frame.tick/30,scenery,
       look,!terrainArgs&&!stage&&!image,canvas.height)
     if(feel?.shake){
       const reach=.012*camera.position.length()*feel.shake
       camera.position.x+=Math.sin(frame.tick*2.9)*Math.min(.25,reach)
       camera.position.y+=Math.cos(frame.tick*3.7)*Math.min(.18,reach)
+    }
+    if(set||scene){
+      scene??=dressingLayer(world)
+      scene.show(set?.chunks??[],set?.paints,poster,set?.move)
     }
     scenery?.alignHorizon(camera,!!kind)
     const layer=sceneOverlay(camera,frame.commands)
@@ -224,6 +232,7 @@ function makeThree(canvas:HTMLCanvasElement,compact:boolean,poster:boolean){
     scenery?.dispose()
     texture.dispose()
     vista?.dispose()
+    scene?.dispose()
     light.dispose()
     sky.material.map?.dispose()
     for(const plane of [sky,hud]){
@@ -242,7 +251,7 @@ function makeThree(canvas:HTMLCanvasElement,compact:boolean,poster:boolean){
 // ordinary 2D canvases, so scrolling cannot evict the active game context.
 let thumbnails:ReturnType<typeof makeThree>|undefined
 let idle:ReturnType<typeof setTimeout>|undefined
-function paintPoster(canvas:HTMLCanvasElement,frame:FreeFrame,artwork?:LoadedArtwork,targets?:ModelTargets,env?:SpatialEnvironment,stage?:CreativeProject['studio'],look?:ArtDirection){
+function paintPoster(canvas:HTMLCanvasElement,frame:FreeFrame,artwork?:LoadedArtwork,targets?:ModelTargets,env?:SpatialEnvironment,stage?:CreativeProject['studio'],look?:ArtDirection,dress?:Dresser){
   const view=thumbnails??=makeThree(document.createElement('canvas'),true,true)
   clearTimeout(idle)
   idle=setTimeout(()=>{
@@ -252,7 +261,7 @@ function paintPoster(canvas:HTMLCanvasElement,frame:FreeFrame,artwork?:LoadedArt
   const w=Math.max(1,Math.min(canvas.width,canvas.height*aspect))
   const size=Math.round(Math.min(960,w))
   view.resize(size,Math.max(1,Math.round(size/aspect)))
-  const {calls,triangles}=view.draw(frame,artwork,targets,env,stage,look)
+  const {calls,triangles}=view.draw(frame,artwork,targets,env,stage,look,0,undefined,dress,size>760?'High':'Medium')
   const context=canvas.getContext('2d')!
   context.clearRect(0,0,canvas.width,canvas.height)
   context.drawImage(view.canvas,(canvas.width-w)/2,(canvas.height-w/aspect)/2,w,w/aspect)
@@ -285,19 +294,22 @@ export function freeRenderer(canvas:HTMLCanvasElement,format:Format,poster=false
   }
   const targets=project&&modelTargets(project)
   const models=usedModels(project)
-  const env=spatialFor(project)
+  const env=spatialFor(project),dress=dresser(project)
   if(poster){
     return {resize(){},draw(frame:FreeFrame,_cue?:string,_source?:number[]){
-      const paint=()=>paintPoster(canvas,frame,artwork,targets,env,project?.studio,look)
+      const paint=()=>paintPoster(canvas,frame,artwork,targets,env,project?.studio,look,dress)
       paint()
       // A still picture is drawn again once its library models have arrived,
       // unless the canvas shows something newer by then.
       pictures.set(canvas,frame)
-      if(models.some(kind=>!readyModel(kind)))void loadModels(models).then(()=>{if(pictures.get(canvas)===frame)paint()})
+      if(models.some(kind=>!readyModel(kind))||dress&&!dress.ready)void loadModels(models).then(()=>{
+        if(pictures.get(canvas)===frame&&(models.length||!dress))paint()
+        return dress?.load()
+      }).then(()=>{if(dress&&pictures.get(canvas)===frame)paint()})
       return ''
     },dispose(){}}
   }
-  void loadModels(models)
+  void loadModels(models).then(()=>dress?.load())
 
   const compact=matchMedia('(pointer:coarse)').matches||innerWidth<760
   const view=makeThree(canvas,compact,false)
@@ -316,7 +328,7 @@ export function freeRenderer(canvas:HTMLCanvasElement,format:Format,poster=false
   return {resize,draw(frame:FreeFrame,cue='',source?:number[]){
     const life=feel.next(frame,cue,source)
     if(quality.sample(performance.now()))applyQuality()
-    const {calls,triangles}=view.draw(frame,artwork,targets,env,project?.studio,look,light(frame.tick,frame.score),life)
+    const {calls,triangles}=view.draw(frame,artwork,targets,env,project?.studio,look,light(frame.tick,frame.score),life,dress)
     metrics(canvas,frame.tick,calls,triangles)
     return life.sound
   },dispose(){unsubscribe();view.dispose()}}

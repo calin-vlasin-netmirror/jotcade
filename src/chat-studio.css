@@ -250,7 +250,7 @@
   background: #1a1c24; border: 1px solid var(--edge); border-radius: 15px; text-align: left;
 }
 .creative-starters button:enabled:hover { border-color: var(--lime); background: #222631 }
-.creative-starters .world-art, .creative-starters [data-testid="arena-poster"] {
+.creative-starters .world-art {
   position: relative; aspect-ratio: 16 / 9; height: auto !important; width: 100%; background: #13141d;
 }
 .creative-starters .world-art > span { font-size: clamp(.68rem,2.75cqw,.87rem); line-height: 1.15; padding: .2rem !important }

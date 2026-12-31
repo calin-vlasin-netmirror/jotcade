@@ -105,8 +105,8 @@ try{
     step=name+' play';await page.getByRole('button',{name:t.play}).first().click();await page.waitForTimeout(3500);await page.keyboard.press('Space');await page.waitForTimeout(900)
     await page.keyboard.down('ArrowRight');await page.waitForTimeout(1300);await shot(7);await page.keyboard.up('ArrowRight')
     if(name==='arena'){
-      step='arena match';await page.getByRole('button',{name:/Play 3D solo|Joacă singur în 3D/}).first().click();await page.waitForTimeout(6000);await shot(8)
-      await page.getByRole('button',{name:/Enter battle|Intră în luptă/}).first().click();await page.waitForTimeout(14000);await shot(9)
+      step='arena match';await page.getByRole('button',{name:/^(Play in 3D|Joacă în 3D)$/}).first().click();await page.waitForTimeout(3000);await shot(8)
+      await page.waitForTimeout(16000);await shot(9)
     }
     await context.close()
   }

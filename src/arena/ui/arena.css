@@ -77,6 +77,13 @@
 .rf .rf-roster button[aria-pressed=true]{outline:2px solid var(--r-accent);outline-offset:0}
 .rf .rf-roster .rf-tile{width:82%;max-width:88px;margin:4px 0 3px}
 .rf .rf-roster button>span:last-child{max-width:95%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:clamp(11px,1.57cqw,15px);font-weight:650}
+/* A wide cut of the cover: the faces of the team, with the name of the game. */
+.rf .rf-cover{position:relative;height:clamp(150px,27cqw,330px);border-radius:14px;overflow:hidden;margin-bottom:4px}
+.rf .rf-cover .arena-cover img{object-position:50% 40%}
+.rf .rf-cover>b{position:absolute;inset:auto 0 0;padding:52px 20px 12px;font-size:clamp(21px,4.2cqw,42px);line-height:1.05;font-weight:850;letter-spacing:-.02em;
+  text-shadow:0 2px 12px #000;background:linear-gradient(#0000,#080d1cdb);overflow-wrap:anywhere}
+.rf .rf-flat{text-align:center;color:#aeb9d6;font-size:14px}
+.rf .rf-flat button{background:none;border:0;padding:10px 4px;color:#d5e2ff;text-decoration:underline;font:inherit;cursor:pointer}
 .rf .rf-actions,.rf .rf-join{padding-top:14px;border-top:1px solid var(--r-line)}
 .rf .rf-actions .rf-btn{flex:1;white-space:nowrap}
 .rf .rf-actions p{flex:1.3}

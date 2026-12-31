@@ -5,9 +5,15 @@ Open [Creative → MOBA](https://staging.jotcade.com/studio?mode=creative&format
 ## Create and edit
 
 1. Use **Discuss** for ideas or **Plan** for a brief. Choose **Build** to generate a playable version from the conversation. The first build creates a private draft. Further builds are previews until you choose **Apply changes**.
-2. Open **Play preview**, select a hero and choose **Practice vs bots**. Move or attack with a tap, drag to pan, use the minimap to scout, and press V to switch between angled and overhead views. The controls panel lists shortcuts. Buy equipment and craft upgrades in shop range. Push with the next wave and break the opposing core.
+2. Open **Play preview**, select a hero and choose **Play in 3D**. **Play the simple flat map** below it suits a slow device, and a device without 3D graphics shows **Practice vs bots** instead. Move or attack with a tap, drag to pan, use the minimap to scout, and press V to switch between angled and overhead views. The controls panel lists shortcuts. Buy equipment and craft upgrades in shop range. Push with the next wave and break the opposing core.
 3. Open **Arena editor** from chat. In **Match**, open a group to change towers and cores, soldiers, camps and the boss, gold, or levels and fights. The groups show the ordinary value next to every number you change, and one button brings them back. **Names** renames the two sides and the boss. In **Map**, choose the route of each lane or draw your own with up to four bends, then use the terrain tools to add or remove obstacles, shops and neutral camps. Placement keeps lanes clear. In **Heroes**, change health, damage, armor, speed, growth, weapon powers, the four abilities, the portrait and the 3D costume of a hero, or start a new one from it. In **Shop**, change an item or add your own with extra stats, an active power and a recipe. Preview your edits and apply them as a version.
 4. **Publish** as public or unlisted, then open the play link for multiplayer. Only published releases host matches. An unlisted link can be used by anyone who has it. See the [room guide](arena-network.md) for invitations, matchmaking, ranking, reconnection, expiration and replays.
+
+## Cover and map pictures
+
+The cover with the heroes and the picture of the map are drawn by the browser from the same terrain, towers and heroes as a match (`src/arena/frostveil/poster.ts`, in a worker). They cost no AI and follow every edit. A finished picture is kept in the browser, so it is drawn once. **Arena editor → Match** saves both as large pictures. A device without 3D graphics keeps the plain plan of the map. Raise `version` in `src/arena/posters.ts` after a visible change to the heroes or the terrain.
+
+`node scripts/arena-cover-local.mjs` checks them in the list, in Studio and in the game, and `--plain` checks a device without 3D graphics.
 
 ## Prompts
 

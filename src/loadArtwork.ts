@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
-import { artUrl,getFigure,getModel,isFigureSlot,isModelSlot,isPortraitSlot,type Artwork,type ArtSlot,type ImageSlot,type ModelSlot } from './artwork'
+import { artUrl,getFigure,getShape,isFigureSlot,isModelSlot,isPortraitSlot,type Artwork,type ArtSlot,type ImageSlot,type ModelSlot } from './artwork'
 import type {ModelSpec} from './modelSpec'
 import type {ModelData} from './models3d/format'
+import type {Recipe} from './figures/recipe'
 
 export type LoadedArtwork = Partial<Record<ImageSlot, HTMLImageElement> & Record<ModelSlot,ModelSpec>>&{
   /** Models made to order, by the kind of figure that they stand for. */
-  figures?:ReadonlyMap<string,ModelData>}
+  figures?:ReadonlyMap<string,ModelData>
+  /** How the models in the three model slots were built, when they were made to order. */
+  recipes?:Partial<Record<ModelSlot,Recipe>>}
 const empty:LoadedArtwork = Object.freeze({})
 // Share an in-flight load between a cover and the player for the same revision.
 // Private artwork is never cached globally by ID or mixed into game rules.
@@ -44,7 +47,11 @@ export function loadArtwork(artwork?:Artwork):Promise<LoadedArtwork>{
       return
     }
     if (isModelSlot(slot)) {
-      try { result[slot]=await getModel(id) } catch { /* Fall back to built-in geometry. */ }
+      try {
+        const {model,recipe}=await getShape(id)
+        if(model)result[slot]=model
+        if(recipe)result.recipes={...result.recipes,[slot]:recipe}
+      } catch { /* Fall back to built-in geometry. */ }
       return
     }
     const image=await loadImage(id)

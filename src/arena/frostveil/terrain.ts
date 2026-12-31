@@ -201,6 +201,27 @@ export function makeTerrain(scene:THREE.Scene,state:ArenaState,quality:Quality='
     }
   }
 
+  // Thickets fill the ground between the roads. They stay below the knee of a
+  // hero and off every road, bank, camp and shop, so they hide no unit and
+  // nobody expects them to block the way.
+  if(detailed){
+    const wild=terrainRandom(0x2b77),leafy=theme==='forest'||theme==='desert'
+    const inks=parts.wooded?greens:theme==='desert'?['#b9b36a','#8f9a55','#cdb072']:[...b.trees]
+    for(let j=0;j<230;j++){
+      const cx=30+wild()*940,cz=30+wild()*940,count=3+Math.floor(wild()*4),ink=inks[Math.floor(wild()*inks.length)]
+      for(let i=0;i<count;i++){
+        const a=wild()*tau,far=i?5+wild()*9:0,x=cx+Math.cos(a)*far,z=cz+Math.sin(a)*far*.8
+        const high=(i?4:6.5)+wild()*3.5,turn=wild()*tau,p={x,y:z}
+        if(Math.abs(x-z)<54||x<14||z<14||x>986||z>986||!clearOfLanes(state.paths,x,z,45)
+          ||state.terrain.some(t=>sq(t,p)<(t.kind==='camp'?40:t.kind==='shop'?48:12)**2)
+          ||bases.some(q=>sq(q,p)<112**2)||state.units.some(u=>u.kind==='tower'&&sq(u,p)<50**2))continue
+        light(brush,x,z,high*1.1,'#04163270')
+        if(leafy)put('shrub',ink,x,-.4,z,high*.95,high*.88,high*.95,turn)
+        else put('pine',ink,x,-.4,z,high*.5,high*1.35,high*.5,turn)
+      }
+    }
+  }
+
   // Weathered kerbs and grass line both sides of a road. Nothing here is
   // taller than an ankle, and lane bends, plazas and the river stay open.
   if(detailed&&theme!=='neon')for(const path of state.paths)for(let i=1;i<path.length;i++){

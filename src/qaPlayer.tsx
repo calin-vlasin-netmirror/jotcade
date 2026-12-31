@@ -9,7 +9,7 @@ import {Player} from './Player'
 import {worldGame,type Game} from './catalog'
 import {loadArtwork} from './loadArtwork'
 import {loadModels} from './models3d/library'
-import {usedModels} from './creative/free/usedModels'
+import {sceneModels} from './creative/free/dressing'
 import {comparePlayfield} from './qaResponse'
 import {measureDirections} from './qaDirections'
 import type {CreativeProject} from './creative/types'
@@ -51,7 +51,11 @@ function startFromMenu(){
     }else if(document.querySelector('[data-testid="creative-play"]')){
       observer.disconnect()
     }else{
-      document.querySelector<HTMLButtonElement>('[data-testid="arena-3d"],[data-testid="frostveil-practice"]')?.click()
+      // The main button of an arena goes straight into the match.
+      const play=document.querySelector<HTMLButtonElement>('[data-testid="arena-3d"],[data-testid="frostveil-practice"]')
+      if(!play)return
+      observer.disconnect()
+      play.click()
     }
   })
   observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']})
@@ -70,7 +74,7 @@ window.mountJotcadeTest=async({title,description,config,art,artwork,kit})=>{
   const loaded=artwork?await loadArtwork(artwork):undefined
   if(artwork&&loaded&&Object.keys(artwork).some(slot=>!Object.hasOwn(loaded,slot)))throw new Error('A required artwork asset could not be loaded.')
   const project=spec?.creative
-  await loadModels(usedModels(project),15000)
+  await loadModels(sceneModels(project),15000)
   if(project?.format){
     window.jotcadeResponse=probe=>comparePlayfield(project,probe,loaded)
     window.jotcadeDirections=(prior,left,right)=>measureDirections(project,prior,left,right,loaded)

@@ -1,6 +1,9 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { Artwork } from '../artwork'
 import { arenaMap } from './world'
+import { poster, posterKey, type Shot } from './posters'
 import type { ArenaSpec } from './types'
+import './arenaCover.css'
 
 export const palette={
   forest:['#091a2c','#186252','#3b9975','#9bce93','#35525a'],
@@ -9,12 +12,46 @@ export const palette={
   volcanic:['#1c1231','#6f2745','#d84445','#ffc34c','#602248'],
   neon:['#160b38','#28327d','#8654de','#f68aff','#05556f']
 }
-export function ArenaCover({spec}:{spec:ArenaSpec}){
+/** The game's own heroes, or its whole battlefield, drawn by the 3D arena.
+ * The plan of the map stands in until then, and stays on a device that cannot draw it. */
+export function ArenaCover({spec,shot='heroes',artwork}:{spec:ArenaSpec;shot?:Shot;artwork?:Artwork}){
+  const holder=useRef<HTMLDivElement>(null)
+  const key=posterKey(spec,shot,artwork)
+  const [drawn,show]=useState<{key:string;url?:string}>()
+  const wanted=useRef({spec,shot,artwork})
+  useEffect(()=>{wanted.current={spec,shot,artwork}})
+  useEffect(()=>{
+    if(!('IntersectionObserver' in window))return
+    let gone=false
+    const watcher=new IntersectionObserver(entries=>{
+      if(!entries.some(entry=>entry.isIntersecting))return
+      watcher.disconnect()
+      const {spec,shot,artwork}=wanted.current
+      void poster(spec,shot,artwork).then(url=>{if(!gone)show({key,url})})
+    },{rootMargin:'160px'})
+    watcher.observe(holder.current!)
+    return ()=>{gone=true;watcher.disconnect()}
+  },[key])
+  // The last picture stays while an edit is being drawn.
+  const state=drawn?.key!==key?'drawing':drawn.url?'ready':'plan'
+  return <div ref={holder} className="arena-cover" aria-hidden="true" data-testid="arena-poster" data-state={state}>
+    <MapPlan spec={spec}/>
+    {drawn?.url&&<img key={drawn.url} src={drawn.url} alt="" decoding="async"/>}
+  </div>
+}
+/** The cover fills the screen while the 3D battle is being built. */
+export function ArenaLoading({spec,artwork}:{spec:ArenaSpec;artwork?:Artwork}){
+  return <div className="arena-loading" role="status">
+    <ArenaCover spec={spec} artwork={artwork}/>
+    <p>Entering the arena…</p>
+  </div>
+}
+function MapPlan({spec}:{spec:ArenaSpec}){
   const id='rift'+useId().replace(/\W/g,'')
   const {paths,terrain}=arenaMap(spec),[night,land,tree,peak,path]=palette[spec.theme]
   const colors=['#6dfff1','#ff668c']
   return <svg viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true"
-    style={{display:'block',width:'100%',height:'100%',background:night}} data-testid="arena-poster">
+    style={{background:night}}>
     <defs>
       <radialGradient id={id}><stop stopColor={land}/><stop offset="1" stopColor={night}/></radialGradient>
       {colors.map((c,i)=><radialGradient key={i} id={id+i}><stop stopColor={c} stopOpacity=".65"/><stop offset="1" stopColor={c} stopOpacity="0"/></radialGradient>)}

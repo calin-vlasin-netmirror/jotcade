@@ -9,6 +9,9 @@ export type FreeFrame={tick:number;score:number;status:'running'|'won'|'lost';co
 export const backdropKinds=['aurora','grove','reef','dunes','orbit','skyline','meadow','tundra','castle','stadium'] as const
 export const surfaceKinds=['water','ice','lava','metal','neon','glass','wood','stone','moss','sand'] as const
 export type SurfaceKind=typeof surfaceKinds[number]
+/** Wide grounds that only the engine draws, where a place was furnished. */
+export const groundKinds=['turf','drift','earth'] as const
+export type SceneCommand=Omit<DrawCommand,'material'>&{material?:SurfaceKind|typeof groundKinds[number]}
 export const drawApi={
   backdrop:'theme',
   surface:'material,x,y,z,width,height,depth,color[,yaw,pitch,roll]',

@@ -1,4 +1,5 @@
 import type {ArenaSpec,ArenaState,Point} from '../types'
+import {drawing} from '../../graphics/drawing'
 import {arenaBases} from '../world'
 import {biomes,crossings,type Biome} from './biomes'
 
@@ -282,8 +283,7 @@ function mosaic(c:Brush,x:number,z:number,r:number,color:string,important:boolea
 }
 
 export function frostGround(s:ArenaState,size=2048,fine=false){
-  const canvas=document.createElement('canvas')
-  canvas.width=canvas.height=size
+  const canvas=drawing(size,size)
   const c=canvas.getContext('2d',{alpha:false})!
   c.scale(size/1024,size/1024);c.translate(12,12);c.lineCap='round';c.lineJoin='round'
   const rand=terrainRandom(0x9417)

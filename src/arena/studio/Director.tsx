@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {X,Undo2,Download} from 'lucide-react'
+import type {Artwork} from '../../artwork'
 import {timesOfDay,weathers,type ArenaSpec} from '../types'
 import {arenaHeroes,arenaItems} from '../catalog'
 import {matchLimits,validArena} from '../spec'
@@ -10,7 +11,8 @@ import {NumberField} from './controls'
 import {HeroPanel} from './HeroPanel'
 import {RulesPanel} from './RulesPanel'
 import {ShopPanel} from './ShopPanel'
-import {ArenaCover,palette} from '../ArenaCover'
+import {palette} from '../ArenaCover'
+import {Pictures} from './Pictures'
 import {modulesFor,parseModules,type ModuleName} from './modules'
 import {Balance} from './Balance'
 import {MapPanel} from './MapPanel'
@@ -19,7 +21,7 @@ import {ArtPanel} from './ArtDirection'
 import {pruneSlots} from '../direction'
 
 const tabs=['Match','Art direction','Map','Heroes','Shop','Files','Balance'] as const
-type Props={spec:ArenaSpec;close:()=>void;preview:(s:ArenaSpec)=>void;simulations:number;discuss:(text:string)=>void;review?:(frame:string)=>void;start?:'Balance'}
+type Props={spec:ArenaSpec;title:string;artwork?:Artwork;close:()=>void;preview:(s:ArenaSpec)=>void;simulations:number;discuss:(text:string)=>void;review?:(frame:string)=>void;start?:'Balance'}
 function Modules({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
   const files=modulesFor(spec)
   const [name,pick]=useState<ModuleName>('match.json')
@@ -61,7 +63,7 @@ function Modules({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
     <p role="status">{message||'Use Load module before switching files. Public games include these settings.'}</p>
   </div>
 }
-export default function Director({spec,close,preview,simulations,discuss,review,start}:Props){
+export default function Director({spec,title,artwork,close,preview,simulations,discuss,review,start}:Props){
   const modal=useRef<HTMLDialogElement>(null)
   const [tab,select]=useState<typeof tabs[number]>(simulations?'Balance':start??'Match')
   const [rounds,auto]=useState(simulations)
@@ -89,7 +91,7 @@ export default function Director({spec,close,preview,simulations,discuss,review,
     <nav>{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{select(t);auto(0);report('')}}>{t}</button>)}</nav>
     <div className="rd-content" key={tab}>
       {tab==='Match'&&<>
-        <div className="rd-cover"><ArenaCover spec={s}/><div><b>{s.theme} · {s.lanes} {s.lanes===1?'lane':'lanes'}</b><small>{s.minutes} minutes · {s.fog?'Fog of war':'Full visibility'}</small></div></div>
+        <Pictures spec={s} title={title} artwork={artwork}/>
         <div className="rd-grid">
           {([['teamSize','Team size',[1,2,3,4,5]],['lanes','Lanes',[1,2,3]],['theme','Region',Object.keys(palette)],['difficulty','Bot skill',['easy','normal','hard']],['weather','3D weather',weathers],['timeOfDay','3D lighting',timesOfDay]] as const).map(([k,label,values])=>
             <label key={k}>{label}<select value={s[k]??'dynamic'} onChange={e=>edit({...s,[k]:typeof s[k]==='number'?Number(e.target.value):e.target.value})}>

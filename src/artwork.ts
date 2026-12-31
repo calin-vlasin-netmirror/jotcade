@@ -37,13 +37,16 @@ async function readGeometry(id:string):Promise<unknown> {
   return text.length<=importByteLimit?JSON.parse(text):undefined
 }
 const broken=()=>new Error('This model could not be displayed.')
-export async function getModel(id:string):Promise<ModelSpec> {
+/** `recipe`: how a model made to order was built. A very detailed one has no plain `model`. */
+export async function getShape(id:string):Promise<{model?:ModelSpec;recipe?:Recipe}> {
   const model=await readGeometry(id)
-  if (isModelSpec(model)) return model
-  if (isRecipe(model)) {
-    const made=(await import('./figures/model')).recipeSpec(model)
-    if (made) return made
-  }
+  if (isModelSpec(model)) return {model}
+  if (isRecipe(model)) return {recipe:model,model:(await import('./figures/model')).recipeSpec(model)}
+  throw broken()
+}
+export async function getModel(id:string):Promise<ModelSpec> {
+  const {model}=await getShape(id)
+  if (model) return model
   throw broken()
 }
 export async function getFigure(id:string):Promise<Recipe> {

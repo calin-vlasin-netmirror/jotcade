@@ -3,7 +3,8 @@ import {assetKind,modelKinds} from './api'
 import {createFree} from './game'
 import {paletteHeader,paletteLimit,paletteOf} from './palette'
 import {projectBytes,sourceBudget,sourceSize} from './modules'
-import {plainDraw,swapLimit,swapText,swapsOf,type Swaps} from './modelSwaps'
+import {beforeLight,plainDraw,swapLimit,swapText,swapsOf,type Swaps} from './modelSwaps'
+import {keepPlain} from './dressing/plain'
 import {usedModels} from './usedModels'
 
 const drawOf=(project:CreativeProject)=>project.scripts.find(file=>file.id==='draw')
@@ -44,18 +45,15 @@ export function changeModels(project:CreativeProject,swaps:Swaps):CreativeProjec
     if(paletteOf(header))source=header+source.slice(source.indexOf('\n')+1)
   }
   const text=swapText(wanted)
-  if(text){
-    // Before the light, which has to stay the last line.
-    const light=/\n\/\/ @jotcade-light-v1 [^\n]*\s*$/.exec(source),at=light?light.index:source.length
-    source=source.slice(0,at)+'\n'+text+source.slice(at)
-  }
+  if(text)source=beforeLight(source,text)
   const scripts=project.scripts.map(file=>file===draw?{...file,source}:file),result={...project,scripts}
   if(source.length>8000||sourceSize(scripts)>sourceBudget||new TextEncoder().encode(JSON.stringify({...result,studio:undefined})).length>projectBytes)
     throw Error('There is no more room in the draw file. Reset some edits.')
   return result
 }
 /** An AI edit writes new files. What the creator chose by hand stays, for models that are still there. */
-export function keepModels(next:CreativeProject,prior?:CreativeProject):CreativeProject{
+export function keepModels(edited:CreativeProject,prior?:CreativeProject):CreativeProject{
+  const next=keepPlain(edited,prior)
   if(!prior||next.format!=='3d'||prior.format!=='3d')return next
   const chosen=modelSwaps(prior),there=modelSwaps(next)
   if([...chosen.keys()].every(from=>there.has(from)))return next

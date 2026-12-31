@@ -28,7 +28,7 @@ function paintNext(){
 
 /** `language` sets the words inside the picture when a page has its own language. */
 export function WorldArt({spec,artwork,language}:{spec:WorldSpec;artwork?:Artwork;language?:Locale}){
-  if(spec.arena)return <ArenaCover spec={spec.arena}/>
+  if(spec.arena)return <ArenaCover spec={spec.arena} artwork={artwork}/>
   return <LegacyArt spec={spec} artwork={artwork} language={language}/>
 }
 function LegacyArt({spec,artwork,language}:{spec:WorldSpec;artwork?:Artwork;language?:Locale}){

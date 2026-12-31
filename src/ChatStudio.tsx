@@ -56,8 +56,8 @@ import {readScene,supportsStudio} from './studio3d/scene'
 const VisualStudio=lazy(()=>import('./studio3d/Editor'))
 const SceneEditor=lazy(()=>import('./creative/SceneEditor'))
 import {arenaIdeas,arenaWorld,arenaPrompt,simulationCount} from './arena/project'
-import {ArenaCover} from './arena/ArenaCover'
 import frostCover from './arena/frostveil/art/cover.webp'
+import riftCover from './featured/riftbound.webp'
 const Director=lazy(()=>import('./arena/studio/Director'))
 import {
   ArrowUpRight, Box, Check, ChevronDown, ChevronRight, CircleHelp, FolderOpen, Gamepad2, LoaderCircle, LockKeyhole,
@@ -275,7 +275,7 @@ function StarterGallery({dimension,format,disabled,sample,startKit,createProject
       {!creative&&dimension!=='3d'&&<button aria-label="Try Tide Foundry" disabled={disabled} onClick={()=>createProject(tideFoundry)}>
         <WorldArt spec={moreStarters[4].spec}/><span>Tide Foundry<small>2D · Colony strategy</small></span></button>}
       {creative?<>{(format==='auto'||format==='arena') && <button aria-label="Try Riftbound" onClick={arenaSample} disabled={disabled}>
-        <ArenaCover spec={arenaWorld().arena}/><span>Riftbound<small>MOBA</small></span>
+        <img className="kit-starter" src={riftCover} alt="" loading="lazy"/><span>Riftbound<small>MOBA</small></span>
       </button>}
         {format==='arena'&&<button aria-label="Try Frostveil" disabled={disabled}
           onClick={async()=>{const {frostSpec}=await import('./arena/frostveil/spec');sample(arenaWorld(frostSpec,'Frostveil'),'')}}>
@@ -1640,7 +1640,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         choose={value=>{showDirector(undefined);discussChange(value)}}/>
     </Suspense>}
     {directorOpen && current?.arena && game && <Suspense fallback={<p>Loading editor…</p>}>
-      <Director spec={current.arena} simulations={simulations} start={directorTab} close={()=>{runSimulations(0);setDirectorTab(undefined);setDirectorOpen(false);setNotice('')}}
+      <Director spec={current.arena} title={game.title} artwork={game.artwork} simulations={simulations} start={directorTab} close={()=>{runSimulations(0);setDirectorTab(undefined);setDirectorOpen(false);setNotice('')}}
         review={frame=>{runSimulations(0);setDirectorTab(undefined);setDirectorOpen(false);showDirector(frame)}} discuss={summary=>{
         setDirectorOpen(false)
         setDirectorTab(undefined)

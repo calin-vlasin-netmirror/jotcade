@@ -9,7 +9,7 @@ import type {FreeFrame} from '../creative/free/api'
 import {freeRenderer} from '../creative/free/render'
 import {label,localizedFrame,preference} from '../creative/free/rewards'
 import {loadModels,packModels} from '../models3d/library'
-import {usedModels} from '../creative/free/usedModels'
+import {sceneModels} from '../creative/free/dressing'
 import './player.css'
 
 // A single immutable URL shared with freeSession for this document's lifetime.
@@ -32,7 +32,7 @@ function Poster({project}:{project:CreativeProject}){
         stop()
         const {frame}=data
         if(!frame){fail();return}
-        void loadModels(usedModels(project)).then(()=>{try{
+        void loadModels(sceneModels(project)).then(()=>{try{
           const view=freeRenderer(canvas,project.format!,true,undefined,project)
           try{view.draw(localizedFrame(frame,preference()))}
           finally{view.dispose()}

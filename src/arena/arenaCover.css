@@ -1,0 +1,9 @@
+.arena-cover { display:block; position:relative; width:100%; height:100%; overflow:hidden; background:#0c1420 }
+.arena-cover svg { display:block; width:100%; height:100% }
+.arena-cover[data-state="drawing"] svg { filter:blur(9px) brightness(.72); transform:scale(1.06) }
+.arena-cover img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; animation:arena-cover-in .5s ease-out }
+@keyframes arena-cover-in { from { opacity:0 } }
+@media (prefers-reduced-motion:reduce) { .arena-cover img { animation:none } }
+.arena-loading { position:fixed; inset:0; z-index:1000; background:#060b16 }
+.arena-loading p { position:absolute; inset:auto 0 0; margin:0; padding:22vh 20px max(5vh,24px); text-align:center; color:#f4f7ff;
+  font-size:clamp(1.1rem,2.2vw,1.6rem); font-weight:650; background:linear-gradient(#0000,#050a12e0 70%) }

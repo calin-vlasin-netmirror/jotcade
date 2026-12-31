@@ -2,7 +2,7 @@ import {
   DynamicDrawUsage,Frustum,InstancedBufferAttribute,InstancedMesh,Matrix4,PlaneGeometry,ShaderMaterial,Sphere,
   type PerspectiveCamera,type Scene,
 } from 'three'
-import {maxDrawCommands,type DrawCommand} from './api'
+import {maxDrawCommands,type SceneCommand} from './api'
 import {bounded as n} from './drawing'
 import {library} from '../../models3d/library'
 
@@ -62,7 +62,7 @@ export function contactLayer(world:Scene,camera:PerspectiveCamera){
   mesh.instanceMatrix.setUsage(DynamicDrawUsage)
   world.add(mesh)
   const matrix=new Matrix4(),frustum=new Frustum(),bounds=new Sphere()
-  function update(commands:DrawCommand[],limit:number,lit:boolean){
+  function update(commands:readonly SceneCommand[],limit:number,lit:boolean){
     length=0
     // Only a horizontal face can support the stamp. A yaw around Y is fine.
     for(const {op,args:a} of commands){

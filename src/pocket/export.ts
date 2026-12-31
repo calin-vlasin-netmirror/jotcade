@@ -2,7 +2,7 @@ import {strFromU8,strToU8,unzipSync} from 'fflate'
 import {worldGame,type Game} from '../catalog'
 import {hasCustomDuo} from '../creative/duo/custom'
 import type {CreativeProject} from '../creative/types'
-import {usedModels} from '../creative/free/usedModels'
+import {sceneModels} from '../creative/free/dressing'
 import {modelCredits,modelFiles} from '../models3d/travel'
 
 export function eligible(game:Game){
@@ -40,11 +40,11 @@ const invalid=()=>Error('The offline player is unavailable. Please try again or 
 export async function standalone(game:Game,get:typeof fetch=fetch){
   if(!eligible(game)||!worldGame(game.config)||!game.config.creative)throw Error('This release needs the full ZIP player.')
   const project=game.config.creative
-  return fill(packData(project,game.title,game.origin,await modelFiles(usedModels(project),get)),get)
+  return fill(packData(project,game.title,game.origin,await modelFiles(sceneModels(project),get)),get)
 }
 /** One offline file from a project that has no account data, artwork or licences. */
 export const standaloneProject=async(project:CreativeProject,get:typeof fetch=fetch)=>
-  fill(packData(project,project.title,undefined,await modelFiles(usedModels(project),get)),get)
+  fill(packData(project,project.title,undefined,await modelFiles(sceneModels(project),get)),get)
 async function fill(encoded:string,get:typeof fetch){
   const res=await get('/pocket-runtime.zip',{credentials:'omit',redirect:'error'})
   if(!res.ok)throw invalid()

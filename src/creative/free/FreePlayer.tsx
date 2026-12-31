@@ -6,6 +6,7 @@ import type {CreativeProject} from '../types'
 import type {Callbacks} from '../session'
 import {freeSession} from './session'
 import {usedModels} from './usedModels'
+import {dresser} from './dressing'
 import {loadModels,readyModel} from '../../models3d/library'
 import {HZ} from '../tape'
 import {AdaptiveResolution} from '../../game3d/AdaptiveResolution'
@@ -135,7 +136,9 @@ export default function FreePlayer(props:Props){
     }
     // Library models arrive before the first tick, so nobody meets a placeholder.
     const missing=usedModels(project).filter(kind=>!readyModel(kind))
-    if(missing.length)void loadModels(missing).then(begin)
+    // The scenery may take a moment longer, but it never holds a game back for long.
+    const around=(dresser(project)?.models??[]).filter(kind=>!readyModel(kind))
+    if(missing.length||around.length)void Promise.all([loadModels(missing),loadModels(around,1800)]).then(begin)
     else begin()
     return ()=>{
       gone=true

@@ -19,6 +19,11 @@ export function swapsOf(source:string):Swaps{
   return out
 }
 export const swapText=(swaps:Swaps)=>swaps.size?swapMark+[...swaps].map(([from,to])=>from+':'+to).join(' '):''
+/** Adds a comment line to a draw file, before the light, which has to stay the last line. */
+export function beforeLight(source:string,text:string){
+  const light=/\n\/\/ @jotcade-light-v1 [^\n]*\s*$/.exec(source),at=light?light.index:source.length
+  return source.slice(0,at)+'\n'+text+source.slice(at)
+}
 /** Takes the choices out of a draw file. */
 export const plainDraw=(source:string)=>source.replace(line,'')
 

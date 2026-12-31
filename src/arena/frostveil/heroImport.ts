@@ -5,17 +5,20 @@ import type {ModelSpec,MotionState} from '../../modelSpec'
 import type {LoadedArtwork} from '../../loadArtwork'
 import type {ArenaSpec,Hero,Unit} from '../types'
 import type {UnitVisual} from './models'
+import {figureHero} from './figureHero'
+import type {Recipe} from '../../figures/recipe'
 
 // The revision owns the artwork. Never serialize model data or its private
 // handles into commands, replays, online snapshots, or the director prompt.
 // Round.replay reuses the source spec so it inherits the same appearance.
-const library=new WeakMap<ArenaSpec,Map<string,ModelSpec>>()
+const library=new WeakMap<ArenaSpec,Map<string,ModelSpec|Recipe>>()
 export function registerHeroModels(spec:ArenaSpec,loaded?:LoadedArtwork){
   if(!loaded||!spec.modelSlots)return
-  const roster=new Map<string,ModelSpec>()
+  const roster=new Map<string,ModelSpec|Recipe>()
   for(const slot of ['modelHero','modelEnemy','modelProp'] as const){
     const id=spec.modelSlots[slot]
-    const asset=loaded[slot]
+    // A model made to order brings its own drawing, which is smoother than the plain parts.
+    const asset=loaded.recipes?.[slot]??loaded[slot]
     if(id&&asset&&spec.heroes.includes(id))roster.set(id,asset)
   }
   library.set(spec,roster)
@@ -24,6 +27,7 @@ export function registerHeroModels(spec:ArenaSpec,loaded?:LoadedArtwork){
 export function heroImport(unit:Unit,hero:Hero,spec:ArenaSpec,detailed=true):UnitVisual|undefined{
   const asset=library.get(spec)?.get(hero.id)
   if(!asset)return
+  if('figure' in asset)return figureHero(unit,hero,asset,detailed)
   const root=new Group()
   root.name='Custom '+hero.name
   // A skinned import owns mutable pose buffers. Never share them between

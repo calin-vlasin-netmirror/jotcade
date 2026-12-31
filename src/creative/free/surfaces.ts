@@ -1,11 +1,12 @@
 import {
   BoxGeometry,Color,DataTexture,DynamicDrawUsage,InstancedBufferAttribute,InstancedMesh,
-  LinearFilter,LinearMipmapLinearFilter,Object3D,RepeatWrapping,ShaderMaterial,Vector3,type Scene,
+  LinearFilter,LinearMipmapLinearFilter,Object3D,RepeatWrapping,ShaderMaterial,UniformsLib,UniformsUtils,Vector3,type Scene,
 } from 'three'
-import {maxDrawCommands,surfaceKinds,type DrawCommand} from './api'
+import {groundKinds,maxDrawCommands,surfaceKinds,type SceneCommand} from './api'
 import {bounded as n,type ColorReader} from './drawing'
 import type {ArtDirection} from '../../graphicsDirector'
 
+const skins:readonly string[]=[...surfaceKinds,...groundKinds]
 // Small periodic noise field with mip filtering for grain at a distance.
 function noiseMap(){
   const data=new Uint8Array(256*256*4)
@@ -23,6 +24,8 @@ function noiseMap(){
   return map
 }
 const vertex=`
+#include <common>
+#include <shadowmap_pars_vertex>
 attribute float skin;
 varying vec3 tint, wn, point;
 varying vec2 coord, span;
@@ -36,10 +39,19 @@ void main(){
   wn=normalize(mat3(local)*normal);
   tint=instanceColor;
   id=skin;
+  // Thin roads lie on wide grounds. The step along the normal keeps both free of stripes.
+  vec4 worldPosition=vec4(point+wn*.07,1.);
+  vec3 transformedNormal=(viewMatrix*vec4(wn,0.)).xyz;
+  #include <shadowmap_vertex>
   gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
 }
 `
 const fragment=`
+#include <common>
+#include <packing>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+#include <shadowmask_pars_fragment>
 uniform float sec;
 uniform vec3 sky, sun, bounce, keyColor, rim;
 uniform float grade;
@@ -57,7 +69,9 @@ void main(){
   float aa=max(.0001,length(fwidth(p)));
   float bevel=1.-smoothstep(.0,.028+aa*.4,d);
   float fres=pow(1.-abs(clamp(dot(wn,eye),-1.,1.)),3.);
-  float sunlit=max(0.,dot(wn,sun));
+  // What stands on the ground throws its shadow on it, as on every other material.
+  float lit9=getShadowMask();
+  float sunlit=max(0.,dot(wn,sun))*lit9;
   float spec=pow(max(0.,dot(wn,normalize(eye+sun))),28.);
   float light=.48+.24*wn.y+.43*sunlit;
   vec4 a=grain(p*1.67);
@@ -124,11 +138,30 @@ void main(){
       float moss=smoothstep(.31,.61,noise+.16*b.x+.14*wn.y);
       c=mix(c,vec3(.076,.203,.055)*(.53+noise*1.28+dust)*light,moss);
     }
+  }else if(id>9.5){
+    // Wide open ground. Patches of several sizes keep the eye from finding a grid.
+    vec2 q=mat2(.8,-.6,.6,.8)*point.xz;
+    float broad=grain(q*.19).r*.6+grain(point.zx*.43+7.).g*.4,mid=grain(q*1.3+3.).b,fine=grain(point.xz*5.3).r;
+    if(id<10.5){
+      float blades=grain(vec2(q.x*19.,q.y*6.)).g*.6+grain(vec2(q.y*23.,q.x*8.)).r*.4;
+      c*=mix(.74,1.1,smoothstep(.3,.72,broad*.62+mid*.38))*(.8+.4*blades);
+      c=mix(c,c*vec3(1.24,1.1,.72),.5*smoothstep(.52,.74,mid*.55+broad*.45));
+      c*=light*1.06;
+    }else if(id<11.5){
+      c*=.93+.1*broad+.05*mid;
+      c=mix(c,c*vec3(.84,.92,1.06),smoothstep(.5,.3,broad*.7+mid*.3)*.7);
+      c=c*(.35+.68*light)+vec3(.5,.6,.7)*pow(fine,18.)*sunlit;
+    }else{
+      float stones=smoothstep(.72,.86,grain(q*3.1).r)*.3;
+      c*=(.78+.26*broad+.16*mid+.14*fine)*light;
+      c=mix(c,vec3(dot(c,vec3(.33)))*1.35,stones);
+    }
   }else{
     float dune=sin(15.*p.y+sin(p.x*2.+a.x)*1.7+noise*2.8);
     c*=light*(.81+.26*noise+.18*dust+.1*dune);
     c+=vec3(.05,.04,.023)*spec;
   }
+  if(id<1.5)c*=.74+.26*lit9;
   // Procedural materials use their own shader. Share the scene's palette
   // without tinting emitted light (lava and neon) or changing opacity.
   if(grade>0.&&abs(id-2.)>.4&&abs(id-4.)>.4){
@@ -153,25 +186,25 @@ export function materialLayer(world:Scene){
   function batch(glass:boolean){
     const skin=new InstancedBufferAttribute(new Float32Array(maxDrawCommands),1).setUsage(DynamicDrawUsage)
     const mat=new ShaderMaterial({
-      uniforms:{field:{value:map??=noiseMap()},sec:time,sky,sun,grade,bounce,keyColor,rim},
-      vertexShader:vertex,fragmentShader:fragment,transparent:glass,depthWrite:!glass,
+      uniforms:{...UniformsUtils.clone(UniformsLib.lights),field:{value:map??=noiseMap()},sec:time,sky,sun,grade,bounce,keyColor,rim},
+      vertexShader:vertex,fragmentShader:fragment,transparent:glass,depthWrite:!glass,lights:true,
     })
     const geo=new BoxGeometry(1,1,1)
     geo.setAttribute('skin',skin)
     const mesh=new InstancedMesh(geo,mat,maxDrawCommands)
     mesh.frustumCulled=false
     mesh.count=0
-    mesh.castShadow=!glass
+    mesh.castShadow=mesh.receiveShadow=!glass
     mesh.setColorAt(0,tint)
     mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     const colors=mesh.instanceColor!
     colors.setUsage(DynamicDrawUsage)
     world.add(mesh)
-    const previous:DrawCommand[]=[]
+    const previous:SceneCommand[]=[]
     let changed=0,first=maxDrawCommands,reader:ColorReader|undefined
     return {
       mesh,
-      put(cmd:DrawCommand,color:ColorReader){
+      put(cmd:SceneCommand,color:ColorReader){
         const a=cmd.args
         const index=mesh.count++,prior=previous[index]
         if(reader===color&&prior&&prior.material===cmd.material&&a.length===prior.args.length&&a.every((v,i)=>prior.args[i]===v))return
@@ -184,7 +217,7 @@ export function materialLayer(world:Scene){
         item.updateMatrix()
         mesh.setMatrixAt(index,item.matrix)
         mesh.setColorAt(index,tint.setStyle(color(a[6])))
-        skin.setX(index,surfaceKinds.indexOf(cmd.material!))
+        skin.setX(index,skins.indexOf(cmd.material!))
       },
       end(color:ColorReader){
         reader=color
@@ -203,7 +236,7 @@ export function materialLayer(world:Scene){
   }
   let opaque:ReturnType<typeof batch>|undefined,glass:ReturnType<typeof batch>|undefined
   return {
-    update(commands:DrawCommand[],color:ColorReader,horizon:Color,seconds:number,source:Vector3,look?:ArtDirection){
+    update(commands:SceneCommand[],color:ColorReader,horizon:Color,seconds:number,source:Vector3,look?:ArtDirection){
       if(opaque)opaque.mesh.count=0
       if(glass)glass.mesh.count=0
       time.value=seconds%4096

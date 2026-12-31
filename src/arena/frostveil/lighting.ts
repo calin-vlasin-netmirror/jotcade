@@ -119,7 +119,7 @@ export function lighting(renderer:T.WebGLRenderer,scene:T.Scene,quality:Quality)
   let lastTheme:ArenaState['spec']['theme']|undefined
   let pass=0,shadowX=Infinity,shadowZ=Infinity,shadowSpan=0
   return {
-    render(s:ArenaState,cam:T.OrthographicCamera,p:Point,fraction:number,seed:number,stride=1,limited=false){
+    render(s:ArenaState,cam:T.OrthographicCamera,p:Point,fraction:number,seed:number,stride=1,limited=false,veil=1){
       const {day,storm,phase}=climate(s.tick+fraction,seed,s.spec)
       if(lastTheme!==s.spec.theme){
         lastTheme=s.spec.theme
@@ -167,6 +167,8 @@ export function lighting(renderer:T.WebGLRenderer,scene:T.Scene,quality:Quality)
         mist.far-=studio.fog*475
         if(studio.fog)mist.color.lerp(new T.Color(studio.sky),studio.fog)
       }
+      // A picture of the whole map sees much farther than a match does.
+      if(veil<1){mist.near=790-(790-mist.near)*veil;mist.far=mist.near+(mist.far-mist.near)/veil}
       if(post){
         const e=s.effects.find(e=>e.kind!=='attack'&&e.kind!=='death'&&Math.abs(e.x-p.x)<spread&&Math.abs(e.y-p.y)<spread)
         spark.intensity=e?Math.max(0,e.ttl-fraction)*105:0
@@ -176,7 +178,9 @@ export function lighting(renderer:T.WebGLRenderer,scene:T.Scene,quality:Quality)
         }
       }
       const label=fx&&!limited?quality:'Direct'
-      if(renderer.domElement.dataset.film!==label)renderer.domElement.dataset.film=label
+      // A picture drawn in a worker has no element to mark.
+      const {dataset}=renderer.domElement
+      if(dataset&&dataset.film!==label)dataset.film=label
       if(fx&&!limited)fx.render(scene,cam,s.spec,p,(s.tick+fraction)/HZ,storm,phase,day,mist,sun)
       else {fx?.invalidate();renderer.render(scene,cam)}
     },

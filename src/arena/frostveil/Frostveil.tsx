@@ -6,7 +6,7 @@ import {coreOpen,inShop,homeBase,point,laneNames,towersPerLane} from '../world'
 import {frostSpec,lore,preferredLane} from './spec'
 import {appearanceOf,isFrostHero} from './appearance'
 import {supportsFrost} from './compatible'
-import {palette} from '../ArenaCover'
+import {ArenaLoading,palette} from '../ArenaCover'
 import {Brand,Screen,Guide,Portrait,Spell,Modal,Shop,Scores,Gear} from './bits'
 import {mountField} from './field'
 import {FrostAudio} from './audio'
@@ -38,8 +38,10 @@ const describe=(hero:ReturnType<typeof getHero>)=>{
   return {epithet:appearanceOf(hero),bio:tips[hero.role]}
 }
 type Props={spec?:ArenaSpec;artwork?:import('../../artwork').Artwork;title?:string;exit?:()=>void;initialHero?:string;onStart?:()=>void
+  /** Go straight into the battle with that hero. Leaving it leads to the hero screen. */
+  instant?:boolean
   online?:{active:boolean;toggle:(active:boolean)=>void;actions:(id:string)=>React.ReactNode}}
-export default function Frostveil({spec=frostSpec,artwork,title=supportsFrost(spec)?'Frostveil':'Battle Arena',exit,initialHero=spec.heroes[0],onStart,online}:Props){
+export default function Frostveil({spec=frostSpec,artwork,title=supportsFrost(spec)?'Frostveil':'Battle Arena',exit,initialHero=spec.heroes[0],onStart,instant=false,online}:Props){
   const skins=useArtwork(artwork)
   const [quality,setQuality]=useState(graphics)
   const [settings,configure]=useState(false)
@@ -71,9 +73,15 @@ export default function Frostveil({spec=frostSpec,artwork,title=supportsFrost(sp
         launch(new Round(id,lane,crypto.getRandomValues(new Uint32Array(1))[0],settings))
         onStart?.()
       }catch{error('This match needs a WebGL 2 browser with hardware acceleration.')}
-      load(false)
+      load(false);hurry(false)
     },60)
   }
+  const [direct,hurry]=useState(instant),begun=useRef(false)
+  useEffect(()=>{
+    if(!direct||!skins||begun.current)return
+    begun.current=true
+    start()
+  })
   useEffect(()=>{
     const onKey=(e:KeyboardEvent)=>{
       if(e.key==='Escape'){guide(false);configure(false);inspect(false)}
@@ -90,6 +98,7 @@ export default function Frostveil({spec=frostSpec,artwork,title=supportsFrost(sp
     }
   },[sound])
   const snow=Array.from({length:54},(_,i)=><b key={i} style={{left:(i*59%100)+'%',animationDuration:8+(i*5%13)+'s',animationDelay:-(i*1.41%17)+'s',opacity:.25+i%6*.12}}/>)
+  if(direct&&!game)return <ArenaLoading spec={spec} artwork={artwork}/>
   return <div className="fv" onPointerDownCapture={()=>sound.unlock()} onClickCapture={e=>{
     const button=(e.target as Element).closest('button')
     if(button&&!button.disabled&&!button.classList.contains('fv-sound')){

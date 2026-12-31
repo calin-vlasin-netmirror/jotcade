@@ -13,6 +13,8 @@ import {paintSlot} from './palette'
 import ModelPicker from './ModelPicker'
 import {changeModels,modelSwaps,modelsIn} from './castModels'
 import type {Swaps} from './modelSwaps'
+import {dresser} from './dressing'
+import {isPlain,setPlain} from './dressing/plain'
 import {fitOpening,originalView,type ViewChange} from './lookCamera'
 import './look.css'
 import {projectDirection,setDirection} from '../../graphicsDirector'
@@ -29,6 +31,9 @@ export default function LookEditor({project,artwork,close,preview,make}:Props){
   const [swatches,edit]=useState<Swatch[]>(look.groups)
   const names=useMemo(()=>modelsIn(project),[project])
   const [swaps,setSwaps]=useState<Swaps>(()=>modelSwaps(project))
+  // Only games with a place that the engine can fill have this choice.
+  const fills=useMemo(()=>!!dresser(setPlain(project,false)),[project])
+  const [full,fill]=useState(()=>!isPlain(project))
   const [index,select]=useState(0)
   const [before,compare]=useState(false)
   const [locating,locate]=useState(false)
@@ -36,9 +41,9 @@ export default function LookEditor({project,artwork,close,preview,make}:Props){
   const [error,setError]=useState('')
   const images=useArtwork(artwork),canvas=useRef<HTMLCanvasElement>(null)
   const proposed=useMemo(()=>{
-    try{return {value:setDirection(changeModels(changeLook(project,look,theme,swatches,look.camera?view:undefined),swaps),lighting)}}
+    try{return {value:setDirection(setPlain(changeModels(changeLook(project,look,theme,swatches,look.camera?view:undefined),swaps),!full),lighting)}}
     catch(e){return {error:message(e)}}
-  },[project,look,theme,swatches,view,lighting,swaps])
+  },[project,look,theme,swatches,view,lighting,swaps,full])
   const changed=proposed.value!==project
   const scene=before?project:proposed.value
   const swatch=swatches[index],group=look.groups[index]
@@ -141,6 +146,10 @@ export default function LookEditor({project,artwork,close,preview,make}:Props){
               </button>)}
             </div>
           </fieldset>:<p>{look.reason}</p>}
+          {fills&&<label className="look-scenery">
+            <input type="checkbox" checked={full} onChange={e=>{revise();fill(e.target.checked)}}/>
+            <span>Fill the scene<small>Trees, houses and rocks around the game that suit its theme.</small></span>
+          </label>}
           {!!names.length&&<ModelPicker names={names} swaps={swaps} change={next=>{revise();setSwaps(next)}} own={artwork} make={changed?undefined:make}/>}
           {!!swatch&&<fieldset>
             <legend>Object colors</legend>
@@ -173,7 +182,7 @@ export default function LookEditor({project,artwork,close,preview,make}:Props){
       <footer>
         <small>No AI used. Review before saving.</small>
         <button type="button" className="outline" disabled={!changed}
-          onClick={()=>{revise();setTheme(look.sky?.kind);setLighting(projectDirection(project));setSwaps(modelSwaps(project));edit(look.groups);setView(originalView)}}><RotateCcw aria-hidden="true"/>Reset</button>
+          onClick={()=>{revise();setTheme(look.sky?.kind);setLighting(projectDirection(project));setSwaps(modelSwaps(project));fill(!isPlain(project));edit(look.groups);setView(originalView)}}><RotateCcw aria-hidden="true"/>Reset</button>
         <button type="button" className="primary" onClick={use} disabled={!images||!!issue||!changed||before||locating}>Preview changes</button>
       </footer>
     </div>
