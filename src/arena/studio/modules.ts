@@ -2,8 +2,8 @@ import type {ArenaSpec} from '../types'
 import {validArena} from '../spec'
 import {arenaMap} from '../world'
 export function modulesFor(spec:ArenaSpec){
-  const {heroes,customHeroes=[],customItems=[],terrain,removed=[],mapEdits,roads,theme,lanes,...settings}=spec
-  return {'match.json':settings,'map.json':{theme,lanes,terrain,removed,...(mapEdits?{mapEdits}:{}),...(roads?{roads}:{})},'heroes.json':{heroes,customHeroes},'shop.json':{customItems}}
+  const {heroes,customHeroes=[],cast,customItems=[],terrain,removed=[],mapEdits,roads,theme,lanes,...settings}=spec
+  return {'match.json':settings,'map.json':{theme,lanes,terrain,removed,...(mapEdits?{mapEdits}:{}),...(roads?{roads}:{})},'heroes.json':{heroes,customHeroes,...(cast?{cast}:{})},'shop.json':{customItems}}
 }
 export type ModuleName=keyof ReturnType<typeof modulesFor>
 export function parseModules(files:unknown){

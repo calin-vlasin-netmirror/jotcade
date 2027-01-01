@@ -1,11 +1,13 @@
 import {expect,test} from 'vitest'
 import {creativeWorld} from '../../src/creative/project'
+import {arenaWorld} from '../../src/arena/project'
+import {defaultArena} from '../../src/arena/spec'
 import {neonRift} from '../../src/creative/free/neonRift'
 import {orbit,rally} from '../../src/creative/free/examples'
 import {pearlbound} from '../../src/creative/free/pearlbound'
 import {checkWorld} from '../../src/game2d/rules'
 import {applyProgram} from '../creativeProgram'
-import {publicRisk,releaseRisk} from './safety'
+import {publicRisk,publicStrings,releaseRisk} from './safety'
 
 const publish=(code:string)=>{
   const draw=code.startsWith('text(')?[code]:[]
@@ -36,6 +38,14 @@ test.each([
   "s.label='\\x2b40722123456';",'// call +40 722 123 456\ns.r=9;',
   "s.label='mail test@example.com';","s.label='Join discord.gg/abc';","s.label='Send me your password';",
 ])('contact details in a script still block sharing: %s',code=>expect(publish(code)).toMatch(/contact details/))
+test('titles and stories of heroes are read before a lane battle is shared',()=>{
+  const risk=(story:string)=>releaseRisk({title:'Wildwood',description:'',prompt:'',config:arenaWorld({...defaultArena(),cast:{flint:{title:'The Kiln Keeper',story}}})},'')
+  expect(risk('He held the bridge alone for one night. Stay close when the shield goes up.')).toBeUndefined()
+  expect(risk('Call me +40 722 123 456 for more heroes.')).toMatch(/contact details/)
+  // A hero may be called like a part of the game that stays private.
+  for(const id of ['memory','prompt','artwork','flint'])
+    expect(publicStrings({config:{arena:{cast:{[id]:{title:'The Keeper',story:'He held the gate.'}}},memory:'private'}}),id).toEqual(['The Keeper','He held the gate.'])
+})
 test('human text keeps the full phone and e-mail check',()=>{
   for(const phone of phones)expect(publicRisk(phone),phone).toMatch(/contact details/)
   expect(publicRisk('Write to test@example.com')).toBeTruthy()

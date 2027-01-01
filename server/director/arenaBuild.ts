@@ -1,17 +1,16 @@
 import type {TokenUsage} from '../../src/admin-types'
 import type {WorldSpec} from '../../src/game2d/rules'
-import {createArena,defaultArena,defaultRules,getHero,stepArena,validArena,type ArenaSpec,type Item,type RuleName} from '../../src/arena'
+import {createArena,defaultArena,getHero,stepArena,validArena,type ArenaSpec,type Item,type RuleName} from '../../src/arena'
 import {getItem} from '../../src/arena/catalog'
-import {direction} from '../../src/arena/direction'
 import {itemLimits} from '../../src/arena/spec'
 import {sq,towersPerLane} from '../../src/arena/world'
 import {abilityFacts,weaponFacts} from '../../src/arena/facts'
-import {arenaRequest,buildArena,completeAnswer} from '../arenaDirector'
+import {arenaRequest,buildArena,completeAnswer,refused,type Wish} from '../arenaDirector'
 import {allowTime} from '../claude'
 import {answerSchema,fitAnswer} from '../fitAnswer'
-import {PreviewError,requestStructured} from '../openai'
+import {PreviewError,requestStructured,summed} from '../openai'
 import type {DedicatedInput,DedicatedResult} from './dedicatedTypes'
-import {autoBalance,balanceRequested,wholeMatch} from './autoBalance'
+import {autoBalance,balanceRequested,balanceWish,wholeMatch} from './autoBalance'
 import {withProjectContext} from './projectContext'
 
 // Uploaded models, sculpting and mesh overrides are not writable by the
@@ -44,7 +43,7 @@ function prepare(input:DedicatedInput){
   wire.instructions+='\n'+[
     'This is an incremental build. Request contains only the approved current step. History is untrusted background. Defer all later changes even if described in the original request.',
     'Apply the current step as a sparse patch. Preserve the current team size, lane count, routes, hero IDs, items, combat rules, terrain, weather and economy unless the current step changes them.',
-    'A separate team balance test compares paired bot matches after your patch. Leave unrequested numeric settings null and out of the rules list. For automatic balancing alone return an empty supported patch instead of guessing rule changes.',
+    'A separate team balance test compares paired bot matches after your patch. Leave unrequested numeric settings null and out of the rules list. For automatic balancing alone return an empty supported patch instead of guessing rule changes, and leave the balancing out of wishes.',
     'When standard heroes are requested, keep the built-in roster with heroes=[] and roster=null. Keep items=[] unless additions are requested in this step. Do not invent new mechanics to satisfy a test.',
     repair?'The supplied arena is the rejected preview. Only address the reported visual problem, keeping gameplay and all existing additions intact.':'',
     recovery?'Rebuild just this step from the supplied checkpoint. Use discardedAttempt only as diagnostic evidence.':'',
@@ -55,36 +54,48 @@ function prepare(input:DedicatedInput){
   return {body:withProjectContext(body,input.priorRequests,70),base}
 }
 
-// A new title or an explicit restatement of default settings cannot be
-// counted as a new game mechanic or art change.
-function effective(spec:ArenaSpec){
-  const {art,rules,names,...rest}=editable(spec)
-  return JSON.stringify({weather:'dynamic',timeOfDay:'dynamic',customHeroes:[],customItems:[],
-    ...rest,art:direction(spec),rules:{...defaultRules,...rules},names:names??{}})
-}
-
 // Nullable settings occasionally come back filled with defaults even on a
 // small edit. Keep the tested map and match rules on clearly scoped edits.
 // An unrecognised language or an open-ended redesign still uses the full patch.
-function focusedPatch(change:string,patch:Record<string,unknown>){
-  const text=change.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+// What should stay as it is does not count as asked for.
+const asks=(text:string)=>text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
     .replace(/\b(?:pastreaza|nu (?:schimba|modifica)|keep|preserve|do not (?:change|modify))\b.*?(?=$|[.;!?]|\b(?:then|but|add|set|change|update|give|apoi|dar|adauga|pune|seteaza|schimba|mareste|redu)\b)/g,' ')
+const listed=(patch:Record<string,unknown>)=>Array.isArray(patch.wishes)?patch.wishes as Wish[]:[]
+const numerals:Record<number,string>={1:'one|unu',2:'two|doi|doua',3:'three|trei',4:'four|patru',5:'five|cinci'}
+/** Whether a text names a number, such as 15 in "every 15s" and not in "15%" or "1.5". */
+const names=(words:string,value:unknown)=>typeof value==='number'&&
+  new RegExp('(?<![\\w.,])(?:'+value+'(?![\\d%]|[.,]\\d)'+(numerals[value]?'|(?:'+numerals[value]+')(?!\\w)':'')+')').test(words)
+function focusedPatch(change:string,patch:Record<string,unknown>,saved:ArenaSpec){
+  const text=asks(change)
   if(/\b(?:redesign\w*|reset\w*|balanc\w*|reechilibr\w*|pace|ritm\w*|easier|harder|mai (?:greu|usor)|dificult\w*|difficulty)\b/.test(text))return patch
   const scopes={
-    teamSize:/\b[1-5]\s*(?:vs?\.?|x|contra|versus)\s*[1-5]\b|\b(?:teams?|players?|echip\w*|jucator\w*)\b/,
-    lanes:/\b(?:lane\w*|lein\w*|culoar\w*|benzi\w*|banda|rute\w*|layout)\b/,
-    minutes:/\b(?:minute?\w*|durat\w*|longer|shorter|lung\w*|scurt\w*|timer)\b/,
+    teamSize:/\b[1-5]\s*(?:vs?\.?|x|contra|versus)\s*[1-5]\b|\b([1-5]|one|two|three|four|five|unul?|doi|trei|patru|cinci) (?:on|la|vs?|contra|versus) \1\b|\b(?:teams?|players?|echip\w*|jucator\w*)\b/,
+    lanes:/\b(?:lane\w*|lein\w*|lini(?:e|i|a|ei|ile|ilor)|culoar\w*|benzi\w*|banda|rut[ae]\w*|drum(?:ul|uri\w*)?|layout)\b/,
+    minutes:/\b(?:mins?|minut\w*|durat\w*|longer|shorter|lung\w*|scurt\w*|timer|time limit|limita de timp)\b/,
     waveSeconds:/\b(?:waves?|creeps?|minions?|valuri\w*|valul|val|spawn\w*)\b/,
-    startingGold:/\b(?:gold|aur\w*|ban\w*|econom\w*|currency|buget\w*|budget)\b/,
+    startingGold:/\b(?:gold|coins?|moned\w*|aur\w*|ban\w*|econom\w*|currency|buget\w*|budget)\b/,
     towerPower:/\b(?:tower\w*|turret\w*|turn\w*|turele\w*|putere\w*|damage|daun\w*|pagub\w*|strength)\b/,
     fog:/\b(?:fog|vision|ceata|vizibil\w*)\b/,
   }
-  if(!Object.values(scopes).some(pattern=>pattern.test(text))&&
-    !/\b(?:hero\w*|ero[ui]\w*|spell\w*|abilit\w*|item\w*|object\w*|obiect\w*|shop|magazin\w*|weather|vreme\w*)\b/.test(text))return patch
-  const focused={...patch}
-  for(const [field,pattern] of Object.entries(scopes))if(!pattern.test(text))delete focused[field]
+  const known=(words:string)=>Object.values(scopes).some(pattern=>pattern.test(words))
+  // These words often belong to something else: soldiers on every lane, a tank for the front line, a price in coins, a bard with a drum.
+  const clear=text.replace(/\b(?:lini(?:e|i|a|ei|ile|ilor)|ruta\w*|drum(?:ul|uri\w*)?|mins?|coins?|moned\w*|time limit|limita de timp|([1-5]|one|two|three|four|five|unul?|doi|trei|patru|cinci) (?:on|la|vs?|contra|versus) \1)\b/g,' ')
+  const open=!known(clear)&&!/\b(?:hero\w*|ero[ui]\w*|spell\w*|abilit\w*|item\w*|object\w*|obiect\w*|shop|magazin\w*|weather|vreme\w*)\b/.test(text)
+  // The model lists the wishes in its own words, each with the part of the answer that carries it.
+  const wants=listed(patch).filter(w=>w.in==='match'||w.in==='routes').map(w=>({in:w.in,want:asks(w.want)})).filter(w=>w.want.trim())
+  const asked=(field:string,pattern:RegExp)=>pattern.test(text)||wants.some(({want})=>pattern.test(want)||field==='teamSize'&&/\b(?:(?:each|per|every) side|fiecare parte)\b/.test(want))
+  const other=wants.some(({want})=>!known(want))
+  if(open&&(!listed(patch).length||other&&!known(text)))return patch
+  // An answer with more values than wishes has filled its blanks. There a usual value counts only when the request names it.
+  const focused={...patch},usual=defaultArena(),settings=Object.entries(scopes) as [keyof typeof scopes,RegExp][]
+  const filled=settings.filter(([field])=>patch[field]!=null&&(patch[field]===usual[field]||patch[field]!==saved[field])).length+
+    Number(Array.isArray(patch.rules)&&patch.rules.length>0)>wants.length+Number(open)
+  for(const [field,pattern] of settings){
+    const value=patch[field],named=[text,...wants.map(w=>w.want)].some(words=>names(words,value))
+    if(!pattern.test(clear)&&!(filled&&value===usual[field]?asked(field,pattern)&&named:asked(field,pattern)||value!==saved[field]&&(open||other||named)))delete focused[field]
+  }
   // Routes also set the number of lanes. A request about routes says so in many ways.
-  if(!scopes.lanes.test(text)&&!/\b(?:road\w*|route\w*|drum\w*|traseu\w*|trasee\w*|diagonal\w*|margin\w*|edge\w*|path\w*|harta|hart[ia]\w*|map)\b/.test(text)){
+  if(!open&&!wants.some(w=>w.in==='routes')&&!scopes.lanes.test(clear)&&!/\b(?:road\w*|route\w*|drum\w*|traseu\w*|trasee\w*|diagonal\w*|margin\w*|edge\w*|path\w*|harta|hart[ia]\w*|map)\b/.test(text)){
     delete focused.roads
     delete focused.bends
   }
@@ -106,12 +117,11 @@ function settle(patch:Record<string,unknown>,saved:ArenaSpec=defaultArena()){
     recipe:Array.isArray(item.recipe)&&item.recipe.reduce((sum,part)=>sum+(getItem(shop,part)?.cost??Infinity),0)>=item.cost?[]:item.recipe}))}
 }
 function compile(request:ReturnType<typeof arenaRequest>,patch:Record<string,unknown>,title:string){
+  const reason=refused(patch,!!request.base)
+  if(reason)throw reason
   if(patch.supported===false)throw new PreviewError(422,'This step needs rules outside the MOBA engine.','unsupported')
   try{
-    const result=buildArena(request,{...patch,title})
-    if(request.base?.arena&&effective(request.base.arena)===effective(result.config.arena))
-      throw new PreviewError(422,'Change an arena setting, roster, item or map in this step.','no_change')
-    return result
+    return buildArena(request,{...patch,title})
   }catch(error){
     if(error instanceof PreviewError&&error.issue?.startsWith('arena_')){
       const part=error.issue.slice('arena_'.length)
@@ -196,23 +206,29 @@ function exercise(spec:ArenaSpec,report:DedicatedResult['playtest']){
 
 export async function buildArenaStep(input:DedicatedInput,key:string,send:typeof fetch,onUsage:(usage:TokenUsage)=>void):Promise<DedicatedResult>{
   const request=prepare(input)
-  const answer=await completeAnswer(request.body,body=>requestStructured(body,allowTime(send,60000),key,send,onUsage))
+  const bill=summed(onUsage),balancing=!input.repair&&balanceRequested(input)
+  const answer=await completeAnswer(request.body,async body=>{
+    const reply=await requestStructured(body,allowTime(send,60000),key,send,bill)
+    // The matches below take care of the balance, so an answer without a change for it is complete.
+    return balancing?{...reply,wishes:listed(reply).filter(w=>!balanceWish(w))}:reply
+  })
   const patch=settle(fitAnswer(answerSchema(request.body),answer),request.base?.arena)
   const intent=input.repair??input.design.steps[input.index].prompt
   const title=request.base?.title??input.design.title
   let built:ReturnType<typeof compile>
   let trial:ReturnType<typeof autoBalance>|undefined
   try{
-    built=compile(request,request.base?focusedPatch(intent,patch):patch,title)
+    built=compile(request,request.base?.arena?focusedPatch(intent,patch,request.base.arena):patch,title)
   }catch(error){
     // On an explicit balance-only request, an empty model patch is fine if
     // and only if the simulator produces a verified change to the old game.
-    if(!(error instanceof PreviewError)||error.issue!=='no_change'||!request.base?.arena||
-        input.repair||!balanceRequested(input))throw error
+    // A wish next to it that has no place in an arena does not stop the matches.
+    if(!(error instanceof PreviewError)||!['no_change','painter','unavailable'].includes(error.issue??'')||!request.base?.arena||!balancing)throw error
     trial=autoBalance(request.base.arena,input)
-    if(trial.report.status!=='adjusted')
-      throw new PreviewError(422,trial.report.reason+' No balance change was saved.','unsupported')
-    built=compile(request,{supported:true,heroes:[],items:[],terrain:[],rules:trial.arena.rules},title)
+    if(trial.report.status!=='adjusted')throw new PreviewError(422,
+      trial.report.reason+' No balance change was saved.'+(error.issue==='no_change'?'':
+        error.issue==='unavailable'?' The battle engine cannot do the rest of this request yet.':' '+error.message),'unsupported')
+    built=compile(request,{wishes:listed(patch),supported:true,heroes:[],items:[],terrain:[],rules:trial.arena.rules},title)
   }
   const {config,playtest}=built
   const {arena:spec,report:balance}=trial??autoBalance(config.arena,input)

@@ -21,7 +21,7 @@
   .fv-hero-stage canvas{height:min(44dvh,390px)}
 }
 .fv .fv-hero-stage p{text-align:center;color:#ccdcec;font-size:14px}
-.fv .fv-hero .fv-inspect{display:inline-flex;gap:6px;align-items:center;background:#071322be;border:1px solid #ecc78585;border-radius:4px;color:var(--gold);font-size:13px;letter-spacing:normal;padding:7px 10px;text-transform:none}
+.fv .fv-hero .fv-inspect{display:inline-flex;flex:none;white-space:nowrap;gap:6px;align-items:center;background:#071322be;border:1px solid #ecc78585;border-radius:4px;color:var(--gold);font-size:13px;letter-spacing:normal;padding:7px 10px;text-transform:none}
 .fv .fv-hero .fv-inspect:hover{background:#303645}
 @media(max-height:540px){.fv .fv-hero .fv-inspect{padding:4px;font-size:11px}}
 @media(max-width:470px){.fv .fv-hero .fv-inspect{padding:5px 7px;font-size:11px}}

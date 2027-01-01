@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { Artwork } from '../artwork'
+import { artUrl, type Artwork } from '../artwork'
 import { arenaMap } from './world'
 import { poster, posterKey, type Shot } from './posters'
+import { paintingFor, paintingStyle } from './paint/painting'
 import type { ArenaSpec } from './types'
 import './arenaCover.css'
 
@@ -12,9 +13,17 @@ export const palette={
   volcanic:['#1c1231','#6f2745','#d84445','#ffc34c','#602248'],
   neon:['#160b38','#28327d','#8654de','#f68aff','#05556f']
 }
-/** The game's own heroes, or its whole battlefield, drawn by the 3D arena.
- * The plan of the map stands in until then, and stays on a device that cannot draw it. */
-export function ArenaCover({spec,shot='heroes',artwork}:{spec:ArenaSpec;shot?:Shot;artwork?:Artwork}){
+/** A painted hero, or else the game's own heroes or its whole battlefield, drawn by the 3D arena. */
+export function ArenaCover({spec,artwork}:{spec:ArenaSpec;artwork?:Artwork}){
+  const [lost,lose]=useState('')
+  const painted=paintingFor(spec,artwork)
+  if(!painted||painted.id===lost)return <ArenaPicture spec={spec} artwork={artwork}/>
+  return <div className="arena-cover" aria-hidden="true" data-testid="arena-poster" data-state="painted">
+    <img src={artUrl(painted.id)} alt="" loading="lazy" decoding="async" style={paintingStyle(spec,painted.hero)} onError={()=>lose(painted.id)}/>
+  </div>
+}
+/** The plan of the map stands in until the 3D arena has drawn it, and stays on a device that cannot draw. */
+export function ArenaPicture({spec,shot='heroes',artwork}:{spec:ArenaSpec;shot?:Shot;artwork?:Artwork}){
   const holder=useRef<HTMLDivElement>(null)
   const key=posterKey(spec,shot,artwork)
   const [drawn,show]=useState<{key:string;url?:string}>()

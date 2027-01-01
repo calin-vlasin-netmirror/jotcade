@@ -53,6 +53,9 @@ body:has(.rf-connected){overflow:hidden}
 .rf .rf-breakdown .rf-member b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rf .rf-match .rf-skillbar .fv-tile{position:absolute;inset:1px;background:url('../frostveil/art/skills.webp') no-repeat;
   background-size:400% 300%;box-shadow:inset 0 -16px 11px -5px #06101c;overflow:hidden;border-radius:5px}
+.rf .rf-match .rf-skillbar .fv-tile.own{background:#0b1725;box-shadow:none}
+.rf .rf-skills .fv-tile:not(.own){background:url('../frostveil/art/skills.webp') no-repeat;background-size:400% 300%}
+.rf .rf-skillbar .fv-tile.own::after{content:'';position:absolute;inset:0;box-shadow:inset 0 -16px 11px -5px #06101c}
 .rf .rf-skillbar span,.rf .rf-skillbar em{text-shadow:0 1px 3px #000,0 0 3px #000}
 @container(max-width:965px){.rf .rf-members{display:none}}
 @media(orientation:landscape) and (max-height:650px){

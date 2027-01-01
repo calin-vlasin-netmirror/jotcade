@@ -80,6 +80,7 @@
 /* A wide cut of the cover: the faces of the team, with the name of the game. */
 .rf .rf-cover{position:relative;height:clamp(150px,27cqw,330px);border-radius:14px;overflow:hidden;margin-bottom:4px}
 .rf .rf-cover .arena-cover img{object-position:50% 40%}
+.rf .rf-cover.rf-painted{height:clamp(170px,36cqw,440px)}
 .rf .rf-cover>b{position:absolute;inset:auto 0 0;padding:52px 20px 12px;font-size:clamp(21px,4.2cqw,42px);line-height:1.05;font-weight:850;letter-spacing:-.02em;
   text-shadow:0 2px 12px #000;background:linear-gradient(#0000,#080d1cdb);overflow-wrap:anywhere}
 .rf .rf-flat{text-align:center;color:#aeb9d6;font-size:14px}

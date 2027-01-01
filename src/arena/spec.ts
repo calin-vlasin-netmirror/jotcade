@@ -115,11 +115,17 @@ export function validItem(i:unknown):i is Item{
     &&(!('extra' in i)||Array.isArray(i.extra)&&i.extra.length<=3&&i.extra.every(e=>fields(e,'stat amount')&&itemStat(e)))
     &&(!('power' in i)||validPower(i))
 }
+export const castLimits={title:40,story:240} as const
+function validCast(c:unknown){
+  return !!c&&typeof c==='object'&&!Array.isArray(c)&&Object.keys(c).length<=40&&Object.entries(c).every(([hero,h])=>
+    id(hero)&&fields(h,'title story face')&&(!('title' in h)||text(h.title,castLimits.title))&&(!('story' in h)||text(h.story,castLimits.story))
+    &&(!('face' in h)||Array.isArray(h.face)&&h.face.length===2&&h.face.every(n=>int(n,0,100))))
+}
 import {validStudioScene} from '../studio3d/scene'
 import {mapIssue} from './mapEdit'
 import {validVisuals} from './visualEdits'
 export function validArena(v:unknown):v is ArenaSpec {
-  if(!fields(v,'lanes teamSize minutes theme fog difficulty towerPower waveSeconds startingGold heroes terrain customHeroes customItems rules removed weather timeOfDay art modelSlots studio mapEdits visualEdits sculpt meshEdits roads names')
+  if(!fields(v,'lanes teamSize minutes theme fog difficulty towerPower waveSeconds startingGold heroes terrain customHeroes customItems rules removed weather timeOfDay art modelSlots studio mapEdits visualEdits sculpt meshEdits roads names cast')
     ||!validVisuals(v)
     ||'studio' in v&&!validStudioScene(v.studio)
     ||'art' in v&&!validArt(v.art)
@@ -137,6 +143,7 @@ export function validArena(v:unknown):v is ArenaSpec {
   }
   if('roads' in v&&(!Array.isArray(v.roads)||v.roads.length!==v.lanes||!v.roads.every(road=>roadNames.some(k=>k===road)
     ||Array.isArray(road)&&road.length>0&&road.length<=4&&road.every(p=>validPoint(p)&&int(p.x,24,976)&&int(p.y,24,976)))))return false
+  if('cast' in v&&!validCast(v.cast))return false
   if('names' in v&&(!fields(v.names,'blue red boss')||!Object.values(v.names).every(n=>text(n,18))))return false
   if('customHeroes' in v&&(!Array.isArray(v.customHeroes)||v.customHeroes.length>10
     ||!v.customHeroes.every(validHero)||new Set(v.customHeroes.map(h=>h.id)).size!==v.customHeroes.length))return false

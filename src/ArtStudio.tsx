@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Blocks, Box, Check, ChevronRight, Coins, Image, Layers, Library, LoaderCircle, Mountain, Palette,
+  Blocks, Box, Check, ChevronRight, Coins, Image, Layers, Library, LoaderCircle, Mountain, Paintbrush, Palette,
   Pause, PencilRuler, Play, RotateCcw, ScanFace, Skull, Sparkles, Trees, UserRound, X,
 } from 'lucide-react'
 import {
-  artSlots, artStyles, artUrl, generateArtwork, isFigureSlot, isModelSlot, isPortraitSlot, modelStyles, portraitSlot, shelf,
+  artSlots, artStyles, artUrl, generateArtwork, heroOf, isFigureSlot, isHeroSlot, isModelSlot, isPortraitSlot, modelStyles, portraitSlot, shelf,
   type ArtAsset, type ArtSlot, type Artwork,
 } from './artwork'
 import { ModelPreview, ModelThumbnail, useModelStudio } from './ModelPreview'
@@ -34,8 +34,10 @@ const slots = {
   portrait: { name:'Hero portrait', icon:ScanFace, match:/\b(portrait|portret|headshot|selection|selecti|poze|chip|fata)\w*/, example:'A weathered frontier ranger with a silver star, a wide-brimmed hat and calm grey eyes' },
   modelHero: { name:'Hero 3D', icon:UserRound, match:/\b(hero|character|player|erou|personaj|jucator)\w*/, example:'A small astronaut with a round teal visor, orange boots and a jetpack' },
   modelEnemy: { name:'Enemy 3D', icon:Skull, match:/\b(enem|monster|guard|sentry|inamic|dusman|monstru|paznic|gardian)\w*/, example:'A brass beetle guard with glowing red eyes, steel claws and two horns' },
-  // Made and chosen in the window for 3D models. Art Studio only lists the change.
+  // Made and chosen in windows of their own. Art Studio only lists the change.
   figure: { name:'3D model', icon:Box, match:/$^/, example:'' },
+  splash: { name:'Hero painting', icon:ScanFace, match:/$^/, example:'' },
+  skills: { name:'Ability icons', icon:Sparkles, match:/$^/, example:'' },
   modelProp: { name:'Object 3D', icon:Box, match:/\b(object|props?\b|pickup|coin|orb|gem|crate|key|obiect|moned|cristal|cutie|lada|chei|cartel)\w*/, example:'A floating amber crystal with two small gold rings and a navy base' },
 }
 
@@ -86,16 +88,21 @@ type Props = {
   onPreview:(artwork:Artwork,assignments?:ArenaSpec['modelSlots'])=>void
   /** Opens the window that makes 3D models from words or a drawing. */
   onFigures?:()=>void
+  /** Opens the window that paints all heroes of a lane battle in one style. */
+  onPaint?:()=>void
 }
 
-/** `names`: what the game calls a figure that borrows a name of the library. */
+/** `names`: what the game calls a figure that borrows a name of the library, and what it calls each hero. */
 export function artChanges(before:Artwork={},after:Artwork={},names:Record<string,string>={}) {
-  const portraits=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(slot=>isPortraitSlot(slot)||isFigureSlot(slot)) as ArtSlot[]
-  return [...Object.keys(slots) as ArtSlot[],...portraits].filter(slot=>before[slot]!==after[slot]).map(slot=>({
-    label:slots[shelf(slot)].name+(isPortraitSlot(slot)?' · '+slot.slice(9):isFigureSlot(slot)?' · '+(names[slot]??modelLabel(slot.slice(7))):isModelSlot(slot)?' model':' art'),
-    from:before[slot]?'Custom':'Default',
-    to:after[slot] ? (before[slot]?(isModelSlot(slot)||isFigureSlot(slot)?'New model':'New artwork'):'Custom') : 'Default',
-  }))
+  const own=[...new Set([...Object.keys(before),...Object.keys(after)])] as ArtSlot[]
+  const changed=[...Object.keys(slots) as ArtSlot[],...own.filter(slot=>isHeroSlot(slot)||isFigureSlot(slot))].filter(slot=>before[slot]!==after[slot])
+  const row=(slot:ArtSlot,label:string)=>({label,from:before[slot]?'Custom':'Default',
+    to:after[slot] ? (before[slot]?(isModelSlot(slot)||isFigureSlot(slot)?'New model':'New artwork'):'Custom') : 'Default'})
+  // The face, the painting and the icons of one hero are one line.
+  const heroes=new Map(changed.flatMap(slot=>isHeroSlot(slot)?[[heroOf(slot),slot] as const]:[]))
+  return [...changed.filter(slot=>!isHeroSlot(slot)).map(slot=>
+      row(slot,slots[shelf(slot)].name+(isFigureSlot(slot)?' · '+(names[slot]??modelLabel(slot.slice(7))):isModelSlot(slot)?' model':' art'))),
+    ...[...heroes].map(([hero,slot])=>row(slot,'Hero pictures · '+(names[hero]??hero)))]
 }
 
 function Swatch({id,slot}:{id:string;slot:ArtSlot}) {
@@ -127,13 +134,14 @@ function Swatch({id,slot}:{id:string;slot:ArtSlot}) {
   </>
 }
 
-export function ArtStudio({game,prompt,onClose,onPreview,onFigures}:Props) {
+export function ArtStudio({game,prompt,onClose,onPreview,onFigures,onPaint}:Props) {
   const dialog=useRef<HTMLDialogElement>(null)
   const preview=useRef<HTMLDivElement>(null)
   const capture=useRef<(()=>HTMLCanvasElement)|null>(null)
   const pending=useRef(false)
   const studio=useModelStudio()
-  const options=useMemo(()=>artSlots(game.config),[game.config])
+  // Paintings and icons of heroes have a window of their own.
+  const options=useMemo(()=>artSlots(game.config).filter(key=>!isHeroSlot(key)||isPortraitSlot(key)),[game.config])
   const arena='kind' in game.config&&game.config.kind==='world'?game.config.arena:undefined
   // Start from the hero's own look, so a set of portraits matches the 3D characters.
   function portraitBrief(key:ArtSlot){
@@ -149,7 +157,7 @@ export function ArtStudio({game,prompt,onClose,onPreview,onFigures}:Props) {
     const wanted=options.find(key=>slots[shelf(key)].match.test(text)) ?? options[0]
     return isPortraitSlot(wanted)&&options.find(key=>isPortraitSlot(key)&&text.includes(heroName(key).toLowerCase()))||wanted
   })
-  const [slot,setSlot]=useState(initial)
+  const [slot,setSlot]=useState<ArtSlot>(initial)
   const [forms,setForms]=useState<Partial<Record<ArtSlot,Form>>>({})
   const [chosen,setChosen]=useState<Artwork>(game.artwork ?? {})
   const [assign,setAssign]=useState<NonNullable<ArenaSpec['modelSlots']>>(arena?.modelSlots??{})
@@ -202,10 +210,11 @@ export function ArtStudio({game,prompt,onClose,onPreview,onFigures}:Props) {
   const tiles=options.filter((key,i)=>!isPortraitSlot(key)||options.findIndex(isPortraitSlot)===i)
   const library=assets.filter(item=>item.slot===group||model&&item.slot==='figure')
   const selected=library.find(asset=>asset.id===id)
-  const form=forms[slot] ?? {
-    prompt:(slot===initial && prompt) || conceptOnly(selected?.prompt??'') || portraitBrief(slot),
-    style:selected?.style ?? (slot==='texture' ? 'Realistic materials' : group==='portrait' ? 'Painted fantasy' : styles[0]),
-  }
+  // A face from a wide painting brings notes and a look that only the painter of the heroes knows.
+  const noted=(key:ArtSlot,asset?:ArtAsset&{parent?:string})=>!asset?.parent&&conceptOnly(asset?.prompt??'')||portraitBrief(key)
+  const usual=slot==='texture' ? 'Realistic materials' : group==='portrait' ? 'Painted fantasy' : styles[0]
+  const {prompt:idea,style=usual}=forms[slot] ?? {prompt:(slot===initial && prompt) || noted(slot,selected),style:selected?.style}
+  const form={prompt:idea,style:styles.includes(style)?style:usual}
   const generation=directedPrompt(form.prompt,direction)
   const valid=form.prompt.trim().length>0 && generation.length<=800
   const active:NonNullable<ArenaSpec['modelSlots']>={}
@@ -224,7 +233,7 @@ export function ArtStudio({game,prompt,onClose,onPreview,onFigures}:Props) {
     if (asset) {
       next[slot]=asset.id
       if(asset.slot==='figure')setError('')
-      else update({prompt:conceptOnly(asset.prompt),style:asset.style})
+      else update({prompt:noted(slot,asset),style:asset.style})
     } else {
       delete next[slot]
       update(form)
@@ -254,7 +263,7 @@ export function ArtStudio({game,prompt,onClose,onPreview,onFigures}:Props) {
     const nextForms={...forms}
     for(const key of copied){
       const asset=assets.find(a=>a.id===next[key])
-      if(asset)nextForms[key]={prompt:conceptOnly(asset.prompt),style:asset.style}
+      if(asset)nextForms[key]={prompt:noted(key,asset),style:asset.style}
     }
     setForms(nextForms)
   }
@@ -386,6 +395,7 @@ export function ArtStudio({game,prompt,onClose,onPreview,onFigures}:Props) {
               {options.filter(isPortraitSlot).map(key=><option key={key} value={key}>{heroName(key)+(chosen[key]?' ✓':'')}</option>)}
             </select>
           </label>}
+          {isPortraitSlot(slot)&&onPaint&&<button type="button" className="outline art-figures" disabled={working} onClick={onPaint}><Paintbrush aria-hidden="true"/>Paint all heroes in one style</button>}
           {model&&onFigures&&<button type="button" className="outline art-figures" disabled={working} onClick={onFigures}><PencilRuler aria-hidden="true"/>Make from words or a drawing</button>}
           <label>{model?'Model style':'Art style'}
             <select data-testid="art-style" value={form.style} disabled={working} onChange={e=>update({style:e.target.value})}>

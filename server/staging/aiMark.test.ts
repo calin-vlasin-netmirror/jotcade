@@ -27,8 +27,8 @@ test('a picture keeps its image data and gains the standard AI term',()=>{
     expect(after.includes(term)).toBe(true)
     if(kind==='VP8X')expect(size(after)).toEqual(size(before))
     // The strict reader that guards uploads agrees on the dimensions.
-    else for(const wide of [true,false])
-      expect(!!decodeArtwork(after.toString('base64'),wide)).toBe(!!decodeArtwork(before.toString('base64'),wide))
+    else for(const size of [[1536,1024],[1024,1024]] as [number,number][])
+      expect(!!decodeArtwork(after.toString('base64'),size)).toBe(!!decodeArtwork(before.toString('base64'),size))
     // A second pass changes nothing.
     expect(Buffer.from(markAi(bytes(after))).equals(after)).toBe(true)
   }

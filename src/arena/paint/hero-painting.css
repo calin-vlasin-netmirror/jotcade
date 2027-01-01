@@ -1,0 +1,15 @@
+.fv-splash{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.fv-splash img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease-out}
+.fv-splash img[data-on]{opacity:1}
+.fv-home.fv-painted .fv-cover{background:radial-gradient(ellipse at 30% 30%,var(--horizon),var(--sky) 58%,#040915);filter:brightness(.6);transform:none;animation:none}
+.fv-painted .fv-cover::before,.fv-painted .fv-cover::after{display:none}
+.fv-painted .fv-hero :is(h1,p,.fv-cap){text-shadow:0 2px 5px #030b16,0 0 18px #030b16}
+:is(.fv,.rf) .fv-tile.own{position:relative;overflow:hidden;background:#0b1725}
+.fv-tile.own img{position:absolute;top:-16.67%;width:400%;height:133.34%;max-width:none}
+@media(max-width:740px) and (orientation:portrait),(max-aspect-ratio:4/5){
+  /* The face is in the middle of a narrow screen, as far as the painting reaches. */
+  .fv-home .fv-splash{height:66vh;bottom:auto}
+  .fv-home .fv-splash img{right:auto;width:117.33vh;left:clamp(100vw - 117.33vh,50vw - 117.33vh*var(--face),0px)}
+  .fv-home.fv-painted .fv-hero{margin-top:clamp(170px,31vh,340px)}
+}
+@media(prefers-reduced-motion:reduce){.fv-splash img{transition:none}}

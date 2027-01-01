@@ -3,15 +3,23 @@ import {Modal} from '../ui'
 import {api,type Project} from '../projects'
 import {worldGame} from '../catalog'
 import {creativeWorld,fromBunker,checkProject} from '../creative/project'
-import {ControlsError,passPlaytest,type CreativeFormat} from '../studioChat'
+import {ControlsError,passPlaytest,type Balance,type CreativeFormat} from '../studioChat'
+import {ceilings,coins as amount,quoteFor} from '../coins'
+import {CoinQuote} from '../CoinQuote'
+import {complexityOf} from '../complexity'
+import {sourceSize} from '../modelTiers'
 import {suggestEngine} from './route'
 import {compactIndex} from './indexFiles'
 import {requestStep,checkAndSave,type Candidate,turn,simulate,planUrl,programOf,conversionPrompt,type Target} from './build'
 import {briefLimit,buildPrompt,isDeveloperBuild,stepKey,checkProblem,emptyTask,freshPlan,parsePlan,planningPrompt,resetFrom,validPlan,visualReview,type Development,type Task} from './plan'
 import './developer.css'
 
-interface Props {game?:Project;initial:string;format:CreativeFormat;available:boolean;close:(id?:string)=>void;useCreative?:(text:string)=>void}
-export default function DeveloperPanel({game,initial,format,available,close,useCreative}:Props){
+interface Props {
+  game?:Project;initial:string;format:CreativeFormat;available:boolean;close:(id?:string)=>void;useCreative?:(text:string)=>void
+  /** The coins of the account, a way to tell Studio what is left of them, and one to look again after a refusal. */
+  funds?:Balance;receive?:(balance:Balance)=>void;recheck?:()=>void;getCoins?:()=>void
+}
+export default function DeveloperPanel({game,initial,format,available,close,useCreative,funds,receive,recheck,getCoins}:Props){
   const incoming=isDeveloperBuild(initial)||initial.startsWith('Developer plan. Split the brief')?'':initial
   const [current,setCurrent]=useState(game)
   const source=programOf(current)
@@ -38,6 +46,12 @@ export default function DeveloperPanel({game,initial,format,available,close,useC
   const retry=next>=0&&failure&&failure.key===stepKey(current,thread,target,plan,next)&&
     failure.retry.original===buildPrompt(plan,next)?failure.retry:undefined
   const over=plan.brief.length-briefLimit
+  // Accounts with coins see the highest price of everything that they can start here.
+  const wallet=funds?.unlimited?undefined:funds?.coins
+  const priceOf=(prompt:string,config?:unknown)=>funds&&wallet!==undefined?quoteFor(complexityOf(prompt,sourceSize(config)),funds,false):undefined
+  const quotes=plan.steps.map((step,i)=>step.version?undefined:priceOf(buildPrompt(plan,i),current?.config))
+  const quote=quotes[next],open=quotes.filter(Boolean).length,poor=!!quote&&!quote.tier
+  const copies=useMemo(()=>current&&(['2d','3d'] as const).map(to=>({to,quote:priceOf(conversionPrompt(current,to,copyGoal))})),[current,copyGoal,funds])
   const separate=!!incoming&&!changed&&savedBrief!==undefined&&savedBrief!==incoming&&plan.brief===savedBrief
   const original=incoming||plan.brief
   const revised=!!retained&&!!plan.steps[next].test.trim()&&plan.steps[next].test.trim()!==retained.test.trim()
@@ -57,7 +71,11 @@ export default function DeveloperPanel({game,initial,format,available,close,useC
     if(guard.current)return
     guard.current=true;pause.current=false;setPausing(false);setBusy(true);setStatus('');setError('')
     try{await task()}
-    catch(e){setError(e instanceof Error?e.message:'The operation stopped.');setStatus('')}
+    catch(e){
+      setError(e instanceof Error?e.message:'The operation stopped.');setStatus('')
+      // There can be fewer coins than this page knew.
+      if(wallet!==undefined)recheck?.()
+    }
     finally{guard.current=false;setBusy(false);setSeries(false)}
   }
   const change=(d:Partial<Development>)=>{
@@ -90,6 +108,7 @@ export default function DeveloperPanel({game,initial,format,available,close,useC
     if(!plan.brief.trim()||plan.brief.length>briefLimit)throw Error('Enter a brief up to 1,200 characters.')
     setStatus('Planning playable steps…')
     const response=await turn(current,thread,target,'plan',planningPrompt(plan.brief))
+    receive?.(response.balance)
     const tasks=parsePlan(response.messages.at(-1)?.text??'')
     const done=plan.steps.filter(s=>s.version)
     if(tasks.length+done.length>8)throw Error('Too many steps. Add a smaller step by hand.')
@@ -114,7 +133,8 @@ export default function DeveloperPanel({game,initial,format,available,close,useC
       // Local rechecks never fall through to a paid request or run the next step.
       let candidate:Candidate
       try{
-        candidate=reuse?retained!.candidate:await requestStep(base,thread,target,doc,i,mode==='retry'?retry:undefined)
+        candidate=reuse?retained!.candidate:await requestStep(base,thread,target,doc,i,mode==='retry'?retry:undefined,quotes[i]?.most)
+        if(!reuse&&candidate.balance)receive?.(candidate.balance)
       }catch(reason){
         if(reason instanceof ControlsError)setFailure({key:stepKey(base,thread,target,doc,i),retry:reason})
         throw reason
@@ -153,7 +173,7 @@ export default function DeveloperPanel({game,initial,format,available,close,useC
     setStatus('Creating a separate private game…')
     if(kind==='ai'){
       const copyThread=crypto.randomUUID()
-      const response=await turn(undefined,copyThread,to,'build',conversionPrompt(current,to,copyGoal))
+      const response=await turn(undefined,copyThread,to,'build',conversionPrompt(current,to,copyGoal),undefined,copies?.find(c=>c.to===to)?.quote?.most)
       if(!response.draft||programOf(response.draft)?.format!==to)throw Error('The new format was not returned.')
       const {game:copy}=await api<{game:Project}>('/api/games',{draft:{...response.draft,prompt:''},chatThread:copyThread})
       if(response.playtest)passPlaytest(copy,response.playtest)
@@ -194,7 +214,8 @@ export default function DeveloperPanel({game,initial,format,available,close,useC
         </aside>}
         <div className="dev-row">
           <small id="dev-brief-length">{plan.brief.length} / {briefLimit}</small>
-          <button type="button" className="secondary" disabled={!available||!plan.brief.trim()||over>0||!!stale||plan.steps.length>=8}
+          {wallet!==undefined&&<small>{'Up to '+amount(ceilings.creativeDiscuss)}</small>}
+          <button type="button" className="secondary" disabled={!available||!plan.brief.trim()||over>0||!!stale||plan.steps.length>=8||wallet!==undefined&&wallet<ceilings.creativeDiscuss}
             onClick={()=>void operate(generate)}>{next>=0?'Replan pending steps':'Plan with AI'}</button>
         </div>
         <details><summary>How to test a step</summary>
@@ -217,7 +238,7 @@ export default function DeveloperPanel({game,initial,format,available,close,useC
             {retained&&next===i&&<aside className="dev-retry">
               <strong>Unsaved build · Step {i+1}</strong>
               <p>Edit only this test to reuse the build. Rechecking runs every earlier test and saves one private version if all pass.</p>
-              <small>A new build uses a generation. Leaving this panel or changing the plan discards the unsaved build.</small>
+              <small>A new build uses {wallet===undefined?'a generation':'coins again'}. Leaving this panel or changing the plan discards the unsaved build.</small>
               <button type="button" className="secondary" disabled={!revised||!!issue||!!stale}
                 onClick={()=>void operate(()=>execute(false,'reuse'))}>Recheck &amp; save · no AI</button>
             </aside>}
@@ -237,10 +258,12 @@ export default function DeveloperPanel({game,initial,format,available,close,useC
           {current&&(stale||plan.steps.some(t=>t.version))&&<button className="dev-link" onClick={()=>void operate(replay)}>Recheck saved steps</button>}
           {current&&!stale&&<button className="dev-link" disabled={over>0} onClick={()=>void operate(save)}>Save plan</button>}
         </div>
-        <p>Planning uses one AI request. Each build uses one generation. Keep this tab open. Each passing step saves a draft version and your plan. Nothing is published.</p>
+        <p>{wallet===undefined?'Planning uses one AI request. Each build uses one generation.':'Each step has its own price. You pay only for what it uses.'} Keep this tab open. Each passing step saves a draft version and your plan. Nothing is published.</p>
+        {quote&&<CoinQuote quote={quote} editing={!!current} getCoins={getCoins}/>}
+        {open>1&&<small>{'All '+open+' steps together: up to '+amount(quotes.reduce((n,q)=>n+(q?.most??0),0))+'.'}</small>}
         <div className="dev-row">
-          <button className="secondary" disabled={next<0||over>0||!available||!!stale||!!retry||!!retained} onClick={()=>void operate(()=>execute(false))}>Build next step</button>
-          <button className="primary" disabled={next<0||over>0||!available||!!stale||!!retry||!!retained} onClick={()=>void operate(()=>execute(true))}>Build all &amp; save</button>
+          <button className="secondary" disabled={next<0||over>0||!available||!!stale||!!retry||!!retained||poor} onClick={()=>void operate(()=>execute(false))}>Build next step</button>
+          <button className="primary" disabled={next<0||over>0||!available||!!stale||!!retry||!!retained||poor} onClick={()=>void operate(()=>execute(true))}>Build all &amp; save</button>
         </div>
       </fieldset>}
       {index.length>0&&<details><summary>Project files · {index.length}</summary>
@@ -254,9 +277,9 @@ export default function DeveloperPanel({game,initial,format,available,close,useC
           {source?.format&&<button className="secondary" onClick={()=>void operate(()=>convert('view',source.format==='2d'?'3d':'2d'))}>
             Adapt view to {source.format==='2d'?'3D':'2D'} · no AI</button>}
           {worldGame(current.config)&&current.config.scene3d?.maze&&<button className="secondary" onClick={()=>void operate(()=>convert('maze','3d'))}>Import map into Creative FPS · no AI</button>}
-          <p>AI rebuilds a programmable game using the title, design facts and a short sample of its rules. Review mechanics and visuals after conversion. One generation.</p>
+          <p>AI rebuilds a programmable game using the title, design facts and a short sample of its rules. Review mechanics and visuals after conversion.{wallet===undefined&&' One generation.'}</p>
           <textarea aria-label="Conversion instructions" rows={2} maxLength={620} value={copyGoal} onChange={e=>setCopyGoal(e.target.value)} placeholder="What should the new game keep or change?"/>
-          <div className="dev-row">{(['2d','3d'] as const).map(to=><button className="secondary" key={to} disabled={!available} onClick={()=>void operate(()=>convert('ai',to))}>AI copy in {to.toUpperCase()}</button>)}</div>
+          <div className="dev-row">{copies?.map(({to,quote})=><button className="secondary" key={to} disabled={!available||!!quote&&!quote.tier} onClick={()=>void operate(()=>convert('ai',to))}>AI copy in {to.toUpperCase()}{quote&&' · up to '+amount(quote.most)}</button>)}</div>
         </fieldset>
       </details>}
       {(status||error||changed||retry)&&<div className="dev-status">
@@ -268,8 +291,8 @@ export default function DeveloperPanel({game,initial,format,available,close,useC
             field?.focus({preventScroll:true})
           }}>Edit test {next+1} and recheck without AI</button>}
         {retry&&!busy&&<div className="dev-row">
-          <small>Retry only step {next+1} with the same request. Uses one generation and reruns all checks through this step.</small>
-          <button type="button" className="primary" disabled={!available||!!stale||over>0}
+          <small>Retry only step {next+1} with the same request. Uses {quote?'up to '+amount(quote.most):'one generation'} and reruns all checks through this step.</small>
+          <button type="button" className="primary" disabled={!available||!!stale||over>0||poor}
             onClick={()=>void operate(()=>execute(false,'retry'))}>Fix &amp; retry step {next+1}</button>
         </div>}
         {series&&busy&&next>=0&&<button className="dev-link" disabled={pausing} onClick={()=>{pause.current=true;setPausing(true)}}>{pausing?'Pausing after this step…':'Pause after this step'}</button>}

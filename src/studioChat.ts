@@ -15,8 +15,12 @@ export type Message = { role:'assistant'|'user'; text:string; action:Action; ver
 export type Balance = { enabled:boolean; remaining:number; personalRemaining:number; unlimited?:boolean
   /** Only on accounts that pay with coins. */
   coins?:number
+  /** More coins, which paintings in progress hold. What they do not use comes back by itself. */
+  held?:number
   /** Whether Claude builds the games. Otherwise OpenAI does. */
-  claude?:boolean }
+  claude?:boolean
+  /** Whether the AI service paints heroes. An older one does not know how. */
+  painter?:boolean }
 export type History = {
   messages:Message[]
   projectId?:string
@@ -202,9 +206,12 @@ export function planSummary(text:string){
 }
 
 export async function postTurn(thread:string, after:number, action:Action, prompt:string, game?:Project,
-  dimension:Dimension='auto', preference:CreativeFormat='auto', search?:boolean, retry?:ControlsError, complex=false) {
-  const body={...turnBody(thread,after,action,prompt,game,dimension,preference,search)} as ReturnType<typeof turnBody>&{size?:'complex'}
+  dimension:Dimension='auto', preference:CreativeFormat='auto', search?:boolean, retry?:ControlsError, complex=false,
+  /** The most coins that the button named for this build. */
+  most?:number) {
+  const body={...turnBody(thread,after,action,prompt,game,dimension,preference,search)} as ReturnType<typeof turnBody>&{size?:'complex';coins?:number}
   if(complex&&action==='build'&&body.dimension==='creative'&&body.format!=='arena')body.size='complex'
+  if(most!==undefined&&action==='build'&&body.dimension==='creative')body.coins=most
   if(retry){
     // A stale retry must not silently become another paid, unassisted build.
     if(action!=='build'||body.dimension!=='creative'||after!==retry.after||game?.version!==retry.version||
@@ -233,7 +240,7 @@ export async function postTurn(thread:string, after:number, action:Action, promp
     !Number.isSafeInteger(data.remaining) || !Number.isSafeInteger(data.personalRemaining)) {
     throw new Error('Could not confirm the reply. Check your balance before trying again.')
   }
-  const {messages,cursor,remaining,personalRemaining,unlimited,coins}:History & Balance = data
+  const {messages,cursor,remaining,personalRemaining,unlimited,coins,held}:History & Balance = data
   const used:{coins?:number;model?:string}|undefined=data.receipt&&{coins:data.receipt.coins,model:data.receipt.model}
   const draft=action==='build' ? proposal(data,prompt,game) : undefined
   if(draft && body.dimension==='creative') {
@@ -242,5 +249,5 @@ export async function postTurn(thread:string, after:number, action:Action, promp
       throw new Error('Creative returned a different game type. Check the conversation before trying again.')
   }
   const playtest=draft && body.dimension==='creative' ? readPlaytest(data.playtest) : undefined
-  return {messages,cursor:cursor??messages.length,used,balance:{enabled:true,remaining,personalRemaining,unlimited,coins},local:data.local===true,draft,playtest,recoverable:!!draft&&data.recoverable===true}
+  return {messages,cursor:cursor??messages.length,used,balance:{enabled:true,remaining,personalRemaining,unlimited,coins,held},local:data.local===true,draft,playtest,recoverable:!!draft&&data.recoverable===true}
 }

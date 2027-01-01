@@ -4,7 +4,7 @@ import { commerceOpen, demoPath, hostedProduction } from './deploymentTarget'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowRight, Dices, Menu, X, Save, Library, Sparkles, Box, Compass, CircleHelp,
   Undo2, WandSparkles, Layers, Share2, PencilLine, ChevronDown, Play, LayoutGrid, Store, Trophy } from 'lucide-react'
-import { api, hosted, type Project } from './projects'
+import { api, hosted, refused, type Project } from './projects'
 import { examples, worlds, worldGame, type Game } from './catalog'
 import type { RatingSummary } from './reviewTypes'
 import { Brand, Modal, playIcon } from './ui'
@@ -13,7 +13,7 @@ import {FormatStrip} from './kits/FormatStrip'
 import {catalogPath} from './creatorBrowse'
 import {LegalLinks} from './legal/Links'
 import {homeBuild,openStudio} from './studioHandoff'
-import {coins,complexQuote,gameCeiling,gameStart,quoteFor} from './coins'
+import {coins,complexQuote,gameCeiling,gameStart,heldNote,quoteFor,type Funds} from './coins'
 import {CoinQuote} from './CoinQuote'
 import {SizeChoice} from './SizeChoice'
 import type {complexityOf} from './complexity'
@@ -165,13 +165,15 @@ export function Home({ explore }: { explore: boolean }) {
   const [panel, setPanel] = useState<Panel>()
   const [preview, setPreview] = useState<Game>()
   const [owner, setOwner] = useState<string>()
-  const [funds,setFunds]=useState<{coins?:number;claude?:boolean;unlimited?:boolean}>()
+  const [funds,setFunds]=useState<Funds>()
   // Start a build right from this page: invited testers, and creators with enough coins.
-  const developer=!!funds&&(!!funds.unlimited||(funds.coins??0)>=gameStart('simple'))
+  const developer=!!funds&&(!!funds.unlimited||(funds.coins??0)+(funds.held??0)>=gameStart('simple'))
   const [sizeOf,setSizeOf]=useState<typeof complexityOf>()
   const [starting,setStarting]=useState(false)
   const [started,setStarted]=useState('')
   const [startError,setStartError]=useState('')
+  /** How often the server said no to a start. Each time, the coins are read again, because there can be fewer than this page knew. */
+  const [refusals,setRefusals]=useState(0),[retryable,setRetryable]=useState(false)
   const submitting=useRef(false)
   const [admin, setAdmin] = useState(false)
   const [loading,setLoading]=useState(hosted&&explore)
@@ -203,19 +205,26 @@ export function Home({ explore }: { explore: boolean }) {
   useEffect(()=>{
     if(import.meta.env.MODE!=='staging'||!owner||explore)return
     let active=true
-    void Promise.all([api<{enabled:boolean;unlimited?:boolean;coins?:number;claude?:boolean}>('/api/preview'),import('./complexity')]).then(([r,size])=>{
+    void Promise.all([api<{enabled:boolean}&Funds>('/api/preview'),import('./complexity')]).then(([r,size])=>{
       if(!active)return
       setSizeOf(()=>size.complexityOf);setFunds(r.enabled?r:undefined)
     }).catch(()=>{/* The normal creation and Studio actions remain available. */})
     return ()=>{active=false}
-  },[owner,explore])
-  const build=developer&&owner&&sizeOf&&!startError&&!started&&homeBuild(idea,engine)
+  },[owner,explore,refusals])
+  // What paintings in progress hold comes back by itself.
+  const held=!!funds?.held
+  useEffect(()=>{
+    if(!held)return
+    const timer=setInterval(()=>{if(!document.hidden)setRefusals(n=>n+1)},20_000)
+    return ()=>clearInterval(timer)
+  },[held])
+  const build=developer&&owner&&sizeOf&&(!startError||retryable)&&!started&&homeBuild(idea,engine)
   const [complex,setComplex]=useState(false)
   const auto=build&&funds?quoteFor(sizeOf(idea),funds,true):undefined
   const large=build&&funds?complexQuote(funds,true):undefined
-  const quote=complex?large:auto
+  const quote=complex?large:auto,wait=!!quote&&!!heldNote(quote.start,quote.have,quote.held)&&!quote.tier
   async function start(){
-    if(!build||!owner||submitting.current)return
+    if(!build||!owner||submitting.current||wait)return
     const thread=crypto.randomUUID()
     const handles=noticeHandles(owner,thread)
     // Submit only from the explicit action here. Opening, duplicating or
@@ -223,6 +232,7 @@ export function Home({ explore }: { explore: boolean }) {
     try{sessionStorage.setItem(handles.key,'')}catch{setBlocked(true);return}
     submitting.current=true
     setStarting(true)
+    setStartError('')
     try{
       const result=await api<{build:BuildRecord}>('/api/builds',{...build,chatThread:thread,chatCursor:0,...(complex?{size:'complex'}:{}),
         ...(quote?.have!==undefined&&quote.tier?{coins:gameCeiling(quote.tier)}:{})})
@@ -234,7 +244,11 @@ export function Home({ explore }: { explore: boolean }) {
       setStarting(false)
       submitting.current=false
     }catch(error){
-      setStartError((error instanceof Error?error.message:'Could not confirm the build.')+' Check My builds in Studio before trying again.')
+      // Only after a clear no can the same button try again.
+      const no=refused(error)
+      setRetryable(no)
+      if(no)setRefusals(n=>n+1)
+      setStartError((error instanceof Error?error.message:'Could not confirm the build.')+(no?'':' Check My builds in Studio before trying again.'))
       setStarting(false)
       submitting.current=false
     }
@@ -362,7 +376,7 @@ export function Home({ explore }: { explore: boolean }) {
                 </select>
               </label>}
               <button className="surprise" type="button" disabled={starting} onClick={surprise} aria-label="Surprise me" title="Fill in an example idea"><Dices/><span>Surprise me</span></button>
-              <button key={build?'build':'open'} className="primary" type="submit" disabled={starting} aria-describedby={build?'home-cost':undefined}
+              <button key={build?'build':'open'} className="primary" type="submit" disabled={starting||wait} aria-describedby={build?'home-cost':undefined}
                 title={build?'Enter to build · Ctrl or ⌘ + Enter to review in Studio':hosted?'Enter to review · Ctrl or ⌘ + Enter for Studio':undefined}>
                 <Sparkles/>{starting?'Starting…':started?'View build':build?'Build game':developer&&idea.trim()?'Open in Studio':'Create game'}</button>
             </div>

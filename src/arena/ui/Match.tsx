@@ -305,7 +305,7 @@ export function Match({spec:initialSpec,heroId,online,mode,leave,three,setThree,
         const cd=me.cooldowns[i]
         return <button key={i} aria-label={a.name} aria-pressed={cast===i} title={a.name+' · '+a.description+' · '+a.mana+' MP · '+a.cooldown+'s'}
           style={{color:spellColors[i]}} disabled={!alive||!!me.stun||!!cd||lock||me.mana<a.mana} onClick={()=>spell(i)}>
-          {three?<Suspense fallback={<Spell ability={a}/>}><SpellTile spell={a}/></Suspense>:<Spell ability={a}/>}<span>{spellKeys[i]}</span>
+          {three?<Suspense fallback={<Spell ability={a}/>}><SpellTile spell={a} hero={hero.id} i={i}/></Suspense>:<Spell ability={a}/>}<span>{spellKeys[i]}</span>
           {cd?<strong>{Math.ceil(cd/HZ)}</strong>:lock?<strong><Lock/>{ultimate}</strong>:<em>{a.mana}</em>}
         </button>
       })}</div>

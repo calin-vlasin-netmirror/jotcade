@@ -1,6 +1,6 @@
 export type PreviewIssue = 'rights'|'unsafe'|'unsupported'|'maze_options'|'environment'|'environment_scope'|'spatial'|'spatial_scope'|'declined'|'rules'|'playtest'|'no_change'|
   'incomplete'|'format'|'rate'|'timeout'|'provider'|'quota'|'context'|'budget'|'paused'|'duplicate'|
-  'arena_request'|'arena_hero'|'arena_item'|'arena_map'|'arena_roster'
+  'painter'|'unavailable'|'roster_full'|'arena_request'|'arena_hero'|'arena_item'|'arena_map'|'arena_roster'
 export class PreviewError extends Error {
   constructor(readonly status: number, message: string, readonly issue?:PreviewIssue) {
     super(message)

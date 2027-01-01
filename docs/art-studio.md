@@ -18,6 +18,31 @@ Choose **Import your own** in Background, Texture, Enemy, Pickup, Platform or De
 
 The browser sends a resized WebP to the private library. It discards the source file and its metadata. Imported images and model variants share a 150-item local storage limit. Imports and collection saves use no generation credits. For a hero use the [four-pose sheet importer](art-kits.md). For characters and animated props see the [GLB and glTF guide](CREATIVE-MODELS.md).
 
+## Paint the heroes of a MOBA
+
+Open a saved MOBA and choose **Paint heroes** above the preview, or type “paint my heroes” or “heroes like in Frostveil” in the chat. **Arena editor → Heroes** and Art Studio lead to the same window. When a longer request mentions painted heroes, the AI makes the other changes and answers that the pictures come from this button.
+
+1. Pick a look. If all heroes share something, say it in one line, for example “Forest spirits with antlers and glowing green stones”. Open a hero to describe that one alone, for example “An old blind man with a crow on his shoulder”. Every hero keeps its own line until it has a painting that was made with it, so you can describe several and press the button once.
+2. **Paint … heroes** writes a title and a short story for every hero, then paints one wide picture and a row of four ability icons for each. The first painting sets the brushwork and the others follow it. The window can be closed while the painter works. The page has to stay open. If it closes too early, or the connection drops, the next visit finds what was finished in the meantime, and only that is paid. The same happens when somebody presses the button again: nothing new is ordered as long as an earlier order can still arrive. Icons that are there already are not ordered again.
+3. Choose a hero to change the words, to describe a change (“A red cloak and a longer beard”), to get new icons or to go back to an earlier painting. A change keeps the look of its picture, whatever is chosen for the others by then. Tap the face in the painting when the small picture shows the wrong part. Earlier paintings and a new cut of the face are free, and an earlier painting brings its icons along when the hero has none.
+4. **Preview changes** opens the game with the paintings. **Apply changes** saves them as a new version.
+
+A hero without a painting keeps the figure from the battlefield, so a roster can be painted one hero at a time. A change to a hero in chat keeps the paintings. A hero that leaves the roster loses them in the game, and they stay in the library.
+
+| What | Size | Slot |
+| --- | --- | --- |
+| Painting | 2048 × 1152 | `splash-` and the hero |
+| Small picture, cut from the painting | 384 × 384 | `portrait-` and the hero |
+| Four ability icons in a row | 1520 × 512 | `skills-` and the hero |
+
+Titles, stories and the place of the face are `cast` in the arena settings. They change no rule of the battle. The window and its queue are in `src/arena/paint/`, the orders in `server/staging/heroOrders.ts` and the requests to the writer and the painter in `server/staging/heroArt.ts`. The window appears once the AI service answers `painter` on `/api/preview`, so the site can be published first. After that, do not go back to an AI service from before the painter: it refuses changes to an arena that has titles and stories.
+
+`GET /api/art-orders/<number>` tells what became of an order. The page chooses the number itself and keeps it in the browser until it has the answer, so an answer that got lost is found again and nothing is paid twice. The server remembers the order of a painting as long as the painting is in the library, and the titles and stories for a month. Two tabs of one game agree with a Web Lock on which of them paints, and words typed in the other one stay. A page follows the versions that its own build in the background saves, and an unsent chat message stays where it is. When such a build changes a hero before its turn comes, that hero is left out and says so, because its texts and its price were for the earlier one. When a newer version came from another tab or computer, the page orders nothing and asks for a reload. Words that were saved on another computer go before the ones that the painter wrote here, and words that somebody typed here go before both.
+
+Up to three orders for heroes run at the same time. They do not wait for a chat message or a build, and those do not wait for them. In production, they have their own count of requests in a minute.
+
+Texts that people type are checked before they reach the writer or the painter. The writer turns every hero into a description of what can be seen, and the painter works from that. Every picture carries the mark for pictures made with AI.
+
 ## Export a promotional image
 
 Choose an asset and optionally assign a background. Pause a hero pose, rotate a model or scrub to an animation frame. Open **Promotional image** and choose **Create image**. The composer uses the game title and captures the current view. A selected background or texture fills the frame on its own. The 3D preview is rendered again at 1024 × 1024 for export. Choose **Refresh image** after changing the pose, then **Save PNG**.
@@ -65,6 +90,8 @@ Each generation sends one paid request. Images use the Images API and appear as 
 ## Verification
 
 Run `npm run test:art:studio` directly from source for an offline Chromium test with an isolated SQLite StudioStore. It exercises imported illustrations, texture channels, motion bindings, private collection conflicts, mobile layout and all three PNG downloads. It does not need Worker builds, user credentials or an AI binding.
+
+Run `node scripts/hero-art-local.mjs` after a staging build and both bundles to paint the heroes of a MOBA in the real Studio with a stand-in painter. It needs no key and costs nothing. `--screenshots` keeps pictures of every step in `.tmp/hero-art`.
 
 1. Run `npm run build:staging` and bundle both Workers as in `staging:test` into `.tmp/worker-ai` and `.tmp/worker`.
 2. Run `npm test`, `npm run test:art` and `npm run test:artwork:render`. These use local fixtures. The two storage tests cover private drafts, ownership, image validation, reuse, publishing, unpublishing, rollback, and account deletion.

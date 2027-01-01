@@ -1,9 +1,11 @@
 import type { GameIssueReport, ReviewEntry } from './reviewTypes'
 
-export type TokenUsage = { inputTokens:number; cachedTokens:number; outputTokens:number }
+/** `lost`: the part of the cost, in micros, behind an extra answer that never arrived. The creator does not pay for it. */
+export type TokenUsage = { inputTokens:number; cachedTokens:number; outputTokens:number; lost?:number }
 /** Tokens billed by one model. Input includes cached and newly cached tokens. */
 export type ModelUsage = TokenUsage & { model:string; cacheWriteTokens:number }
-export type StudioUsage = TokenUsage & { webSearchCalls?:number; models?:ModelUsage[] }
+/** `imageTokens`: the part of the input that is pictures. */
+export type StudioUsage = TokenUsage & { webSearchCalls?:number; imageTokens?:number; models?:ModelUsage[] }
 export type Policy = { paused:boolean; dailyMicros:number; monthlyMicros:number; defaultAllowance:number }
 export type UsagePeriod = TokenUsage & {
   attempts:number; successes:number; failures:number; costMicros:number; heldMicros:number
@@ -20,7 +22,7 @@ export type UsageSummary = {
   /** Only requests paid with coins. This is what the shared budget limits. */
   wallets?:{today:UsagePeriod; month:UsagePeriod}
   coins?:CoinReport
-  recent: {id:string; username:string; operation:'Edit'|'Create'|'Create 2D'|'Edit 2D'|'Discuss'|'Web research'|'NPC chat'|'Creative build'|'Creative recovery'|'Creative chat'|'AI art'|'3D model'|'Environment'; time:number; status:string; costMicros:number; heldMicros:number}[]
+  recent: {id:string; username:string; operation:'Edit'|'Create'|'Create 2D'|'Edit 2D'|'Discuss'|'Web research'|'NPC chat'|'Creative build'|'Creative recovery'|'Creative chat'|'AI art'|'Hero painting'|'Hero texts'|'3D model'|'Environment'; time:number; status:string; costMicros:number; heldMicros:number}[]
   review: {id:string; username:string; time:number; heldMicros:number}[]
 }
 export type AdminUser = {username:string; creator:boolean; owner:boolean; suspended:boolean; allowance:number|null; used:number; games:number}
@@ -44,7 +46,7 @@ export type AdminData = {
   username:string; policy:Policy; usage:UsageSummary; users:AdminUser[]; games:AdminGame[]; audit:Entry[]
   reviews:AdminReview[]; issues:GameIssueReport[]
   tradeHolds:TradeHold[]
-  provider:{enabled:boolean;remaining:number;available:boolean;unlimited?:boolean;publicAccess?:boolean;claude?:boolean}; updated:number
+  provider:{enabled:boolean;remaining:number;available:boolean;unlimited?:boolean;publicAccess?:boolean;claude?:boolean;painter?:boolean}; updated:number
 }
 export type AdminAction = {reason:string} & (
   {action:'invite'; note:string} |

@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,type CSSProperties} from 'react'
 import {ArrowLeft,ChevronDown,Dices,PencilLine,Sparkles} from 'lucide-react'
 import {Modal} from './ui'
 import {CoinQuote} from './CoinQuote'
-import type {Quote} from './coins'
+import {heldNote,type Quote} from './coins'
 import {tr} from './i18n/translate'
 import {begin,cardPictures,firstKinds,kindOf,kinds,optionsFor,ownWords,pictureColumns,pictureOf,placeOf,places,question,requestOf,sentence,wordPictures,type Choice,type Option,type Slot} from './newGame'
 import cards from './new-game-cards.webp'
@@ -15,7 +15,9 @@ type Props={
   step:number;go:(step:number)=>void
   picks:Picks;pick:(next:Picks,request:string)=>void
   send:()=>void;write:()=>void;getCoins?:()=>void
-  ready:boolean;direct:boolean;starting:boolean;quote?:Quote;problem?:string
+  ready:boolean;direct:boolean;starting:boolean;quote?:Quote
+  /** What went wrong, and why nothing can start at all. Too few coins are already in the price. */
+  problem?:string;reason?:string
   /** Opens a chat whose preview was not saved. */
   resume?:()=>void
 }
@@ -28,7 +30,7 @@ function Picture({name,small}:{name:string;small?:boolean}){
 const sky=([top,bottom]:[string,string])=>({'--sky':top,'--ground':bottom} as CSSProperties)
 const any=<T,>(list:readonly T[])=>list[Math.floor(Math.random()*list.length)]
 
-export function NewGame({step,go,picks,pick,send,write,getCoins,ready,direct,starting,quote,problem,resume}:Props){
+export function NewGame({step,go,picks,pick,send,write,getCoins,ready,direct,starting,quote,problem,reason,resume}:Props){
   const [all,showAll]=useState(()=>kinds.findIndex(k=>k.id===picks.kind)>=firstKinds)
   const [open,setOpen]=useState<Slot>()
   const heading=useRef<HTMLHeadingElement>(null),shown=useRef(step),more=useRef<HTMLDivElement>(null)
@@ -36,7 +38,8 @@ export function NewGame({step,go,picks,pick,send,write,getCoins,ready,direct,sta
   // A screen reader hears the next question, and the keyboard starts there.
   useEffect(()=>{if(shown.current!==step){shown.current=step;window.scrollTo({top:0,behavior:'instant'});heading.current?.focus({preventScroll:true})}},[step])
   const settle=(next:Choice)=>pick({kind:next.kind,choice:next},requestOf(next))
-  const short=!!quote&&quote.have!==undefined&&!quote.tier
+  const short=!!quote&&quote.have!==undefined&&!quote.tier,wait=!!quote&&short&&!!heldNote(quote.start,quote.have,quote.held)
+  const said=problem||(short?undefined:reason)
   return <main className="new-game">
     <div className="new-game-top">
       {step>0?<button type="button" className="new-link" onClick={()=>go(step-1)} disabled={starting}><ArrowLeft aria-hidden="true"/>Back</button>:<span/>}
@@ -81,9 +84,9 @@ export function NewGame({step,go,picks,pick,send,write,getCoins,ready,direct,sta
         <textarea rows={2} maxLength={400} dir="auto" value={choice.extra} disabled={starting} placeholder="For example: the arrows are on fire"
           onChange={e=>settle({...choice,extra:e.target.value})}/></label>
       <div className="new-send">
-        {short?<button type="button" className="primary" onClick={getCoins}>Get coins</button>:
-          <button type="button" className="primary" disabled={!ready||starting} onClick={send}><Sparkles aria-hidden="true"/>{starting?'Starting…':direct||!ready?'Create game':'Continue'}</button>}
-        {problem&&!short&&<p role="alert" className="new-problem">{problem}</p>}
+        {short&&!wait?<button type="button" className="primary" onClick={getCoins}>Get coins</button>:
+          <button type="button" className="primary" disabled={!ready||starting||wait} onClick={send}><Sparkles aria-hidden="true"/>{starting?'Starting…':direct||!ready||wait?'Create game':'Continue'}</button>}
+        {said&&<p role="alert" className="new-problem">{said}</p>}
         <div className="new-foot">
           <Price quote={quote} getCoins={getCoins}/>
           <button type="button" className="new-link" onClick={write} disabled={starting}>See the full text</button>
@@ -97,8 +100,8 @@ const count=(n:number)=>n.toLocaleString('en')
 /** One line, because the size and the model were not chosen here. */
 function Price({quote,getCoins}:{quote?:Quote;getCoins?:()=>void}){
   if(!quote||quote.have===undefined)return <span/>
-  const {tier,wanted,most,start,have}=quote
-  if(!tier)return <p>{`Needs ${count(start)} coins to start. You have ${count(have)}.`}</p>
+  const {tier,wanted,most,start,have,held}=quote,wait=heldNote(start,have,held)
+  if(!tier)return <p>{`Needs ${count(start)} coins to start. You have ${count(have)}.`}{wait&&' '+wait}</p>
   if(tier!==wanted)return <CoinQuote quote={quote} getCoins={getCoins}/>
   return <p>{have<most?`Up to ${count(most)} coins. You have ${count(have)}.`:`Up to ${count(most)} coins`}</p>
 }

@@ -1,9 +1,12 @@
-import { artStyles,modelStyles,isModelSlot,type ImageSlot,type ArtRequest } from '../../src/artwork'
+import { artStyles,modelStyles,isModelSlot,pictureSize,type ImageSlot,type ArtRequest } from '../../src/artwork'
 
 export const imageModel='gpt-image-2.6-flare'
 export const maxArtBytes=3*1024*1024
 
-const layouts:Record<ImageSlot,string>={
+// The wide painting of a hero and its icons need more than one line. See heroArt.ts.
+type PlainSlot=Exclude<ImageSlot,'splash'|'skills'>
+const isPlain=(slot:string):slot is PlainSlot=>Object.hasOwn(layouts,slot)
+const layouts:Record<PlainSlot,string>={
   hero:'A precise 2 by 2 animation sprite sheet. Four identical full-body character designs, facing RIGHT in profile, same proportions, palette, clothing and scale. Upper left standing idle, upper right running, lower left leaping, lower right performing an action attack. One complete pose centered in each invisible equal square. 10% transparent margin inside every cell. No grid, lines, frames, text, trails or ground.',
   background:'An immersive landscape backdrop for a game. Layered silhouettes fading into the distance, soft contrast behind the playable center. Full bleed, horizon at mid-height. No characters, collectibles or UI.',
   texture:'A seamless, tileable square diffuse material for 3D surfaces. Edges must match perfectly in both axes. Orthographic straight-on, uniform lighting, no perspective, highlights or shadows, full bleed.',
@@ -17,16 +20,16 @@ const layouts:Record<ImageSlot,string>={
 export function parseArtRequest(value:unknown):ArtRequest|null {
   if (!value || typeof value!=='object' || Array.isArray(value) || Object.keys(value).length!==3) return null
   const {slot,prompt,style}=value as Partial<ArtRequest>
-  if (typeof slot!=='string' || !(isModelSlot(slot)||Object.hasOwn(layouts,slot)) ||
+  if (typeof slot!=='string' || !(isModelSlot(slot)||isPlain(slot)) ||
     typeof style!=='string' || !(isModelSlot(slot)?modelStyles:artStyles).includes(style) ||
     typeof prompt!=='string' || !prompt.trim() || prompt.length>800 || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(prompt)) return null
   return {slot,prompt:prompt.trim(),style}
 }
 
 export function imagePayload({slot,style,prompt}:ArtRequest) {
-  if (isModelSlot(slot)||slot==='figure') throw new Error('Choose an image slot.')
+  if (!isPlain(slot)) throw new Error('Choose an image slot.')
   const opaque=slot==='background'||slot==='texture'||slot==='portrait'
-  return {model:imageModel,n:1,size:slot==='background'?'1536x1024':'1024x1024',quality:'medium',
+  return {model:imageModel,n:1,size:pictureSize(slot).join('x'),quality:'medium',
     output_format:'webp',output_compression:90,background:opaque?'opaque':'transparent',
     prompt:[
       'Create polished original game art suitable for all ages. Use fully clothed fictional characters. No nudity, public figures, recognizable copyrighted characters, logos, lettering, watermarks or copied assets. Interpret references only as broad art direction.',

@@ -106,6 +106,18 @@ describe('Creative playtest in Studio',()=>{
     expect((await postTurn('orbit',0,'discuss','A spaceship')).playtest).toBeUndefined()
   })
 
+  it('sends the price on the button only with a Creative build',async()=>{
+    const sent:{coins?:number;size?:string}[]=[]
+    vi.stubGlobal('fetch',vi.fn(async(_url:string,init:RequestInit)=>{
+      sent.push(JSON.parse(String(init.body)))
+      return Response.json({error:'The price changed. Check it and start again.'},{status:409})
+    }))
+    for(const [action,engine,complex,most] of [['build','creative',false,100],['build','creative',true,250],['build','creative',false,undefined],
+      ['discuss','creative',false,100],['build','auto',false,100]] as const)
+      await expect(postTurn('orbit',0,action,'A puzzle with coloured tiles',undefined,engine,'2d',undefined,undefined,complex,most)).rejects.toThrow('The price changed.')
+    expect(sent.map(({coins,size})=>[coins,size])).toEqual([[100,undefined],[250,'complex'],[undefined,undefined],[undefined,undefined],[undefined,undefined]])
+  })
+
   it('routes races to Creative and preserves manual format choices',()=>{
     for(const idea of ['Neon Rift hovercar racer','Fă o cursă auto 3D prin canion','Curse cu mașini 3D']){
       expect(turnBody('id',0,'build',idea)).toMatchObject({dimension:'creative',format:'3d'})

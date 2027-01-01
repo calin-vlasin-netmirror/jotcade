@@ -8,6 +8,9 @@ import {teamNames} from '../world'
 import {abilityFacts,weaponFacts} from '../facts'
 import {Facts} from './Facts'
 import {HeroPictures,HeroWays} from '../pictures'
+import {paintingFor} from '../paint/painting'
+import {HeroPainting} from '../paint/HeroPainting'
+import {heroSlot} from '../../artwork'
 import {waysOf} from '../frostveil/appearance'
 import {api} from '../../projects'
 import {useArenaNet} from '../net/client'
@@ -20,6 +23,7 @@ import './arena.css'
 import './online.css'
 const Frostveil=lazy(()=>import('../frostveil/Frostveil'))
 const HeroFace=lazy(()=>import('../frostveil/bits').then(m=>({default:m.Portrait})))
+const SpellTile=lazy(()=>import('../frostveil/bits').then(m=>({default:m.SpellTile})))
 
 type Props={spec:ArenaSpec;artwork?:import('../../artwork').Artwork;release?:string;releaseNumber?:number;title?:string;onExit?:()=>void;demo?:boolean}
 type Net=ReturnType<typeof useArenaNet>
@@ -121,7 +125,7 @@ function Arena({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Prop
   const net=useArenaNet(release)
   const roster=arenaHeroes(spec)
   const [heroId,select]=useState(spec.heroes[0])
-  const selected=roster.find(h=>h.id===heroId)??roster[0]
+  const selected=roster.find(h=>h.id===heroId)??roster[0],own=spec.cast?.[selected.id]?.title
   const [practice,solo]=useState(false)
   const [arena3D,open3D]=useState(false)
   const [mode,gameMode]=useState<ConnectMode>('private')
@@ -132,6 +136,10 @@ function Arena({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Prop
   const [three,setThree]=useState(true)
   // Without WebGL 2 there is only the flat map.
   const solid=typeof WebGL2RenderingContext!=='undefined'
+  // A finished game with painted heroes opens on them, like Frostveil. Exit leads to its card, with the
+  // shop and the flat map. In Studio that card stays next to the tools.
+  const [lost,lose]=useState<string[]>([]),[left,leaveStage]=useState(false)
+  const painting=paintingFor(spec,artwork,selected.id),stage=demo||!!release&&!!painting&&solid&&!left
   function connect(m:ConnectMode,id=selected.id){
     select(id)
     gameMode(m);net.connect(m,id,m==='private'||m==='quick'?undefined:code.trim())
@@ -173,10 +181,11 @@ function Arena({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Prop
       <p className="fv-foot">Invite friends in a private room. Guests play unranked.</p></>}
     </div>
   }
-  if(arena3D||demo&&net.phase==='idle'&&!ranking)return createPortal(
+  if(arena3D||stage&&net.phase==='idle'&&!ranking)return createPortal(
     <Suspense fallback={<ArenaLoading spec={spec} artwork={artwork}/>}>
-      <Frostveil spec={spec} artwork={artwork} title={title} initialHero={selected.id} instant={arena3D} exit={demo?onExit:()=>open3D(false)}
-        online={demo?{active:online,toggle:toggleOnline,actions:options}:undefined}
+      <Frostveil spec={spec} artwork={artwork} title={title} initialHero={selected.id} instant={arena3D&&!painting}
+        exit={demo?onExit:()=>{leaveStage(true);open3D(false)}}
+        online={stage?{active:online,toggle:toggleOnline,actions:options}:undefined}
         onStart={()=>{if(release&&!demo)void api('/api/play/'+release,{round:crypto.randomUUID(),release:releaseNumber}).catch(()=>{})}}/>
     </Suspense>,document.body)
   return <div className={'rf'+(release?' rf-public':'')+(playing&&!practice?' rf-connected':'')+(demo?' rf-winter':'')} data-testid="arena" data-phase={practice?'practice':net.phase}>
@@ -186,7 +195,8 @@ function Arena({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Prop
     ranking?<Rankings net={net} close={()=>rank(false)}/>:
     net.phase!=='idle'?<Roster net={net} spec={spec} mode={mode}/>:
     <div className="rf-card rf-pick">
-      <div className="rf-cover"><ArenaCover spec={spec} artwork={artwork}/>{title&&<b>{title}</b>}</div>
+      <div className={'rf-cover'+(painting?' rf-painted':'')}>{painting&&!lost.includes(painting.id)?
+        <HeroPainting spec={spec} hero={painting.hero} id={painting.id} fail={()=>lose(list=>[...list,painting.id])}/>:<ArenaCover spec={spec} artwork={artwork}/>}{title&&<b>{title}</b>}</div>
       <div className="rf-line rf-head">
         <div><small>{spec.teamSize}v{spec.teamSize} · {spec.lanes} {spec.lanes===1?'lane':'lanes'} · {spec.theme} · {spec.minutes} min</small>
           <h2>Choose your hero</h2></div>
@@ -197,13 +207,13 @@ function Arena({spec,artwork,release,releaseNumber,title,onExit,demo=false}:Prop
         <div className="rf-profile" style={tint(selected.color)}>
           <div className="rf-hero">
             <HeroTile hero={selected}/>
-            <div><small>{selected.role}</small><h3>{selected.name}</h3>
+            <div><small>{selected.role}{own&&<> · <bdi translate="no">{own}</bdi></>}</small><h3>{selected.name}</h3>
               <p>{selected.hp} HP · {selected.damage} ATK · {selected.range} range</p>
               {weaponFacts(selected)&&<p className="rf-effect"><Facts text={weaponFacts(selected)}/></p>}</div>
           </div>
           <div className="rf-skills">
             {selected.abilities.map((a,i)=><div key={i} title={a.description+' · '+a.mana+' mana'}>
-              <span><Spell ability={a}/></span>
+              <span>{artwork?.[heroSlot('skills',selected.id)]?<Suspense fallback={<Spell ability={a}/>}><SpellTile spell={a} hero={selected.id} i={i}/></Suspense>:<Spell ability={a}/>}</span>
               <div><b>{a.name}</b><p>{a.description}</p><p className="rf-ability-cost">{a.mana} MP · {a.cooldown}s cooldown</p>{abilityFacts(a)&&<p className="rf-effect"><Facts text={abilityFacts(a)}/></p>}</div>
             </div>)}
           </div>

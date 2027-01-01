@@ -73,6 +73,10 @@ export function balanceRequested(input:DedicatedInput){
     normalized(input.design.steps[input.index].prompt+' '+(input.index?'':input.prompt)))
 }
 
+/** A listed wish for fair matches. The paired matches carry it out, not the answer of the model.
+ * A number in it is a setting of its own, such as "balanced 3v3 matches". */
+export const balanceWish=(wish:{want:string;in:string})=>wish.in==='match'&&!/\d/.test(wish.want)&&/\b(?:auto ?|re)?(?:balan[cs]|echilibr)/.test(normalized(wish.want))
+
 // Deliberately limited to author-unspecified, symmetric durability defaults.
 // Preserve custom stats, arena layout, requested economy and every authored
 // rule. A subsequent targeted edit must not retune earlier checkpoints.

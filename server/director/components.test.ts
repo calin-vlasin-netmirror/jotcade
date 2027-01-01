@@ -382,8 +382,10 @@ test('a repair of such a game never loses the version that runs, nor the bill',a
     expect(built.config.creative!.scripts.map(f=>f.source).join()).toContain('s.x>=340')
     expect(built.playtest.checks.at(-1)).toMatchObject({requirement:'Automatic player',status:'unverified',evidence:expect.stringContaining('found a problem')})
     expect(stage.record).toHaveBeenCalledOnce()
-    const [{outputTokens}]=stage.record.mock.calls[0]
+    const [{outputTokens,lost}]=stage.record.mock.calls[0]
     expect(outputTokens).toBeGreaterThan(80)
+    // The creator does not pay for a repair that never arrived.
+    if(!replies.length)expect(lost).toBeGreaterThan(0)
   }
 })
 test('a wish for one tap is granted without a repair',async()=>{

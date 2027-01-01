@@ -1,15 +1,15 @@
 import {Coins} from 'lucide-react'
-import {coins,type Quote} from './coins'
+import {coins,heldNote,type Quote} from './coins'
 import {tierInfo} from './modelTiers'
 import './coinQuote.css'
 
 const sizes={simple:'Small',medium:'Medium',complex:'Large'}
 /** The size, the model and the highest price, shown next to the button that spends it. */
 export function CoinQuote({quote,editing,getCoins}:{quote:Quote;editing?:boolean;getCoins?:()=>void}){
-  const {wanted,tier,most,start,have,model,chosen}=quote
+  const {wanted,tier,most,start,have,held,model,chosen}=quote
   const why=chosen?'Why: you asked for a complex '+(editing?'change':'game'):'Why: '+tierInfo[wanted].reason
   const kind=(chosen?'Complex':sizes[wanted])+(editing?' change':' game')
-  const get=getCoins&&<button type="button" onClick={getCoins}>Get coins</button>
+  const get=heldNote(start,have,held)??(getCoins&&<button type="button" onClick={getCoins}>Get coins</button>)
   if(have===undefined)return <p className="coin-quote" title={why}>
     <Coins aria-hidden="true"/><span><b>{kind} · {model(wanted)}</b></span></p>
   if(!tier)return <p className="coin-quote" data-short><Coins aria-hidden="true"/>

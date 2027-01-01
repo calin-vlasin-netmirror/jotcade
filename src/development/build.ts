@@ -2,7 +2,7 @@ import {api,type Draft,type Project} from '../projects'
 import {worldGame} from '../catalog'
 import {artSlots} from '../artwork'
 import {carryKit} from '../artKits'
-import {postTurn,passPlaytest,type History,type ControlsError} from '../studioChat'
+import {postTurn,passPlaytest,type Balance,type History,type ControlsError} from '../studioChat'
 import {designFacts} from '../gameDirector'
 import type {CreativeProject} from '../creative/types'
 import type {Verdict} from './check'
@@ -12,11 +12,12 @@ export type Target='2d'|'3d'
 export const programOf=(p?:Draft)=>p&&worldGame(p.config)?p.config.creative:undefined
 export const planUrl=(p:Project)=>'/api/games/'+p.id+'/development'
 
-export async function turn(project:Project|undefined,thread:string,format:Target,action:'plan'|'build',prompt:string,retry?:ControlsError){
+/** `most` is the price in coins that stood next to the button. The server never takes more for this build. */
+export async function turn(project:Project|undefined,thread:string,format:Target,action:'plan'|'build',prompt:string,retry?:ControlsError,most?:number){
   if(prompt.length>2400)throw Error('Shorten the brief before running.')
   const id=project?.id??thread
   const history=await api<History>('/api/studio-chat/'+id)
-  return postTurn(id,history.cursor??history.messages.length,action,prompt,project,'creative',format,false,retry)
+  return postTurn(id,history.cursor??history.messages.length,action,prompt,project,'creative',format,false,retry,false,most)
 }
 
 export function simulate(project:CreativeProject,tests:string[]){
@@ -47,17 +48,17 @@ function retainArt(draft:Draft,p?:Project):Draft{
   return p.artwork?{...base,artwork:Object.fromEntries(supported.flatMap(k=>p.artwork?.[k]?[[k,p.artwork[k]]]:[]))}:base
 }
 
-export type Candidate={key:string;draft:Draft;cursor:number;playtest?:import('../creative/playtest').PlaytestReport}
+export type Candidate={key:string;draft:Draft;cursor:number;balance?:Balance;playtest?:import('../creative/playtest').PlaytestReport}
 
-export async function requestStep(current:Project|undefined,thread:string,format:Target,doc:Development,index:number,retry?:ControlsError):Promise<Candidate>{
+export async function requestStep(current:Project|undefined,thread:string,format:Target,doc:Development,index:number,retry?:ControlsError,most?:number):Promise<Candidate>{
   const request=buildPrompt(doc,index)
   if(current&&retry){
     const saved=await api<Development>(planUrl(current))
     if(saved.revision!==doc.revision)throw Error('The plan changed in another tab. Reopen Manual steps. No generation used.')
   }
-  const result=await turn(current,thread,format,'build',request,retry)
+  const result=await turn(current,thread,format,'build',request,retry,most)
   if(!result.draft||programOf(result.draft)?.format!==format)throw Error('The build returned a different game format.')
-  return {key:stepKey(current,thread,format,doc,index),draft:result.draft,playtest:result.playtest,cursor:result.cursor}
+  return {key:stepKey(current,thread,format,doc,index),draft:result.draft,playtest:result.playtest,cursor:result.cursor,balance:result.balance}
 }
 
 export async function checkAndSave(candidate:Candidate,current:Project|undefined,thread:string,format:Target,doc:Development,index:number,

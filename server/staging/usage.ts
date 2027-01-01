@@ -2,7 +2,7 @@ import type { SqlStorage } from '@cloudflare/workers-types'
 import {imageModel} from './artGeneration'
 import {coinMode,credits,initCredits,nextCredit,useCoins} from './studioCredits'
 import {initCoinLedger} from './coinLedger'
-import {balance,charge,coinReport,hold as holdCoins,initCoins} from './coins'
+import {balance,charge,coinReport,heldByPaintings,hold as holdCoins,initCoins,stillHeld} from './coins'
 import {modelCost,ratesVersion as modelRatesVersion} from './modelRates'
 import {buildCeiling,figureCeiling,figureCost,ceilings as coinCeilings,coinMicros,coins,coinsFor,planCeiling} from '../../src/coins'
 import type {Tier} from '../../src/modelTiers'
@@ -10,6 +10,7 @@ import {routePatience} from '../claude'
 import {creativeLimits} from '../../src/creative/limits'
 import {modelOperation} from './modelGeneration'
 import {figureOperation} from './figureOperation'
+import {heroOperations,isPainting,paintModel} from './heroOrders'
 import type { Policy, StudioUsage, UsagePeriod, UsageSummary } from '../../src/admin-types'
 
 // USD micros. Runner and Custom 2D use different input and output limits.
@@ -43,10 +44,14 @@ export type SizedJob={tier:Tier;background:boolean;
   limit?:number}
 const model = 'gpt-5.4-mini'
 const ratesVersion = '2026-12-21'
+// USD per million tokens: $5 text in, $8 picture in, $30 picture out.
+// developers.openai.com/api/docs/pricing
+const imageRates = '2026-12-23'
 const promptVersion = { create: 'rooftop_runner_v1', edit: 'rooftop_runner_edit_v1',
   art:'jotcade_art_v1',
   model3d:modelOperation,
   figure:figureOperation,
+  ...heroOperations,
   environment:'jotcade_spatial_environment_v1',
   discuss:'jotcade_discuss_v1', research:'jotcade_research_v1', npc:'jotcade_guide_v2', runnerChat:'rooftop_runner_edit_v1',
   world:'jotcade_world_v1', worldEdit:'jotcade_world_edit_v1',
@@ -55,8 +60,13 @@ const day = 86_400_000
 // Allow Creative builds to complete their whole provider chain (115 s, longer on Claude)
 // and settle even when Studio is close to its 150 s timeout.
 const buildWindow = 165_000
-const running = 'CASE WHEN expires IS NULL THEN started>CASE WHEN prompt_version IN (?,?,?) THEN ? ELSE ? END ELSE expires>? END'
-const cutoffs = (now:number) => [promptVersion.creative, promptVersion.creativeRecovery, promptVersion.art, now - buildWindow, now - 120_000, now] as const
+const running = 'CASE WHEN expires IS NULL THEN started>CASE WHEN prompt_version IN (?,?,?,?,?) THEN ? ELSE ? END ELSE expires>? END'
+const cutoffs = (now:number) => [promptVersion.creative, promptVersion.creativeRecovery, promptVersion.art, promptVersion.splash, promptVersion.skills,
+  now - buildWindow, now - 120_000, now] as const
+/** Orders for heroes run beside each other and beside everything else. A build can take ten minutes, and the creator goes on working meanwhile. */
+const heroWork:string[]=Object.values(heroOperations)
+const besides=heroWork.map(()=>'?').join(',')
+export const paintingsAtOnce = 3
 /** Larger models get more time for the same chain of requests. */
 export const jobWindow = ({tier,background}:SizedJob) => buildWindow + creativeLimits.deadlineMs*(routePatience(tier,background)-1)
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i
@@ -93,7 +103,8 @@ export function initUsage(db: SqlStorage, env: BudgetEnv={}) {
   const columns=new Set(db.exec<{name:string}>('PRAGMA table_info(ai_usage)').toArray().map(c=>c.name))
   // expires: end of the time window, for jobs whose model decides it.
   // tier: size of the request. coins: price paid, null for accounts without coins.
-  for(const [name,type] of [['expires','INTEGER'],['tier','TEXT'],['coins','INTEGER']])
+  // lost: the part of the cost behind an extra answer that never arrived.
+  for(const [name,type] of [['expires','INTEGER'],['tier','TEXT'],['coins','INTEGER'],['lost','INTEGER']])
     if(!columns.has(name))db.exec('ALTER TABLE ai_usage ADD COLUMN '+name+' '+type)
   db.exec('CREATE INDEX IF NOT EXISTS ai_started ON ai_usage(started)')
   db.exec('CREATE INDEX IF NOT EXISTS ai_creator ON ai_usage(username, started)')
@@ -129,7 +140,7 @@ export function usedToday(db: SqlStorage, username: string, now: number): number
     username, start, start + day, promptVersion.discuss, 'jotcade_guide_v1', promptVersion.npc, promptVersion.creativeDiscuss, promptVersion.research,promptVersion.creativeRecovery).one().n
 }
 
-function expire(db: SqlStorage, now: number) {
+export function expire(db: SqlStorage, now: number) {
   // A stopped Worker can leave a paid request in flight. Release the creator
   // slot, but keep its financial hold until the owner checks provider usage.
   db.exec('UPDATE ai_usage SET success=0, finished=? WHERE finished IS NULL AND NOT ('+running+')', now, ...cutoffs(now))
@@ -138,8 +149,8 @@ function expire(db: SqlStorage, now: number) {
 // Deterministic edits also need the active reservation check, without
 // changing the ledger or claiming a new provider operation.
 export function pendingOrDuplicate(db: SqlStorage, id: string, owner: string, now: number) {
-  return db.exec('SELECT 1 FROM ai_usage WHERE id=? OR (username=? AND finished IS NULL AND '+running+') LIMIT 1',
-    id,owner,...cutoffs(now)).toArray().length>0
+  return db.exec('SELECT 1 FROM ai_usage WHERE id=? OR (username=? AND finished IS NULL AND prompt_version NOT IN ('+besides+') AND '+running+') LIMIT 1',
+    id,owner,...heroWork,...cutoffs(now)).toArray().length>0
 }
 
 // Coins are sold and given away against one budget. Invited testers have their
@@ -168,6 +179,9 @@ export function summary(db: SqlStorage, now: number): UsageSummary {
         WHEN 'jotcade_discuss_v1' THEN 'Discuss'
         WHEN 'jotcade_research_v1' THEN 'Web research'
         WHEN 'jotcade_art_v1' THEN 'AI art'
+        WHEN 'jotcade_splash_v1' THEN 'Hero painting'
+        WHEN 'jotcade_skills_v1' THEN 'Hero painting'
+        WHEN 'jotcade_cast_v1' THEN 'Hero texts'
         WHEN 'jotcade_model3d_v1' THEN '3D model'
         WHEN 'jotcade_figure_v1' THEN '3D model'
         WHEN 'jotcade_spatial_environment_v1' THEN 'Environment'
@@ -187,17 +201,20 @@ export function summary(db: SqlStorage, now: number): UsageSummary {
 
 // Failed and automatic work is free for creators, so it needs its own limit.
 // Without one, a request that can never succeed could be repeated all day.
+// What is still under way counts once it is known how it ended.
 const freeWorkMicros=600_000,paidFreeWorkMicros=3_000_000
 function tooMuchFreeWork(db:SqlStorage,username:string,now:number){
   const start=Math.floor(now/day)*day
-  const {cost,coins}=db.exec<{cost:number;coins:number}>(`SELECT coalesce(sum(cost+held),0) cost,coalesce(sum(coins),0) coins
-    FROM ai_usage WHERE username=? AND started>=? AND coins IS NOT NULL`,username,start).one()
+  const {cost,coins}=db.exec<{cost:number;coins:number}>(`SELECT coalesce(sum(cost+held-coalesce(lost,0)),0) cost,coalesce(sum(coins),0) coins
+    FROM ai_usage WHERE username=? AND started>=? AND finished IS NOT NULL AND coins IS NOT NULL`,username,start).one()
   return cost-coins*coinMicros>=(credits(db,username,now)>0?paidFreeWorkMicros:freeWorkMicros)
 }
 
 type Reservation = {ok:true} | {ok:false; status:number; error:string}
 export function reserve(db: SqlStorage, username: string, id: string, allowance: number, now: number,
-  operation: keyof typeof promptVersion = 'create', unlimited = false, reviewer = false, job?: SizedJob): Reservation {
+  operation: keyof typeof promptVersion = 'create', unlimited = false, reviewer = false, job?: SizedJob,
+  /** Coins, for an order that is smaller than the largest of its kind. */
+  most:number = coinCeilings[operation as keyof typeof coinCeilings]): Reservation {
   if (typeof id !== 'string' || !uuid.test(id)) return {ok:false, status:400, error:'Use a valid request ID.'}
   if (db.exec('SELECT 1 FROM ai_usage WHERE id=?', id).toArray().length) {
     return {ok:false, status:409, error:'This request has already been submitted.'}
@@ -207,8 +224,12 @@ export function reserve(db: SqlStorage, username: string, id: string, allowance:
   const caps=ceilings.get(db)
   if(caps)unlimited=false
   expire(db, now)
-  const pending=db.exec<{prompt_version:string}>('SELECT prompt_version FROM ai_usage WHERE username=? AND finished IS NULL LIMIT 3',username).toArray()
-  if (pending.length && (!reviewer||operation!=='creativeDiscuss'||pending.length>=3||pending.some(r=>r.prompt_version!==promptVersion.creativeDiscuss))) {
+  const open=db.exec<{prompt_version:string}>('SELECT prompt_version FROM ai_usage WHERE username=? AND finished IS NULL LIMIT 12',username).toArray()
+  const pending=open.filter(r=>!heroWork.includes(r.prompt_version)),aside=operation in heroOperations,painting=isPainting(operation)
+  if(aside){
+    if(open.length-pending.length>=paintingsAtOnce)
+      return {ok:false,status:409,error:'Three paintings are already in progress. The next one can start when one of them is ready.'}
+  }else if (pending.length && (!reviewer||operation!=='creativeDiscuss'||pending.length>=3||pending.some(r=>r.prompt_version!==promptVersion.creativeDiscuss))) {
     return {ok:false, status:409, error:'A generation is already running for this account.'}
   }
   const conversation=operation==='discuss' || operation==='npc' || operation==='creativeDiscuss' || operation==='research'
@@ -221,8 +242,10 @@ export function reserve(db: SqlStorage, username: string, id: string, allowance:
     if(tooMuchFreeWork(db,username,now))return {ok:false,status:429,
       error:'Too many attempts did not work out today. Your coins are safe. Try again tomorrow or start from a ready-made format.'}
     if(!job?.included&&operation!=='creativeRecovery'){
-      price=Math.min(priceOf(operation,job),job?.limit??Infinity)
+      price=Math.min(operation==='cast'?most:priceOf(operation,job),job?.limit??Infinity)
       const have=balance(db,username,now)
+      // A build in the queue asks again after a 409, as it does for other work that is still open.
+      if(have<price&&!aside&&have+heldByPaintings(db,username)>=price)return {ok:false,status:409,error:stillHeld}
       if(have<price)return {ok:false,status:402,error:'This needs up to '+coins(price)+' and you have '+coins(have)+'. Get coins to continue.'}
     }
   } else if (!unlimited && conversation) {
@@ -246,7 +269,7 @@ export function reserve(db: SqlStorage, username: string, id: string, allowance:
   }
   const build=operation==='creative'||operation==='creativeRecovery'
   const hold = job && build ? buildReserveMicros[job.tier] : job && operation==='creativeDiscuss' ? planReserveMicros[job.tier] :
-    operation==='figure' ? figureCost(job?.tier) : operation==='model3d' ? 25_000 : operation==='art' ? 100_000 : (operation==='creative'||operation==='creativeRecovery') ? creativeReserveMicros :
+    operation==='figure' ? figureCost(job?.tier) : operation==='model3d' ? 25_000 : operation==='art' ? 100_000 : aside ? most*coinMicros : (operation==='creative'||operation==='creativeRecovery') ? creativeReserveMicros :
     operation==='research' ? researchReserveMicros : operation==='discuss' ? discussReserveMicros :
     operation==='world' || operation==='worldEdit' || operation==='environment' || operation==='creativeDiscuss' ? worldReserveMicros :
     conversation || operation==='runnerChat' ? chatReserveMicros : reserveMicros
@@ -255,9 +278,9 @@ export function reserve(db: SqlStorage, username: string, id: string, allowance:
     if(caps){
       const start=Math.floor(now/day)*day
       const spend=db.exec<{total:number;burst:number}>(`SELECT coalesce(sum(CASE WHEN started>=? THEN cost+held ELSE 0 END),0) total,
-        count(CASE WHEN started>? THEN 1 END) burst FROM ai_usage WHERE username=? AND started>=? AND started<?`,
-        start,now-60000,username,Math.min(start,now-60000),start+day).one()
-      if(spend.burst>=8)return {ok:false,status:429,error:'Too many requests. Try again in a minute.'}
+        count(CASE WHEN started>? AND prompt_version ${aside?'':'NOT '}IN (${besides}) THEN 1 END) burst FROM ai_usage WHERE username=? AND started>=? AND started<?`,
+        start,now-60000,...heroWork,username,Math.min(start,now-60000),start+day).one()
+      if(spend.burst>=(aside?30:8))return {ok:false,status:429,error:'Too many requests. Try again in a minute.'}
       if(spend.total+hold>caps.user)return {ok:false,status:429,error:'Your daily AI budget is fully reserved.'}
     }
     const { today, month } = periods(db, now, coinMode(db))
@@ -268,8 +291,8 @@ export function reserve(db: SqlStorage, username: string, id: string, allowance:
     }
   }
   db.exec(`INSERT INTO ai_usage(id,username,started,model,rates,prompt_version,held,expires,tier,coins)
-    VALUES(?,?,?,?,?,?,?,?,?,?)`, id.toLowerCase(), username, now, operation==='art'?imageModel:model,
-    operation==='art'?'2026-12-23':ratesVersion, promptVersion[operation], hold, job?now+jobWindow(job):null, job?.tier??null,
+    VALUES(?,?,?,?,?,?,?,?,?,?)`, id.toLowerCase(), username, now, operation==='art'?imageModel:painting?paintModel(operation):model,
+    operation==='art'||painting?imageRates:ratesVersion, promptVersion[operation], hold, job?now+jobWindow(job):null, job?.tier??null,
     coinMode(db)&&!unlimited?0:null)
   if(price)holdCoins(db,username,id.toLowerCase(),price,now)
   if(credit)db.exec('INSERT INTO studio_spend VALUES(?,?)',id.toLowerCase(),credit)
@@ -282,6 +305,7 @@ export const priceOf=(operation:keyof typeof promptVersion,job?:Pick<SizedJob,'t
 function reported(usage: StudioUsage | null, research:boolean): usage is StudioUsage {
   return !!usage && [usage.inputTokens, usage.cachedTokens, usage.outputTokens]
     .every(n => validAmount(n) && n <= 10_000_000) && usage.cachedTokens <= usage.inputTokens &&
+    (usage.imageTokens===undefined || validAmount(usage.imageTokens) && usage.imageTokens<=usage.inputTokens) &&
     (research ? usage.webSearchCalls===0 || usage.webSearchCalls===1 : usage.webSearchCalls===undefined || usage.webSearchCalls===0)
 }
 
@@ -304,21 +328,25 @@ export function settle(db: SqlStorage, id: string, success: boolean, usage: Stud
   // Compute in 1/40 of a microdollar and round up once per operation,
   // after combining any generation, review and repair token receipts.
   const calls=usage.webSearchCalls??0
-  // Image generations accept text only. No image inputs or separate tool fee.
-  const cost = priced!==undefined ? priced : row.prompt_version===promptVersion.art ? inputTokens*5 + outputTokens*30 :
+  // A picture that was sent along costs $3 more per million than text. The small
+  // model that looks for the face in a painting has its own receipt.
+  const picture=([promptVersion.art,promptVersion.splash,promptVersion.skills] as string[]).includes(row.prompt_version)
+  const cost = picture ? inputTokens*5 + (usage.imageTokens??0)*3 + outputTokens*30 + (priced??0) : priced!==undefined ? priced :
     row.model==='gpt-5.4-nano' ? Math.ceil(((inputTokens-cachedTokens)*20+cachedTokens*2+outputTokens*125)/100) :
     Math.ceil(((inputTokens - cachedTokens) * 30 + cachedTokens * 3 + outputTokens * 180) / 40) +
     calls*webSearchFeeMicros
   const updated = db.exec(`UPDATE ai_usage SET finished=?,success=?,held=0,cost=?,input_tokens=?,cached_tokens=?,output_tokens=?,web_search_calls=?
     WHERE id=? AND finished IS NULL`, now, Number(success), cost, inputTokens, cachedTokens, outputTokens, research?calls:null, id)
   if (!updated.rowsWritten) return
-  if(models?.length){
+  if(models?.length&&!picture){
     const sum=(key:'inputTokens'|'cachedTokens'|'outputTokens')=>models.reduce((n,m)=>n+m[key],0)
     db.exec('UPDATE ai_usage SET model=?,rates=?,input_tokens=?,cached_tokens=?,output_tokens=? WHERE id=?',
       [...new Set(models.map(m=>m.model.replace(':long','')))].join('+'),modelRatesVersion,sum('inputTokens'),sum('cachedTokens'),sum('outputTokens'),id)
   }
-  const paid=row.coins===null?undefined:charge(db,id.toLowerCase(),success?coinsFor(cost):0)
-  if(paid)db.exec('UPDATE ai_usage SET coins=? WHERE id=?',paid,id)
+  // An extra answer that broke off is booked at the most it can cost. The creator pays for what arrived.
+  const lost=validAmount(usage.lost??0)?Math.min(cost,usage.lost??0):0
+  const paid=row.coins===null?undefined:charge(db,id.toLowerCase(),success?coinsFor(cost-lost):0)
+  if(paid||lost)db.exec('UPDATE ai_usage SET coins=coalesce(?,coins),lost=? WHERE id=?',paid??null,lost||null,id)
   return { inputTokens, cachedTokens, outputTokens, costMicros: cost, ...(research?{webSearchCalls:calls}:{}),
     ...(models?.length?{models}:{}), ...(paid===undefined?{}:{coins:paid}) }
 }

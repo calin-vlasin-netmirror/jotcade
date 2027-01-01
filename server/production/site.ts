@@ -28,11 +28,12 @@ export default {
   async scheduled(event:unknown,env:Bindings) {
     await site.scheduled(event,productionBindings<Parameters<typeof site.scheduled>[1]>('site',env))
   },
-  async fetch(req:Request,env:Bindings) {
+  async fetch(req:Request,env:Bindings,ctx?:Parameters<typeof site.fetch>[2]) {
     try {
       const bindings = productionBindings<Parameters<typeof site.fetch>[1]>('site',env)
       if(disabled.test(new URL(req.url).pathname))return new Response(null,{status:404})
-      return await site.fetch(req,bindings)
+      // With the context, work whose page closes meanwhile is still finished.
+      return await site.fetch(req,bindings,ctx)
     } catch {return unavailable()}
   }
 }

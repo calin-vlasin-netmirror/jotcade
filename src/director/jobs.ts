@@ -25,6 +25,8 @@ export type Milestone = {
   left?:boolean
   title:string; version:number; repaired:boolean; frames:number; summary:string
   ticks:number; runs:number; won:boolean; elapsedMs:number; issues:string[];issueCount?:number;rebuilds?:number
+  /** Wishes that a change to an arena left out, each with the reason. */
+  undone?:{want:string;why:string}[]
   intermediateVersion?:number
   browserMs?:number; evidence?:{role:string;passed:boolean;note:string}[]
 }

@@ -38,6 +38,9 @@ function changes(spec:ArenaSpec,before:ArenaSpec){
     ...settings.filter(([k])=>(spec[k]??'dynamic')!==(before[k]??'dynamic')).map(([k,name])=>name+' '+plain(before[k]??'dynamic')+' → '+plain(spec[k]??'dynamic')),
   ]
 }
+/** Why a wish was left out of a change. The creator reads it next to the wish. */
+export const undoneReasons={painted:'Paint heroes above the preview makes this.',unavailable:'The battle engine cannot do this yet.',
+  missed:'Nothing was changed for this. Ask for it on its own or set it in the Arena editor.'} as const
 /** Describe the validated draft, so a chat reply cannot promise unbuilt features.
  * What changed and what could not be done come first. */
 export function arenaSummary(title:string,spec:ArenaSpec,before?:ArenaSpec,undone:string[]=[]){
@@ -46,10 +49,15 @@ export function arenaSummary(title:string,spec:ArenaSpec,before?:ArenaSpec,undon
     JSON.stringify(before?.customHeroes?.find(prev=>prev.id===h.id))!==JSON.stringify(h))??[]
   const items=spec.customItems?.filter(i=>JSON.stringify(before?.customItems?.find(prev=>prev.id===i.id))!==JSON.stringify(i))??[]
   const names=(entries:{name:string}[])=>entries.slice(0,3).map(e=>e.name).join(', ')+(entries.length>3?' and '+(entries.length-3)+' more':'')
+  // A new hero can take the place of an own one that was switched off, and new lanes can push towers away.
+  const gone=before?.customHeroes?.filter(h=>!spec.customHeroes?.some(own=>own.id===h.id))??[]
+  const reset=Object.keys(before?.mapEdits??{}).filter(id=>/^(?:tower|waypoint)-/.test(id)&&!spec.mapEdits?.[id]).length
   const time=!spec.timeOfDay||spec.timeOfDay==='dynamic'?'day/night cycle':spec.timeOfDay
   return [
     changed.length?'Changed · '+changed.slice(0,8).join(', ')+(changed.length>8?' and '+(changed.length-8)+' more':'')+'.':'',
     undone.length?'Not done · '+undone.slice(0,3).join(' '):'',
+    gone.length?'Left the arena · '+names(gone)+'.':'',
+    reset?'Back in the usual place · '+reset+(reset===1?' tower or bend':' towers and bends')+' moved by hand.':'',
     '“'+title+'” is ready for 3D practice. '+spec.teamSize+'v'+spec.teamSize+' · '+spec.lanes+(spec.lanes===1?' lane':' lanes')+' · '+spec.minutes+' min · '+spec.difficulty+' bots.',
     'Map · '+spec.theme+' · '+(!spec.weather||spec.weather==='dynamic'?'dynamic weather':spec.weather)+' · '+time+' · fog of war '+(spec.fog?'on':'off')+'.',
     spec.art?'Art · '+[spec.art.style,spec.art.landscape,spec.art.settlement,spec.art.wildlife&&'wildlife',spec.art.bridges&&'breakable bridges',spec.art.boss&&'neutral boss',spec.art.weatherEffects&&'storm slowdown'].filter(Boolean).join(' · ')+'.':'',

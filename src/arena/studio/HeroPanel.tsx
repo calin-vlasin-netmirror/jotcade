@@ -1,5 +1,5 @@
 import {lazy,Suspense,useState} from 'react'
-import {Copy,RotateCcw,Trash2} from 'lucide-react'
+import {Copy,Paintbrush,RotateCcw,Trash2} from 'lucide-react'
 import {appearances,attackEffects,defaultGrowth,extraEffects,type Ability,type ArenaSpec,type Hero,type Portrait,type WeaponPower} from '../types'
 import {arenaHeroes,heroes} from '../catalog'
 import {abilityLimits,extraLimits,fitAbility,frames,framings,growthLimits,hasStrength,helps,heroLimits,lasts,lights,regenLimits,spellLimits,strongest,weaponLimits} from '../spec'
@@ -92,7 +92,7 @@ function PortraitEditor({hero,change}:{hero:Hero;change:(h:Hero)=>void}){
       <Suspense fallback={null}><HeroPortrait hero={hero}/><HeroPortrait hero={hero} large/></Suspense>
     </div>
     <div className="rd-stack">
-      <p>The picture players see when they choose a hero, drawn from the 3D costume. To use a painted or uploaded picture, open AI Art Studio and pick Hero portrait.</p>
+      <p>The picture players see when they choose a hero, drawn from the 3D costume. A painted or uploaded picture takes its place.</p>
       <div className="rd-grid">
         <Choice label="Framing" value={p.framing??'usual'} options={[['usual','Usual'],...framings.map(k=>[k,framingNames[k]] as const)]}
           change={framing=>{
@@ -111,7 +111,8 @@ function PortraitEditor({hero,change}:{hero:Hero;change:(h:Hero)=>void}){
   </div>
 }
 
-export function HeroPanel({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
+/** `paint` opens the window with the paintings. It leaves the editor, so it waits until nothing here is unsaved. */
+export function HeroPanel({spec,edit,paint,saved}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void;paint?:(hero:string)=>void;saved?:boolean}){
   const team=arenaHeroes(spec),custom=spec.customHeroes??[]
   const [selected,pick]=useState(spec.heroes[0])
   const h=team.find(x=>x.id===selected)??team[0]
@@ -146,6 +147,7 @@ export function HeroPanel({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void})
       <button disabled={custom.length>=10||spec.heroes.length>=30} onClick={copy}><Copy size={15}/>New hero from this one</button>
       {base?others.length<custom.length&&<button onClick={()=>edit({...spec,customHeroes:others})}><RotateCcw size={15}/>Restore the original</button>:
         <button disabled={spec.heroes.length<2} onClick={()=>edit({...spec,heroes:spec.heroes.filter(id=>id!==h.id),customHeroes:others})}><Trash2 size={15}/>Delete this hero</button>}
+      {paint&&<button disabled={!saved} title={saved?undefined:'Preview or undo your changes first.'} onClick={()=>paint(h.id)}><Paintbrush size={15}/>Paint this hero</button>}
     </div>
     {full?<p>All ten custom slots are in use. Restore or delete one hero to change another.</p>:<>
       <Group title="Name and numbers" open>

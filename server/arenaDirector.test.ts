@@ -5,11 +5,12 @@ import {compatibilitySource} from '../src/catalog'
 import {checkWorld,isWorldSpec} from '../src/game2d/rules'
 import {modulesFor,parseModules} from '../src/arena/studio/modules'
 import {suggestStudioEngine,turnBody} from '../src/studioChat'
-import {getHero} from '../src/arena/catalog'
+import {getHero,heroes} from '../src/arena/catalog'
 import {arenaMap,towersPerLane} from '../src/arena/world'
 import {withoutTower} from '../src/arena/mapEdit'
-import {validArena} from '../src/arena/spec'
+import {defaultArena,validArena} from '../src/arena/spec'
 import {appearances,roadNames} from '../src/arena/types'
+import type {PreviewError} from './openai'
 
 const fresh=arenaRequest('Un MOBA original',undefined,[])
 const result={supported:true,heroes:[],items:[],terrain:[],title:'Underfall',teamSize:2,minutes:8,theme:'neon',rules:{creeps:5,goldRate:120}}
@@ -162,6 +163,89 @@ describe('Arena director',()=>{
     // A new game has nothing to compare with.
     expect(arenaSummary(next.title,next.arena)).toMatch(/^“/)
   })
+  it('points a wish for painted heroes to the button that makes them',()=>{
+    const {config}=buildArena(fresh,{...result,rules:[],heroes:[hero]}),painted={want:'eroi pictați ca în Frostveil',in:'painted',heroes:[]}
+    const empty={supported:true,heroes:[],items:[],terrain:[],wishes:[painted]}
+    // On its own it changes nothing, and the creator reads where paintings come from.
+    expect(()=>buildArena(arenaRequest('x',config,[]),empty)).toThrow(expect.objectContaining({issue:'painter',message:expect.stringContaining('Paint heroes')}))
+    expect(()=>buildArena(arenaRequest('x',config,[]),{...empty,wishes:[]})).toThrow(expect.objectContaining({issue:'no_change'}))
+    // Beside other wishes it does not stop them, and it is not asked for twice.
+    expect(wishes(empty)).toMatchObject({missed:[],unavailable:[],painted:[painted]})
+    const {config:next,playtest}=buildArena(arenaRequest('x',config,[]),{...empty,theme:'ice'})
+    expect(next.arena.theme).toBe('ice')
+    expect(playtest.checks.at(-1)).toEqual({requirement:painted.want,status:'unverified',evidence:'Paint heroes above the preview makes this.'})
+  })
+  it('tells apart what the engine lacks, what has a button of its own and what was only left out',()=>{
+    const {config}=buildArena(fresh,{...result,rules:[],heroes:[hero]})
+    const wish=(want:string,at:string)=>({want,in:at,heroes:[]})
+    const issue=(answer:object,base:typeof config|undefined)=>{
+      try{buildArena(arenaRequest('x',base,[]),{supported:true,heroes:[],items:[],terrain:[],...answer})}
+      catch(error){return (error as PreviewError).issue}
+    }
+    const impossible=wish('talking animals','unavailable'),routes=wish('more routes','routes'),painted=wish('painted heroes','painted')
+    expect(issue({wishes:[impossible]},config)).toBe('unavailable')
+    // A second attempt can still bring what was only left out.
+    expect(issue({wishes:[impossible,routes]},config)).toBe('no_change')
+    // Some answers refuse the whole request. Their wishes say why.
+    expect(issue({supported:false,wishes:[painted,routes]},config)).toBe('painter')
+    expect(issue({supported:false,wishes:[impossible,routes]},config)).toBe('unavailable')
+    expect(issue({supported:false,wishes:[routes]},config)).toBe('arena_request')
+    // For a new game the creator reads how to begin instead. Nothing is there to paint yet.
+    for(const wishes of [[painted],[impossible],[impossible,painted]])expect(issue({supported:false,wishes},undefined)).toBe('arena_request')
+  })
+  it('never calls a usual setting that is only written out a change',()=>{
+    const {config}=buildArena(fresh,{...result,rules:[],heroes:[hero]}),none={supported:true,heroes:[],items:[],terrain:[]}
+    for(const answer of [{rules:[{name:'towersPerLane',value:1}]},{rules:[{name:'towersPerLane',value:0}]},
+      {weather:'dynamic',timeOfDay:'dynamic'},{art:{landscape:'crossing',boss:false}},{rules:[{name:'creeps',value:4}],weather:'dynamic'}])
+      expect(()=>buildArena(arenaRequest('x',config,[]),{...none,...answer}),JSON.stringify(answer)).toThrow(expect.objectContaining({issue:'no_change'}))
+    expect(buildArena(arenaRequest('x',config,[]),{...none,title:'Ember Vale'}).config.title).toBe('Ember Vale')
+    // A neon arena without art of its own is drawn in the cinematic style, so its usual style is a change.
+    const neon=arenaWorld({...defaultArena(),theme:'neon'},'Neon'),restyle=(art:object)=>buildArena(arenaRequest('x',neon,[]),{...none,art})
+    expect(restyle({style:'cyberpunk'}).config.arena.art?.style).toBe('cyberpunk')
+    expect(()=>restyle({landscape:'crossing'})).toThrow(expect.objectContaining({issue:'no_change'}))
+  })
+  it('counts a new name for the hero that it was asked for',()=>{
+    const answer={heroes:[{id:'flint',name:'Ignis'}],items:[],terrain:[],wishes:[{want:'rename Flint to Ignis',in:'names',heroes:['flint']}]}
+    expect(wishes(answer).missed).toEqual([])
+    expect(wishes({...answer,heroes:[{id:'flint',armor:40}]}).missed).toHaveLength(1)
+    expect(wishes({...answer,names:[{which:'boss',name:'Ignis'}]}).missed).toEqual([])
+    expect(wishes({...answer,names:[{which:'boss',name:'Ignis'}],heroes:[]}).missed).toHaveLength(1)
+  })
+  it('replaces one of ten own heroes, and says what a full roster needs',()=>{
+    const own=Array.from({length:10},(_,i)=>({...structuredClone(heroes[i%heroes.length]),id:'own'+i,name:'Own '+i}))
+    const team=own.map(h=>h.id),base=arenaWorld({...defaultArena(),teamSize:5,heroes:team,customHeroes:own,cast:{own0:{title:'The First'},own4:{title:'The Fifth'}}},'Ten')
+    const kite={id:'kite',name:'Kite',role:'ranger',color:'#77DDEE',abilities:['bolt','dash','nova','meteor']}
+    const none={supported:true,items:[],terrain:[]}
+    const {config}=buildArena(arenaRequest('x',base,[]),{...none,heroes:[kite],roster:['kite',...team.slice(1)]})
+    expect(config.arena.heroes).toEqual(['kite',...team.slice(1)])
+    expect(config.arena.customHeroes!.map(h=>h.id)).toEqual([...team.slice(1),'kite'])
+    expect(config.arena.cast).toEqual({own4:{title:'The Fifth'}})
+    // Heroes that are only switched off make room first, the oldest of them.
+    const hidden=arenaWorld({...base.arena,cast:undefined,teamSize:2,heroes:team.slice(0,4)},'Ten')
+    const {config:next}=buildArena(arenaRequest('x',hidden,[]),{...none,heroes:[kite]})
+    expect(next.arena.customHeroes!.map(h=>h.id)).toEqual([...team.slice(0,4),...team.slice(5),'kite'])
+    expect(()=>buildArena(arenaRequest('x',base,[]),{...none,heroes:[kite]})).toThrow(expect.objectContaining({issue:'roster_full'}))
+    // The model knows how to replace one, and the creator reads who left.
+    expect(JSON.parse(arenaRequest('x',base,[]).body).instructions).toContain('To replace or remove a hero, give roster with the id of every hero that stays')
+    expect(arenaSummary('Ten',next.arena,hidden.arena)).toContain('Left the arena · Own 4.')
+    expect(arenaSummary('Ten',hidden.arena,hidden.arena)).not.toContain('Left the arena')
+  })
+  it('follows a new landscape or number of lanes past towers that were moved by hand',()=>{
+    const none={supported:true,heroes:[],items:[],terrain:[]}
+    const moved=arenaWorld({...defaultArena(),lanes:2,terrain:[],mapEdits:{'tower-0-0':{x:104,y:386},'waypoint-0-2':{x:99,y:190}}},'Moved')
+    expect(validArena(moved.arena)).toBe(true)
+    const {config}=buildArena(arenaRequest('x',moved,[]),{...none,art:{landscape:'valley'}})
+    // The tower goes back to its lane. The bend still fits, so it stays where the creator put it.
+    expect(config.arena).toMatchObject({art:{landscape:'valley'},mapEdits:{'waypoint-0-2':{x:99,y:190}}})
+    expect(config.arena.mapEdits).not.toHaveProperty('tower-0-0')
+    expect(arenaSummary('Moved',config.arena,moved.arena)).toContain('Back in the usual place · 1 tower or bend moved by hand.')
+    expect(buildArena(arenaRequest('x',moved,[]),{...none,weather:'rain'}).config.arena.mapEdits).toEqual(moved.arena.mapEdits)
+    // A bend of a side lane that is gone stays gone, also when the new landscape gives the middle one as many bends.
+    const {config:one}=buildArena(arenaRequest('x',moved,[]),{...none,lanes:1,art:{landscape:'valley'}})
+    expect(one.arena.mapEdits).toBeUndefined()
+    expect(arenaMap(one.arena).paths).toEqual(arenaMap({...defaultArena(),lanes:1,art:one.arena.art}).paths)
+    expect(arenaSummary('Moved',one.arena,moved.arena)).toContain('Back in the usual place · 2 towers and bends moved by hand.')
+  })
   it('compiles every match rule by name and holds it inside its limits',()=>{
     const {config}=buildArena(fresh,{...result,rules:[{name:'towerArmor',value:900},{name:'critPower',value:210},{name:'maxLevel',value:20},
       {name:'godMode',value:1},{name:'creepHp',value:Number.NaN}],names:[{which:'blue',name:' Lupii '},{which:'boss',name:'Zmeul'}]})
@@ -216,6 +300,8 @@ describe('Arena director',()=>{
     expect(second.previousAnswer).toEqual(thin)
     expect(second.missing.map((w:{in:string})=>w.in)).toEqual(['weaponPowers','routes'])
     expect(second.request).toBe(JSON.parse(JSON.parse(fresh.body).input).request)
+    // The work goes on without the second answer, so its whole cost is kept when it breaks off.
+    expect(bodies.map(body=>JSON.parse(body).spare)).toEqual([undefined,true])
     // Every hero that a wish names needs its change, also when the model files hero armor under the match rules.
     for(const at of ['heroNumbers','match']){
       const partly={...thin,rules:[{name:'towerArmor',value:15}],wishes:[wish('armură +15',at,['cove','reef'])]}

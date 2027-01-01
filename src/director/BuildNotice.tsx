@@ -1,7 +1,7 @@
 import {UserRequest} from '../UserRequest'
 import {useCallback,useEffect,useMemo,useRef,useState,type MouseEvent} from 'react'
 import {Cloud,Play,Sparkles,X} from 'lucide-react'
-import type {BuildRecord} from './jobs'
+import type {BuildRecord,Milestone} from './jobs'
 import {activeBuild,noticeHandles,type NoticeState} from './noticeHandles'
 import {api} from '../projects'
 
@@ -36,6 +36,10 @@ export const wonDraft=(job:BuildRecord)=>keptDraft(job)&&job.milestones.at(-1)!.
 export const leftOut=(job:BuildRecord)=>job.status==='complete'?job.milestones.filter(step=>step.left).map(step=>step.title):[]
 export const confirmedSteps=(job:BuildRecord)=>job.index-job.milestones.filter(step=>step.unverified).length
 
+/** Wishes that a change left out. The creator reads the reason next to each. */
+export const NotDone=({wishes}:{wishes:NonNullable<Milestone['undone']>})=>wishes.map(({want,why},i)=>
+  <p key={i}><b>Not done</b> <q dir="auto" translate="no">{want}</q> {why}</p>)
+
 /** Keep a request in the current chat while the server prepares its first save.
  * The persisted build turn takes over once the new project revision arrives. */
 export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:()=>void}){
@@ -46,6 +50,7 @@ export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:(
   const stopped=job.status==='stopped'
   const reported=job.directionFix
   const choice=stopped&&!!job.unproven,kept=keptDraft(job),left=leftOut(job)
+  const undone=ready?job.milestones.flatMap(step=>step.undone??[]):[],title=job.design?.steps[job.index]?.title
   const action=ready?'Tested v'+job.version:
     choice?'Unverified draft v'+job.version:
     preview?'Private preview v'+preview.version:
@@ -61,7 +66,7 @@ export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:(
       'Play now while checks continue in the background.'):
     stopped?(job.diagnosis?diagnosisLabel[job.diagnosis]+'. ':'')+'Open details to see what happened.':
     job.status==='ready'?'Review the plan to continue.':
-    reported?'Checking both arrows in the browser.':job.design?.steps[job.index]?.title
+    reported?'Checking both arrows in the browser.':title
   return <>
     {!saved&&<div className="turn user"><UserRequest text={job.prompt}/><small>Build request</small></div>}
     <div className="turn assistant build-turn">
@@ -71,7 +76,9 @@ export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:(
       </div>
       <div role="status">
         <b>{action}</b>
-        {message&&<p dir="auto">{message}</p>}
+        {message&&<p dir={message===title?'auto':undefined}>{message}</p>}
+        <NotDone wishes={undone.slice(0,3)}/>
+        {undone.length>3&&<small>{undone.length-3} more in the build details.</small>}
         {direction&&!ready&&<small>Left and right updated from v{reported.baseVersion}.</small>}
         {noModelCharge(job)&&<small>No AI charge</small>}
       </div>

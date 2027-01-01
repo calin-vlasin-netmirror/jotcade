@@ -7,6 +7,7 @@ import './style.css'
 import './studio-preview.css'
 import {Player} from './Player'
 import {worldGame,type Game} from './catalog'
+import {isHeroSlot} from './artwork'
 import {loadArtwork} from './loadArtwork'
 import {loadModels} from './models3d/library'
 import {sceneModels} from './creative/free/dressing'
@@ -72,7 +73,7 @@ window.mountJotcadeTest=async({title,description,config,art,artwork,kit})=>{
   const spec=worldGame(config)?config:undefined
   require3d=!!(spec?.arena||spec?.scene3d||(spec?.creative&&spec.creative.format!=='2d'))
   const loaded=artwork?await loadArtwork(artwork):undefined
-  if(artwork&&loaded&&Object.keys(artwork).some(slot=>!Object.hasOwn(loaded,slot)))throw new Error('A required artwork asset could not be loaded.')
+  if(artwork&&loaded&&Object.keys(artwork).some(slot=>!isHeroSlot(slot)&&!Object.hasOwn(loaded,slot)))throw new Error('A required artwork asset could not be loaded.')
   const project=spec?.creative
   await loadModels(sceneModels(project),15000)
   if(project?.format){

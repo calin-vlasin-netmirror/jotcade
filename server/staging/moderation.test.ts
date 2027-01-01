@@ -6,6 +6,9 @@ import type {AdminData} from '../../src/admin-types'
 import type {Project} from '../../src/projects'
 import {startingSettings,type Contest} from '../../src/campaigns/spec'
 import {starterSpec} from '../../src/kits'
+import {heroes as roster} from '../../src/arena/catalog'
+import {arenaWorld} from '../../src/arena/project'
+import {defaultArena} from '../../src/arena/spec'
 import {chunks} from './moderation'
 import {publicStrings} from './safety'
 import {screen,screenInput,screenLimits} from './screening'
@@ -17,22 +20,25 @@ beforeAll(async()=>{
   const script=buildSync({bundle:true,write:false,format:'esm',platform:'browser',external:['node:crypto'],stdin:{resolveDir:process.cwd(),contents:`
     import {StudioStore} from './server/staging/accounts'
     import {dashboard} from './server/staging/admin'
-    const state={calls:[],down:false,picture:0}
+    const state={calls:[],down:false,picture:0,bytes:3,now:0,most:0}
     const GENERATOR={fetch:async req=>{
       if(new URL(req.url).pathname!=='/internal/screen')return Response.json({})
       const input=await req.json()
       state.calls.push(input.texts?input.texts.length:'picture')
+      state.most=Math.max(state.most,++state.now)
+      await new Promise(done=>setTimeout(done,4))
+      state.now--
       if(state.down)return Response.json({},{status:503})
       return Response.json({scores:input.texts?input.texts.map(t=>({sexual:t.includes('REDTEXT')?.91:.01,violence:.99,harassment:t.includes('TAUNT')?.7:0})):[{sexual:state.picture}]})
     }}
     export class Store extends StudioStore{
       constructor(s){
-        const bucket={get:async()=>({arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer})}
+        const bucket={get:async()=>({arrayBuffer:async()=>new Uint8Array(state.bytes).buffer})}
         super(s,{MODERATION:'on',GENERATOR,ART_BUCKET:bucket,STAGING_ACCESS:'public',STAGING_TEST_MODE:'open'});this.db=s.storage.sql
       }
       async fetch(req){
         const path=new URL(req.url).pathname
-        if(path==='/test/service'){Object.assign(state,await req.json());const calls=state.calls;state.calls=[];return Response.json({calls})}
+        if(path==='/test/service'){Object.assign(state,await req.json());const {calls,most}=state;state.calls=[];state.most=0;return Response.json({calls,most})}
         if(path==='/test/sql'){const {sql,args=[]}=await req.json();return Response.json(this.db.exec(sql,...args).toArray())}
         if(path==='/test/admin'){const body=await req.json();return dashboard(this.db,'boss',Date.now(),body.action?body:undefined)}
         return super.fetch(req)
@@ -57,12 +63,13 @@ async function fixture(){
   const fox=await join('fox')
   const game=async(path:string,body?:object,cookie=fox)=>(await read<{game:Project}>(send('/api/games'+path,body,cookie))).game
   const sql=(sql:string,...args:(string|number)[])=>read<Record<string,unknown>[]>(send('/test/sql',{sql,args}))
-  const service=async(change={})=>(await read<{calls:(number|string)[]}>(send('/test/service',{down:false,picture:0,...change}))).calls
+  const checks=(change={})=>read<{calls:(number|string)[];most:number}>(send('/test/service',{down:false,picture:0,bytes:3,...change}))
+  const service=async(change={})=>(await checks(change)).calls
   const admin=(body={})=>read<AdminData>(send('/test/admin',{reason:'Looks fine to me',...body}))
   const waiting=async()=>(await admin()).releases!.waiting
   const explore=async()=>(await read<{games:{title:string}[]}>(send('/api/explore'))).games.map(g=>g.title)
   await service()
-  return {send,read,join,fox,game,sql,service,admin,waiting,explore}
+  return {send,read,join,fox,game,sql,service,checks,admin,waiting,explore}
 }
 
 test('a clean public game is live by link at once and joins Explore after an approval, with the same link',async()=>{
@@ -183,6 +190,37 @@ test('pictures are checked, and only the site owner can see one that is held',as
   expect((await f.send('/api/artwork/'+art,undefined,boss)).status).toBe(404)
 })
 
+test('a painted roster is checked a few pictures at a time, and each picture only once',async()=>{
+  const f=await fixture(),heroes=roster.slice(0,15).map(h=>h.id),artwork:Record<string,string>={}
+  for(const hero of heroes)for(const shelf of ['splash','skills']){
+    artwork[shelf+'-'+hero]=crypto.randomUUID()
+    await f.sql("INSERT INTO art_assets VALUES(?,'fox',?,'a prompt','a style',1,1)",artwork[shelf+'-'+hero],shelf)
+  }
+  const painted=(story:string)=>({...draft,art:undefined,config:arenaWorld({...defaultArena(),heroes,cast:{[heroes[0]]:{story}}}),artwork})
+  const {id}=await f.game('',{draft:painted('He held the gate.')})
+  const publish=(version:number)=>f.game('/'+id+'/publish',{version,visibility:'unlisted'})
+  await publish(1)
+  const {calls,most}=await f.checks()
+  expect(calls.filter(c=>c==='picture')).toHaveLength(30)
+  expect(most).toBeGreaterThan(3)
+  // One more for the texts, which are read at the same time.
+  expect(most).toBeLessThanOrEqual(9)
+  // The next version shows the same paintings with other words.
+  await f.game('/'+id,{draft:painted('She held the gate.'),version:1})
+  expect((await publish(2)).review).toBeFalsy()
+  expect((await f.service()).filter(c=>c==='picture')).toEqual([])
+  // What was noticed once is noticed again, and a file that is too large waits for a person.
+  const large=crypto.randomUUID()
+  await f.sql("INSERT INTO art_assets VALUES(?,'fox','splash','a prompt','a style',1,1)",large)
+  artwork['splash-'+heroes[1]]=large
+  await f.game('/'+id,{draft:painted('They held the gate.'),version:2})
+  await f.service({bytes:screenLimits.imageBytes+1})
+  expect((await publish(3)).review).toMatchObject({state:'held',topics:['size']})
+  expect((await f.service()).filter(c=>c==='picture')).toEqual([])
+  await f.game('/'+id,{draft:painted('Nobody held the gate.'),version:3})
+  expect((await publish(4)).review).toMatchObject({state:'held',topics:['size']})
+})
+
 test('the owner can let clean games join at once, and edits or deletion end a request',async()=>{
   const f=await fixture()
   const a=(await f.game('',{draft})).id,b=(await f.game('',{draft:{...draft,title:'Second'}})).id
@@ -243,6 +281,11 @@ test('the AI service sends one request per batch, repeats a busy answer and refu
   await expect(screen({texts:['a']},'key',one,async()=>{})).rejects.toThrow('Invalid content check')
   const down=(async()=>new Response('',{status:500})) as unknown as typeof fetch
   await expect(screen({image:'data:image/webp;base64,AAAA'},'key',down,async()=>{})).rejects.toThrow('unavailable: 500')
+  // Half of an emoji, as left behind when a text is cut to its length.
+  let asked=''
+  const note:typeof fetch=async(_url,options)=>{asked=String(options?.body);return Response.json({results:[{category_scores:{sexual:0}},{category_scores:{sexual:0}}]})}
+  await screen({texts:['On fire! \ud83d','Whole \u{1F525}'],},'key',note,async()=>{})
+  expect(JSON.parse(asked).input).toEqual(['On fire! \ufffd','Whole \u{1F525}'])
   for(const bad of [null,{},{texts:[]},{texts:['']},{texts:['a'],image:'x'},{image:'https://example.com/a.png'},{image:'data:text/html;base64,AAAA'},
     {texts:Array(33).fill('a')},{texts:['a'.repeat(2001)]}])expect(screenInput(bad)).toBe(false)
   expect(screenInput({image:'data:image/webp;base64,AAAA'})).toBe(true)

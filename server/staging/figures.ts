@@ -5,7 +5,7 @@ import {buildFigure} from '../../src/figures/build'
 import {claudeRoute} from '../claude'
 import {PreviewError,requestStructured,structuredBody} from '../openai'
 import {figureGuide,pictureGuide} from './figureGuide'
-import {judge,screenLimits,type ScreenInput,type Scores} from './screening'
+import {refusal,screenLimits,type ScreenInput,type Scores} from './screening'
 
 export {figureOperation} from './figureOperation'
 
@@ -43,23 +43,14 @@ export function figureBody({prompt,tier,picture,base}:FigureTask){
   return shown?JSON.stringify({...JSON.parse(body),picture:shown}):body
 }
 
-const topics:Record<string,string>={minors:'It cannot be used.',sexual:'It shows or describes something that is not for children.',hate:'It contains hate.',
-  harassment:'It attacks somebody.',selfHarm:'It is about self-harm.',illegal:'It is about something illegal.',gore:'It is too bloody for a family game.'}
-/** Words and pictures of people reach the AI only after the free check. */
-async function check(task:FigureTask,screen:(input:ScreenInput)=>Promise<Scores[]>){
-  const inputs:ScreenInput[]=[...(task.prompt?[{texts:[task.prompt.slice(0,screenLimits.characters)]}]:[]),...(task.picture?[{image:task.picture}]:[])]
-  const found=(await Promise.all(inputs.map(input=>screen(input)))).flat().flatMap(scores=>judge(scores))
-  return found.length?topics[found[0].topic]??'It is not for a family game.':undefined
-}
-
 export async function requestFigure(task:FigureTask,key:string,send:typeof fetch,screen:(input:ScreenInput)=>Promise<Scores[]>,receipt:(usage:TokenUsage)=>string){
   let meter=JSON.stringify({inputTokens:0,cachedTokens:0,outputTokens:0})
   const reply=(data:object,status:number)=>Response.json(data,{status,headers:{'X-Jotcade-Metering':meter,'Cache-Control':'no-store'}})
   const claude=claudeRoute(send)
   if(task.picture&&!claude)return reply({error:'Drawings and photos do not work at the moment. Describe the model in words.'},503)
   try{
-    const reason=await check(task,screen)
-    if(reason)return reply({error:'This request was not sent. '+reason+' Try another idea.'},422)
+    const reason=await refusal([...(task.prompt?[{texts:[task.prompt.slice(0,screenLimits.characters)]}]:[]),...(task.picture?[{image:task.picture}]:[])],screen)
+    if(reason)return reply({error:reason},422)
   }catch{return reply({error:'The safety check did not answer. Try again in a minute. Nothing was charged.'},503)}
   meter='unknown'
   try{

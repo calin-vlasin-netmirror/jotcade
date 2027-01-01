@@ -9,6 +9,9 @@ import { runnerOptions } from './game/engine'
 import { gameEngine, worldGame } from './catalog'
 import { GameArt } from './GameArt'
 import {ArtDirection} from './ArtDirection'
+import {heroOf,isHeroSlot,type Artwork,type ArtSlot} from './artwork'
+import {artChanges} from './ArtStudio'
+import {rosterNames} from './arena/catalog'
 import {activeKit,atmospheres,carryKit,kitNames} from './artKits'
 import { campaignSummary, gameChanges, RuleChanges, WorldSettings } from './game2d/WorldSettings'
 import { audioLabel } from './game2d/audioSettings'
@@ -52,8 +55,9 @@ const gameplaySummary = ({ config, art }: Draft) =>
     config.jumpCount === 2 ? 'Double jump' : 'Single jump', config.obstacles + ' gaps',
     config.pointsPerItem + ' points per coin'].join(' · ')
 function summary(draft:Draft) {
-  const slots=Object.keys(draft.artwork??{})
-  return gameplaySummary(draft)+(slots.length?' · Custom art for '+slots.join(', '):draft.kit?' · '+kitLabel(draft):'')
+  const slots=Object.keys(draft.artwork??{}) as ArtSlot[],heroes=new Set(slots.filter(isHeroSlot).map(heroOf)).size
+  const named=[...slots.filter(slot=>!isHeroSlot(slot)),...(heroes?[heroes+(heroes===1?' hero':' heroes')]:[])]
+  return gameplaySummary(draft)+(named.length?' · Custom art for '+named.join(', '):draft.kit?' · '+kitLabel(draft):'')
 }
 const formatTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -163,11 +167,14 @@ function Compare({ game, release, list }: { game: Project; release: Release; lis
     release.engine !== gameEngine(target.config) || release.schema !== schemaVersion ||
     compatibilitySource(current.config) !== compatibilitySource(target.config)
   const left=current.config,right=target.config
+  const ofHeroes=({artwork}:Draft)=>Object.fromEntries(Object.entries(artwork??{}).filter(([slot])=>isHeroSlot(slot))) as Artwork
+  const names=Object.assign({},...[left,right].map(config=>worldGame(config)?rosterNames(config.arena):{})) as Record<string,string>
   const rows = [
     ['Title', current.title, target.title], ['Description', current.description, target.description],
     ['Artwork kit',kitLabel(current),kitLabel(target)],
-    ...Array.from(new Set([...Object.keys(current.artwork??{}), ...Object.keys(target.artwork??{})])).map(key=>{
-      const slot=key as import('./artwork').ArtSlot
+    // Everything that was painted for a hero is one line.
+    ...artChanges(ofHeroes(current),ofHeroes(target),names).map(({label,from,to})=>[label,from,to]),
+    ...Array.from(new Set([...Object.keys(current.artwork??{}), ...Object.keys(target.artwork??{})] as ArtSlot[])).filter(slot=>!isHeroSlot(slot)).map(slot=>{
       const label=(d:Draft)=>d.artwork?.[slot] ? 'Library · '+d.artwork[slot].slice(0,8) : 'Default'
       return ['Art · '+slot,label(current),label(target)]
     }),
@@ -427,7 +434,8 @@ export function Studio({ initial, username }: { initial: Project; username: stri
         return
       }
       const expected = { version: game.version, expectedRelease: game.live?.number ?? null }
-      const request = (suffix: string, fields = {}) => api<{ game: Project }>(path + suffix, { ...expected, ...fields })
+      // The safety check looks at every new picture before a game goes live.
+      const request = (suffix: string, fields = {}) => api<{ game: Project }>(path + suffix, { ...expected, ...fields }, suffix === '/publish' ? 120000 : undefined)
       const { game: next } = await (
         selection?.action === 'rollback' ? request('/rollback', { number: selection.release.number, changelog }) :
         panel === 'withdraw' ? request('/unpublish') :

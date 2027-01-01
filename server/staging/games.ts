@@ -216,7 +216,8 @@ export function editSnapshot(sql: SqlStorage, owner: string, projectId: string, 
 function saveRevision(sql: SqlStorage, id: string, revision: Revision) {
   sql.exec('INSERT INTO revisions(project,version,contents) VALUES(?,?,?)', id, revision.version, JSON.stringify(revision))
   for (const asset of Object.values(revision.artwork??{}))
-    sql.exec('INSERT INTO art_refs VALUES(?,?,?)',asset,id,revision.version)
+    // Two heroes can share one picture.
+    sql.exec('INSERT OR IGNORE INTO art_refs VALUES(?,?,?)',asset,id,revision.version)
   trimDraftHistory(sql,id,revision.version)
 }
 

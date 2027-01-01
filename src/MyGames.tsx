@@ -196,7 +196,7 @@ const ProjectInfo=memo(function ProjectInfo({game,selecting}:{game:ManagedProjec
     {live?.visibility==='public'&&<div role="group" aria-label={'Release tools for '+game.title} className="project-release-actions">
       <DiscoverySettings game={game}/>
       <CreatorInsights project={game.id} path={live.path} title={game.title}/>
-      <ExportGame project={game}/>
+      {!(worldGame(game.config)&&game.config.arena)&&<ExportGame project={game}/>}
     </div>}
   </>
 })

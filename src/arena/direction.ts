@@ -31,10 +31,14 @@ export function paletteFromPixels(pixels:Uint8ClampedArray){
   if(!dominant)throw Error('Choose an image with visible colors.')
   return '#'+dominant.slice(0,3).map(c=>Math.round(c/dominant[3]).toString(16).padStart(2,'0')).join('')
 }
+/** Own models and texts of heroes that left the roster go with them. */
 export function pruneSlots(spec:ArenaSpec){
-  if(!spec.modelSlots)return spec
-  const slots=Object.entries(spec.modelSlots).filter(([,id])=>spec.heroes.includes(id))
-  if(slots.length)return {...spec,modelSlots:Object.fromEntries(slots)}
-  const next={...spec};delete next.modelSlots
+  const next={...spec}
+  const slots=Object.entries(spec.modelSlots??{}).filter(([,id])=>spec.heroes.includes(id))
+  const cast=Object.entries(spec.cast??{}).filter(([id])=>spec.heroes.includes(id))
+  if(slots.length)next.modelSlots=Object.fromEntries(slots)
+  else delete next.modelSlots
+  if(cast.length)next.cast=Object.fromEntries(cast)
+  else delete next.cast
   return next
 }

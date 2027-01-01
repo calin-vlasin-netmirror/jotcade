@@ -69,6 +69,9 @@ function turns(db:SqlStorage, thread:string, limit:number) {
   })
 }
 
+/** What the creator wrote last, whole. The browser sizes a planned build from the same messages. */
+export const savedRequests=(db:SqlStorage,thread:string)=>turns(db,thread,4).filter(m=>m.role==='user')
+
 // Number suggestions so follow-ups like "aleg varianta 2" work across a
 // reload. They remain optional assistant proposals, never user commands.
 export function contextText({text,suggestions}:Message,limit:number,followup='') {

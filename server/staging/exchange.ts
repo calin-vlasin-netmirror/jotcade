@@ -14,6 +14,7 @@ import {isStudioProduct} from '../../src/studio3d/marketPacks'
 import {downloadStudioPack,grantStudioPack,initStudioMarket,lacksStudioLicense,studioLibrary,studioListing,usesLicensedObjects} from './studioMarket'
 import {initTradeHolds} from './gameTrade'
 import {projectCount,projectLimit} from './games'
+import {importedCount} from './artwork'
 import {publicRisk,releaseRisk} from './safety'
 import {allocateSale,attributeCopy,endedLicense,heldPartner,initMarketTeams,marketDetails,playableCopy,teamAction} from './marketTeams'
 import {currentTerms,initMarketLedger,pendingStripe,recipients,reserveSale,stripeHistory,type MarketSale} from './marketLedger'
@@ -61,6 +62,7 @@ function packAssets(db:SqlStorage,project:string,version:number,owner:string,kin
     AND a.prompt NOT LIKE 'Marketplace model from @%'
     AND NOT EXISTS(SELECT 1 FROM lab_art_license l WHERE l.asset=a.id)
     AND (a.slot IN ('modelHero','modelEnemy','modelProp','figure'))=?
+    AND NOT EXISTS(SELECT 1 FROM art_heroes h WHERE h.asset=a.id)
     AND EXISTS(SELECT 1 FROM art_chunks WHERE asset=a.id) ORDER BY a.slot`,
     owner,project,version,+(kind==='models')).toArray().filter(item=>!publicRisk(item.style))
 }
@@ -112,7 +114,7 @@ function noRoom(db:SqlStorage,user:string,offer:Offer){
   if(offer.kind==='models'||offer.kind==='art'){
     const added=packAssets(db,offer.project,offer.version,offer.owner,offer.kind).length
     if(!added)return error('This pack cannot be added to your library.',409)
-    if(db.exec<{n:number}>('SELECT count(*) n FROM art_assets WHERE owner=? AND remote=0',user).one().n+added>150)
+    if(importedCount(db,user)+added>150)
       return error('Make space in Art Studio first.',409)
   }
 }

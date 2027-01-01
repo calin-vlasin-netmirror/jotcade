@@ -1,4 +1,5 @@
-import {builtins,type Game} from '../../src/catalog'
+import {builtins,worldGame,type Game} from '../../src/catalog'
+import {paintingFor} from '../../src/arena/paint/painting'
 import {kitCover} from '../../src/artKits'
 import {productionBuild} from '../deploymentTarget'
 
@@ -40,6 +41,8 @@ async function cardFor(slug:string,read:(path:string)=>Promise<Response>):Promis
   const background=game.artwork?.background
   if(typeof background==='string'&&backgroundId.test(background))
     return {title,description,image:'/api/artwork/'+background,alt:title+' game background'}
+  const arena=game.config&&worldGame(game.config)?game.config.arena:undefined,painted=arena&&paintingFor(arena,game.artwork)?.id
+  if(painted&&backgroundId.test(painted))return {title,description,image:'/api/artwork/'+painted,alt:title+' hero'}
   const cover=kitCover(game)
   return {title,description,image:'/brand/'+(cover?cover+'-hd':'orbit-sm')+'.webp',
     alt:cover?title+' cover':'Jotcade astronaut'}

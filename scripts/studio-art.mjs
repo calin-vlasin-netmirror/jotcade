@@ -5,6 +5,7 @@ import {openStudioTool} from './studio-controls.mjs'
 import {randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {chromium} from 'playwright'
+import sharp from 'sharp'
 import {Response} from 'miniflare'
 import {creativeLocal} from './creative-local.mjs'
 
@@ -69,9 +70,14 @@ async function image(id,status,context=guest) {
   assert.equal(res.status(),status)
   if(status===200) {
     assert.equal(res.headers()['content-type'],'image/webp')
-    assert.match(res.headers()['cache-control'],/no-store/)
+    assert.equal(res.headers()['cache-control'],'private, no-cache')
     assert.equal(res.headers()['cross-origin-resource-policy'],'same-origin')
-    if(!staging) assert((await res.body()).equals(Buffer.from(fixture,'base64')))
+    if(!staging){
+      // The picture that was stored, with the mark for pictures made with AI.
+      const body=await res.body(),pixels=data=>sharp(data).ensureAlpha().raw().toBuffer()
+      assert(body.includes('trainedAlgorithmicMedia'))
+      assert((await pixels(body)).equals(await pixels(Buffer.from(fixture,'base64'))))
+    }
   }
 }
 async function run() {

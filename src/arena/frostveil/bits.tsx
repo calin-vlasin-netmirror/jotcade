@@ -7,7 +7,7 @@ import {itemPrice,ultimateLevel} from '../units'
 import {bossName} from '../boss'
 import {abilityFacts,itemFacts,ownItem} from '../facts'
 import {HeroPictures} from '../pictures'
-import {artUrl,portraitSlot} from '../../artwork'
+import {artUrl,heroSlot,portraitSlot} from '../../artwork'
 import {type Round,hotkeys,colors} from './round'
 import {HeroPortrait} from './HeroPortrait'
 import {isFrostHero} from './appearance'
@@ -42,11 +42,18 @@ export function Gear({item}:{item:Item}){
   const Glyph=icons[item.stat]
   return <span className="fv-gear" style={{color:item.color}}><Glyph size={21}/>{item.active&&<b/>}</span>
 }
-export function SpellTile({spell}:{spell:Ability}){
+/** The icon that was painted for this ability of this hero, or the one of its kind. */
+export function SpellTile({spell,hero,i=0}:{spell:Ability;hero?:string;i?:number}){
+  const strip=useContext(HeroPictures)?.[heroSlot('skills',hero??'')]
+  const [broken,skip]=useState('')
+  // All four are in one wide picture, from left to right.
+  if(strip&&strip!==broken)return <span className="fv-tile own" aria-hidden>
+    <img src={artUrl(strip)} alt="" decoding="async" draggable={false} style={{left:-100*i+'%'}} onError={()=>skip(strip)}/>
+  </span>
   const k=kinds.indexOf(spell.kind)
   return <span className="fv-tile" aria-hidden style={{backgroundPosition:((k%4)*100/3)+'% '+Math.floor(k/4)*50+'%'}}/>
 }
-export function Spell({spell,i,game,run}:{spell:Ability;i:number;game?:Round;run?:()=>void}){
+export function Spell({spell,i,hero,game,run}:{spell:Ability;i:number;hero:string;game?:Round;run?:()=>void}){
   const cd=game?game.me.cooldowns[i]/HZ:0
   const ultimate=game?ultimateLevel(game.state.spec):3
   const locked=!!game&&i===3&&game.me.level<ultimate
@@ -54,7 +61,7 @@ export function Spell({spell,i,game,run}:{spell:Ability;i:number;game?:Round;run
   const [expanded,set]=useState(false)
   return <button type="button" className={'fv-spell'+(game?.aim===i?' aiming':'')+(locked||cd?' spent':'')+(weak?' weak':'')+(expanded?' expanded':'')}
     onClick={()=>run?run():set(!expanded)} onBlur={()=>set(false)} aria-label={hotkeys[i]+' · '+spell.name}>
-    <SpellTile spell={spell}/>
+    <SpellTile spell={spell} hero={hero} i={i}/>
     <kbd>{hotkeys[i]}</kbd>
     {game&&<small>{spell.mana}</small>}
     {(locked||!!cd)&&<strong>{locked?'Lv '+ultimate:Math.ceil(cd)}</strong>}

@@ -80,6 +80,68 @@ test('art reserves once, survives long renders and bills image rates separately'
   expect(await ledger.reserve('artist',crypto.randomUUID(),5,now,'art',true)).toEqual({ok:true})
 })
 
+test('orders for heroes run beside each other, a chat and a build',async()=>{
+  const ledger=setup(),[one,two,icons,extra,texts,build]=Array.from({length:6},()=>crypto.randomUUID())
+  await ledger.set({dailyMicros:2_000_000})
+  const paint=(id:string,operation='splash',at=now)=>ledger.reserve('painter',id,20,at,operation)
+  // A build can take many minutes. The heroes do not wait for it, and it does not wait for them.
+  expect(await ledger.reserve('painter',texts,20,now,'cast')).toEqual({ok:true})
+  expect(await ledger.blocked(crypto.randomUUID(),'painter',now)).toBe(false)
+  expect(await ledger.reserve('painter',build,20,now,'creative')).toEqual({ok:true})
+  expect(await ledger.blocked(crypto.randomUUID(),'painter',now)).toBe(true)
+  expect(await ledger.reserve('painter',crypto.randomUUID(),20,now,'creativeDiscuss')).toMatchObject({ok:false,status:409,error:expect.stringContaining('already running')})
+  expect(await paint(one)).toEqual({ok:true})
+  await ledger.settle(texts,true,reported)
+  for(const [id,operation] of [[two,'splash'],[icons,'skills']])expect(await paint(id,operation)).toEqual({ok:true})
+  expect(await paint(extra)).toMatchObject({ok:false,status:409,error:expect.stringContaining('Three paintings')})
+  expect(await ledger.reserve('painter',crypto.randomUUID(),20,now,'cast')).toMatchObject({ok:false,status:409,error:expect.stringContaining('Three paintings')})
+  await ledger.settle(build,true,reported)
+  expect((await ledger.summary()).today.heldMicros).toBe((35+35+20)*2000)
+  await ledger.settle(two,true,{inputTokens:900,cachedTokens:0,outputTokens:1413})
+  expect(await paint(extra)).toEqual({ok:true})
+  // Somebody else is not affected, and a lost painting makes room again.
+  expect(await ledger.reserve('friend',crypto.randomUUID(),20,now,'splash')).toEqual({ok:true})
+  expect(await paint(crypto.randomUUID(),'splash',now+140_000)).toMatchObject({ok:false,status:409})
+  expect(await paint(crypto.randomUUID(),'splash',now+170_000)).toEqual({ok:true})
+})
+
+test('in production a roster of heroes does not use up the requests of a minute',async()=>{
+  const ledger=setup(true)
+  await ledger.set({dailyMicros:50_000_000,monthlyMicros:60_000_000})
+  // Nothing works out, so that the allowance of the day is not what ends this.
+  const run=async(operation:string,at=now)=>{
+    const id=crypto.randomUUID(),answer=await ledger.reserve('painter',id,20,at,operation)
+    if(answer.ok)await ledger.settle(id,false,{inputTokens:100,cachedTokens:0,outputTokens:50},at)
+    return answer
+  }
+  for(let i=0;i<30;i++)expect(await run(i%2?'skills':'splash')).toEqual({ok:true})
+  expect(await run('splash')).toMatchObject({ok:false,status:429,error:expect.stringContaining('in a minute')})
+  // The chat has its own count, and both begin again a minute later.
+  for(let i=0;i<8;i++)expect(await run('creativeDiscuss')).toEqual({ok:true})
+  expect(await run('creativeDiscuss')).toMatchObject({ok:false,status:429,error:expect.stringContaining('in a minute')})
+  expect(await run('splash',now+61_000)).toEqual({ok:true})
+  expect(await run('creativeDiscuss',now+61_000)).toEqual({ok:true})
+})
+
+test('a picture that goes along costs more than words, and finding the face is added',async()=>{
+  const ledger=setup()
+  await ledger.set({dailyMicros:2_000_000})
+  const run=async(operation:string,usage:object)=>{
+    const id=crypto.randomUUID()
+    expect(await ledger.reserve('painter',id,20,now,operation)).toEqual({ok:true})
+    await ledger.settle(id,true,usage as StudioUsage)
+    return (await ledger.summary()).recent[0]
+  }
+  expect(await run('splash',{inputTokens:900,cachedTokens:0,outputTokens:1413})).toMatchObject({operation:'Hero painting',costMicros:900*5+1413*30})
+  expect(await run('splash',{inputTokens:2400,cachedTokens:0,outputTokens:1413,imageTokens:1500})).toMatchObject({costMicros:900*5+1500*8+1413*30})
+  const face={model:'claude-haiku-5-5',inputTokens:2000,cachedTokens:0,cacheWriteTokens:0,outputTokens:100}
+  expect(await run('splash',{inputTokens:900,cachedTokens:0,outputTokens:1413,models:[face]})).toMatchObject({costMicros:900*5+1413*30+250})
+  expect(await run('skills',{inputTokens:700,cachedTokens:0,outputTokens:535})).toMatchObject({operation:'Hero painting',costMicros:700*5+535*30})
+  // More picture than everything together is no receipt. The amount stays held until somebody looks.
+  const wrong=await run('splash',{inputTokens:900,cachedTokens:0,outputTokens:1413,imageTokens:901})
+  expect(wrong).toMatchObject({costMicros:0,heldMicros:35*2000})
+})
+
 function setup(production=false) {
   const url = 'https://fixture.invalid/' + (production?'production/':'') + crypto.randomUUID()
   const run = async <T>(command: string, ...args: unknown[]) => {

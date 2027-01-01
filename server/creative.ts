@@ -320,6 +320,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   const usage={inputTokens:0,outputTokens:0,cachedTokens:0}
   // The test player is metered with the build, but never takes room from its code.
   const helped={inputTokens:0,outputTokens:0,cachedTokens:0}
+  /** Micros behind repairs and helpers that broke off. */
+  let lost=0
   let complete=true
   let remaining=limits.totalKiB*1024
   const deadline=allowTime(send,limits.deadlineMs)
@@ -362,7 +364,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     try{
       return await requestStructured(body,Math.max(1,timeLeft()),key,send,u=>{
         measured=true
-        for(const k of Object.keys(usage) as (keyof TokenUsage)[])usage[k]+=u[k]
+        for(const k of Object.keys(usage) as (keyof typeof usage)[])usage[k]+=u[k]
+        lost+=u.lost??0
         if(![u.inputTokens,u.outputTokens,u.cachedTokens].every(n=>Number.isSafeInteger(n)&&n>=0)||
           u.cachedTokens>u.inputTokens)complete=false
       })
@@ -380,7 +383,8 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
     try{
       return await requestStructured(body,Math.min(timeLeft()-20_000,45_000),key,send,u=>{
         measured=true
-        for(const k of Object.keys(helped) as (keyof TokenUsage)[])helped[k]+=u[k]
+        for(const k of Object.keys(helped) as (keyof typeof helped)[])helped[k]+=u[k]
+        lost+=u.lost??0
       })
     }catch(error){
       if(error instanceof PreviewError&&error.issue==='budget')measured=true
@@ -1193,6 +1197,6 @@ export async function generateCreative(request:ReturnType<typeof prepareCreative
   }finally{
     // If a pass could have spent unreported tokens, retain the entire hold
     // for reconciliation instead of closing the operation with partial cost.
-    if(complete)record({inputTokens:usage.inputTokens+helped.inputTokens,outputTokens:usage.outputTokens+helped.outputTokens,cachedTokens:usage.cachedTokens+helped.cachedTokens})
+    if(complete)record({inputTokens:usage.inputTokens+helped.inputTokens,outputTokens:usage.outputTokens+helped.outputTokens,cachedTokens:usage.cachedTokens+helped.cachedTokens,...(lost?{lost}:{})})
   }
 }

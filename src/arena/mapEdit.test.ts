@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {editMap,mapObjects,mapIssue,withRoads} from './mapEdit'
+import {editMap,mapObjects,mapIssue,settleMap,withRoads} from './mapEdit'
 import {defaultArena,validArena} from './spec'
 import {arenaMap,arenaBases,homeBase,inShop,sq,lineClear,viewArena} from './world'
 import {networkView} from '../../server/staging/arenaWire'
@@ -90,6 +90,24 @@ describe('Native Frostveil map edits',()=>{
     expect(mapObjects(cleared).some(t=>t.id===tree.id)).toBe(false)
     const rock=editMap(cleared,{op:'add',kind:'rock',x:tree.x,y:tree.y})
     expect(lineClear(createArena(rock,0),{x:tree.x-20,y:tree.y},{x:tree.x+20,y:tree.y})).toBe(false)
+  })
+  it('gives up only those positions made by hand that no longer fit after a change',()=>{
+    const moved=(mapEdits:ArenaSpec['mapEdits'])=>{
+      const spec:ArenaSpec={...defaultArena(),lanes:2,terrain:[],mapEdits}
+      expect(validArena(spec)).toBe(true)
+      return spec
+    }
+    const three=settleMap({...moved({'tower-0-1':{x:610,y:896},'waypoint-0-1':{x:109,y:335}}),lanes:3})
+    expect(three.mapEdits).toEqual({'waypoint-0-1':{x:109,y:335}})
+    const one=settleMap({...moved({'tower-0-0':{x:134,y:420},'waypoint-0-2':{x:133,y:220}}),lanes:1})
+    expect(one.mapEdits).toBeUndefined()
+    for(const spec of [three,one])expect(validArena(spec)).toBe(true)
+    const same=moved({'tower-0-0':{x:104,y:386}})
+    expect(settleMap(same)).toEqual(same)
+    // Scenery in the way moves on its own, so a tower never makes room for it.
+    const blocked:ArenaSpec={...same,terrain:[{kind:'rock',x:104,y:386}]}
+    expect(mapIssue(blocked)).toBeDefined()
+    expect(settleMap(blocked)).toEqual(blocked)
   })
   it('rejects untrusted, blocked or stale layout overrides before the game runs',()=>{
     const before=wire(frostSpec)

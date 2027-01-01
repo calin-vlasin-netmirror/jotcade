@@ -75,17 +75,6 @@ export async function checkText(env:Env,lines:string[]):Promise<Finding[]>{
   }
   return worst(found)
 }
-async function checkImages(env:Env,images:ArrayBuffer[]){
-  const found:Finding[]=[]
-  for(let i=0;i<images.length;i+=4)
-    found.push(...(await Promise.all(images.slice(i,i+4).map(async bytes=>{
-      if(bytes.byteLength>screenLimits.imageBytes)return [{topic:'size',score:1,picture:true} satisfies Finding]
-      const [scores]=await ask(env,{image:'data:image/webp;base64,'+Buffer.from(bytes).toString('base64')})
-      return judge(scores??{})
-    }))).flat())
-  return worst(found)
-}
-
 const contentHash=(...parts:unknown[])=>createHash('sha256').update(JSON.stringify(['v1',...parts])).digest('hex')
 const known=(db:SqlStorage,hash:string)=>{
   const row=db.exec<{findings:string;approved:number}>('SELECT findings,approved FROM content_checks WHERE hash=?',hash).toArray()[0]
@@ -94,6 +83,29 @@ const known=(db:SqlStorage,hash:string)=>{
 function remember(db:SqlStorage,hash:string,findings:Finding[],now:number){
   db.exec('DELETE FROM content_checks WHERE rowid IN(SELECT rowid FROM content_checks WHERE checked<? LIMIT 50)',now-180*86400000)
   db.exec('INSERT OR IGNORE INTO content_checks VALUES(?,?,0,?)',hash,JSON.stringify(findings),now)
+}
+/** A painted roster has up to ninety pictures. The bytes of one never change, so the next version that shows it needs no second look. */
+async function checkImages(db:SqlStorage,env:Env,assets:string[],now:number){
+  const found:Finding[]=[],left=[...assets]
+  const lane=async()=>{
+    for(let asset=left.pop();asset;asset=left.pop()){
+      const hash=contentHash('picture',asset)
+      let result=known(db,hash)?.findings
+      if(!result){
+        const bytes=await readArtwork(db,asset,env.ART_BUCKET)
+        if(!bytes)continue
+        if(bytes.byteLength>screenLimits.imageBytes)result=[{topic:'size',score:1,picture:true}]
+        else{
+          const [scores]=await ask(env,{image:'data:image/webp;base64,'+Buffer.from(bytes).toString('base64')})
+          result=judge(scores??{})
+        }
+        remember(db,hash,result,now)
+      }
+      found.push(...result)
+    }
+  }
+  await Promise.all(Array.from({length:8},lane))
+  return worst(found)
 }
 export function approveContent(db:SqlStorage,hash:string){db.exec('UPDATE content_checks SET approved=1 WHERE hash=?',hash)}
 
@@ -130,8 +142,7 @@ export async function screenRequest(db:SqlStorage,env:Env,username:string,path:s
       if(!env.GENERATOR)return busy()
       if(limited(1))return fail(429,'You have published many versions in a short time. Try again in an hour.')
       try{
-        const bytes=(await Promise.all(images.map(asset=>readArtwork(db,asset,env.ART_BUCKET)))).filter(b=>b!==null)
-        const [text,seen]=await Promise.all([checkText(env,lines),checkImages(env,bytes)])
+        const [text,seen]=await Promise.all([checkText(env,lines),checkImages(db,env,images,now)])
         const findings=worst([...text,...seen])
         remember(db,hash,findings,now)
         result={findings,approved:false}

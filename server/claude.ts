@@ -3,6 +3,7 @@ import {transformJSONSchema} from '@anthropic-ai/sdk/lib/transform-json-schema'
 import type {ModelUsage,TokenUsage} from '../src/admin-types'
 import {tierInfo,type Tier} from '../src/modelTiers'
 import {OutputLimitError,PreviewError,ProviderResponseError} from './providerErrors'
+import {modelCost} from './staging/modelRates'
 
 type Effort='low'|'medium'
 type Route={model:string;effort:Effort;
@@ -112,7 +113,7 @@ export function withClaude(send:typeof fetch,key:string,tier:Tier,background:boo
         if(body.spare){
           const most=ceiling(measured,limit)
           add({...most,model:lane.model,cacheWriteTokens:0})
-          onUsage?.({...most,outputTokens:Math.ceil(limit/scale)})
+          onUsage?.({...most,outputTokens:Math.ceil(limit/scale),lost:modelCost([{...most,model:lane.model,cacheWriteTokens:0}])})
         }
         throw error
       }

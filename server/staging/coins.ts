@@ -3,6 +3,7 @@ import type {SqlStorage} from '@cloudflare/workers-types'
 import type {CoinReport} from '../../src/admin-types'
 import {gifts,type CoinStatus,type GiftKind} from '../../src/coins'
 import {coinMode,credits,purses} from './studioCredits'
+import {heroOperations} from './heroOrders'
 
 const day=86_400_000
 const free='free'
@@ -61,6 +62,12 @@ export function balance(db:SqlStorage,owner:string,now:number){
   return Math.max(0,freeLeft(db,owner))+credits(db,owner,now)
 }
 
+/** Coins that orders for heroes hold at the moment. What they do not use comes back within three minutes. */
+export const heldByPaintings=(db:SqlStorage,owner:string)=>db.exec<{n:number}>(`SELECT coalesce(sum(c.coins),0) n FROM coin_spend c JOIN ai_usage a ON a.id=c.request
+  WHERE a.username=? AND a.finished IS NULL AND a.prompt_version IN (?,?,?)`,owner,...Object.values(heroOperations)).one().n
+/** Said, with status 409, when the coins are enough again once the paintings are done. Nobody needs to buy any for that. */
+export const stillHeld='The paintings in progress still hold some of your coins. Try again in a minute.'
+
 /** Hold the most a request can cost. The caller already checked the balance. */
 export function hold(db:SqlStorage,owner:string,request:string,amount:number,now:number){
   const bought=purses(db,owner,now)
@@ -112,6 +119,7 @@ export function coinReport(db:SqlStorage,now:number):CoinReport{
 }
 
 const labels:Record<string,string>={rooftop_runner_v1:'New runner',rooftop_runner_edit_v1:'Runner edit',jotcade_art_v1:'AI art',
+  [heroOperations.splash]:'Hero painting',[heroOperations.skills]:'Hero icons',[heroOperations.cast]:'Hero texts',
   jotcade_model3d_v1:'3D model',jotcade_figure_v1:'3D model',jotcade_spatial_environment_v1:'Scenery',jotcade_discuss_v1:'Chat',jotcade_research_v1:'Web research',
   jotcade_world_v1:'New 2D game',jotcade_world_edit_v1:'2D edit',jotcade_creative_v1:'Game build',jotcade_creative_chat_v1:'Chat or plan'}
 export function coinStatus(db:SqlStorage,owner:string,tester:boolean,active:boolean,now:number):CoinStatus{

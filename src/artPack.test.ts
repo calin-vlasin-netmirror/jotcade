@@ -9,6 +9,7 @@ it('saves one bounded project look and combines only compatible slots',()=>{
   const project=crypto.randomUUID(),hero=crypto.randomUUID(),background=crypto.randomUUID(),texture=crypto.randomUUID()
   const pack={project,name:'Foundry',artwork:{hero,texture},direction:'Warm light',revision:0}
   expect(validPack(pack)).toBe(true)
+  expect(validPack({...pack,artwork:{'splash-flint':hero,'skills-flint':texture,'portrait-flint':background}})).toBe(true)
   for(const patch of [{direction:'\u202ebad'},{direction:'x'.repeat(241)},{name:' '},{project:'-'.repeat(36)},
     {revision:-1},{revision:.5},{extra:1},{artwork:{hero:'https://example.invalid'}},{artwork:{track:hero}}])
     expect(validPack({...pack,...patch})).toBe(false)

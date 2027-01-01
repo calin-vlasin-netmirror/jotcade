@@ -26,7 +26,7 @@ export function compatibilitySource(config: GameConfig) {
   // affect deterministic input replay. Keep the rule and object order intact.
   if (worldGame(config)) {
     if(config.arena){
-      const {theme,studio,...mechanics}=config.arena
+      const {theme,studio,cast,...mechanics}=config.arena
       return JSON.stringify(['arena',1,ordered(mechanics)])
     }
     if(config.creative){

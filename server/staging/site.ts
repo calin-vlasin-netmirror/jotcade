@@ -22,6 +22,7 @@ import { styleLabel } from '../../src/game2d/appearance'
 import { audioLabel } from '../../src/game2d/audioSettings'
 import { compatibilitySource } from '../../src/catalog'
 import {shareCard} from './shareCards'
+import {isPainting} from './heroOrders'
 import {collectionOwner} from '../../src/creatorBrowse'
 import { isRunnerConfig } from '../../src/game/engine'
 import { PreviewError } from '../openai'
@@ -133,6 +134,9 @@ const keys = new Map<string, ReturnType<typeof createRemoteJWKSet>>()
 // The private Worker tags failures. Only this fixed vocabulary and copy can
 // reach Studio, even if the service returns a raw provider error or prompt.
 const studioIssues = {
+  painter:'Paint heroes, above the preview, makes painted pictures, titles and stories for your heroes.',
+  unavailable:'The battle engine cannot do this yet. Try another change.',
+  roster_full:'A MOBA holds up to ten new or changed heroes. Ask to replace one of them.',
   arena_request:'The model could not fit the request into this arena. Try building the MOBA first, then add a specific hero or world change.',
   arena_hero:'The model proposed an invalid hero or spell. Try requesting four skills per hero and a distinct name for each.',
   arena_item:'The proposed shop contains an invalid item or recipe. Try a standalone item with a gold cost and a stat bonus.',
@@ -296,10 +300,13 @@ const embedRoute=/^\/embed\/(?:c\/)?[a-z0-9-]{1,64}$/
 const marketPage=/^\/(?:campaigns|c\/[a-z0-9-]{1,64}|market(?:\/(?:by\/[a-z0-9_]{1,40}|[a-z0-9-]{1,64}))?)\/?$/
 /** A build gives new content a new name, so a browser may keep these files for good. Everything else is asked for again. */
 const lasting=/^\/(?:assets\/[\w.-]+-[\w-]{8}\.(?:css|js|woff2|png|webp|wav|aac)|models\/[a-z]+-[a-f0-9]{8}\.jcm)$/
+const picturePath=/^\/api\/artwork\/[a-f0-9-]{36}$/
 function secure(response: Response, simulation=false,embed=false,path='') {
   if(response.status===101)return response
   const headers = new Headers(response.headers)
-  headers.set('Cache-Control', response.status===200&&lasting.test(path)&&!headers.get('Content-Type')?.includes('text/html') ? 'private, max-age=31536000, immutable' : 'private, no-store')
+  headers.set('Cache-Control', response.status===200&&lasting.test(path)&&!headers.get('Content-Type')?.includes('text/html') ? 'private, max-age=31536000, immutable' :
+    // A browser keeps a picture, but asks every time whether it may still show it.
+    [200,304].includes(response.status)&&picturePath.test(path)?'private, no-cache':'private, no-store')
   headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
   headers.set('X-Content-Type-Options', 'nosniff')
   headers.set('Referrer-Policy', 'no-referrer')
@@ -352,13 +359,14 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
   const guestApi = path === '/api/explore' || (req.method==='GET'&&!!collectionOwner(path)) ||
     /^\/api\/play\/(?:[a-z0-9-]{1,64}|u\/[a-f0-9]{32})$/.test(path) || /^\/api\/c\/[a-z0-9-]{1,64}$/.test(path) || (commerceOpen&&/^\/api\/market(?:\/[a-f0-9-]{36})?$/.test(path))
   const post = req.method === 'POST'
-  const image=req.method==='GET' && !url.search && /^\/api\/artwork\/[a-f0-9-]{36}$/.test(path)
+  const image=req.method==='GET' && !url.search && picturePath.test(path)
   let privateArt=false, tester=false
   const studio = (endpoint = path, internal?:object) => {
     const headers = new Headers()
     headers.set('X-Visitor', req.headers.get('CF-Connecting-IP') || 'local')
     if (!guestApi && (!image || privateArt)) headers.set('Cookie', req.headers.get('Cookie') || '')
     if (endpoint==='/api/artwork' && post) headers.set('Idempotency-Key',req.headers.get('Idempotency-Key')??'')
+    if (image) headers.set('If-None-Match',req.headers.get('If-None-Match')??'')
     if (tester && (endpoint==='/api/signup' || endpoint==='/api/login')) headers.set('X-Tester','1')
     const sendBody = internal!==undefined || post && path === endpoint
     if (sendBody) headers.set('Content-Type',internal?'application/json':req.headers.get('Content-Type') || '')
@@ -547,27 +555,46 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
     if (!post && req.method!=='GET') return new Response(null,{status:405})
     const start=await studio()
     if (!post || start.status!==202) return start
-    const {id,request}=await start.json() as {id:string;request:{slot?:unknown}}
-    let usage:unknown=null
+    // When the page closes, Cloudflare gives this request about 30 seconds more. An
+    // order that is ready by then is stored. Any other one ends without coins.
+    keepBuildAlive?.()
+    const {id,request}=await start.json() as {id:string;request:{slot:string;like?:string;base?:string}}
+    // Nothing is spent until the AI service has the order. From then on only its receipt tells.
+    const nothing={inputTokens:0,cachedTokens:0,outputTokens:0}
+    let usage:unknown=nothing
     try {
-      const response=await env.GENERATOR.fetch(new Request('https://ai.internal/internal/artwork',{
-        method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':id},body:JSON.stringify(request),
-      }))
+      // The store checked whose painting this is. Without the one to change, the order makes no
+      // sense. A 3D model that changes is part of its own order.
+      const shown=isPainting(request.slot)?request.base??request.like:undefined
+      const read=async()=>(await env.ART_BUCKET?.get('art/'+shown+'.webp'))?.arrayBuffer()
+      const painting=shown?await read().catch(()=>undefined):undefined
+      if(shown&&request.base&&!painting){
+        await studio('/internal/settle',{id,usage,success:false})
+        return Response.json({error:'This painting could not be loaded. Nothing was charged.'},{status:409})
+      }
+      const order=new Request('https://ai.internal/internal/artwork',{
+        method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':id},
+        body:JSON.stringify(painting?{...request,picture:{role:request.base?'now':'style',data:Buffer.from(painting).toString('base64')}}:request),
+      })
+      usage=null
+      const response=await env.GENERATOR.fetch(order)
       const meter=response.headers.get('X-Jotcade-Metering')
       if (meter && meter!=='unknown') usage=JSON.parse(meter)
-      else if (!meter && [400,409,429,503].includes(response.status)) usage={inputTokens:0,cachedTokens:0,outputTokens:0}
-      const data=await response.json() as {image?:unknown;model?:unknown;error?:string;note?:unknown}
+      else if (!meter && [400,409,429,503].includes(response.status)) usage=nothing
+      const data=await response.json() as {image?:unknown;face?:unknown;cast?:unknown;model?:unknown;error?:string;note?:unknown}
       if (!response.ok) {
         await studio('/internal/settle',{id,usage,success:false})
         return Response.json({error:data.error||'Art generation is unavailable.'},{status:response.status})
       }
       // A drawing that somebody added is never stored. It ends with this request.
-      const saved=await studio('/internal/artwork',request.slot==='figure'?{id,usage,recipe:data.model}:{id,request,usage,image:data.image,model:data.model})
+      const saved=await studio('/internal/artwork',request.slot==='figure'?{id,usage,recipe:data.model}:request.slot==='cast'?{id,usage,cast:data.cast??null}:
+        {id,request,usage,image:data.image,model:data.model,face:data.face})
       if (saved.ok) return typeof data.note==='string'?Response.json({...await saved.json() as object,note:data.note},{status:saved.status}):saved
     } catch { /* Settle exactly once, even on an interrupted transfer. */ }
     await studio('/internal/settle',{id,usage,success:false})
     return Response.json({error:'Could not save the artwork. Check your library before trying again.'},{status:502})
   }
+  if(req.method==='GET'&&!url.search&&/^\/api\/art-orders\/[a-f0-9-]{36}$/.test(path))return studio()
   if(path==='/api/npc' && !url.search){
     if(!post)return new Response(null,{status:405})
     const start=await studio()
@@ -611,9 +638,9 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
   const provider = async () => {
     try {
       const check = await env.GENERATOR.fetch(new Request('https://ai.internal/api/preview'))
-      const data = await check.json() as { enabled:boolean;remaining:number;claude?:boolean }
+      const data = await check.json() as { enabled:boolean;remaining:number;claude?:boolean;painter?:boolean }
       if(check.ok && typeof data.enabled==='boolean' && Number.isInteger(data.remaining)) {
-        return {available:true,enabled:data.enabled,remaining:data.remaining,...(data.claude===true?{claude:true}:{})}
+        return {available:true,enabled:data.enabled,remaining:data.remaining,...(data.claude===true?{claude:true}:{}),...(data.painter===true?{painter:true}:{})}
       }
     } catch { /* Keep pause available during an AI service outage. */ }
     return {available:false,enabled:false,remaining:0}
@@ -669,9 +696,9 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
     if (!post) {
       const response=await studio('/internal/allowance')
       if(!response.ok)return failure(response)
-      const {paused,personalRemaining,coins}=await response.json() as {paused:boolean;personalRemaining?:number;coins?:number}
-      const {enabled,remaining,claude}=await provider()
-      return preview({enabled:enabled&&!paused,remaining:paused?0:remaining,personalRemaining,coins,claude})
+      const {paused,personalRemaining,coins,held}=await response.json() as {paused:boolean;personalRemaining?:number;coins?:number;held?:number}
+      const {enabled,remaining,claude,painter}=await provider()
+      return preview({enabled:enabled&&!paused,remaining:paused?0:remaining,personalRemaining,coins,held,claude,painter})
     }
     const session = await studio('/api/session')
     if (!session.ok || !(await session.json() as {username?:string}).username) {
@@ -682,7 +709,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
       if(e instanceof PreviewError)return preview({error:e.message},e.status)
       throw e
     }
-    const {prompt,projectId,version,mode,dimension,format,size}=input
+    const {prompt,projectId,version,mode,dimension,format,size,coins:most}=input
     let chat=input.chat
     if(chat&&typeof chat==='object'&&!Array.isArray(chat)&&'action' in chat&&chat.action==='discuss'){
       const {search,...rest}=chat as Record<string,unknown>
@@ -693,6 +720,9 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
       return preview({error:'Choose a supported Creative format.'},400)
     if(size!==undefined&&(!asksComplex(size)||dimension!=='creative'||format==='arena'||(input.chat as {action?:unknown}|undefined)?.action!=='build'))
       return preview({error:'Choose a complex build only for a new Creative version.'},400)
+    // The price on the button. Without it, the strongest model that the coins pay for starts.
+    if(most!==undefined&&(!Number.isSafeInteger(most)||Number(most)<1||dimension!=='creative'||(input.chat as {action?:unknown}|undefined)?.action!=='build'))
+      return preview({error:'Reload the page and try again.'},400)
     const editing=projectId!==undefined || version!==undefined
     if (dimension==='creative' ? !chat : dimension!==undefined && (editing || (!chat && mode!=='world') || (dimension!=='3d' && dimension!=='2d')))
       return preview({error:'Choose a supported game mode for a new conversation.'},400)
@@ -700,7 +730,7 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
       mode!==(chat.action==='build'?'world':undefined)))) {
       return preview({error:'Invalid Studio conversation.'},400)
     }
-    if (Object.keys(input).length!==1+(chat?1:0)+(dimension?1:0)+(format?1:0)+(size?1:0)+(editing?2:mode==='world'?1:0) ||
+    if (Object.keys(input).length!==1+(chat?1:0)+(dimension?1:0)+(format?1:0)+(size?1:0)+(most===undefined?0:1)+(editing?2:mode==='world'?1:0) ||
         (editing && (typeof projectId!=='string' ||
       !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(projectId) ||
       typeof version!=='number' || !Number.isSafeInteger(version) || version<1))) {
@@ -708,22 +738,22 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
     }
     const id=req.headers.get('Idempotency-Key')
     const reserve=await studio('/internal/reserve',{id,projectId,version,mode,chat,
-      ...(dimension==='creative'?{dimension}:{}),...(size?{size}:{}),
+      ...(dimension==='creative'?{dimension}:{}),...(size?{size}:{}),...(most===undefined?{}:{coins:most}),
       ...(chat?.action==='build' ? editing ? {prompt} : {brief:prompt} : {})})
     if(!reserve.ok)return failure(reserve)
     const reservation=await reserve.json() as {
-      base?:{config:unknown};chat?:unknown;designBrief?:string;local?:{config:unknown;messages:unknown;cursor?:number};personalRemaining?:number;coins?:number;tier?:string;wallet?:true
+      base?:{config:unknown};chat?:unknown;designBrief?:string;local?:{config:unknown;messages:unknown;cursor?:number};personalRemaining?:number;coins?:number;held?:number;tier?:string;wallet?:true
     }
     if (reservation.local) {
       const {remaining}=await provider()
-      return preview({...reservation.local,version,remaining,personalRemaining:reservation.personalRemaining,coins:reservation.coins,local:true})
+      return preview({...reservation.local,version,remaining,personalRemaining:reservation.personalRemaining,coins:reservation.coins,held:reservation.held,local:true})
     }
     if(chat?.action==='build')keepBuildAlive?.()
     // Only the service binding can report usage. Never forward account cookies,
     // staging credentials or user-provided billing amounts to either service.
     let success=false
     let usage:unknown=null
-    let settlement: {messages?:unknown;cursor?:number;recoverable?:true;personalRemaining?:number; coins?:number; usage?:{inputTokens:number;outputTokens:number;costMicros:number;coins?:number;models?:{model:string}[]}}
+    let settlement: {messages?:unknown;cursor?:number;recoverable?:true;personalRemaining?:number; coins?:number; held?:number; usage?:{inputTokens:number;outputTokens:number;costMicros:number;coins?:number;models?:{model:string}[]}}
     let recovery:ReturnType<typeof recoveryPayload>
     let result:Response
     let data:Record<string,unknown>
@@ -791,10 +821,10 @@ async function route(req: Request, env: Env, keepBuildAlive?:()=>void, later:(wo
     if (conflict) return failure(conflict)
     // Keep raw provider metering private. Only the current operation's aggregate
     // token count and estimated cost are shown to the creator.
-    const {personalRemaining,coins,usage:measured,messages,cursor,recoverable}=settlement
+    const {personalRemaining,coins,held,usage:measured,messages,cursor,recoverable}=settlement
     const receipt=measured && {tokens:measured.inputTokens+measured.outputTokens,costMicros:measured.costMicros,coins:measured.coins,
       ...(measured.models?.length?{model:[...new Set(measured.models.map(m=>m.model.replace(':long','')))].join('+')}:{})}
-    return preview({...data,version,personalRemaining,coins,receipt,messages,cursor,recoverable},result.status)
+    return preview({...data,version,personalRemaining,coins,held,receipt,messages,cursor,recoverable},result.status)
   }
   if (!['GET', 'HEAD'].includes(req.method)) return new Response(null, { status: 405 })
   const frostveilPreview = !productionBuild && /^\/frostveil\/?$/.test(path)

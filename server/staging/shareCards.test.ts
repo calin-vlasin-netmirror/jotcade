@@ -1,6 +1,8 @@
 import {test,expect,vi} from 'vitest'
 import {readFileSync} from 'node:fs'
 import {builtins} from '../../src/catalog'
+import {arenaWorld} from '../../src/arena/project'
+import {defaultArena} from '../../src/arena/spec'
 import {shareCard} from './shareCards'
 import {remixLink} from '../../src/remixLink'
 
@@ -62,6 +64,15 @@ test('only released background artwork gets a preview and a withdrawn link loses
   const retired=await (await render('custom',get)).text()
   expect(retired).toContain('<title>Default</title>')
   expect(retired).not.toContain(second)
+})
+
+test('a lane battle is shared with the painting of its first painted hero',async()=>{
+  const painting='11a73acf-e925-4d19-bd9c-165509765223',face='3b6af067-16bf-438a-94bc-e29a7c8854af'
+  const config=arenaWorld({...defaultArena(),heroes:['flint','sable']},'Painted')
+  const card=async(artwork:Record<string,string>)=>(await render('custom',async()=>Response.json({game:{...publicGame,config,artwork}}))).text()
+  expect(await card({'portrait-flint':face,'splash-sable':painting})).toContain('property="og:image" content="'+origin+'/api/artwork/'+painting+'"')
+  for(const artwork of [{'portrait-flint':face},{'splash-orrun':painting},{'splash-flint':'not-a-picture'}] as Record<string,string>[])
+    expect(await card(artwork)).toContain('/brand/orbit-sm.webp')
 })
 
 test('private, unlisted, mismatched and incomplete releases do not customize the shell',async()=>{

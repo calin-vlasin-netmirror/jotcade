@@ -30,7 +30,7 @@ const areas = [
   ['Game player', /\/(?:player|progress|useProgress|save-storage|rooms)\./i],
   ['Studio editor', /\/(?:studio|create)/i],
   ['Game generation', /^server\/(?!staging\/)|\/(?:ai|npc|staging-limits)\./i],
-  ['Artwork', /^public\/|\/(?:GameArt|artwork|loadArtwork|ArtStudio|art-studio|artGeneration|modelSpec|modelGeneration|ModelPreview)\./i],
+  ['Artwork', /^public\/|\/(?:GameArt|artwork|loadArtwork|ArtStudio|art-studio|artGeneration|heroArt|heroOrders|modelSpec|modelGeneration|ModelPreview)\./i],
 ]
 const aiEntry = 'server/staging/ai.ts'
 // Workers loaded by URL and static assets are not TypeScript imports.

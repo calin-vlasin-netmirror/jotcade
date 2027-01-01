@@ -10,7 +10,7 @@ Set by two values in the site configuration. Production does not start without t
 ## What happens when a creator publishes
 
 1. The word filter in `safety.ts` stops contact details, credentials and scams. It ran before this feature too.
-2. The site collects every line a player could read (title, description, instructions, names, strings in the rules, release notes) and the pictures of that version. The creator's prompt and the developer notes are left out.
+2. The site collects every line a player could read (title, description, instructions, names, strings in the rules, release notes) and the pictures of that version. The creator's prompt and the developer notes are left out. Each picture is checked once, up to eight at a time. Its bytes never change, so the next version that shows it uses the same result.
 3. The AI Worker sends them to OpenAI's moderation service (`omni-moderation-latest`), which is free and takes text and pictures. The request carries no account, game or creator identifier.
 4. `moderation.ts` compares the scores with its own limits:
    - **Nothing noticed, link only:** live at once.

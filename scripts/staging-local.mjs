@@ -62,7 +62,7 @@ try {
   for (const path of ['/play/rooftop-rush', '/art/fox.webp', '/explore']) assert.equal((await get(path, '')).status,200)
   assert.equal((await get('/.dev.vars.staging-login.txt')).status, 404)
   assert.match(await (await get('/play/rooftop-rush')).text(), /\/assets\/index-/)
-  assert.deepEqual(await (await get(api)).json(), { enabled: true, remaining: limit })
+  assert.deepEqual(await (await get(api)).json(), { enabled: true, remaining: limit, painter: true })
   async function signup(index) {
     const register=await mf.dispatchFetch(origin+'/api/signup',{method:'POST', headers:{authorization,Origin:origin,'Content-Type':'application/json'},
       body:JSON.stringify({username:'creator_fixture'+index,password:randomUUID()})})
@@ -103,7 +103,7 @@ try {
     }
   }
   assert.equal(requests, limit)
-  assert.deepEqual(await (await get(api)).json(), { enabled: true, remaining: 0 })
+  assert.deepEqual(await (await get(api)).json(), { enabled: true, remaining: 0, painter: true })
   console.log('Passed local Workers test. Login, assets, game, private service, redirect rejection, duplicate protection and shared SQLite limit verified with fixtures.')
 } finally {
   await mf.dispose()

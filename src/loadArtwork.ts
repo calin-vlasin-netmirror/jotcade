@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { artUrl,getFigure,getShape,isFigureSlot,isModelSlot,isPortraitSlot,type Artwork,type ArtSlot,type ImageSlot,type ModelSlot } from './artwork'
+import { artUrl,getFigure,getShape,isFigureSlot,isHeroSlot,isModelSlot,type Artwork,type ArtSlot,type ImageSlot,type ModelSlot } from './artwork'
 import type {ModelSpec} from './modelSpec'
 import type {ModelData} from './models3d/format'
 import type {Recipe} from './figures/recipe'
@@ -38,7 +38,7 @@ export function loadArtwork(artwork?:Artwork):Promise<LoadedArtwork>{
   const task=Promise.all((Object.keys(artwork) as ArtSlot[]).map(async slot=>{
     const id=artwork[slot]
     // Hero pictures load where they are shown.
-    if(!id||isPortraitSlot(slot))return
+    if(!id||isHeroSlot(slot))return
     if (isFigureSlot(slot)) {
       try {
         const [recipe,{recipeModel}]=await Promise.all([getFigure(id),import('./figures/model')])

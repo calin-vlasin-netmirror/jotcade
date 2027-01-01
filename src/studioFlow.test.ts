@@ -1,5 +1,7 @@
 import {expect,test} from 'vitest'
 import {conversationBrief,durableNotes,freeAlternative,needsChoiceReview,needsPlan,studioIntent} from './studioFlow'
+import {complexityOf} from './complexity'
+import {pinIn,pinMark,saidIn} from './pin'
 import type {Message} from './studioChat'
 import {suggestStudioEngine} from './studioChat'
 import {saveComposer,readComposer} from './studioJourney'
@@ -59,6 +61,17 @@ test('a separate edit never adds a proposal the creator did not accept',()=>{
   for(const text of ['Make it faster','Make it blue','Make it harder and add rain','Make it so the car is faster','Make it as fast as possible','Ok, make it slower',
     'Fă asta mai rapid','Fă-mi asta mai mare','Fă tot mai luminos','Da, dar fără boss?','Ok adaugă muzică'])
     expect(brief(text),text).toBe('Ce ai îmbunătăți la joc?\n\n'+text)
+})
+test('what an earlier message pointed at counts only for a yes to it',()=>{
+  const at=(name:string)=>pinMark+'Pointed at “'+name+'” at the start (screen x,y 3, 4). Change this object and keep the rest of the game unchanged.'
+  const asked:Message[]=[{role:'user',action:'discuss',version:1,text:'What does this do?'+at('Crate')},{role:'assistant',action:'discuss',version:1,text:'It blocks the way. I can make it smaller.'}]
+  const next=(draft:string)=>conversationBrief(asked,draft,1,6000).text
+  const large='Add an inventory, a shop with upgrades and a boss with three phases'
+  expect(next(large)).toBe('What does this do?\n\n'+large)
+  expect(complexityOf(next(large))).toBe(complexityOf(large))
+  const faster=next('make it faster'+at('Ship'))
+  expect([saidIn(faster),pinIn(faster)]).toEqual(['What does this do?\n\nmake it faster','Ship'])
+  for(const yes of ['Yes','Do it','Da, fă asta',''])expect(pinIn(next(yes)),yes).toBe('Crate')
 })
 test('conversational requirements are scoped to the project revision and last build',()=>{
   const m:Message[]=[

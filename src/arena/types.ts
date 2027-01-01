@@ -70,7 +70,11 @@ export type ArenaSpec = {
   /** One route for each lane, from the top left to the bottom right. */
   roads?:Road[]
   names?:ArenaNames
+  /** What players read about each hero before the battle. Built-in heroes have their own texts. */
+  cast?:Record<string,HeroStory>
 }
+/** `face`: where the face is in the wide painting, in percent from the top left. */
+export type HeroStory={title?:string;story?:string;face?:[number,number]}
 export type ArenaInput = {move?:Point;target?:number;cast?:number;aim?:Point;buy?:string;sell?:number;use?:number;chop?:Point}
 export type Ability = {
   name:string; description:string

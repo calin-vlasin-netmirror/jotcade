@@ -2,6 +2,7 @@ import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {expect,test} from 'vitest'
 import CloudStudio from './CloudStudio'
+import {BuildTurn} from './BuildNotice'
 import type {BuildRecord,Milestone} from './jobs'
 import {previewTarget} from './BuildPreview'
 import type {BalanceReport} from './balance'
@@ -306,6 +307,24 @@ test('a version that the test player won says so, although one check stayed open
   expect(html).not.toContain('You kept this version')
   expect(html).not.toContain('Kept unverified')
   expect(html).not.toContain('Tested v3')
+})
+test('a wish that a change left out is shown with its reason, in the steps and in the chat',()=>{
+  const undone=['Painted heroes','Talking animals','A second map','Voices'].map(want=>({want,why:'The battle engine cannot do this yet.'}))
+  const html=render({undone:undone.slice(0,2)})
+  expect(html).toContain(' · 2 not done')
+  expect(html).toContain('<b>Not done</b> <q dir="auto" translate="no">Talking animals</q> The battle engine cannot do this yet.')
+  expect(html).not.toContain('to check manually')
+  const turn=(job:Partial<BuildRecord>)=>renderToStaticMarkup(createElement(BuildTurn,{saved:true,open:()=>{},
+    job:{id:'test',mode:'autonomous',status:'complete',phase:'build',prompt:'x',format:'3d',seq:1,version:2,verifiedVersion:2,index:1,
+      created:1,updated:2,costMicros:0,calls:1,unknown:0,repairs:0,
+      milestones:[{title:'Step',summary:'',frames:1,repaired:false,version:2,ticks:1,runs:1,elapsedMs:1,issues:[],won:false,undone}],...job}}))
+  const chat=turn({})
+  expect(chat).toContain('<p>Your private game is ready to play.</p><p><b>Not done</b> <q dir="auto" translate="no">Painted heroes</q>')
+  expect(chat).toContain('A second map')
+  expect(chat).not.toContain('Voices')
+  expect(chat).toContain('<small>1 more in the build details.</small>')
+  // A build that still runs has nothing to report yet.
+  expect(turn({status:'running',verifiedVersion:1})).not.toContain('Not done')
 })
 test('the preview follows the version that a decision leaves, tested or not',()=>{
   const job={...unverified,id:'a',projectId:'first-game',milestones:[]} as unknown as BuildRecord

@@ -51,11 +51,12 @@ export type GameCollection = { games:ManagedProject[]; trash:TrashedProject[] }
 import { hosted } from './deploymentTarget'
 export { hosted }
 
-export async function api<T>(path: string, body?: object): Promise<T> {
+/** `patience`: how long to wait for the answer, in milliseconds. */
+export async function api<T>(path: string, body?: object, patience = 15000): Promise<T> {
   let response: Response
   try {
     response = await fetch(path, {
-      cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000),
+      cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(patience),
       ...(body === undefined ? {} : {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       }),
@@ -71,4 +72,9 @@ export async function api<T>(path: string, body?: object): Promise<T> {
     })
   }
   return json as T
+}
+/** The server answered and said no, so nothing was started. After a lost connection nobody knows. */
+export const refused=(reason:unknown)=>{
+  const {status=0}=(reason??{}) as {status?:number}
+  return status>=400&&status<500
 }

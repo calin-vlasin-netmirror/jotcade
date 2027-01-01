@@ -1,5 +1,6 @@
 // Two real staging Workers, ephemeral SQLite and a local OpenAI fixture.
 // `claude` answers the builds that go to Anthropic, `screen` the free safety check. `store` extends StudioStore.
+// `images`: true when every request asks for a picture, or a function that answers the ones that do.
 // `outbound` answers what the site itself asks other services.
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
@@ -18,10 +19,11 @@ export async function creativeLocal(fixture,issues,deployments={}) {
         const {input}=await req.json()
         return Response.json({results:[input].flat().map(one=>({category_scores:deployments.screen(one)}))})
       }
-      assert.equal(req.url,'https://api.openai.com/v1/'+(deployments.images?'images/generations':'responses'))
+      const paint=typeof deployments.images==='function'&&/^https:\/\/api\.openai\.com\/v1\/images\/(generations|edits)$/.exec(req.url)?.[1]
+      if(!paint)assert.equal(req.url,'https://api.openai.com/v1/'+(deployments.images===true?'images/generations':'responses'))
       assert.equal(req.headers.get('authorization'),'Bearer fixture')
       assert(!req.headers.has('cookie'))
-      const data=fixture(await req.json())
+      const data=await (paint?deployments.images(await req.json(),paint):fixture(await req.json()))
       if(data instanceof Response)return data
       if(data.scripts)data.scripts=data.scripts.map(f=>({...f,source:f.source.split('\n')}))
       return Response.json({status:'completed',usage:{input_tokens:2000,output_tokens:510},

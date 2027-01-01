@@ -9,6 +9,8 @@ import { platformSchema } from '../platformer'
 import { spaceSample, puzzleSample } from '../../src/game2d/samples'
 import { moonlitAdventure } from '../../src/game3d/adventure'
 import worker, { readPromptBody, StagingQuota } from './ai'
+import { arenaWorld } from '../../src/arena/project'
+import { defaultArena } from '../../src/arena/spec'
 
 const url = 'https://ai.internal/api/preview'
 const limit = settings.stagingDailyAttempts
@@ -343,7 +345,7 @@ test('validates the endpoint, request ID, content type and bounded prompt before
     JSON.stringify({ prompt, model: 'other' })]) {
     expect((await api.send(undefined, body)).status).toBe(400)
   }
-  expect(await api.status()).toEqual({ enabled: true, remaining: limit })
+  expect(await api.status()).toEqual({ enabled: true, painter: true, remaining: limit })
   expect(api.provider).not.toHaveBeenCalled()
   expect(api.db.size).toBe(0)
 })
@@ -373,7 +375,7 @@ test('open staging keeps recording beyond the shared cap, protects duplicates an
   expect((await api.send()).status).toBe(503)
   api.env.JOTCADE_PAUSED='false'
   api.env.STAGING_TEST_MODE='metered'
-  expect(await api.status()).toEqual({enabled:true,remaining:0})
+  expect(await api.status()).toEqual({enabled:true,painter:true,remaining:0})
   expect((await api.send()).headers.get('X-Jotcade-Issue')).toBe('quota')
   expect(api.provider).toHaveBeenCalledOnce()
 })
@@ -386,10 +388,10 @@ test('all creators share 30 UTC attempts, and request IDs remain spent after mid
   const replies = await Promise.all(Array.from({ length: limit - 1 + 5 }, () => api.send()))
   expect(replies.filter(reply => reply.ok)).toHaveLength(limit - 1)
   expect(replies.filter(reply => reply.status === 429)).toHaveLength(5)
-  expect(await api.status()).toEqual({ enabled: true, remaining: 0 })
+  expect(await api.status()).toEqual({ enabled: true, painter: true, remaining: 0 })
   vi.setSystemTime(new Date('2026-04-02T00:00:00Z'))
   expect((await api.send(id)).status).toBe(409)
-  expect(await api.status()).toEqual({ enabled: true, remaining: limit })
+  expect(await api.status()).toEqual({ enabled: true, painter: true, remaining: limit })
   expect(api.provider).toHaveBeenCalledTimes(limit)
   expect((await api.send()).status).toBe(200)
 })
@@ -400,13 +402,13 @@ test('a persisted day at the previous cap gains exactly ten attempts without res
   const id = crypto.randomUUID()
   api.db.set('day:2026-04-01', 20)
   api.db.set('used:' + id, 1)
-  expect(await api.status()).toEqual({ enabled: true, remaining: 10 })
+  expect(await api.status()).toEqual({ enabled: true, painter: true, remaining: 10 })
   expect((await api.send(id)).status).toBe(409)
   const replies = await Promise.all(Array.from({ length: 11 }, () => api.send()))
   expect(replies.filter(reply => reply.ok)).toHaveLength(10)
   expect(replies.filter(reply => reply.status === 429)).toHaveLength(1)
   expect(api.provider).toHaveBeenCalledTimes(10)
-  expect(await api.status()).toEqual({ enabled: true, remaining: 0 })
+  expect(await api.status()).toEqual({ enabled: true, painter: true, remaining: 0 })
 })
 
 test('timeout and provider errors stay redacted, charged once, and never automatically retry', async () => {
@@ -420,7 +422,7 @@ test('timeout and provider errors stay redacted, charged once, and never automat
     expect((await api.send(id)).status).toBe(409)
   }
   expect(api.provider).toHaveBeenCalledTimes(2)
-  expect(await api.status()).toEqual({ enabled: true, remaining: limit - 2 })
+  expect(await api.status()).toEqual({ enabled: true, painter: true, remaining: limit - 2 })
 })
 
 test('a storage outage blocks paid requests', async () => {
@@ -463,7 +465,7 @@ test.each(fixtures.edit)('applies the $id runner edit to its base and meters it 
   expect(JSON.parse(result.headers.get('X-Jotcade-Metering')!)).toEqual(metering)
   expect((await api.send(id, body)).status).toBe(409)
   expect((await api.send(id)).status).toBe(409)
-  expect(await api.status()).toEqual({ enabled: true, remaining: limit - 1 })
+  expect(await api.status()).toEqual({ enabled: true, painter: true, remaining: limit - 1 })
   expect(api.provider).toHaveBeenCalledOnce()
 })
 
@@ -531,7 +533,7 @@ test('declines unchanged or unsupported edits and rejects malformed or overbroad
     expect(reply).not.toHaveProperty('config')
     expect(JSON.stringify(reply)).not.toContain(secret)
   }
-  expect(await api.status()).toEqual({ enabled: true, remaining: limit - 8 })
+  expect(await api.status()).toEqual({ enabled: true, painter: true, remaining: limit - 8 })
 })
 
 test('from-scratch instructions demonstrate a complete, winnable game and leave edit context separate',()=>{
@@ -748,6 +750,21 @@ test('discussion uses plain text in the user language and meters a duplicate req
   for (const text of [question, reply, history[0].text]) expect(JSON.stringify([...api.db])).not.toContain(text)
 })
 
+test('the bill of a quick arena change holds both questions, and the answer says what was left out', async () => {
+  const api=setup(),current={config:arenaWorld({...defaultArena(),teamSize:2},'Arena'),art:null}
+  const wishes=[{want:'poison for Flint',in:'weaponPowers',heroes:['flint']},{want:'talking animals',in:'unavailable',heroes:[]}]
+  const answer={supported:true,weather:'rain',heroes:[],items:[],terrain:[],wishes}
+  api.provider.mockResolvedValueOnce(edited(answer)).mockResolvedValueOnce(edited({...answer,heroes:[{id:'flint',attackEffect:'poison'}]}))
+  const result=await api.send(undefined,JSON.stringify({prompt:'Poison for Flint, rain and talking animals',
+    base:current,dimension:'creative',chat:{action:'build',history:[]}}))
+  expect(result.status).toBe(200)
+  const {config,playtest}=await result.json()
+  expect(config.arena).toMatchObject({weather:'rain',customHeroes:[{id:'flint',attack:{effect:'poison'}}]})
+  expect(playtest.checks.at(-1)).toMatchObject({requirement:'talking animals',evidence:'The battle engine cannot do this yet.'})
+  expect(api.provider).toHaveBeenCalledTimes(2)
+  expect(JSON.parse(result.headers.get('X-Jotcade-Metering')!)).toMatchObject({inputTokens:1000,cachedTokens:90,outputTokens:170})
+})
+
 test('a discussion sees only a brief game summary and can use empty history', async () => {
   const api = setup()
   const bases = [
@@ -789,7 +806,7 @@ test('only private chat can carry 10 prior turns up to exactly 5,000 UTF-8 bytes
   expect(bytes()).toBe(5001)
   expect((await api.send(undefined, body())).status).toBe(413)
   expect(api.provider).toHaveBeenCalledOnce()
-  expect(await api.status()).toEqual({enabled:true,remaining:limit-1})
+  expect(await api.status()).toEqual({enabled:true,painter:true,remaining:limit-1})
 })
 
 test('invalid chat input or escaped context beyond the cost hold is rejected before the quota', async () => {

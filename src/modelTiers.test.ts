@@ -1,6 +1,7 @@
 import {expect,it} from 'vitest'
 import {complexityOf} from './complexity'
-import {higher,lower,modelName,nextTier,planComplexity} from './modelTiers'
+import {higher,lower,modelName,nextTier,planComplexity,requestText} from './modelTiers'
+import {pinMark} from './pin'
 
 it.each([
   'Pong','Make a snake game','fa-mi un joc simplu cu un șarpe','A basic quiz about planets',
@@ -37,6 +38,11 @@ it('lets the plan raise the choice',()=>{
   expect(higher('simple','medium')).toBe('medium')
   expect(lower('complex','medium')).toBe('medium')
   expect(nextTier('complex')).toBe('complex')
+})
+it('measures the whole conversation, also after a question about one thing',()=>{
+  const large='Add an inventory, a shop with upgrades and a boss with three phases',said=[{role:'user',text:'What does this do?'+pinMark+'Pointed at “Crate”'},{role:'assistant',text:'It blocks the way.'},{role:'user',text:large}]
+  expect(complexityOf(requestText('Apply the changes we just discussed.',said))).toBe(complexityOf(large))
+  expect(complexityOf(large)).not.toBe('simple')
 })
 it('names models for people',()=>{
   expect(modelName('claude-opus-5-6')).toBe('Claude Opus 5.6')

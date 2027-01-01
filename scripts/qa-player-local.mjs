@@ -12,6 +12,7 @@ const {outputFiles}=await build({
   stdin:{contents:`
     import {baseConfig} from './src/game/engine'
     import {arenaWorld} from './src/arena/project'
+    import {defaultArena} from './src/arena/spec'
     import {frostSpec} from './src/arena/frostveil/spec'
     import {mazeAdventure} from './src/game3d/adventure'
     import {pearlbound} from './src/creative/free/pearlbound'
@@ -22,7 +23,10 @@ const {outputFiles}=await build({
     export {directionEdit} from './server/staging/directionEdit'
     export {creativeWorld}
     export {verifyVisualProof} from './server/director/visualProof'
-    export const fixtures={runner:baseConfig,fps:mazeAdventure(),moba:arenaWorld(),frostveil:arenaWorld(frostSpec,'Frostveil'),
+    export const fixtures={runner:baseConfig,fps:mazeAdventure(),
+      // A roster that was painted comes with its texts and without its pictures.
+      moba:arenaWorld({...defaultArena(),cast:{flint:{title:'The Kiln Keeper',story:'He held the bridge alone for one night.'}}}),
+      frostveil:arenaWorld(frostSpec,'Frostveil'),
       creative2d:creativeWorld(pearlbound),creative3d:creativeWorld(lighthouse)}
   `,resolveDir:process.cwd()},
   bundle:true,write:false,platform:'node',format:'esm',target:'node22',external:['@cloudflare/puppeteer'],

@@ -4,21 +4,32 @@ import {assetKind} from './creative/free/api'
 import {isModelSpec,importByteLimit,type ModelSpec} from './modelSpec'
 import {isRecipe,type Recipe} from './figures/recipe'
 
-export type ImageSlot = 'background'|'hero'|'enemy'|'pickup'|'platform'|'decoration'|'texture'|'portrait'
+export type ImageSlot = 'background'|'hero'|'enemy'|'pickup'|'platform'|'decoration'|'texture'|HeroShelf
 export type ModelSlot = 'modelHero'|'modelEnemy'|'modelProp'
-// One picture for each hero of a lane battle, named after the hero it shows.
+/** Pictures of one hero of a lane battle: the face, the wide painting and a row of four ability icons. */
+export const heroShelves=['portrait','splash','skills'] as const
+export type HeroShelf=typeof heroShelves[number]
+// Named after the hero it shows.
+export type HeroSlot = `${HeroShelf}-${string}`
 export type PortraitSlot = `portrait-${string}`
 // One made to order model for each kind of figure that a 3D game draws.
 export type FigureSlot = `figure-${string}`
-export type ArtSlot = ImageSlot|ModelSlot|PortraitSlot|FigureSlot
+export type ArtSlot = ImageSlot|ModelSlot|HeroSlot|FigureSlot
 /** Where the library keeps an asset. A figure fits any figure slot and any model slot. */
 export type Shelf = ImageSlot|ModelSlot|'figure'
+export const heroSlot=(shelf:HeroShelf,hero:string):HeroSlot=>`${shelf}-${hero}`
+export const isHeroSlot=(slot:string):slot is HeroSlot=>/^(?:portrait|splash|skills)-[a-z][a-zA-Z0-9_-]{0,23}$/.test(slot)
+export const heroOf=(slot:HeroSlot)=>slot.slice(slot.indexOf('-')+1)
 export const portraitSlot=(hero:string):PortraitSlot=>`portrait-${hero}`
-export const isPortraitSlot=(slot:string):slot is PortraitSlot=>/^portrait-[a-z][a-zA-Z0-9_-]{0,23}$/.test(slot)
+export const isPortraitSlot=(slot:string):slot is PortraitSlot=>isHeroSlot(slot)&&slot.startsWith('portrait-')
 export const figureSlot=(kind:string):FigureSlot=>`figure-${kind}`
 export const isFigureSlot=(slot:string):slot is FigureSlot=>/^figure-[a-z][a-zA-Z0-9]{0,31}$/.test(slot)
-/** The library keeps all hero pictures on one shelf, so any of them fits any hero. */
-export const shelf=(slot:ArtSlot):Shelf=>isPortraitSlot(slot)?'portrait':isFigureSlot(slot)?'figure':slot as ImageSlot|ModelSlot
+/** The library keeps the same kind of picture of all heroes on one shelf, so any of them fits any hero. */
+export const shelf=(slot:ArtSlot):Shelf=>isHeroSlot(slot)?slot.slice(0,slot.indexOf('-')) as HeroShelf:isFigureSlot(slot)?'figure':slot as ImageSlot|ModelSlot
+/** Width and height of a new picture on each shelf. The order and the library both go by this. */
+export const pictureSize=(shelf:string):[number,number]=>shelf==='background'?[1536,1024]:shelf==='splash'?[2048,1152]:shelf==='skills'?[1520,512]:[1024,1024]
+/** The face that is cut out of a wide painting. */
+export const faceSize:[number,number]=[384,384]
 export const isModelSlot=(slot:string):slot is ModelSlot=>slot==='modelHero'||slot==='modelEnemy'||slot==='modelProp'
 /** Stored as JSON, not as a picture. Takes the slot of a game and the shelf of an asset. */
 export const isGeometry=(slot:string)=>isModelSlot(slot)||slot==='figure'||isFigureSlot(slot)
@@ -71,11 +82,11 @@ export function figureFits(slot:string,config:GameConfig){
 export function retainedArtwork(config:GameConfig,previous:Artwork):Artwork {
   const arena='kind' in config&&config.kind==='world'?config.arena:undefined
   return Object.fromEntries([...artSlots(config),...Object.keys(previous).filter(slot=>figureFits(slot,config)) as ArtSlot[]].flatMap(slot=>
-    previous[slot]&&(!arena||isPortraitSlot(slot)||isModelSlot(slot)&&arena.modelSlots?.[slot])?[[slot,previous[slot]]]:[]))
+    previous[slot]&&(!arena||isHeroSlot(slot)||isModelSlot(slot)&&arena.modelSlots?.[slot])?[[slot,previous[slot]]]:[]))
 }
 export function artSlots(config:GameConfig):ArtSlot[] {
   if (!('kind' in config) || config.kind !== 'world') return ['background','hero','pickup','platform','decoration']
-  if (config.arena) return ['modelHero','modelEnemy','modelProp',...config.arena.heroes.map(portraitSlot)]
+  if (config.arena) return ['modelHero','modelEnemy','modelProp',...config.arena.heroes.flatMap(hero=>heroShelves.map(kind=>heroSlot(kind,hero)))]
   if (config.creative && config.creative.format!=='2d') {
     const models:ArtSlot[]=Object.keys(modelTargets(config.creative)) as ModelSlot[]
     if (!config.creative.format || config.creative.scripts.some(s=>/\bbox\s*\(/.test(s.source))) models.push('texture')

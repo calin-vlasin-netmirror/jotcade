@@ -47,13 +47,23 @@ export function fitMap(spec:ArenaSpec):ArenaSpec{
   }
   return next
 }
+/** Give up positions made by hand that no longer fit the lanes: first those of the towers, then the bends. */
+export function settleMap(spec:ArenaSpec):ArenaSpec{
+  let next=fitMap(spec)
+  for(const kind of ['tower-','waypoint-']){
+    // Scenery in the way is another matter. It can move on its own.
+    if(!next.mapEdits||!mapIssue(next)||!mapIssue({...next,terrain:[]}))break
+    next=fitMap({...next,mapEdits:Object.fromEntries(Object.entries(next.mapEdits).filter(([id])=>!id.startsWith(kind)))})
+  }
+  return next
+}
 /** Choose how many towers stand on each lane. The inner ones spread out evenly again. */
 export function withTowers(spec:ArenaSpec,each:number):ArenaSpec{
   const {towersPerLane:_,...rules}=spec.rules??{},{rules:__,...plain}=spec
   const next:ArenaSpec=each===ruleLimits.towersPerLane[0]?plain:{...plain,rules:{...rules,towersPerLane:each}}
   if(!next.rules&&Object.keys(rules).length)next.rules=rules
   if(next.mapEdits)next.mapEdits=Object.fromEntries(Object.entries(next.mapEdits).filter(([id])=>!/^tower-\d-\d-\d$/.test(id)))
-  return fitMap(next)
+  return settleMap(next)
 }
 /** Take one tower off the map, with its counterparts on every lane of both sides.
  * The match stays fair, and the other towers stay where they are. */

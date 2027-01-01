@@ -74,6 +74,85 @@ test('an explicit rebalance can improve a checkpoint without inventing rule valu
   expect(worker.send).toHaveBeenCalledTimes(1)
   expect(base).toEqual(saved)
 },60000)
+/** A saved arena whose settings differ from the usual ones, and one step that changes it. */
+const settings={teamSize:2,minutes:6,lanes:2,waveSeconds:17,startingGold:600} as const
+const change=(prompt:string,next:object,base=arenaWorld({...defaultArena(),...settings},'Arena'))=>{
+  const worker=service({...patch,...next})
+  return {...worker,base,done:worker.run({...input,prompt,base,design:{...input.design,constraints:[],steps:[{...input.design.steps[0],prompt}]}})}
+}
+const wish=(want:string,at:string,heroes:string[]=[])=>({want,in:at,heroes})
+const left=(game:Awaited<ReturnType<typeof buildArenaStep>>)=>game.playtest.checks
+  .filter(c=>c.status==='unverified'&&c.requirement!=='Late game and balance').map(c=>[c.requirement,c.evidence])
+test('balancing goes on beside wishes that have another place or none',async()=>{
+  const duels=arenaWorld({...defaultArena(),teamSize:1,lanes:1,minutes:5,waveSeconds:17},'Duels')
+  const painted=wish('eroi pictați ca în Frostveil','painted'),prompt='Echilibrează automat meciurile. Vreau și eroi pictați ca în Frostveil.'
+  // The model lists the balance as a wish too. The matches take care of it, so nobody asks for it again.
+  const both=change(prompt,{wishes:[wish('meciuri echilibrate','match'),painted]},duels),game=await both.done
+  expect(game.config).toMatchObject({arena:{rules:{towerHp:1120,coreHp:1920}}})
+  expect(game.balance?.status).toBe('adjusted')
+  expect(left(game)).toEqual([[painted.want,'Paint heroes above the preview makes this.']])
+  expect(both.send).toHaveBeenCalledTimes(1)
+  // Nothing to adjust: the creator reads both reasons.
+  const fixed=arenaWorld({...duels.arena,rules:{towerHp:1120,coreHp:1920}},'Duels')
+  await expect(change(prompt,{wishes:[painted]},fixed).done).rejects.toMatchObject({status:422,issue:'unsupported',
+    message:expect.stringMatching(/No balance change was saved\. Paint heroes, above the preview/)})
+  // What the engine cannot do is the rest of the request, never the balance.
+  await expect(change('Balance the game and add talking animals',{wishes:[wish('talking animals','unavailable')]},fixed).done).rejects.toMatchObject({
+    message:expect.stringMatching(/No balance change was saved\. The battle engine cannot do the rest of this request yet\.$/)})
+},60000)
+test('a size next to the wish for balance is a setting of its own',async()=>{
+  const duels=arenaWorld({...defaultArena(),teamSize:1,lanes:1,minutes:5,waveSeconds:17},'Duels'),wishes=[wish('balanced 2v2 matches','match')]
+  const prompt='Make it 2v2 and balance the matches',{send,run}=service({...patch,wishes,teamSize:2})
+  // The first answer forgets the size, so the model is asked once more.
+  send.mockResolvedValueOnce(Response.json({status:'completed',usage:{input_tokens:1,output_tokens:1,input_tokens_details:{cached_tokens:0}},
+    output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...patch,wishes})}]}]}))
+  const game=await run({...input,prompt,base:duels,design:{...input.design,constraints:[],steps:[{...input.design.steps[0],prompt}]}})
+  expect(game.config).toMatchObject({arena:{teamSize:2}})
+  expect(send).toHaveBeenCalledTimes(2)
+},60000)
+test('a wish keeps its settings in any wording, and a filled blank stays out',async()=>{
+  // Some models fill every blank with the usual value.
+  const blanks={teamSize:5,lanes:3,minutes:10,waveSeconds:22,startingGold:450,towerPower:100,fog:true}
+  const faster={heroes:[{id:'flint',speed:66}]}
+  const cases:[string,object,object][]=[
+    ['Vreau 3 eroi de fiecare parte',{teamSize:3,wishes:[wish('3 eroi de fiecare parte','match')]},{teamSize:3}],
+    ['I want five heroes on each side',{teamSize:5,wishes:[wish('five heroes on each side','match')]},{teamSize:5}],
+    ['Tres héroes por lado',{teamSize:3,wishes:[wish('tres héroes por lado','match')]},{teamSize:3}],
+    ['Trei la trei și eroi mai rapizi',{...faster,teamSize:3},{teamSize:3}],
+    ['O singură linie pe mijloc și eroi mai rapizi',{...faster,lanes:1,roads:['diagonal'],wishes:[wish('o singură linie pe mijloc','routes')]},{lanes:1}],
+    ['Soldații să vină la 15 secunde și 1000 de aur la început',{waveSeconds:15,startingGold:1000,wishes:[wish('soldați la 15 secunde','match')]},{waveSeconds:15,startingGold:1000}],
+    ['Soldiers every 15s and 1000 starting gold',{waveSeconds:15,startingGold:1000},{waveSeconds:15,startingGold:1000}],
+    ['Everyone sees the whole map, heroes move faster',{...faster,fog:false,wishes:[wish('whole map open','match')]},{fog:false}],
+    ['Heroes respawn after 3 seconds',{...blanks,rules:[{name:'respawnSeconds',value:3}],wishes:[wish('respawn after 3 seconds','match')]},{}],
+    ['Give Flint 10 more armor',{...blanks,heroes:[{id:'flint',armor:40}],wishes:[wish('10 more armor for Flint','heroNumbers',['flint'])]},{}],
+    ['Keep the teams and the lanes, heroes move faster',{...blanks,...faster,wishes:[wish('faster heroes','heroNumbers')]},{}],
+    // A word that often belongs to something else neither hides the wish next to it nor opens a filled blank.
+    ['Start with 1000 coins and five champions each',{startingGold:1000,teamSize:5,wishes:[wish('1000 coins at the start','match'),wish('five champions each','match')]},{startingGold:1000,teamSize:5}],
+    ['Soldații să vină mai des pe fiecare linie',{waveSeconds:12,wishes:[wish('soldați mai des pe fiecare linie','match')]},{waveSeconds:12}],
+    ['Vreau 5 la 5 pe trei trasee',{teamSize:5,lanes:3,wishes:[wish('5 la 5','match'),wish('trei trasee','routes')]},{teamSize:5,lanes:3}],
+    ['Un erou tanc pentru prima linie',{...blanks,...faster,wishes:[wish('un erou tanc pentru prima linie','roster')]},{}],
+    ['Eroi mai rapizi, dar lasă liniile așa cum sunt',{...blanks,...faster,wishes:[wish('eroi mai rapizi','heroNumbers')]},{}],
+    ['Heroes come back sooner after they die',{...blanks,rules:[{name:'respawnSeconds',value:3}],wishes:[wish('shorter respawn','match')]},{}],
+    ['Nu schimba echipele. Eroii să fie mai rapizi.',{...blanks,...faster,wishes:[wish('echipele rămân la fel','saved'),wish('eroi mai rapizi','heroNumbers')]},{}],
+  ]
+  for(const [prompt,answer,right] of cases){
+    const game=await change(prompt,answer).done
+    expect((game.config as {arena:object}).arena,prompt).toMatchObject({...settings,...right})
+    expect(left(game),prompt).toEqual([])
+  }
+},120000)
+test('a second question about the same change is part of its bill',async()=>{
+  const {run,send,record}=service(patch),prompt='Poison for Flint and rain'
+  const reply=(next:object)=>Response.json({status:'completed',usage:{input_tokens:300,output_tokens:50,input_tokens_details:{cached_tokens:100}},
+    output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...patch,weather:'rain',...next})}]}]})
+  const wishes=[wish('poison for Flint','weaponPowers',['flint']),wish('rain','sky')]
+  send.mockResolvedValueOnce(reply({wishes})).mockResolvedValueOnce(reply({wishes,heroes:[{id:'flint',attackEffect:'poison'}]}))
+  const game=await run({...input,prompt,base:arenaWorld({...defaultArena(),...settings},'Arena'),design:{...input.design,constraints:[],steps:[{...input.design.steps[0],prompt}]}})
+  expect(left(game)).toEqual([])
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(record.mock.calls.map(([usage])=>usage)).toEqual([
+    {inputTokens:300,cachedTokens:100,outputTokens:50},{inputTokens:600,cachedTokens:200,outputTokens:100}])
+},30000)
 test('MOBA keeps earlier native objects and the existing roster on a visual repair',async()=>{
   const base=arenaWorld({...defaultArena(),teamSize:1,lanes:1,terrain:[{kind:'camp',x:330,y:300}],
     sculpt:[[425,450,10]]},'Cliffside')

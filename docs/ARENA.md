@@ -13,9 +13,11 @@ Open [Creative → MOBA](https://staging.jotcade.com/studio?mode=creative&format
 
 The cover with the heroes and the picture of the map are drawn by the browser from the same terrain, towers and heroes as a match (`src/arena/frostveil/poster.ts`, in a worker). They cost no AI and follow every edit. A finished picture is kept in the browser, so it is drawn once. **Arena editor → Match** saves both as large pictures. A device without 3D graphics keeps the plain plan of the map. Raise `version` in `src/arena/posters.ts` after a visible change to the heroes or the terrain.
 
-On the hero selection of the 3D battle the chosen hero stands on a plinth as a live model (`src/arena/frostveil/HeroStand.tsx`) in front of the land of the game. Each weapon has its own stances (`heroStance.ts`), and heroes with the same weapon take turns, so a roster does not repeat one pose. A painted or uploaded picture stays a picture. A device without 3D graphics gets a sharp still portrait in the same stance.
+On the hero selection of the 3D battle the chosen hero stands on a plinth as a live model (`src/arena/frostveil/HeroStand.tsx`) in front of the land of the game. Each weapon has its own stances (`heroStance.ts`), and heroes with the same weapon take turns, so a roster does not repeat one pose. A device without 3D graphics gets a sharp still portrait in the same stance.
 
-After a change in chat, the answer starts with every setting that changed, with its old and new value, and then names each wish that the battle engine could not carry out.
+A painted hero fills the whole selection screen instead, with a title, a story and own ability icons, as in Frostveil. **Paint heroes** above the preview makes them for the whole roster. See [painting the heroes](art-studio.md#paint-the-heroes-of-a-moba). A roster can mix painted heroes and figures. A published game whose chosen hero is painted opens on this screen. **Exit** leads to the page of the game, with the shop, the rankings and the flat map.
+
+After a change in chat, the answer starts with every setting that changed, with its old and new value, and then names each wish that it left out. A build in the background lists those under **Not done**, in the chat and in its details. The reason next to each wish says whether **Paint heroes** makes it, the battle engine cannot do it yet, or the change only missed it. Towers and lane bends that were moved by hand stay where they are as long as all of them fit the lanes. When one does not, the towers go back to their usual places first and the bends after them, so both sides stay equal, and the answer in the chat says how many moved back. An arena holds up to ten new or changed heroes. Those that are switched off make room for new ones first, and the answer names them.
 
 `node scripts/arena-cover-local.mjs` checks them in the list, in Studio and in the game, and `--plain` checks a device without 3D graphics.
 
@@ -49,7 +51,7 @@ Open a published play link and select **Quick match**. With a player account, yo
 | --- | --- |
 | match.json | Team size, time limit, difficulty, visibility, waves, economy, names and rule overrides |
 | map.json | Region, lanes, routes, moved objects, new terrain and removed default features |
-| heroes.json | Active hero IDs, additions and overrides |
+| heroes.json | Active hero IDs, additions and overrides, titles and stories |
 | shop.json | Item additions and overrides |
 
 The runtime uses built-in combat behaviors and procedural 2.5D art. The 20 starter heroes have four slots each, composed from 12 ability types. Up to 10 hero definitions and 20 item definitions can be added or overridden. The map has one to three lanes. Each follows one of six routes or a route you draw, mirrored so both sides walk the same distance. A side can have one to five heroes, always blue against red. Limits for every number are in [spec.ts](../src/arena/spec.ts) and [types.ts](../src/arena/types.ts). Match timers range from 5 to 45 minutes. The [engine notes](../src/arena/README.md) describe simulation and performance.

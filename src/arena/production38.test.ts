@@ -21,6 +21,11 @@ describe('Art direction and validated arena production',()=>{
       const spec={...full,art:{...direction(full),style}}
       expect(parseModules(JSON.parse(JSON.stringify(modulesFor(spec))))).toEqual(spec)
     }
+    // Titles and stories travel with the heroes.
+    const told={...full,cast:{[h.id]:{title:'The Rime Archer',story:'She waits for the clear shot.',face:[33,30]}}} as ArenaSpec
+    expect(modulesFor(told)['heroes.json'].cast).toEqual(told.cast)
+    expect(modulesFor(told)['match.json']).not.toHaveProperty('cast')
+    expect(parseModules(JSON.parse(JSON.stringify(modulesFor(told))))).toEqual(told)
   })
   it('accepts all visual combinations and refuses arbitrary fields and model URLs',()=>{
     for(const weapon of weapons)for(const armor of armorStyles){

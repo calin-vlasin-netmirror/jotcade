@@ -3,9 +3,9 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import {freshSalt,hashPassword as heavyHash,isNeeded,resultKB,unpack,withOffer,type Done} from './heavyWork'
 import {collectionOwner} from '../../src/creatorBrowse'
 import type { DurableObjectState, SqlStorage, R2Bucket } from '@cloudflare/workers-types'
-import {artLibrary,cleanupArtwork,fetchArtwork,finishArtwork} from './artwork'
+import {artLibrary,cleanupArtwork,fetchArtwork,finishArtwork,orderOutcome} from './artwork'
 import { editSnapshot, games, initGames, nextGameExpiry, purgeExpiredGames, removeUserGames, resolveRelease } from './games'
-import { claimChat, dismissRecovery, finishChat, prepareChat, readChat, localTurn, validChat } from './chat'
+import { claimChat, dismissRecovery, finishChat, prepareChat, readChat, localTurn, savedRequests, validChat } from './chat'
 import { initRecovery, nextRecoveryExpiry, pruneChangedRecoveries, purgeExpiredRecoveries, recoveryKiB } from './buildRecovery'
 import {checkQuickChat,readBuildChat} from './buildThreads'
 import {projectNotes,projectRequests} from './projectDirection'
@@ -40,7 +40,7 @@ import {creatorConnectAction,saveCreatorConnect} from './creatorConnect'
 import {initCreatorPayouts,payoutAction} from './creatorPayouts'
 import {creatorRefundAction,recordRefund} from './connectRefunds'
 import {coinMode,credits,settleOrder,studioOrder,setCreditMode} from './studioCredits'
-import {balance as wallet,coinStatus,tryCoins} from './coins'
+import {balance as wallet,coinStatus,heldByPaintings,stillHeld,tryCoins} from './coins'
 import {affordable,buildCeiling,coins} from '../../src/coins'
 import {complexityOf} from '../../src/complexity'
 import {asksComplex,requestText,sourceSize,type Tier} from '../../src/modelTiers'
@@ -52,7 +52,7 @@ import {initGameIssues} from './gameIssues'
 import {identityRoute, initIdentity, loginName, validHandle} from './identity'
 import {available,deliver,type Mail,type Providers} from './providers'
 import { initAdmin, userLimit } from './admin'
-import { initUsage, policy, reserve, settle, usedToday, type BudgetEnv } from './usage'
+import { expire, initUsage, policy, reserve, settle, usedToday, type BudgetEnv } from './usage'
 import {checkpoint,checkpointURL} from './operations'
 import {initTesters,openSite,testerFor,trust,unlimitedFor,type OpenAccessEnv} from './openAccess'
 import {spatialOnly} from '../spatial'
@@ -225,7 +225,7 @@ export class StudioStore {
       const creator=token && this.sql.exec<{username:string}>(`SELECT s.username FROM sessions s
         LEFT JOIN player_sessions p ON p.token=s.token WHERE s.token=? AND s.expires>? AND p.token IS NULL`,
         digest(token),Date.now()).toArray()[0]?.username
-      return fetchArtwork(this.sql,creator||null,path.slice('/api/artwork/'.length),this.env.ART_BUCKET)
+      return fetchArtwork(this.sql,creator||null,path.slice('/api/artwork/'.length),this.env.ART_BUCKET,req.headers.get('If-None-Match'))
     }
     let gate:Gate|undefined
     if(req.method==='POST'&&token&&releasePolicy(this.sql).active){
@@ -322,14 +322,16 @@ export class StudioStore {
           tryCoins(db,username,body.on)
           return Response.json({ok:true})
         }
+        // Coins of an order that nobody waits for any more come back first.
+        expire(db,now)
         return studioOrder(db,username,body,now,planMode,unlimited,
           coinMode(db)?coinStatus(db,username,tester,!unlimited,now):undefined,shop?managed:'')
       }
       // Older clients read personalRemaining as a number of builds.
       const remaining=(name:string,allowance:number)=>{
         if(!coinMode(db))return {personalRemaining:allowance===0?0:Math.max(0,allowance-usedToday(db,name,now))+credits(db,name,now)}
-        const have=allowance===0?0:wallet(db,name,now)
-        return {coins:have,personalRemaining:Math.min(20,have)}
+        const have=allowance===0?0:wallet(db,name,now),held=allowance===0?0:heldByPaintings(db,name)
+        return {coins:have,personalRemaining:Math.min(20,have),...(held?{held}:{})}
       }
       if(req.method==='POST'&&path==='/api/player/membership'){
         if(!username||userLimit(db,username).suspended)return fail('Sign in to manage club access.',401)
@@ -406,6 +408,8 @@ export class StudioStore {
           currentPassword,()=>renew(username!),available(this.env).email?mail=>notifications.push(mail):undefined)
       }
       if(path==='/internal/allowance'||path==='/internal/reserve'){
+        // A page that closes leaves its orders open. Their coins come back before anybody looks at the balance.
+        expire(db,now)
         const limits=policy(db)
         const user=username?userLimit(db,username):null
         const allowance=user?.allowance??limits.defaultAllowance
@@ -462,11 +466,18 @@ export class StudioStore {
         let tier:Tier|undefined
         if(operation==='creative'){
           const chosen=asksComplex(body.size)
-          const wanted=chosen?'complex':complexityOf(requestText(String(body.brief??body.prompt??''),context?.history),sourceSize(base?.config))
+          // The whole messages, as on the page. What goes to the AI can be shorter.
+          const wanted=chosen?'complex':complexityOf(requestText(String(body.brief??body.prompt??''),chat&&savedRequests(db,chat.thread)),sourceSize(base?.config))
           const have=coinMode(db)&&!unlimited?wallet(db,username,now):Infinity
-          tier=affordable(wanted,have,buildCeiling)
+          // The price on the button is the most that this build can cost. A smaller model never starts without a word.
+          const shown=chosen?buildCeiling('complex'):Number(body.coins??0)
+          tier=affordable(wanted,Math.min(have,shown||Infinity),buildCeiling)
+          const less=!tier||tier!==wanted&&buildCeiling(tier)<shown
+          const soon=less&&affordable(wanted,have+heldByPaintings(db,username),buildCeiling)
+          if(soon&&(buildCeiling(soon)>=shown||!tier&&!chosen))return fail(stillHeld,409)
           if(chosen&&tier!=='complex')return fail('A complex build needs up to '+coins(buildCeiling('complex'))+' and you have '+coins(have)+'. Get coins or choose Auto.',402)
           if(!tier)return fail('This build needs up to '+coins(buildCeiling('simple'))+' and you have '+coins(have)+'. Get coins to continue.',402)
+          if(less)return fail('The price changed. Check it and start again.',409)
         }
         const check=reserve(db,username,body.id,allowance,now,operation,unlimited,false,tier&&{tier,background:false})
         if (!check.ok) return fail(check.error,check.status)
@@ -630,6 +641,7 @@ export class StudioStore {
         return result
       }
       if (path==='/api/artwork') return artLibrary(db,username,req,body,now,unlimited)
+      if (path.startsWith('/api/art-orders/')) return orderOutcome(db,username,path.slice('/api/art-orders/'.length),now)
       if (path.startsWith('/api/studio-chat/')) {
         if (userLimit(db,username).suspended) return fail('This account is suspended.',403)
         const thread=path.slice('/api/studio-chat/'.length)

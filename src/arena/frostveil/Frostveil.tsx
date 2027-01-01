@@ -1,6 +1,6 @@
 import {useContext,useEffect,useMemo,useRef,useState,useReducer} from 'react'
 import {CircleHelp,Coins,Shield,Swords,Target,Pause,ListOrdered,Play,House,ChevronRight,Check,Minus,Plus,Crosshair,ArrowRight,RotateCcw} from 'lucide-react'
-import {type ArenaSpec,HZ,rule} from '../types'
+import {type ArenaSpec,type Hero,HZ,rule} from '../types'
 import {arenaHeroes,getHero,getItem} from '../catalog'
 import {coreOpen,inShop,homeBase,point,laneNames,towersPerLane} from '../world'
 import {frostSpec,lore,preferredLane} from './spec'
@@ -25,12 +25,16 @@ import {connectCheck,lastCheck} from '../visualCheck'
 import HeroStage from './HeroStage'
 import HeroStand from './HeroStand'
 import {HeroPictures,HeroWays} from '../pictures'
-import {portraitSlot} from '../../artwork'
+import {heroSlot,portraitSlot} from '../../artwork'
+import {HeroPainting} from '../paint/HeroPainting'
 
 const difficulty=['easy','normal','hard'] as const
-const describe=(hero:ReturnType<typeof getHero>)=>{
-  if(!hero)return
-  if(isFrostHero(hero))return lore[hero.id]
+/** The words of the creator, or what the hero is and how to play it. */
+const describe=(hero:Hero,{cast}:ArenaSpec)=>{
+  const {title,story}=cast?.[hero.id]??{},usual=isFrostHero(hero)?lore[hero.id]:tipsFor(hero)
+  return {epithet:title?<bdi translate="no">{title}</bdi>:usual.epithet,bio:story?<bdi translate="no">{story}</bdi>:usual.bio}
+}
+function tipsFor(hero:Hero){
   const tips={
     ranger:'Keep your distance. Fire from behind your minions and kite enemies as they close in.',
     mage:'Chain your spells from cover. Save enough mana for your ultimate when a fight breaks out.',
@@ -62,11 +66,14 @@ export default function Frostveil({spec=frostSpec,artwork,title=supportsFrost(sp
   const [loading,load]=useState(false)
   const [err,error]=useState('')
   const hero=getHero(spec,id)!
-  const profile=describe(hero)!,lanes=laneNames(spec)
+  const profile=describe(hero,spec),lanes=laneNames(spec)
   const classic=supportsFrost(spec)&&isFrostHero(hero)
   const roster=useContext(HeroWays),ways=useMemo(()=>roster??waysOf(arenaHeroes(spec)),[roster,spec])
-  // A painted or uploaded picture stays a picture. Every other hero stands there as a model.
-  const painted=!!useContext(HeroPictures)?.[portraitSlot(id)]||classic&&!hero.portrait
+  // A painting fills the screen and a square picture stands in it. Every other hero stands there as a model.
+  const pictures=useContext(HeroPictures),splash=pictures?.[heroSlot('splash',id)]
+  const [missing,lose]=useState<string[]>([])
+  const painting=splash&&!missing.includes(splash)?splash:undefined
+  const square=!splash&&(!!pictures?.[portraitSlot(id)]||classic&&!hero.portrait)
   const [flat,flatten]=useState(false)
   const [sky,,horizon,light]=palette[spec.theme]
   const start=()=>{
@@ -114,11 +121,12 @@ export default function Frostveil({spec=frostSpec,artwork,title=supportsFrost(sp
     }
   }}>
     {game?<Match title={title} game={game} quality={quality} choose={choose} swap={launch} audioButton={audioButton} sound={sound} back={()=>launch(null)} again={start} fail={()=>{launch(null);error('Unable to start the 3D scene. Enable graphics acceleration and reopen the game.')}}/>:
-      <div className={'fv-home'+(!classic?' fv-custom':id==='vaeli'?'':' alternate')} data-theme={spec.theme}
+      <div className={'fv-home'+(!classic?' fv-custom':id==='vaeli'?'':' alternate')+(painting?' fv-painted':'')} data-theme={spec.theme}
         style={{'--sky':sky,'--horizon':horizon,'--light':light} as React.CSSProperties}>
         <div className="fv-cover"/>
-        {!classic&&<ArenaWorld spec={spec} artwork={artwork}/>}
-        {!painted&&!flat?skins&&<HeroStand hero={hero} spec={spec} ways={ways} skins={skins} label={hero.name} fail={()=>flatten(true)}/>:
+        {!classic&&!painting&&<ArenaWorld spec={spec} artwork={artwork}/>}
+        {painting?<HeroPainting spec={spec} hero={id} id={painting} fail={()=>lose(list=>[...list,painting])}/>:
+          !square&&!flat?skins&&<HeroStand hero={hero} spec={spec} ways={ways} skins={skins} label={hero.name} fail={()=>flatten(true)}/>:
           (!classic||id!=='vaeli'||!!hero.portrait)&&<div className="fv-art" key={`portrait-${id}`}><Portrait hero={hero} large/></div>}
         <div className="fv-snow" aria-hidden>{snow}</div>
         <div className="fv-top">
@@ -132,12 +140,12 @@ export default function Frostveil({spec=frostSpec,artwork,title=supportsFrost(sp
             <button className="fv-inspect" disabled={!skins} onClick={()=>inspect(true)}>Inspect 3D</button>
           </div>
           <h1 data-long={hero.name.length>8}>{hero.name}</h1><p>{profile.bio}</p>
-          <div className="fv-spells">{hero.abilities.map((spell,i)=><Spell key={i} spell={spell} i={i}/>)}</div>
+          <div className="fv-spells">{hero.abilities.map((spell,i)=><Spell key={i} spell={spell} hero={id} i={i}/>)}</div>
         </div>
         <section className={'fv-draft'+(online?' fv-mode-pick':'')}>
           {online?<div className="fv-tabs fv-mode" role="group" aria-label="Game mode">
             <button className={!online.active?'chosen':''} aria-pressed={!online.active} onClick={()=>online.toggle(false)}>Solo vs AI</button>
-            <button className={online.active?'chosen':''} data-testid="frost-online" aria-pressed={online.active} onClick={()=>online.toggle(true)}>Online 5v5</button>
+            <button className={online.active?'chosen':''} data-testid="frost-online" aria-pressed={online.active} onClick={()=>online.toggle(true)}>Online {spec.teamSize}v{spec.teamSize}</button>
           </div>:<div className="fv-cap"><Swords/>{spec.teamSize}v{spec.teamSize} &nbsp; / &nbsp; Solo vs AI</div>}
           <h2>Choose your hero</h2>
           <div className="fv-grid" data-scroll={spec.heroes.length>10}>
@@ -287,7 +295,7 @@ function Match({title,game,back,again,fail,sound,audioButton,quality,choose,swap
       <Swords/>{game.pushing?'Stop push':'Push '+lanes[u.lane]} <kbd>A</kbd>
     </button>}
     {!game.source&&s.tick<29&&!game.panel&&!game.tape.inputs.size&&<div className="fv-intro" style={{opacity:Math.min(1,(29-s.tick)/6)}}>
-      <Portrait hero={hero}/><div><small>{describe(hero)!.epithet}</small><strong>{hero.name}</strong></div>
+      <Portrait hero={hero}/><div><small>{describe(hero,s.spec).epithet}</small><strong>{hero.name}</strong></div>
     </div>}
     <div className="fv-feed">{game.feed.slice(0,4).map((v,i)=><span style={{color:colors[v.team]}} key={i}>{v.message}</span>)}</div>
     <div className="fv-map"><canvas ref={map} title="Click to move · Right-click to scout" aria-label="Minimap"/>
@@ -303,7 +311,7 @@ function Match({title,game,back,again,fail,sound,audioButton,quality,choose,swap
         <div className="fv-meter xp"><i style={{width:u.level>=rule(s.spec,'maxLevel')?'100%':u.xp/u.nextXp*100+'%'}}/></div>
         <div className="fv-values"><Swords/>{u.damage}<Shield/>{u.armor}<Target/>{u.range}</div>
       </div>
-      <div className="fv-spells">{hero.abilities.map((a,i)=><Spell key={i} spell={a} i={i} game={game} run={()=>{game.skill(i);update()}}/>)}</div>
+      <div className="fv-spells">{hero.abilities.map((a,i)=><Spell key={i} spell={a} hero={hero.id} i={i} game={game} run={()=>{game.skill(i);update()}}/>)}</div>
     </div>
     <div className="fv-loadout" inert={!!game.source}>
       <div>{Array.from({length:6},(_,i)=>{

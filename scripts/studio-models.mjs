@@ -84,7 +84,7 @@ async function model(assetId,status,context=guest) {
   assert.equal(res.status(),status)
   if(status===200) {
     assert.match(res.headers()['content-type'],/^application\/json/)
-    assert.match(res.headers()['cache-control'],/no-store/)
+    assert.equal(res.headers()['cache-control'],'private, no-cache')
     assert.equal(res.headers()['cross-origin-resource-policy'],'same-origin')
     const file=await res.json()
     assert(isModelSpec(file))

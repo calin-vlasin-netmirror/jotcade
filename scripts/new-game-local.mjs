@@ -120,6 +120,27 @@ try{
   await a.page.getByText('Build request').waitFor()
   await a.context.close()
 
+  phase='A start that the server refuses keeps the words in the window'
+  const d=await person('en',{width:1280,height:860})
+  await d.coins()
+  await d.page.goto('/studio/new')
+  await d.page.waitForFunction(()=>location.hash.startsWith('#thread='))
+  await d.page.reload()
+  await d.button('Fight').click()
+  await d.button('Castle').click()
+  await d.page.route('**/api/builds',route=>route.request().postDataJSON()?.action==='start'?
+    route.fulfill({status:409,json:{error:'The price changed. Check it and start again.'}}):route.fallback())
+  await d.button('Create game').click()
+  await d.page.getByRole('alert').getByText('The price changed.').waitFor()
+  await d.button('Continue').click()
+  const brief=d.page.getByRole('dialog').getByLabel('Your brief')
+  await brief.fill('My own words. '+await brief.inputValue())
+  await d.page.getByRole('dialog').getByRole('button',{name:'Start cloud build'}).click()
+  await d.page.getByRole('dialog').getByText('The price changed.').waitFor()
+  await d.page.waitForTimeout(400)
+  assert.match(await brief.inputValue(),/^My own words\. Make a 3D action game/)
+  await d.context.close()
+
   phase='Romanian on a phone, with touch and a surprise'
   const b=await person('ro',{width:390,height:844},true)
   await b.coins()

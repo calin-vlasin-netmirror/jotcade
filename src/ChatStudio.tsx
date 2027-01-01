@@ -7,7 +7,7 @@ import {planningHints} from './director/architecture'
 import {remapControls} from './director/editScope'
 import {keyboardHint} from './creative/free/keyboard'
 import {MAX_CLOUD_BRIEF} from './director/types'
-import {ceilings,coins as amount,complexQuote,gameCeiling,quoteFor} from './coins'
+import {buildCeiling,ceilings,coins as amount,complexQuote,gameCeiling,heldNote,quoteFor} from './coins'
 import {CoinQuote} from './CoinQuote'
 import {SizeChoice} from './SizeChoice'
 import {complexityOf} from './complexity'
@@ -19,7 +19,7 @@ import {BuildNotice,BuildTurn,useBuildNotices,playDuringBuild,openBuild,buildLab
 import {pinIn} from './pin'
 import {BuildPreviewStatus,useBuildPreview} from './director/BuildPreview'
 import './studio-workbench.css'
-import {workspaceTools,workspaceCommand,type WorkspaceTool} from './creative/studioTools'
+import {workspaceTools,workspaceCommand,arenaCommand,type WorkspaceTool} from './creative/studioTools'
 import {audioEdit} from './creative/audioDesign'
 import {tideFoundry} from './creative/free/tideFoundry'
 import {lightingEdit} from './graphicsDirector'
@@ -56,23 +56,28 @@ import {readScene,supportsStudio} from './studio3d/scene'
 const VisualStudio=lazy(()=>import('./studio3d/Editor'))
 const SceneEditor=lazy(()=>import('./creative/SceneEditor'))
 import {arenaIdeas,arenaWorld,arenaPrompt,simulationCount} from './arena/project'
+import {rosterNames} from './arena/catalog'
 import frostCover from './arena/frostveil/art/cover.webp'
 import riftCover from './featured/riftbound.webp'
 const Director=lazy(()=>import('./arena/studio/Director'))
+import {usePainter} from './arena/paint/usePainter'
+const PaintStudio=lazy(()=>import('./arena/paint/PaintStudio'))
+const PaintCard=lazy(()=>import('./arena/paint/PaintCard'))
+import type {ArenaSpec} from './arena/types'
 import {
   ArrowUpRight, Box, Check, ChevronDown, ChevronRight, CircleHelp, FolderOpen, Gamepad2, LoaderCircle, LockKeyhole,
   Map as MapIcon, MousePointer2, MousePointerClick, AudioLines, Gauge, ChartNoAxesColumn, Undo2, Users, WandSparkles, Maximize2, PencilLine, CircleAlert,
-  ClipboardList, Layers, Globe, MessageCircle, Palette, Plus, Scale, Send, SlidersHorizontal, Sparkles, Trees,
+  ClipboardList, Layers, Globe, MessageCircle, Paintbrush, Palette, Plus, Scale, Send, SlidersHorizontal, Sparkles, Trees,
   Images,
 } from 'lucide-react'
-import { api, type Draft, type Project } from './projects'
+import { api, refused, type Draft, type Project } from './projects'
 import { Brand, Modal, SceneArt } from './ui'
 import {pinKey} from './creative/pins'
 import { StudioPreview } from './StudioPreview'
 import { ArtStudio, artChanges } from './ArtStudio'
 import { EnvironmentStudio } from './EnvironmentStudio'
 import { environmentChanges, resetEnvironment, spatialChanges, spatialScopes } from './game3d/environmentUi'
-import { artSlots, figureFits, isModelSlot, retainedArtwork } from './artwork'
+import { artSlots, figureFits, isModelSlot, retainedArtwork, type Artwork } from './artwork'
 import { galleryGames, worldGame } from './catalog'
 import {TemplateStudio} from './ArtDirection'
 import {activeKit,carryKit,templateDraft} from './artKits'
@@ -166,6 +171,18 @@ const fpsPrompts = [
 const creativeIdeas = {auto:[buildPrompt,wordPrompt,fpsPrompts[0]],'2d':twoPrompts,'3d':threePrompts,fps:fpsPrompts,arena:arenaIdeas}
 const powerPrompt='Add a backup generator to this bunker. Find a fuse and use it to repair the generator. Switch the exit light to green when it has power. Block victory until I restore power. Keep the existing map and guards.'
 
+/** Only words about the heroes differ, so the match itself needs no check. */
+const samePlay=(a:ArenaSpec,b:ArenaSpec)=>JSON.stringify({...a,cast:undefined})===JSON.stringify({...b,cast:undefined})
+/** The parts of a lane battle that a preview changes. */
+function ArenaChanges({before,after,other}:{before:ArenaSpec;after:ArenaSpec;other:boolean}) {
+  const keys=(Object.keys({...before,...after}) as (keyof ArenaSpec)[]).filter(key=>key!=='cast'&&JSON.stringify(before[key])!==JSON.stringify(after[key]))
+  const text=(spec:ArenaSpec,id:string)=>JSON.stringify([spec.cast?.[id]?.title,spec.cast?.[id]?.story]),names=rosterNames(after)
+  const told=after.heroes.filter(id=>text(before,id)!==text(after,id))
+  return <>
+    {told.length>0&&<p><b>Titles and stories</b> <bdi translate="no">{told.map(id=>names[id]).join(', ')}</bdi></p>}
+    {keys.length>0?<p><b>Arena modules</b> {keys.join(', ')}</p>:!told.length&&!other&&<p><b>Arena modules</b> Title updated</p>}
+  </>
+}
 function CreativeProgress({action,search}:{action:Action|'save';search:boolean}) {
   const [seconds,setSeconds]=useState(0)
   useEffect(()=>{
@@ -424,7 +441,26 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const [cursor,setCursor] = useState(0)
   const [balance,setBalance] = useState<Balance>()
   // A reply carries the new balance, but not which AI service is connected.
-  const receive=(next:Balance)=>setBalance(last=>({...next,claude:last?.claude}))
+  const receive=(next:Balance)=>setBalance(last=>({...next,claude:last?.claude,painter:last?.painter}))
+  // Paints the heroes of a lane battle while the creator works on something else.
+  const {painter,painting}=usePainter(game,!!current?.arena&&!!balance?.painter)
+  const paid=painting?.orders
+  useEffect(()=>{
+    if(!paid)return
+    let live=true
+    void api<Balance>('/api/preview').then(next=>{if(live&&next.enabled)receive(next)}).catch(()=>{/* The next answer brings the balance. */})
+    return ()=>{live=false}
+  },[paid])
+  // What paintings in progress hold comes back by itself, also when the page that ordered them was closed.
+  const held=!!balance?.held
+  useEffect(()=>{
+    if(!held||hidden)return
+    let live=true
+    const timer=setInterval(()=>{
+      if(!document.hidden)void api<Balance>('/api/preview').then(next=>{if(live&&next.enabled)receive(next)}).catch(()=>{/* The next look brings it. */})
+    },20_000)
+    return ()=>{live=false;clearInterval(timer)}
+  },[held,hidden])
   const [used,setUsed]=useState<{coins?:number;model?:string}>()
   const [walletOpen,setWalletOpen]=useState(false)
   const [prompt,setPrompt] = useState(()=>game ? readOptimization(game.id) : initialIdea())
@@ -530,8 +566,11 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const pending = useRef(false)
   const leaving = useRef(false)
   const [desk,setDesk]=useState<WorkspaceTool>(),[figure,setFigure]=useState<string>()
+  // Without its painter this window is gone, and nothing else could close it.
+  useEffect(()=>{if(desk==='heroes'&&!painter)setDesk(undefined)},[desk,painter])
   const [order,placeOrder]=useState<string>()
-  const blocked = startingCloud || !!desk || !!cloudOpen || restoring || visualOpen || developer || !!working || !!candidate || artOpen || environmentOpen || directorOpen || sceneOpen || reviewFrame!==undefined || directorFrame!==undefined
+  const taken = startingCloud || !!cloudOpen || restoring || visualOpen || developer || !!working || !!candidate || artOpen || environmentOpen || directorOpen || sceneOpen || reviewFrame!==undefined || directorFrame!==undefined
+  const blocked = taken || !!desk
   const regression=useMemo(()=>game&&candidate&&directorChecks(game.config,candidate.config,candidateIntent,previewReport),
     [game,candidate,candidateIntent,previewReport])
   const last = messages.at(-1)
@@ -550,9 +589,17 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     (!creative || last.version===game?.version)
   // Undefined for invited testers and on sites that do not use coins.
   const wallet=balance?.unlimited?undefined:balance?.coins
-  const chatPrice=creative?ceilings.creativeDiscuss:ceilings.discuss
+  // Without a chosen type the idea decides which engine gets the request, and with it the price.
+  const lanes=!game&&!recommended&&format==='auto'&&(dimension==='auto'||creative)&&
+    (arenaPrompt(text)||planned&&messages.some(m=>m.role==='user'&&arenaPrompt(m.text)))
+  const asArena=!!current?.arena||(recommended?recommended.format==='arena':lanes||!game&&creative&&format==='arena')
+  // A web search can bring back an idea for any of them.
+  const asCreative=creative||!game&&(!!recommended||lanes||search)
+  const talkPrice=asCreative?ceilings.creativeDiscuss:ceilings.discuss
+  const chatPrice=search?ceilings.research:talkPrice
+  // A web search that costs too much stops only the message. The other tools have prices of their own.
   const unavailableAI = busy || loading || !!unavailable || !balance?.enabled ||
-    (!balance.unlimited && (!balance.remaining || cursor>=200 || wallet!==undefined&&wallet<chatPrice))
+    (!balance.unlimited && (!balance.remaining || cursor>=200 || wallet!==undefined&&wallet<talkPrice))
   const canOpenEnvironment=hasEnvironment && !busy && !loading && !unavailable && !working && !candidate && !artOpen
   const canGenerateEnvironment=!unavailableAI && !!(balance?.unlimited || (wallet===undefined?balance?.personalRemaining:wallet>=ceilings.environment))
   const quickLimit=recommended?2400:promptLimit
@@ -575,7 +622,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
   const attaching=!!cloudJob&&(cloudJob.status==='running'||(!game&&!!cloudJob.projectId)||
     !!game&&cloudJob.projectId===game.id&&game.version<(cloudJob.currentVersion??cloudJob.version))
   const locked = unavailableAI || blocked || overQuick || attaching
-  const canSend = !locked && !!text
+  const canSend = !locked && !!text && (wallet===undefined||wallet>=chatPrice)
   const canPlan = creative && !search && !locked && (!!text || (planned && last.action==='discuss'))
   const localKeys=useMemo(()=>current?.creative?.format&&text&&!search&&!retry&&!overQuick&&!needsPlan(text)?
     remapControls(text,current.creative):undefined,[current,text,search,retry,overQuick])
@@ -594,15 +641,20 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     audioEdit(current.creative,text):undefined),[localKeys,localLight,localNumbers,current,text,search,retry,overQuick])
   const maps=useMemo(()=>tuned&&!!desks?.mapTable(current?.creative),[tuned,desks,current])
   const scaled=useMemo(()=>tuned&&!!desks&&!!current?.creative&&desks.canBalance(current.creative),[tuned,desks,current])
-  const shortcut=current?.creative?.format&&!search&&!retry&&!overQuick?workspaceCommand(text,!!game?.live,maps,scaled,current?.creative?.format==='3d'):undefined
+  const shortcut=search||retry||overQuick?undefined:current?.creative?.format?workspaceCommand(text,!!game?.live,maps,scaled,current.creative.format==='3d'):
+    current?.arena?arenaCommand(text,!!painter):undefined
   const guided=preferDeveloper&&!instant&&!shortcut
   // Size, model and price of the build that the main button starts.
   const wanted=useMemo(()=>complexityOf(guided?combinedBrief.text:requestText(text||(game?'Apply the changes we just discussed.':'Build the game we just planned.'),messages),
     sourceSize(game?.config)),[guided,combinedBrief.text,text,game,messages])
-  const priced=balance&&(guided||creative)&&!instant&&!shortcut?{auto:quoteFor(wanted,balance,guided),large:complexQuote(balance,guided)}:undefined
-  const quote=complex&&!search?priced?.large:priced?.auto
-  const flatPrice=quote||instant||shortcut?0:game?current?ceilings.worldEdit:ceilings.runnerChat:ceilings.world
+  const searchPrice=search?ceilings.research:0
+  const priced=balance&&(guided||asCreative)&&!instant&&!shortcut?{auto:quoteFor(wanted,balance,guided,searchPrice),large:complexQuote(balance,guided)}:undefined
+  // A quick build of a lane battle has one size.
+  const sizable=!search&&(guided||!asArena),larger=complex&&sizable
+  const quote=larger?priced?.large:priced?.auto
+  const flatPrice=quote||instant||shortcut?0:searchPrice+(game?current?ceilings.worldEdit:ceilings.runnerChat:ceilings.world)
   const affordsBuild=wallet===undefined?!!balance?.personalRemaining:quote?!!quote.tier:wallet>=flatPrice
+  const buildPrice=quote?quote.tier?quote.most:0:flatPrice
   const directBuild=guided&&intent!=='chat'&&!error&&(!!balance?.unlimited||wallet!==undefined&&affordsBuild)&&!recovered&&!combinedBrief.omitted&&
     !unresolvedChoice&&!briefChecks?.format&&!briefChecks?.error&&!asksForReview(combinedBrief.text)&&
     !planningHints(combinedBrief.text).length&&cloudJob?.status!=='running'&&!!owner
@@ -612,7 +664,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     (balance?.unlimited || (affordsBuild && (!search || (balance.remaining>=2 && cursor<=196))))
   const occupied=!!(previewOccupied||filesOpen||blocked||busy||suspended||hidden||help)
   const keepTyping=!!(game&&prompt&&!(acceptedPreview&&acceptedPreview.jobId===cloudJob?.id&&acceptedPreview.version===cloudJob.version))
-  const holdPreview=occupied||keepTyping
+  // Heroes are painted for the saved game, so a new version of its own build opens behind that window. What was typed in the chat stays there.
+  const holdPreview=!!(previewOccupied||filesOpen||taken||busy||suspended||hidden||help)||(desk?desk!=='heroes':keepTyping)
   const {saved,target}=useBuildPreview(cloudJob,game,holdPreview,followBuild)
   const pendingPreview=!!(cloudJob&&game&&target&&target.id===game.id&&target.version>game.version)
   const loadPreview=cloudJob&&pendingPreview&&!occupied&&keepTyping&&followBuild?()=>{
@@ -822,7 +875,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       setNotice('Running a local bot simulation. No AI used.')
       return
     }
-    if(current?.arena&&!blocked&&action!=='plan'&&!search&&workspaceCommand(text,false,false,true)==='balance'){
+    if(current?.arena&&!blocked&&action!=='plan'&&shortcut==='balance'){
       setDirectorTab('Balance')
       setDirectorOpen(true)
       setPrompt('')
@@ -857,7 +910,9 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     setRecovered(false)
     const repair=action==='build' && !environmentRequest && !teamBrief ? retry : undefined
     const combined=action==='build' && !repair && search && !environmentRequest && !teamBrief
-    const large=action==='build'&&complex&&!environmentRequest&&!teamBrief&&!search
+    const large=action==='build'&&larger&&!environmentRequest&&!teamBrief
+    // These two have another request than the one that the price was made for.
+    const most=wallet===undefined||!quote?.tier||environmentRequest||teamBrief?undefined:buildCeiling(quote.tier)
     pending.current=true
     // A tool request takes over the composer. Keep an unsent message restorable,
     // unless the tool already used it as its own description.
@@ -871,10 +926,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       // Editing an existing maze's scenery never converts it into a Creative project.
       const engine=maze && environmentRequest?'auto':recommended?'creative':dimension
       const pick=recommended?recommended.format:format
-      const autoArena=!game && !recommended && format==='auto' && (dimension==='auto'||dimension==='creative') &&
-        (arenaPrompt(request) || (planned && messages.some(m=>m.role==='user' && arenaPrompt(m.text))))
-      let result=await postTurn(thread,cursor,combined?'discuss':action,request,game,repair||autoArena?'creative':engine,
-        repair?.format??(autoArena?'arena':pick),environmentRequest||teamBrief?false:search ? true : searchOverride,repair,large)
+      let result=await postTurn(thread,cursor,combined?'discuss':action,request,game,repair||lanes?'creative':engine,
+        repair?.format??(lanes?'arena':pick),environmentRequest||teamBrief?false:search ? true : searchOverride,repair,large,most)
       setSearchOverride(undefined)
       setResume(undefined)
       if (combined) {
@@ -903,7 +956,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         setPrompt(idea)
         setSending(idea)
         setWorking('build')
-        result=await postTurn(thread,result.cursor,'build',idea,game,autoArena?'creative':engine,autoArena?'arena':pick)
+        result=await postTurn(thread,result.cursor,'build',idea,game,lanes?'creative':engine,lanes?'arena':pick,undefined,undefined,false,most)
       }
       setMessages(result.messages)
       setCursor(result.cursor)
@@ -981,6 +1034,18 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       setNotice(apply ? 'Changes saved to your private draft.' : 'Preview discarded. Your draft is unchanged.')
     } catch(reason){setError(errorText(reason))}
     finally { pending.current=false }
+  }
+
+  function openPainter(hero?:string) {
+    setFigure(hero)
+    setDesk('heroes')
+  }
+  function previewPaintings({artwork,arena}:{artwork:Artwork;arena:ArenaSpec}) {
+    if(!game||!current?.arena)return
+    setDesk(undefined)
+    // Pictures alone leave the rules as they are.
+    setCandidate({...game,artwork,...(JSON.stringify(arena)===JSON.stringify(current.arena)?{}:{config:{...current,arena}})})
+    setPreviewReport(undefined);setLocalPreview(false);setNotice('');setError('');setTab('preview')
   }
 
   function switchTab(next:Tab) {
@@ -1076,16 +1141,19 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     }catch{return false}
     finally{pending.current=false}
   }
-  const live=useRef({keepPointed,discussChange,balance,config:game?.config})
-  live.current={keepPointed,discussChange,balance,config:game?.config}
+  const now={keepPointed,discussChange,balance,messages,complex,version:game?.version,config:game?.config},live=useRef(now)
+  live.current=now
   // The same object for the whole session, so a new price never restarts the game.
   const pointing=useMemo(()=>({
     keep:(next:CreativeProject,note:string)=>live.current.keepPointed(next,note),
     // On a phone the creator stays with the game. The new version opens there.
     ask(request:string){live.current.discussChange(request);setTab('preview');placeOrder(request)},
     quote(request:string){
-      const {balance,config}=live.current
-      return balance&&quoteFor(complexityOf(request,sourceSize(config)),balance,cloudEligible)
+      const {balance,config,messages,version,complex}=live.current
+      // The same questions as for the button below the chat: a build in the background reads the whole
+      // conversation, and a complex change that was chosen there counts here too.
+      return balance&&(complex?complexQuote(balance,cloudEligible):quoteFor(complexityOf(
+        cloudEligible?conversationBrief(messages,request,version,MAX_CLOUD_BRIEF).text:request,sourceSize(config)),balance,cloudEligible))
     },
   }),[cloudEligible])
   // A request from the game goes the same way as one from the button below the chat.
@@ -1102,17 +1170,19 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     came.current=coming
   },[coming])
   if (hidden) return null
+  const few=(what:string,price:number)=>wallet!==undefined&&wallet<price?what+' needs up to '+amount(price)+' and you have '+amount(wallet)+'.':''
   const reason = unavailable || (loading ? '' : !balance?.enabled ? 'AI is unavailable right now.' :
     balance.unlimited ? '' : cursor>=200 ? 'This conversation has reached its limit of 100 requests.' :
     !balance.remaining ? 'The shared request limit resets at 00:00 UTC.' :
-    wallet!==undefined ? wallet<chatPrice?'A chat message needs up to '+amount(chatPrice)+' and you have '+amount(wallet)+'.':'' :
+    wallet!==undefined ? few(search?'A web search':'A chat message',chatPrice) :
     !balance.personalRemaining ? 'You can still chat. Generation credits reset at 00:00 UTC.' : '')
+  const missing=heldNote(chatPrice,wallet,balance?.held)
   const changes = game && candidate ? differences(game,{...candidate,version:game.version}) : []
   const environmentEdits=landscapes && candidate && worldGame(candidate.config) && candidate.config.stages
     ? environmentChanges(landscapes,candidate.config.stages) : []
   const spatialEdits=current && candidate && worldGame(candidate.config) ? spatialChanges(current,candidate.config) : []
   const environmentCount=environmentEdits.reduce((count,e)=>count+e.last-e.first+1,0)
-  const artworkChanges = game && candidate ? artChanges(game.artwork,candidate.artwork,figureNames) : []
+  const artworkChanges = game && candidate ? artChanges(game.artwork,candidate.artwork,{...figureNames,...rosterNames(arena)}) : []
   const pinScope=pinKey(owner,game?.id)
   const review = candidate && !working && <div className="chat-review">
     <strong>{game ? 'Review your preview' : restored?'Recovered preview':'Draft not saved'}</strong>
@@ -1189,7 +1259,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       if(!leaving.current){trackCloud(build,true);setComplex(false)}
     }catch(reason){
       // A lost response may still have started a paid job. Never POST again automatically.
-      if(!leaving.current){setError(errorText(reason)+' Check My builds before trying again.');setCloudActive(true);setTab('chat')}
+      // A refusal can also mean that there are fewer coins than the page knew.
+      if(!leaving.current){setError(errorText(reason)+(refused(reason)?'':' Check My builds before trying again.'));setCloudActive(true);setTab('chat');setRefresh(value=>value+1)}
     }finally{pending.current=false;setStartingCloud(false)}
   }
   function primary(){
@@ -1208,23 +1279,26 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     {walletOpen&&<Suspense fallback={<p role="status">Loading coins…</p>}>
       <CoinWallet modal={()=>{setWalletOpen(false);setRefresh(value=>value+1)}}/></Suspense>}
     {cloudOpen&&<Suspense fallback={<p role="status">Loading build modes…</p>}>
-      <CloudStudio funds={balance} getCoins={wallet===undefined?undefined:()=>{setCloudOpen(undefined);setWalletOpen(true)}} game={game} chatThread={thread} chatCursor={cursor} allowAuto={dimension==='auto'} idea={combinedBrief.text} context={combinedBrief} quickLimit={quickLimit}
+      <CloudStudio funds={balance} recheck={()=>setRefresh(value=>value+1)} getCoins={wallet===undefined?undefined:()=>{setCloudOpen(undefined);setWalletOpen(true)}} game={game} chatThread={thread} chatCursor={cursor} allowAuto={dimension==='auto'} idea={combinedBrief.text} context={combinedBrief} quickLimit={quickLimit}
         guided={cloudOpen==='guided'} complex={complex} initial={cloudOpen==='status'?cloudJob:undefined} track={trackCloud}
         close={()=>setCloudOpen(undefined)} onChange={setCloudActive}
         format={cloudType==='fps'||cloudType==='arena'?nativeDimension(cloudType):cloudType} engine={native}
         onQuick={brief=>{setQuickBuild(true);setPictures(false);choosePrompt(brief);setCloudOpen(undefined);input.current?.focus()}}/>
     </Suspense>}
   </>
-  if(pictures&&cloudEligible&&!game&&!messages.length&&!cloudJob&&!candidate&&!working&&(fresh||!loading))return <>
+  // The balance is missing only before the first look. A later one must not close an open window.
+  if(pictures&&cloudEligible&&!game&&!messages.length&&!cloudJob&&!candidate&&!working&&(fresh||!loading||!!balance))return <>
     <Suspense fallback={<p role="status">Loading…</p>}>
       <NewGame step={picks.choice?step:picks.kind?Math.min(step,1):0} go={turnPage} picks={picks} write={()=>turnPage('write')} send={primary}
         pick={(next,request)=>{setPicks(next);pictureRequest.current=request;setPrompt(request);setError('')}}
         getCoins={wallet===undefined?undefined:()=>setWalletOpen(true)} ready={canReview} direct={directBuild} starting={startingCloud} quote={quote}
-        problem={(typeof error==='string'?error:error.message)||reason||undefined}
+        problem={(typeof error==='string'?error:error.message)||undefined} reason={reason||undefined}
         resume={resume?.thread&&!loading?()=>location.assign('/studio?resume=1#thread='+resume.thread):undefined}/>
     </Suspense>
     {windows}
   </>
+  const paintCard=painter&&game&&current?.arena&&!loading&&!blocked&&!attaching&&!sending&&!retry&&<Suspense fallback={null}>
+    <PaintCard game={game} painter={painter} open={()=>openPainter()} preview={previewPaintings}/></Suspense>
   return <main className="chat-layout">
     <div className="studio-tabs" role="tablist" aria-label="Studio">
       {tabs.map(t=><button key={t} role="tab" id={'tab-'+t} aria-controls={'pane-'+t}
@@ -1266,6 +1340,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           <button className="outline" onClick={()=>location.assign('/studio?resume=1#thread='+resume.thread)}>Open previous chat</button>
         </div>}
         {!game&&!chatBuild&&cloudJob&&!messages.length&&<div className="turn user"><p dir="auto">{cloudJob.prompt}</p><small>Build request</small></div>}
+        {!messages.length&&paintCard}
         {!chatBuild&&(game||!cloudJob)&&!messages.length && !sending && !working && !retry && <Intro key={dimension+format} game={game} dimension={dimension}
           format={current?.arena?'arena':format} choose={choosePrompt} disabled={!!busy || blocked}
           pictures={cloudEligible&&!game&&(!prompt.trim()||prompt===pictureRequest.current)?()=>turnPage(0):undefined}
@@ -1295,6 +1370,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           {message.role==='user' && message.action==='build' && <small>Generation request{message.version && ' · from v'+message.version}</small>}
         </div>)}
         {chatBuild&&savedTurn<0&&<BuildTurn job={chatBuild} saved={false} open={()=>openCloud('status')}/>}
+        {!!messages.length&&paintCard}
         {creative && maze && !blocked && last?.action!=='plan' && <div className="maze-conversion">
           <p>Build starts from your maze layout. Review the new rules before saving a Creative version.</p>
           {!text && !planned && <button onClick={()=>choosePrompt(powerPrompt)}><Sparkles aria-hidden="true"/>Add a backup generator</button>}
@@ -1307,12 +1383,11 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
             {working==='save'?'Saving private draft…':working==='discuss'?(search?'Searching the web…':'Thinking…'):'Building and checking your preview…'}</p>)}
         {candidate && game && <div className="change-summary" data-testid={environmentCount||spatialEdits.length?'environment-changes':undefined}>
           {changes.concat(artworkChanges).map(({label,from,to},i)=><p key={i}><b>{label}</b> {from} → {to}</p>)}
-          {regression&&<div data-testid="director-checks">
+          {regression&&!(current?.arena&&arena&&samePlay(current.arena,arena))&&<div data-testid="director-checks">
             <p><b>Director checks</b> · {regression.kept?'Same gameplay signature':'Gameplay signature changed'}</p>
             {regression.warnings.map((line,i)=><p className="director-warning" key={i}>⚠ {line}</p>)}
           </div>}
-          {current?.arena && arena?<p><b>Arena modules</b> {Object.keys({...current.arena,...arena}).filter(key=>
-            JSON.stringify(current.arena?.[key as keyof typeof arena])!==JSON.stringify(arena[key as keyof typeof arena])).join(', ')||'Title updated'}</p>:
+          {current?.arena && arena?<ArenaChanges before={current.arena} after={arena} other={!!artworkChanges.length}/>:
           <RuleChanges before={game.config} after={candidate.config}/>} 
         </div>}
         {retry && <div className="playtest-help" role="alert">
@@ -1378,7 +1453,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           </button>:null}
           </div>
           {current?.creative?.format&&text.startsWith('/')&&!working&&!search&&<div className="studio-bench shortcuts" role="group" aria-label="Commands">
-            {(Object.keys(workspaceTools) as WorkspaceTool[]).filter(k=>(k!=='improve'||game?.live)&&(k!=='map'||maps)&&(k!=='balance'||scaled)&&(k!=='figures'||supportsModels)).map(k=>
+            {(Object.keys(workspaceTools) as WorkspaceTool[]).filter(k=>k!=='heroes'&&(k!=='improve'||game?.live)&&(k!=='map'||maps)&&(k!=='balance'||scaled)&&(k!=='figures'||supportsModels)).map(k=>
               <button type="button" key={k} disabled={blocked||!!busy} onClick={()=>{setDesk(k);setPrompt('')}}>{workspaceTools[k]}</button>)}
           </div>}
           <div className="composer-tools" role="group" aria-label="Studio shortcuts">
@@ -1408,15 +1483,16 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           {overQuick&&!guided&&<small>{search?'Turn off Search web to review a long brief.':
             'Use AI Game Developer to review the full brief or shorten it for Quick Build.'}
           </small>}
-          {search && <p id="search-hint">{discussLabel} gets ideas with sources. {searchAction} builds the first idea using one chat and one generation.</p>}
+          {search && <p id="search-hint">{wallet===undefined?discussLabel+' gets ideas with sources. '+searchAction+' builds the first idea using one chat and one generation.':
+            discussLabel+' gets ideas with sources for up to '+amount(searchPrice)+'. '+searchAction+' also builds the first idea, for up to '+amount(quote?.most??flatPrice)+' in all.'}</p>}
           {showBuildHint &&
-            <p className="action-hint" id="build-hint">{shortcut?'Opens locally · No AI used':localKeys?'Only controls will change · Free preview':localLight?'Only lighting will change · Free preview':localNumbers?'Only these numbers will change · Free preview':instant?'Only audio will change · Free preview':askFirst?'Ask for ideas without changing the game.':studioIntent(text)==='build'?
+            <p className="action-hint" id="build-hint">{shortcut==='heroes'?'Opens a window. You see the price before anything is painted.':shortcut?'Opens locally · No AI used':localKeys?'Only controls will change · Free preview':localLight?'Only lighting will change · Free preview':localNumbers?'Only these numbers will change · Free preview':instant?'Only audio will change · Free preview':askFirst?'Ask for ideas without changing the game.'+(wallet===undefined||!buildPrice?'':' '+buildLabel+' uses up to '+amount(buildPrice)+'.'):studioIntent(text)==='build'?
                 (phone?'': 'Enter to build · ')+(game?'Review changes before saving':'Private draft'+(wallet===undefined?' · 1 generation':flatPrice?' · Up to '+amount(flatPrice):'')):
                 'Send to discuss or choose '+buildLabel+' to try it.'}</p>}
           {planned && !guided && !error && !working && !search && <p className="action-hint">{buildLabel} will use your conversation.
             {cloudEligible&&!!combinedBrief.text&&<button type="button" className="keep-brief" onClick={()=>openCloud('guided')}>Review brief</button>}</p>}
           {priced&&quote&&(!!text||planned)&&!askFirst&&!unresolvedChoice&&(wallet!==undefined||guided||intent!=='chat')&&<>
-            {!search&&!retry&&<SizeChoice auto={priced.auto} complex={priced.large} chosen={complex} choose={setComplex} disabled={!!busy||startingCloud} editing={!!game}/>}
+            {sizable&&!retry&&<SizeChoice auto={priced.auto} complex={priced.large} chosen={complex} choose={setComplex} disabled={!!busy||startingCloud} editing={!!game}/>}
             <CoinQuote quote={quote} editing={!!game} getCoins={wallet===undefined?undefined:()=>setWalletOpen(true)}/></>}
           <div className="chat-buttons" data-search={search} data-intent={askFirst?'chat':guided?'review':'build'}>
             <button className={askFirst?'primary':'outline'} aria-describedby={showBuildHint?'build-hint':undefined}
@@ -1431,7 +1507,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           </div>
         </div>}
         {reason && <div className="chat-error" role="status">{reason}
-          {wallet!==undefined&&wallet<chatPrice&&<button onClick={()=>setWalletOpen(true)}>Get coins</button>}
+          {wallet!==undefined&&wallet<chatPrice&&(missing?' '+missing:<button onClick={()=>setWalletOpen(true)}>Get coins</button>)}
           <button onClick={()=>setRefresh(value=>value+1)} disabled={loading||blocked}>Refresh</button>
         </div>}
         <div className="chat-budget">
@@ -1441,7 +1517,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           </> : wallet!==undefined ? <>
             <span>{amount(wallet)} <button type="button" onClick={()=>setWalletOpen(true)}>Get coins</button></span>
             <p>{localPreview?'This preview used no coins.':used?.coins?'Last request used '+amount(used.coins)+(used.model?' · '+modelName(used.model):'')+'.':
-              'A chat message uses up to '+amount(chatPrice)+'. Failed attempts are free.'}</p>
+              (search?'A web search':'A chat message')+' uses up to '+amount(chatPrice)+'. Failed attempts are free.'}</p>
           </> : balance && <>
             <span>{balance.personalRemaining} {balance.personalRemaining===1?'credit':'credits'} · {balance.remaining} shared requests left</span>
             <p>{localPreview ? 'This preview used no requests or credits.' : creative ?
@@ -1458,6 +1534,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         <StudioPreview onOccupied={setPreviewOccupied} onLook={game&&project?.format&&!blocked&&!busy?previewProject:undefined} onModels={project?.format==='3d'?kind=>{setFigure(kind);setDesk('figures')}:undefined} pinScope={pinScope} draft={showing} hidden={!!desk || visualOpen || !!help || reviewFrame!==undefined || directorFrame!==undefined || sceneOpen || directorOpen || artOpen || environmentOpen || suspended || (phone&&!mobilePreview)}
           pointing={game&&save&&project?.format&&(!blocked&&!busy&&!attaching||coming==='running')?pointing:undefined} coming={coming==='running'}
           bench={point=>game&&current?.arena&&!candidate?<div className="studio-bench" role="group" aria-label="Quick edits">
+            {painter&&<button data-testid="paint-open" disabled={blocked||!!busy} onClick={()=>openPainter()}><Paintbrush/>{painting?.phase?painting.ready+' of '+painting.heroes+(painting.heroes===1?' hero ready':' heroes ready'):'Paint heroes'}</button>}
             <button disabled={blocked||!!busy} onClick={()=>setDirectorOpen(true)}><SlidersHorizontal/>Arena editor</button>
             <button disabled={blocked||!!busy} onClick={()=>{setDirectorTab('Balance');setDirectorOpen(true)}}><Scale/>Balance</button>
             <button disabled={blocked||!!busy} onClick={()=>{setFigure(undefined);setDesk('figures')}}><Box/>3D models</button>
@@ -1505,7 +1582,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     </section>
     {windows}
     {desk==='figures'&&game&&current&&<Suspense fallback={<p role="status">Opening tool…</p>}>
-      <FigureStudio config={current} artwork={game.artwork} focus={figure} wallet={wallet} unavailable={!balance?.enabled||!!unavailable?'The AI is not available right now. You can still use the models you have.':undefined} close={()=>setDesk(undefined)}
+      <FigureStudio config={current} artwork={game.artwork} focus={figure} wallet={wallet} held={balance?.held} unavailable={!balance?.enabled||!!unavailable?'The AI is not available right now. You can still use the models you have.':undefined} close={()=>setDesk(undefined)}
         getCoins={()=>{setDesk(undefined);setWalletOpen(true)}} spent={()=>setRefresh(value=>value+1)}
         preview={({artwork,creative,slots,names})=>{
           setDesk(undefined);setFigureNames(names)
@@ -1515,7 +1592,11 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
           setPreviewReport(undefined);setLocalPreview(true);setNotice('');setError('');setTab('preview')
         }}/>
     </Suspense>}
-    {desk&&desk!=='figures'&&game&&project?.format&&<Suspense fallback={<p role="status">Opening tool…</p>}>
+    {desk==='heroes'&&painter&&game&&current?.arena&&<Suspense fallback={<p role="status">Opening tool…</p>}>
+      <PaintStudio game={game} painter={painter} focus={figure} wallet={wallet} held={balance?.held} unavailable={!balance?.enabled||!!unavailable?'The AI is not available right now. You can still use the paintings you have.':undefined}
+        close={()=>setDesk(undefined)} getCoins={()=>{setDesk(undefined);setWalletOpen(true)}} preview={previewPaintings}/>
+    </Suspense>}
+    {desk&&desk!=='figures'&&desk!=='heroes'&&game&&project?.format&&<Suspense fallback={<p role="status">Opening tool…</p>}>
       {desk==='map'&&<MapEditor project={project} artwork={game.artwork} close={()=>setDesk(undefined)}
         preview={next=>{setDesk(undefined);previewProject(next)}}/>}
       {desk==='balance'&&<AutoBalance project={project} close={()=>setDesk(undefined)}
@@ -1561,6 +1642,8 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         {game&&<button aria-label="Game Director" data-testid="game-director" aria-haspopup="dialog"
           title="Review this game and plan your next edits" disabled={busy||blocked||loading} onClick={()=>showDirector(current?.arena?lastCheck(current.arena)?.image??'':captureFrame())}>
           <ClipboardList aria-hidden="true"/><span>Game Director<small>Save project instructions and review the next steps.</small></span></button>}
+        {painter&&<button aria-haspopup="dialog" disabled={blocked||busy} onClick={()=>openPainter()}>
+          <Paintbrush aria-hidden="true"/><span>Paint heroes<small>Give every hero a big picture, ability icons, a title and a story.</small></span></button>}
         {current?.arena && <button aria-label="Arena editor" data-testid="arena-director" onClick={()=>setDirectorOpen(true)} disabled={blocked||busy}>
           <SlidersHorizontal aria-hidden="true"/><span>Arena editor<small>Tune heroes, lanes and match rules.</small></span></button>}
         {current?.creative && !current.creative.format && <button aria-label="Scene editor" data-testid="scene-open"
@@ -1620,6 +1703,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     {developer&&<Suspense fallback={<p>Opening Developer…</p>}>
       <DeveloperPanel game={game} initial={combinedBrief.text||text}
         format={creative?format:dimension==='3d'?'3d':'auto'} available={!unavailableAI}
+        funds={balance} receive={receive} recheck={()=>setRefresh(v=>v+1)} getCoins={wallet===undefined?undefined:()=>setWalletOpen(true)}
         useCreative={value=>{if(!text)choosePrompt(value);if(!game&&!creative)useCreative()}}
         close={id=>{if(id){leaving.current=true
           if(game?.id===id){window.history.replaceState(null,'',location.pathname+'#preview');location.reload()}
@@ -1641,6 +1725,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     </Suspense>}
     {directorOpen && current?.arena && game && <Suspense fallback={<p>Loading editor…</p>}>
       <Director spec={current.arena} title={game.title} artwork={game.artwork} simulations={simulations} start={directorTab} close={()=>{runSimulations(0);setDirectorTab(undefined);setDirectorOpen(false);setNotice('')}}
+        paint={painter?hero=>{runSimulations(0);setDirectorTab(undefined);setDirectorOpen(false);setNotice('');openPainter(hero)}:undefined}
         review={frame=>{runSimulations(0);setDirectorTab(undefined);setDirectorOpen(false);showDirector(frame)}} discuss={summary=>{
         setDirectorOpen(false)
         setDirectorTab(undefined)
@@ -1661,9 +1746,9 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
       }}/>
     </Suspense>}
     {environmentOpen && hasEnvironment && game && <EnvironmentStudio gameTitle={game.title} stages={landscapes} spatial={spatial}
-      selected={selectedStage<(landscapes?.length??current?.creative?.scenes.length??1)?selectedStage:0} prompt={text} unavailable={canGenerateEnvironment?'':reason}
+      selected={selectedStage<(landscapes?.length??current?.creative?.scenes.length??1)?selectedStage:0} prompt={text} unavailable={canGenerateEnvironment?'':!unavailable&&balance?.enabled&&few('A new environment',ceilings.environment)||reason}
       onClose={()=>setEnvironmentOpen(false)} generate={request=>void send('build',request)}/>}
-    {artOpen && game && <ArtStudio game={game} prompt={text} onClose={()=>setArtOpen(false)} onFigures={()=>{setArtOpen(false);setFigure(undefined);setDesk('figures')}}
+    {artOpen && game && <ArtStudio game={game} prompt={text} onClose={()=>setArtOpen(false)} onFigures={()=>{setArtOpen(false);setFigure(undefined);setDesk('figures')}} onPaint={painter?()=>{setArtOpen(false);openPainter()}:undefined}
       onPreview={(artwork,assignments)=>{
         setArtOpen(false)
         if(current?.arena&&assignments){

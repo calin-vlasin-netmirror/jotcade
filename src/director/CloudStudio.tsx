@@ -16,7 +16,7 @@ import type {Balance} from '../studioChat'
 import {Blueprint,ArchitectureFields} from './Blueprint'
 import {requiredProofs} from './requirements'
 import {planningHints} from './architecture'
-import {buildLabel,confirmedSteps,diagnosisLabel,keptDraft,leftOut,noModelCharge,openBuild,playDuringBuild,useBuildStatus,wonDraft} from './BuildNotice'
+import {NotDone,buildLabel,confirmedSteps,diagnosisLabel,keptDraft,leftOut,noModelCharge,openBuild,playDuringBuild,useBuildStatus,wonDraft} from './BuildNotice'
 
 const route='/api/builds'
 const status={ready:'Awaiting approval',stopped:'Paused',complete:'Draft ready',running:'In progress',cancelled:'Stopped'}
@@ -26,7 +26,9 @@ const modes=[
   {id:'professional',name:'Professional Build',icon:Layers,hint:'Review the plan and approve each step.'},
   {id:'quick',name:'Quick Build',icon:Play,hint:'Return to chat for a single preview.'},
 ] as const
-type Props={funds?:Balance;getCoins?:()=>void;chatThread:string;chatCursor:number;idea:string;context:{previous:number;omitted:number};guided:boolean;complex?:boolean;allowAuto?:boolean;engine?:DedicatedEngine;quickLimit:number;initial?:BuildRecord;track:(job:BuildRecord|undefined,submitted?:boolean)=>void;game?:Project;format:'auto'|'2d'|'3d';close:()=>void;onQuick:(prompt:string)=>void;onChange:(running:boolean)=>void}
+type Props={funds?:Balance;
+  /** Reads the coins again. */
+  recheck?:()=>void;getCoins?:()=>void;chatThread:string;chatCursor:number;idea:string;context:{previous:number;omitted:number};guided:boolean;complex?:boolean;allowAuto?:boolean;engine?:DedicatedEngine;quickLimit:number;initial?:BuildRecord;track:(job:BuildRecord|undefined,submitted?:boolean)=>void;game?:Project;format:'auto'|'2d'|'3d';close:()=>void;onQuick:(prompt:string)=>void;onChange:(running:boolean)=>void}
 type Reply={build:BuildRecord}
 
 function BrowserCheck({step,engine}:{step:Milestone;engine?:DedicatedEngine}){
@@ -141,7 +143,8 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
           {m?.unverified&&<small><em>{m.left?'Left out · No coins used':m.won?'Won by the test player · One check open · v'+m.version:'Kept unverified · v'+m.version}</em></small>}
           {m&&!m.unverified&&<small>Tested v{m.version}{m.verificationOnly?' · Checked without changes':m.repaired?' · Repaired':''}
             {m.balance&&' · '+balanceLabels[m.balance.status]}
-            {manual>0&&<em> · {manual} to check manually</em>}</small>}
+            {manual>0&&<em> · {manual} to check manually</em>}
+            {!!m.undone?.length&&<em> · {m.undone.length} not done</em>}</small>}
         </summary>
         <p dir="auto">{step.prompt}</p>
         <p><b>Expected result</b> {step.acceptance}</p>
@@ -160,6 +163,7 @@ function StepList({record,design}:{record:BuildRecord;design:GameDesign}){
           {!!m.evidence?.length&&<details><summary>Checks and replays</summary>
             {m.evidence.map((c,k)=><p key={k}><b>{c.role} · {c.passed?'Measured':'Manual check'}</b> {c.note}</p>)}
           </details>}
+          {m.undone&&<NotDone wishes={m.undone}/>}
           {m.issues.filter(issue=>!issue.startsWith('Specialist · ')).map((issue,j)=><p key={j}>Check manually · {issue}</p>)}
           {manual>m.issues.length&&<small>Showing the first {m.issues.length} issues.</small>}
         </>}
@@ -323,7 +327,7 @@ function DesignEditor({original,onSave,close}:{original:GameDesign;onSave:(d:Gam
   </form>
 }
 
-export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,context,game,format,close,onQuick,onChange,initial,track,guided,complex:startComplex,allowAuto,engine,quickLimit}:Props){
+export default function CloudStudio({funds,recheck,getCoins,chatThread,chatCursor,idea,context,game,format,close,onQuick,onChange,initial,track,guided,complex:startComplex,allowAuto,engine,quickLimit}:Props){
   const [complex,chooseComplex]=useState(!!startComplex)
   const [advanced,expand]=useState(!guided)
   const [include,includeChat]=useState(!context.omitted)
@@ -382,8 +386,11 @@ export default function CloudStudio({funds,getCoins,chatThread,chatCursor,idea,c
       show(build,action==='start');revise('');guide('');edit(false)
       if(action==='start')chooseComplex(false)
       container.current?.closest('dialog')?.scrollTo(0,0)
-    }catch(error){if(generation.current===generationId)warn(message(error))}
-    finally{wait(false)}
+    }catch(error){
+      if(generation.current===generationId)warn(message(error))
+      // There can be fewer coins than this page knew.
+      if(action==='start')recheck?.()
+    }finally{wait(false)}
   }
   const auto=funds?.enabled?quoteFor(complexityOf(prompt,sourceSize(game?.config)),funds,true):undefined
   const large=funds?.enabled?complexQuote(funds,true):undefined

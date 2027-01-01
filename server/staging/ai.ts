@@ -24,7 +24,7 @@ import {isModelSlot} from '../../src/artwork'
 import {figureCost} from '../../src/coins'
 import {parseFigureRequest,requestFigure} from './figures'
 import {applySpatialResponse,prepareSpatial,spatialOnly} from '../spatial'
-import {requestStructured} from '../openai'
+import {requestStructured,summed} from '../openai'
 import {prepareMap,checkMapPatch} from '../battlefieldEdit'
 import {sceneEditBody,sceneRequest} from '../sceneEdit'
 import {editScene} from '../../src/studio3d/commands'
@@ -45,7 +45,9 @@ import {reviewVisuals} from '../vision'
 import {reviewDirections} from '../vision/directions'
 import {actionAnimation,testedPoses} from '../vision/animation'
 import type {CloudTask, TaskOutput} from './cloudTasks'
-import {screen,screenInput} from './screening'
+import {screen,screenInput,type ScreenInput} from './screening'
+import {parseHeroTask,requestCast,requestPainting} from './heroArt'
+import {castCeiling,coinMicros} from '../../src/coins'
 type QuotaEnv={JOTCADE_ENV?:string;AI_DAILY_REQUESTS?:string;STAGING_TEST_MODE?:string}
 function dailyLimit(env:QuotaEnv){
   if(env.JOTCADE_ENV!=='production')return limits.stagingDailyAttempts
@@ -239,7 +241,7 @@ export default {
     try {
       if (req.method === 'GET') {
         const claude=!!env.ANTHROPIC_API_KEY?.trim()
-        return json({ enabled: true, remaining: (await quota(env)).remaining, ...(claude?{claude}:{}) })
+        return json({ enabled: true, remaining: (await quota(env)).remaining, painter:true, ...(claude?{claude}:{}) })
       }
       const id = req.headers.get(idHeader)
       if (!id || !uuid.test(id)) return failure(400, 'Use a valid request ID.', (await quota(env)).remaining)
@@ -365,6 +367,14 @@ export default {
           const send=builder(env,figure.tier,false,figureCost(figure.tier))
           return requestFigure(figure,key,send,input=>screen(input,key),usage=>receipt(usage,send))
         }
+        const hero=parseHeroTask(asked)
+        if(hero){
+          const {status,remaining}=await quota(env,id)
+          if(status!==201)return failure(status,'Painting request unavailable.',remaining)
+          const send=hero.slot==='cast'?builder(env,'medium',false,castCeiling(hero.heroes.length)*coinMicros):builder(env,'simple',false)
+          const tools={key,send,screen:(input:ScreenInput)=>screen(input,key),receipt:(usage:TokenUsage)=>receipt(usage,send)}
+          return hero.slot==='cast'?requestCast(hero,tools):requestPainting(hero,tools)
+        }
         const request=parseArtRequest(asked)
         if (!request) return failure(400,'Choose an art slot, style and prompt.')
         const {status,remaining}=await quota(env,id)
@@ -434,7 +444,8 @@ export default {
           return billed(json({ ...reply, remaining }))
         }
         if(task.kind==='arena'){
-          const result=await completeAnswer(task.request.body,body=>requestStructured(body,60000,key,fetch,record))
+          const bill=summed(record)
+          const result=await completeAnswer(task.request.body,body=>requestStructured(body,60000,key,fetch,bill))
           return billed(json({...buildArena(task.request,result),remaining}))
         }
         if(task.kind==='spatial'){

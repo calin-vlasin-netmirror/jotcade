@@ -79,6 +79,8 @@ export const itemById=new Map(items.map(i=>[i.id,i]))
 export function getHero(spec:ArenaSpec,id:string){return spec.customHeroes?.find(h=>h.id===id)??heroById.get(id)}
 export function getItem(spec:ArenaSpec,id:string){return spec.customItems?.find(i=>i.id===id)??itemById.get(id)}
 export function arenaHeroes(spec:ArenaSpec){return spec.heroes.map(id=>getHero(spec,id)!)}
+/** The names of the roster by id. Empty for every other kind of game. */
+export const rosterNames=(spec?:ArenaSpec):Record<string,string>=>Object.fromEntries(spec?arenaHeroes(spec).map(h=>[h.id,h.name]):[])
 export function arenaItems(spec:ArenaSpec){
   const all=new Map(itemById)
   for(const item of spec.customItems??[])all.set(item.id,item)

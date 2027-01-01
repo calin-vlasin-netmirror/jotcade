@@ -10,8 +10,9 @@ import {MAX_CLOUD_BRIEF,isDesignMemory, isGameDesign, type DesignMemory,type Gam
 import {buildQuality,type BuildRecord,type RecentBuild,type BuildDiagnosis} from '../../src/director/jobs'
 import type {StudioUsage} from '../../src/admin-types'
 import type {Draft} from '../../src/projects'
-import {isPortraitSlot} from '../../src/artwork'
+import {isHeroSlot,retainedArtwork} from '../../src/artwork'
 import {requiredProofs} from '../../src/director/requirements'
+import {undoneReasons} from '../../src/arena/project'
 import {editViolation} from '../../src/director/editScope'
 import {keepModels} from '../../src/creative/free/castModels'
 import {isVerificationStep} from '../director/planAudit'
@@ -22,8 +23,8 @@ import {actionAnimation,testedPoses} from '../vision/animation'
 import {projectRequests,recordDirection} from './projectDirection'
 import type {CloudTask,Candidate,TaskOutput} from './cloudTasks'
 import {editSnapshot,games,projectCount,projectLimit} from './games'
-import {jobWindow,policy,refund,reserve,settle,type SizedJob} from './usage'
-import {balance} from './coins'
+import {expire,jobWindow,policy,refund,reserve,settle,type SizedJob} from './usage'
+import {balance,heldByPaintings,stillHeld} from './coins'
 import {coinMode} from './studioCredits'
 import {affordable,buildCeiling,coins,costCeiling,extraCost,gameCeiling,gameStart,planCeiling} from '../../src/coins'
 import {complexityOf} from '../../src/complexity'
@@ -67,6 +68,7 @@ const day=86400000
 const fail=(error:string,status=400)=>Response.json({error},{status})
 const text=(value:unknown,max:number):value is string=>typeof value==='string'&&!!value.trim()&&value.length<=max
 const available=(db:SqlStorage,owner:string)=>!userLimit(db,owner).suspended
+const reasons:ReadonlySet<string>=new Set(Object.values(undoneReasons))
 
 export function initBuilds(db:SqlStorage){
   db.exec(`CREATE TABLE IF NOT EXISTS cloud_builds(
@@ -316,12 +318,17 @@ export function buildAction(db:SqlStorage,owner:string,body:Record<string,unknow
     let tier=wantedTier
     const wallet=coinMode(db)&&!unlimited
     if(wallet){
+      expire(db,now)
       const have=balance(db,owner,now),fits=affordable(wantedTier,have,gameStart)
+      // Never a smaller model than the one on the button without a word.
+      const shown=rich?gameCeiling('complex'):Number(body.coins??0),less=!fits||fits!==wantedTier&&gameCeiling(fits)<shown
+      const soon=less&&affordable(wantedTier,have+heldByPaintings(db,owner),gameStart)
+      if(soon&&(gameCeiling(soon)>=shown||!fits&&!rich))return fail(stillHeld,409)
       if(rich&&fits!=='complex')return fail('A complex build needs '+coins(gameStart('complex'))+' to start and you have '+coins(have)+'. Get coins or choose Auto.',402)
       if(!fits)return fail('A new build needs '+coins(gameStart('simple'))+' and you have '+coins(have)+'. Get coins to continue.',402)
       tier=fits
       // Never start at a higher price than the one on the button.
-      if(body.coins!==undefined&&(typeof body.coins!=='number'||gameCeiling(tier)>body.coins))
+      if(body.coins!==undefined&&(less||typeof body.coins!=='number'||gameCeiling(tier)>body.coins))
         return fail('The price changed. Check it and start again.',409)
     }
     const job:Job={tier,...(rich?{rich}:{}),...(wantedTier===tier?{}:{wantedTier}),...(wallet?{coins:0,coinCap:gameCeiling(tier)}:{}),id:crypto.randomUUID(),seq:0,mode,status:'running',phase:'design',chatThread,
@@ -566,7 +573,8 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
   const tier=job.tier&&kind!=='review'&&job.progress?.strategy==='alternative'?nextTier(job.tier):job.tier
   const sized:SizedJob|undefined=tier&&{tier:kind==='review'?'simple':tier,background:true,
     included:automatic||covered||kind==='review'||kind==='contract',
-    limit:job.coinCap===undefined?undefined:Math.max(0,job.coinCap-(job.coins??0))}
+    // That is also the most a retry of that attempt can cost, as the page says.
+    limit:job.coinCap===undefined?undefined:Math.max(0,Math.min(job.coinCap-(job.coins??0),tier===job.tier?Infinity:buildCeiling(job.tier!)))}
   const result=reserve(db,owner,request,user.allowance??policy(db).defaultAllowance,now,
     kind==='review'||kind==='design'||kind==='contract'?'creativeDiscuss':covered?'creativeRecovery':'creative',unlimitedFor(db,env,owner),false,sized)
   if(!result.ok){
@@ -607,7 +615,8 @@ function claim(db:SqlStorage,now:number,env:CloudEnv,waiting?:WaitingCreator):Ti
   if(kind==='review'&&job.projectId){
     const {artwork,kit,art}=JSON.parse(db.exec<{contents:string}>(
       'SELECT contents FROM revisions WHERE project=? AND version=?',job.projectId,job.version).one().contents) as Draft
-    task.appearance={artwork,kit}
+    // The check plays a match. Pictures of heroes belong to the screen before it, and the service that looks knows nothing about them.
+    task.appearance={artwork:artwork&&Object.fromEntries(Object.entries(artwork).filter(([slot])=>!isHeroSlot(slot))),kit}
     if(job.engine==='runner'&&job.draft?.art===undefined)task.art=art
   }
   if(kind==='design'){
@@ -665,7 +674,7 @@ function checkpoint(db:SqlStorage,owner:string,job:Job,draft:Candidate) {
   const design=job.design!
   const snapshot:Draft={title:(previous?.title||design.title).slice(0,60),
     description:previous?.description??('description' in config?config.description:design.concept.replace(/[<>]/g,'')).slice(0,180),
-    art,config,prompt:previous?.prompt??job.prompt,artwork:previous?.artwork,kit:previous?.kit}
+    art,config,prompt:previous?.prompt??job.prompt,artwork:previous?.artwork&&retainedArtwork(config,previous.artwork),kit:previous?.kit}
   const project=job.projectId??crypto.randomUUID()
   if(job.chatThread&&!ownsBuildThread(db,owner,job.chatThread,job.id))return
   const result=games(db,'POST',job.projectId?'/api/games/'+project:'/api/games',
@@ -1026,7 +1035,9 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
       }
       if(visual.browser?.animation)playtest.checks.push({origin:'proof',status:'matched',
         requirement:'Animation vs idle',evidence:visual.browser.animation.observation})
-      const issues=[...visual.issues,...playtest.checks.filter(c=>c.status==='unverified').map(c=>c.requirement)]
+      // A wish that the arena could not carry out comes with a reason. No look at the game can settle it.
+      const open=playtest.checks.filter(c=>c.status==='unverified'),undone=open.filter(c=>reasons.has(c.evidence))
+      const issues=[...visual.issues,...open.filter(c=>!undone.includes(c)).map(c=>c.requirement)]
       job.milestones.push({title:design.steps[job.index].title,version:job.version,
         ...(checking===job.version?{verificationOnly:true}:{}),
         repaired:!!job.retryFeedback||draft.repaired||!!job.recovery||!!job.guidance||(!job.index&&!!job.firstPlayable?.repairs),rebuilds:job.recovery?.attempt,
@@ -1037,6 +1048,7 @@ function finish(db:SqlStorage,ticket:Ticket,output:TaskOutput,usage:StudioUsage|
         })),
         frames:visual.frames,summary:visual.summary,ticks:playtest.ticks,runs:playtest.runs,won:playtest.won,
         issueCount:issues.length,issues:issues.slice(0,12),
+        ...(undone.length?{undone:undone.slice(0,12).map(c=>({want:c.requirement.slice(0,90),why:c.evidence}))}:{}),
         elapsedMs:now-(job.stepStarted??now)})
       finishStep(job)
       if(job.index===design.steps.length)job.status='complete'
@@ -1076,7 +1088,7 @@ export async function advanceBuild(storage:DurableObjectStorage,env:CloudEnv,sch
         const files:Record<string,string>={}
         let total=0
         // Hero pictures stay out: the page draws the costume instead, and thirty of them would not fit.
-        for(const id of new Set(Object.entries(art).flatMap(([slot,id])=>id&&!isPortraitSlot(slot)?[id]:[]))){
+        for(const id of new Set(Object.entries(art).flatMap(([slot,id])=>id&&!isHeroSlot(slot)?[id]:[]))){
           const file=await fetchArtwork(storage.sql,ticket.owner,id,env.ART_BUCKET)
           if(!file.ok)throw Error()
           const data=new Uint8Array(await file.arrayBuffer())

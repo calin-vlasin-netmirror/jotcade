@@ -109,14 +109,14 @@ try {
   assert.deepEqual(await (await preview()).json(),{enabled:false,remaining:0})
   assert.equal((await generator.default.fetch(new Request(origin+'/api/preview'),aiEnv)).status,404)
   const local={JOTCADE_PAUSED:'false',PRODUCTION_OPENAI_API_KEY:'offline'}
-  assert.deepEqual(await (await preview(local)).json(),{enabled:true,remaining:1000})
+  assert.deepEqual(await (await preview(local)).json(),{enabled:true,painter:true,remaining:1000})
   // Claude is offered only when production has its own key.
   assert.equal((await (await preview({...local,PRODUCTION_ANTHROPIC_API_KEY:'offline'})).json()).claude,true)
   for(let i=0;i<=1000;i++){
     const result=await quota.fetch(new Request('https://quota.internal/',{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()}}))
     assert.equal(result.status,i===1000?429:201)
   }
-  assert.deepEqual(await (await preview(local)).json(),{enabled:true,remaining:0})
+  assert.deepEqual(await (await preview(local)).json(),{enabled:true,painter:true,remaining:0})
   assert.equal(outbound,0)
   console.log('Private production isolation passed. No outbound fetches. Quota rejected request 1001.')
 } catch(error) {

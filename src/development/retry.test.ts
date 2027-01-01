@@ -38,6 +38,20 @@ it('retries only the failed request with identical text, format and checks, and 
   expect(attempts).toHaveLength(2)
 })
 
+it('takes the price that stood next to the button along, also for a retry',async()=>{
+  const bodies:{coins?:number}[]=[]
+  vi.stubGlobal('fetch',async(url:string,init?:RequestInit)=>{
+    if(url==='/api/studio-chat/'+thread)return Response.json({messages:[],cursor:2})
+    bodies.push(JSON.parse(String(init?.body)))
+    return Response.json({error:'One file did not parse.',diagnostic:'syntax'},{status:422})
+  })
+  const failed=await requestStep(undefined,thread,'2d',plan,0,undefined,100).catch((error:unknown)=>error)
+  if(!(failed instanceof ControlsError))throw Error('Expected an actionable failure.')
+  await expect(requestStep(undefined,thread,'2d',plan,0,failed,15)).rejects.toBeInstanceOf(ControlsError)
+  await expect(requestStep(undefined,thread,'2d',plan,0)).rejects.toBeInstanceOf(ControlsError)
+  expect(bodies.map(body=>body.coins)).toEqual([100,15,undefined])
+})
+
 it('does not send a retry after a saved plan revision or game version changes',async()=>{
   let revision=3
   const visits:string[]=[]

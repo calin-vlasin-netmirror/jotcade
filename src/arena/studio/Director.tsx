@@ -21,7 +21,9 @@ import {ArtPanel} from './ArtDirection'
 import {pruneSlots} from '../direction'
 
 const tabs=['Match','Art direction','Map','Heroes','Shop','Files','Balance'] as const
-type Props={spec:ArenaSpec;title:string;artwork?:Artwork;close:()=>void;preview:(s:ArenaSpec)=>void;simulations:number;discuss:(text:string)=>void;review?:(frame:string)=>void;start?:'Balance'}
+type Props={spec:ArenaSpec;title:string;artwork?:Artwork;close:()=>void;preview:(s:ArenaSpec)=>void;simulations:number;discuss:(text:string)=>void;review?:(frame:string)=>void;start?:'Balance'
+  /** Opens the window that paints heroes. */
+  paint?:(hero:string)=>void}
 function Modules({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
   const files=modulesFor(spec)
   const [name,pick]=useState<ModuleName>('match.json')
@@ -63,7 +65,7 @@ function Modules({spec,edit}:{spec:ArenaSpec;edit:(s:ArenaSpec)=>void}){
     <p role="status">{message||'Use Load module before switching files. Public games include these settings.'}</p>
   </div>
 }
-export default function Director({spec,title,artwork,close,preview,simulations,discuss,review,start}:Props){
+export default function Director({spec,title,artwork,close,preview,simulations,discuss,review,start,paint}:Props){
   const modal=useRef<HTMLDialogElement>(null)
   const [tab,select]=useState<typeof tabs[number]>(simulations?'Balance':start??'Match')
   const [rounds,auto]=useState(simulations)
@@ -102,7 +104,7 @@ export default function Director({spec,title,artwork,close,preview,simulations,d
         <RulesPanel spec={s} edit={edit}/></>}
       {tab==='Art direction'&&<ArtPanel spec={s} edit={edit} review={stack.length===1?review:undefined}/>}
       {tab==='Map'&&<MapPanel spec={s} edit={edit}/>}
-      {tab==='Heroes'&&<HeroPanel spec={s} edit={edit}/>}
+      {tab==='Heroes'&&<HeroPanel spec={s} edit={edit} paint={paint} saved={JSON.stringify(spec)===JSON.stringify(s)}/>}
       {tab==='Shop'&&<ShopPanel spec={s} edit={edit}/>}
       {tab==='Files'&&<Modules spec={s} edit={edit}/>}
       {tab==='Balance'&&<Balance spec={s} rounds={rounds} edit={edit} discuss={JSON.stringify(spec)===JSON.stringify(s)?discuss:undefined}/>}

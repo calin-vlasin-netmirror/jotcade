@@ -7,6 +7,7 @@ Staging only. `STUDIO_COINS` in [wrangler.staging.jsonc](../wrangler.staging.jso
 A coin sells for about one US cent and pays for USD 0.002 of AI (`coinMicros` in [src/coins.ts](../src/coins.ts)). The rest covers repairs, checks and failed attempts, which creators never pay for, plus payment fees, hosting and the free coins.
 
 - The price of a request is its real AI cost in coins, rounded up, at least one coin. The highest price is held first and the rest goes back when the request ends.
+- An extra question or repair that breaks off is booked at the most it can cost (`lost` in the receipt). It counts towards the shared limits and the cost limit of the game, and the creator does not pay for it.
 - A failed request, an answer that Studio cannot use and an answer with an unknown cost use no coins.
 - A step that ends without a confirmation uses no coins either. The coins of all its attempts go back. The plan stays paid.
 - Reviews, first checks, automatic repairs and automatic rebuilds are part of the price of the build.
@@ -21,6 +22,10 @@ A coin sells for about one US cent and pays for USD 0.002 of AI (`coinMicros` in
 | Quick build or one step: small, medium, large | 15, 100, 250 |
 | Chat message or plan in a Creative project | 10 |
 | Image, 3D model | 30, 6 |
+| Hero painting, its four ability icons | 35, 20 |
+| Titles and stories, one hero to ten heroes | 19 to 40 |
+
+One chat message, plan, build, image or 3D model runs at a time for each account. Orders for heroes are counted apart, three at a time.
 
 ## Free coins and purchases
 
@@ -56,8 +61,12 @@ Studio reads the request, and the current game for an edit, and gives it a size 
 | Large | Many systems working together, for example an online RPG | Claude Opus 5.6 |
 
 - A short request that a [tested base](own-systems.md) covers is small even with waves, levels or driving in it, because the base already has them.
-- The size, the model and the highest price appear next to the button before a build starts. The server refuses a build whose price is higher than the one shown.
-- When the balance is too small for the best model, Studio offers the strongest one it covers and says so.
+- The size, the model and the highest price appear next to the button before a build starts, and no build costs more than that.
+- When the balance is too small for the best model, Studio offers the strongest one it covers and says so. When the balance changed after the button was drawn, the server does not start a smaller model. It answers that the price changed, and the page shows the new one.
+- The price on the button covers everything that one press orders. A web search before a build adds up to 25 coins. A quick build that the Creative engine writes has the price of its size, and **Fix & retry** keeps the price of the build that it repairs. A lane battle from the native engine has one size in a quick build, so the two sizes are not offered there.
+- **Point and change** shows the price of the whole request, with what was discussed before and with the size that was chosen. **Manual steps** shows it for the plan, for the next step, for all steps together and for an AI copy. A retry never costs more than the page says, also when the larger model takes it over. The **AI team** names the number of requests instead.
+- With too few coins for a web search, only the message waits. The other tools have prices of their own.
+- Paintings of heroes hold their highest price until they are ready, for three minutes at most, also when their page was closed. When only those coins are missing, Studio says how many the paintings hold instead of offering more coins, and the button works again by itself once they are back. The server asks to wait a minute and never starts a smaller model because of them. The next step of a build that is under way waits by itself.
 - In **Step by step**, the finished plan can move the build to a larger model. The creator sees the new price before approving it.
 - After two failed attempts, one larger model tries the step at no extra price. When an answer is cut off because it is too long and the step cannot be split, the larger model takes over at once.
 - Claude writes plans, code, checks and repairs of Creative games. Chat, runner and world edits, art, character chat and visual reviews use OpenAI.

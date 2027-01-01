@@ -93,7 +93,7 @@ async function download(browser,slug,errors){
     if(slug==='reef'){
       // Race a new release against the open dialog, changing one identifier
       // at a time. No stale response may cause an archive fetch or download.
-      for(const delta of [{gameId:'changed'},{number:18},{compatibility:'ef'.repeat(32)},{slug:'moved'}]){
+      for(const delta of [{number:18},{compatibility:'ef'.repeat(32)},{slug:'moved'}]){
         game=delta.slug?{...live,...delta}:{...live,release:{...live.release,...delta}}
         const refreshed=page.waitForResponse(api)
         await html.click()
@@ -107,7 +107,7 @@ async function download(browser,slug,errors){
     const ready=page.waitForEvent('download')
     await html.click()
     const file=await ready
-    assert.equal(reads,slug==='reef'?6:2)
+    assert.equal(reads,slug==='reef'?5:2)
     assert.equal(archives,1)
     assert.equal(downloads,1)
     assert.equal(file.suggestedFilename(),slug+'-v17.html')

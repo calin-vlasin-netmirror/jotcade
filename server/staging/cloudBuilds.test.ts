@@ -1,5 +1,6 @@
 import {baseConfig} from '../../src/game/engine'
-import {arenaWorld} from '../../src/arena/project'
+import {arenaWorld,undoneReasons} from '../../src/arena/project'
+import {defaultArena} from '../../src/arena/spec'
 import {mazeAdventure} from '../../src/game3d/adventure'
 import {nativeDimension,nativeGate} from '../../src/director/engines'
 import {buildSync} from 'esbuild'
@@ -53,6 +54,10 @@ beforeAll(async()=>{
             for(const {id} of db.exec('SELECT id FROM ai_usage WHERE finished IS NULL AND username=?',owner).toArray())
               settle(db,id,true,{inputTokens:1,cachedTokens:0,outputTokens:1},Date.now())
             db.exec("UPDATE cloud_builds SET due=0 WHERE owner=? AND status='running'",owner)
+            return Response.json({})
+          }
+          if(action==='pictures'){
+            for(const id of body.ids)db.exec("INSERT INTO art_assets VALUES(?,?,'splash','','',0,1)",id,owner)
             return Response.json({})
           }
           if(action==='saveNew')return storage.transactionSync(()=>games(db,'POST','/api/games',body,owner))
@@ -660,6 +665,46 @@ test.each(['arena','runner','fps'] as const)('protects native %s engine, config 
   expect(retry.task).toMatchObject({engine,base:config,recovery:expect.stringContaining('Rejected change')})
   expect((await job('status',{id:next.id}))).toMatchObject({status:'stopped',verifiedVersion:1})
   expect((await stats()).revisions).toHaveLength(1)
+})
+
+test('a background edit keeps the paintings of the heroes that stay',async()=>{
+  const {job,call,advance,stats}=fixture()
+  const [flint,sable]=[crypto.randomUUID(),crypto.randomUUID()],cast={flint:{title:'The Kiln Keeper'},sable:{title:'The Glass Rain'}}
+  await call('pictures',{ids:[flint,sable]})
+  const config=arenaWorld({...defaultArena(),heroes:['flint','sable','lumen'],cast})
+  const {game}=await call<{game:{id:string}}>('saveNew',{draft:{title:config.title,description:config.description,prompt:'Painted',config,
+    artwork:{'splash-flint':flint,'splash-sable':sable}}})
+  const {id}=await job('start',{...start,projectId:game.id,version:1})
+  const check=nativeGate('arena'),format=nativeDimension('arena')
+  await advance({design:{...design,format,steps:[{...design.steps[0],check}]}})
+  const next=arenaWorld({...defaultArena(),heroes:['flint','lumen'],cast:{flint:cast.flint}})
+  await advance({candidate:{...original,config:next,memory:{...original.memory,format},playtest:{...original.playtest,won:false,checks:evidence}}})
+  const {task}=await advance({visual:{...passed.visual,browser:{...receipt,renderer:'webgl2'}}})
+  // Whoever looks at the match gets no paintings. They belong to the screen before it.
+  expect(task).toMatchObject({kind:'review',appearance:{artwork:{}}})
+  expect(JSON.stringify(task)).not.toContain(flint)
+  expect(await job('status',{id})).toMatchObject({status:'complete',version:2})
+  const saved=JSON.parse((await stats()).revisions[1].contents)
+  expect(saved.artwork).toEqual({'splash-flint':flint})
+  expect(saved.config.arena.cast).toEqual({flint:cast.flint})
+})
+
+test('a wish that an arena change left out is told with its reason and never counted as a check to do by hand',async()=>{
+  const {job,advance}=fixture()
+  const {id}=await job('start',{...start,engine:'arena',prompt:'MOBA with rain, painted heroes and talking animals'})
+  const check=nativeGate('arena'),format=nativeDimension('arena')
+  await advance({design:{...design,format,steps:[{...design.steps[0],check}]}})
+  const open=(requirement:string,evidence:string)=>({requirement,status:'unverified' as const,evidence})
+  // One answer holds up to twelve wishes. Each of them is named.
+  const others=Array.from({length:10},(_,i)=>'wish '+i)
+  const checks=[...evidence,open('Late game and balance','Run full bot matches.'),open('painted heroes',undoneReasons.painted),
+    ...['talking animals',...others].map(want=>open(want,undoneReasons.unavailable))]
+  await advance({candidate:{...original,config:arenaWorld(),memory:{...original.memory,format},playtest:{...original.playtest,won:false,checks}}})
+  await advance({visual:{...passed.visual,browser:{...receipt,renderer:'webgl2'}}})
+  const {status,milestones}=await job('status',{id})
+  expect(status).toBe('complete')
+  expect(milestones[0]).toMatchObject({issueCount:1,issues:['Late game and balance'],
+    undone:[{want:'painted heroes',why:undoneReasons.painted},...['talking animals',...others].map(want=>({want,why:undoneReasons.unavailable}))]})
 })
 
 test('rejects cross-engine output, forged checks and incorrect engine choices',async()=>{

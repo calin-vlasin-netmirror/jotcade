@@ -30,7 +30,7 @@ test('image types have distinct layouts and privacy boundaries',()=>{
   expect(validArtwork({texture:id},baseConfig)).toBe(false)
   expect(validArtwork({hero:'https://example.org/image'},baseConfig)).toBe(false)
   expect(validArtwork({background:id},spaceSample)).toBe(true)
-  expect(decodeArtwork(btoa('<svg>'),false)).toBeUndefined()
+  expect(decodeArtwork(btoa('<svg>'))).toBeUndefined()
 })
 
 test('a lane battle keeps one picture for each hero of its roster',()=>{

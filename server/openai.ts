@@ -3,6 +3,7 @@ import { checkCourse } from '../src/game/validator'
 import type { TokenUsage } from '../src/admin-types'
 import {ceiling,claudeRoute} from './claude'
 import {PreviewError,ProviderResponseError,OutputLimitError,type PreviewIssue} from './providerErrors'
+import {modelCost} from './staging/modelRates'
 
 const fields = ['jumpCount', 'speed', 'obstacles', 'pointsPerItem', 'durationSeconds'] as const
 // Studio stores the default sunset cover as null on the wire. Null in an
@@ -209,10 +210,23 @@ export async function requestStructured(body: string, timeout: number, key: stri
       let known=false,refused=false
       try{return parseMessage(await requestResponse(body,timeout,key,send,u=>{known=true;onUsage?.(u)}))}
       catch(error){refused=error instanceof PreviewError;throw error}
-      finally{if(!known)onUsage?.(refused?{inputTokens:0,cachedTokens:0,outputTokens:0}:ceiling(body,wire.max_output_tokens))}
+      finally{
+        const most=ceiling(body,wire.max_output_tokens)
+        if(!known)onUsage?.(refused?{inputTokens:0,cachedTokens:0,outputTokens:0}:{...most,lost:modelCost([{...most,model:wire.model,cacheWriteTokens:0}])})
+      }
     }
   }
   return parseMessage(await requestResponse(body,timeout,key,send,onUsage))
+}
+
+/** One bill for several requests, for a receiver that keeps only the latest report. */
+export function summed(report:(usage:TokenUsage)=>void){
+  const total:TokenUsage={inputTokens:0,cachedTokens:0,outputTokens:0}
+  return (usage:TokenUsage)=>{
+    for(const key of ['inputTokens','cachedTokens','outputTokens'] as const)total[key]+=usage[key]
+    if(usage.lost)total.lost=(total.lost??0)+usage.lost
+    report({...total})
+  }
 }
 
 // Search needs the original provider annotations. Build, edit and discussion

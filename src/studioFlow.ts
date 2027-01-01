@@ -1,6 +1,7 @@
 import type {CreativeFormat, Message} from './studioChat'
 import type {DesignMemory} from './director/types'
 import type {BuildRetry} from './creative/buildRetry'
+import {pinIn,saidIn} from './pin'
 
 const plain=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[\s-]+/g,' ').trim()
 const placeholders=new Set(['Make an implementation plan for the idea we just discussed.','Build the game we just planned.','Apply the changes we just discussed.'])
@@ -114,7 +115,9 @@ export function conversationBrief(messages:Message[],draft:string,version:number
     }
     add(text)
   }
-  relevant.forEach((m,i)=>{if(m.role==='user')addTurn(m.text,relevant[i-1])})
+  // What an earlier message pointed at counts only for a yes to it. Any other request would become a change to that one thing.
+  const last=relevant.findLastIndex(m=>m.role==='user'),yes=!current||!pinIn(current)&&accepts(plain(current))
+  relevant.forEach((m,i)=>{if(m.role==='user')addTurn(yes&&i===last?m.text:saidIn(m.text),relevant[i-1])})
   addTurn(current,relevant.at(-1),true)
   const included:string[]=[]
   let available=max,omitted=0

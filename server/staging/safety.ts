@@ -48,6 +48,7 @@ export function releaseRisk(draft:Draft,notes:string){
   if(worldGame(config)){
     lines.push(config.instructions,config.title,config.description,...(config.stages??[]).map(s=>s.name))
     for(const node of readScene(config)?.nodes??[])lines.push(node.name)
+    for(const {title,story} of Object.values(config.arena?.cast??{}))lines.push(title??'',story??'')
     if(config.creative){
       const {objective,title,scripts,scenes,format}=config.creative
       lines.push(objective,title,...scenes.flatMap(s=>[s.name,...s.entities.map(e=>e.label)]))
@@ -87,7 +88,7 @@ export function publicStrings(...parts:unknown[]):string[]{
   const walk=(value:unknown,key='')=>{
     if(typeof value==='string')(key==='source'?script:add)(value)
     else if(Array.isArray(value))value.forEach(v=>walk(v))
-    else if(value&&typeof value==='object')for(const [k,v] of Object.entries(value))if(!hidden.has(k))walk(v,k)
+    else if(value&&typeof value==='object')for(const [k,v] of Object.entries(value))if(!hidden.has(k)||key==='cast')walk(v,k)
   }
   parts.forEach(part=>walk(part))
   return [...lines]

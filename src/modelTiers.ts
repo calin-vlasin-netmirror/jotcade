@@ -1,4 +1,5 @@
 import type {GameDesign} from './director/types'
+import {saidIn} from './pin'
 
 // Jotcade picks the model from the size of the request. The Studio shows the
 // same choice before a build, so keep this file free of server-only code.
@@ -27,7 +28,7 @@ export function sourceSize(config:unknown){
 // These two messages stand for the conversation above them.
 export const plannedMessages=['Build the game we just planned.','Apply the changes we just discussed.']
 export const requestText=(prompt:string,history:{role:string;text:string}[]=[])=>plannedMessages.includes(prompt.trim())?
-  history.filter(m=>m.role==='user').map(m=>m.text).slice(-4).join('\n')||prompt:prompt
+  history.filter(m=>m.role==='user').map(m=>saidIn(m.text)).slice(-4).join('\n')||prompt:prompt
 
 const rank=(tier:Tier)=>tiers.indexOf(tier)
 export const higher=(a:Tier,b:Tier)=>rank(a)>=rank(b)?a:b

@@ -3,7 +3,7 @@ import {ArrowRight,Box,Check,ImagePlus,LoaderCircle,PencilLine,RotateCcw,Sparkle
 import {generateFigure,getFigure,listArtwork,takesFigures,type ArtAsset,type Artwork,type FigureTier} from '../artwork'
 import type {ArenaSpec} from '../arena/types'
 import type {GameConfig} from '../catalog'
-import {coins as amount,figureCeiling} from '../coins'
+import {coins as amount,figureCeiling,heldNote} from '../coins'
 import {changeModels,modelSwaps} from '../creative/free/castModels'
 import {ModelPicture} from '../creative/free/ModelPicker'
 import type {CreativeProject} from '../creative/types'
@@ -71,12 +71,12 @@ function Small({id,stage,find}:{id:string;stage:FigureStage;find:(id:string)=>Pr
 type Props={
   config:GameConfig;artwork?:Artwork;prompt?:string;focus?:string
   /** Undefined for accounts that create without coins. */
-  wallet?:number;unavailable?:string;getCoins:()=>void;spent:()=>void
+  wallet?:number;held?:number;unavailable?:string;getCoins:()=>void;spent:()=>void
   close:()=>void
   preview:(next:{artwork:Artwork;/** What the game calls the figures that changed. */names:Record<string,string>;creative?:CreativeProject;slots?:ArenaSpec['modelSlots']})=>void
 }
 /** Makes 3D models from words or a drawing and puts them in the game. */
-export default function FigureStudio({config,artwork={},prompt='',focus,wallet,unavailable,getCoins,spent,close,preview}:Props){
+export default function FigureStudio({config,artwork={},prompt='',focus,wallet,held,unavailable,getCoins,spent,close,preview}:Props){
   const world='kind' in config&&config.kind==='world'?config:undefined,arena=world?.arena
   const first=useMemo(()=>castOf(config,artwork),[artwork,config])
   const targets=useMemo(()=>{
@@ -169,7 +169,7 @@ export default function FigureStudio({config,artwork={},prompt='',focus,wallet,u
           <button type="button" className="primary" disabled={!ready||!!busy||poor||!!unavailable} onClick={()=>void make('make')}>
             {busy==='make'?<LoaderCircle className="figure-wait" aria-hidden="true"/>:<Sparkles aria-hidden="true"/>}{busy==='make'?'Making the model…':'Make the model'}</button>
           <small>{busy?'This takes up to a minute. If you close this window, the model still goes to My models.':cost}</small>
-          {poor&&<p className="figure-poor">You have {amount(wallet)}. <button type="button" onClick={getCoins}>Get coins</button></p>}
+          {poor&&<p className="figure-poor">You have {amount(wallet)}. {heldNote(price,wallet,held)??<button type="button" onClick={getCoins}>Get coins</button>}</p>}
           {unavailable&&<p role="status">{unavailable}</p>}
           {error&&<p role="alert">{error}</p>}
         </section>
