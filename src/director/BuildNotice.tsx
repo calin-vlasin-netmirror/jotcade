@@ -4,6 +4,7 @@ import {Cloud,Play,Sparkles,X} from 'lucide-react'
 import type {BuildRecord,Milestone} from './jobs'
 import {activeBuild,noticeHandles,type NoticeState} from './noticeHandles'
 import {api} from '../projects'
+import {undoneReasons} from '../arena/project'
 
 type Props={job:BuildRecord;change:(job:BuildRecord)=>void;open:()=>void;dismiss:()=>void;showing?:boolean;preview?:()=>void}
 const phases={design:'Planning',build:'Building your game',contract:'Preparing checks',verify:'Testing gameplay',review:'Checking visuals',repair:'Repairing'}
@@ -42,7 +43,7 @@ export const NotDone=({wishes}:{wishes:NonNullable<Milestone['undone']>})=>wishe
 
 /** Keep a request in the current chat while the server prepares its first save.
  * The persisted build turn takes over once the new project revision arrives. */
-export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:()=>void}){
+export function BuildTurn({job,saved,open,paint}:{job:BuildRecord;saved:boolean;open:()=>void;paint?:()=>void}){
   if(job.mode!=='autonomous'||job.status==='cancelled'||
     job.currentVersion!==undefined&&job.currentVersion!==job.version)return null
   const ready=job.status==='complete'&&!!job.version&&job.verifiedVersion===job.version
@@ -79,6 +80,7 @@ export function BuildTurn({job,saved,open}:{job:BuildRecord;saved:boolean;open:(
         {message&&<p dir={message===title?'auto':undefined}>{message}</p>}
         <NotDone wishes={undone.slice(0,3)}/>
         {undone.length>3&&<small>{undone.length-3} more in the build details.</small>}
+        {paint&&undone.some(wish=>wish.why===undoneReasons.painted)&&<button type="button" aria-haspopup="dialog" onClick={paint}>Paint heroes</button>}
         {direction&&!ready&&<small>Left and right updated from v{reported.baseVersion}.</small>}
         {noModelCharge(job)&&<small>No AI charge</small>}
       </div>

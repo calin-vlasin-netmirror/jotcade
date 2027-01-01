@@ -1,5 +1,5 @@
 import {tr} from './i18n/translate'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { WorldSpec } from './game2d/rules'
 import { PromptBuilder, PromptEditor, StudioGuide } from './StudioGuide'
 import {dedicatedEngine,nativeSuggestion,nativeDimension} from './director/engines'
@@ -74,7 +74,7 @@ import { api, refused, type Draft, type Project } from './projects'
 import { Brand, Modal, SceneArt } from './ui'
 import {pinKey} from './creative/pins'
 import { StudioPreview } from './StudioPreview'
-import { ArtStudio, artChanges } from './ArtStudio'
+import { ArtStudio, lookChanges } from './ArtStudio'
 import { EnvironmentStudio } from './EnvironmentStudio'
 import { environmentChanges, resetEnvironment, spatialChanges, spatialScopes } from './game3d/environmentUi'
 import { artSlots, figureFits, isModelSlot, retainedArtwork, type Artwork } from './artwork'
@@ -171,16 +171,25 @@ const fpsPrompts = [
 const creativeIdeas = {auto:[buildPrompt,wordPrompt,fpsPrompts[0]],'2d':twoPrompts,'3d':threePrompts,fps:fpsPrompts,arena:arenaIdeas}
 const powerPrompt='Add a backup generator to this bunker. Find a fuse and use it to repair the generator. Switch the exit light to green when it has power. Block victory until I restore power. Keep the existing map and guards.'
 
-/** Only words about the heroes differ, so the match itself needs no check. */
-const samePlay=(a:ArenaSpec,b:ArenaSpec)=>JSON.stringify({...a,cast:undefined})===JSON.stringify({...b,cast:undefined})
+/** Only words about the heroes or their 3D models differ, so the match itself needs no check. */
+const samePlay=(a:ArenaSpec,b:ArenaSpec)=>{const match=(spec:ArenaSpec)=>JSON.stringify({...spec,cast:undefined,modelSlots:undefined});return match(a)===match(b)}
+/** What a creator calls the settings of a lane battle. Texts and 3D models have lines of their own, with the hero. */
+const arenaParts:Record<Exclude<keyof ArenaSpec,'cast'|'modelSlots'>,string>={
+  lanes:'Lanes',roads:'Lanes',towerPower:'Towers',waveSeconds:'Waves',rules:'Rules',teamSize:'Team size',difficulty:'Bot skill',minutes:'Minutes',
+  startingGold:'Starting gold',fog:'Fog of war',heroes:'Heroes',customHeroes:'Heroes',customItems:'Shop',names:'Names',
+  theme:'Region',weather:'Weather',timeOfDay:'Lighting',art:'Scenery',studio:'Scenery',terrain:'Terrain',removed:'Terrain',sculpt:'Terrain',
+  mapEdits:'Map',visualEdits:'Map',meshEdits:'Map',
+}
 /** The parts of a lane battle that a preview changes. */
 function ArenaChanges({before,after,other}:{before:ArenaSpec;after:ArenaSpec;other:boolean}) {
-  const keys=(Object.keys({...before,...after}) as (keyof ArenaSpec)[]).filter(key=>key!=='cast'&&JSON.stringify(before[key])!==JSON.stringify(after[key]))
+  const parts=[...new Set((Object.keys(arenaParts) as (keyof typeof arenaParts)[])
+    .filter(key=>JSON.stringify(before[key])!==JSON.stringify(after[key])).map(key=>arenaParts[key]))]
   const text=(spec:ArenaSpec,id:string)=>JSON.stringify([spec.cast?.[id]?.title,spec.cast?.[id]?.story]),names=rosterNames(after)
   const told=after.heroes.filter(id=>text(before,id)!==text(after,id))
   return <>
     {told.length>0&&<p><b>Titles and stories</b> <bdi translate="no">{told.map(id=>names[id]).join(', ')}</bdi></p>}
-    {keys.length>0?<p><b>Arena modules</b> {keys.join(', ')}</p>:!told.length&&!other&&<p><b>Arena modules</b> Title updated</p>}
+    {parts.length>0?<p><b>Arena</b> {parts.map((part,i)=><Fragment key={part}>{i>0&&', '}<span>{part}</span></Fragment>)}</p>:
+      !told.length&&!other&&<p><b>Arena</b> Title updated</p>}
   </>
 }
 function CreativeProgress({action,search}:{action:Action|'save';search:boolean}) {
@@ -1182,7 +1191,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
     ? environmentChanges(landscapes,candidate.config.stages) : []
   const spatialEdits=current && candidate && worldGame(candidate.config) ? spatialChanges(current,candidate.config) : []
   const environmentCount=environmentEdits.reduce((count,e)=>count+e.last-e.first+1,0)
-  const artworkChanges = game && candidate ? artChanges(game.artwork,candidate.artwork,{...figureNames,...rosterNames(arena)}) : []
+  const artworkChanges = game && candidate ? lookChanges({artwork:game.artwork,arena:current?.arena},{artwork:candidate.artwork,arena},figureNames) : []
   const pinScope=pinKey(owner,game?.id)
   const review = candidate && !working && <div className="chat-review">
     <strong>{game ? 'Review your preview' : restored?'Recovered preview':'Draft not saved'}</strong>
@@ -1355,7 +1364,7 @@ export function ChatStudio({owner, game, hidden, suspended, busy, settings, lock
         {phone && !mobilePreview && creative && gallery}
         {messages.map((message,i)=>chatBuild&&savedTurn>=0&&i===savedTurn+1&&message.role==='assistant'&&
           message.action==='build'&&/^Saved private draft v\d+\.$/.test(message.text)?
-          <BuildTurn key={i} job={chatBuild} saved open={()=>openCloud('status')}/>:
+          <BuildTurn key={i} job={chatBuild} saved open={()=>openCloud('status')} paint={painter&&!blocked&&!busy?()=>openPainter():undefined}/>:
           <div key={i} className={'turn '+message.role+(message.action==='plan'?' plan':'')}>
           {message.role==='assistant' && <strong>{message.action==='plan' ? <><ClipboardList aria-hidden="true"/>Implementation plan</> :
             <><Sparkles aria-hidden="true"/>Jotcade AI</>}</strong>}

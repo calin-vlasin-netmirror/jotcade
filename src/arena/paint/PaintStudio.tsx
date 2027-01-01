@@ -7,8 +7,8 @@ import {arenaHeroes} from '../catalog'
 import {castLimits} from '../spec'
 import type {ArenaSpec,Hero} from '../types'
 import {faceSquare} from './client'
-import {paintLimits,paintLooks,usualFace,type Face} from './orders'
-import {arenaOf,isChanged,pictureOf,planFor,storyOf,unpainted,withPaintings,type PaintedGame,type Painter,type Plan} from './run'
+import {faceIn,paintLimits,paintLooks,type Face} from './orders'
+import {arenaOf,isChanged,pictureOf,planFor,storyOf,unpainted,usually,withPaintings,type PaintedGame,type Painter,type Plan} from './run'
 import './paint-studio.css'
 
 // Heroes without a painting show the figure from the battlefield.
@@ -73,13 +73,13 @@ export default function PaintStudio({game,painter,focus,wallet,held,unavailable,
   const setup=!again||wanted,orders=useRef<HTMLElement>(null)
   // The pressed button gives its place to another one. The keyboard goes on from there.
   useEffect(()=>{if(document.activeElement===document.body)orders.current?.querySelector<HTMLElement>('button:enabled')?.focus({preventScroll:true})},[running,setup])
-  const cost=({coins,orders}:Pick<Plan,'coins'|'orders'>)=>wallet===undefined?'Up to '+orders+' AI '+(orders===1?'request.':'requests.'):'Up to '+amount(coins)+'. You pay only for what it uses.'
+  const cost=({coins,usual,orders}:Pick<Plan,'coins'|'usual'|'orders'>)=>wallet===undefined?'Up to '+orders+' AI '+(orders===1?'request.':'requests.'):'About '+amount(Math.round(usual/5)*5)+', at most '+coins+'.'
   const off=running||!!unavailable||!state.loaded
   const painting=pictureOf(state,game,'splash',hero.id),icons=pictureOf(state,game,'skills',hero.id),{title='',story='',face}=storyOf(state,game,hero.id),change=state.wishes[hero.id]??''
-  const work=state.work[hero.id],found=state.library.find(a=>a.id===painting)?.face??usualFace,spot:Face=[face?.[0]??found[0],face?.[1]??found[1],found[2]]
+  const work=state.work[hero.id],found=faceIn(state.library.find(a=>a.id===painting)),spot:Face=[face?.[0]??found[0],face?.[1]??found[1],found[2]]
   const earlier=state.library.filter(a=>a.slot==='splash'&&a.hero===hero.id)
   // A change starts from the painting. Everything else can need new texts too.
-  const single=!painting?planFor(state,game,[hero]):change.trim()?{coins:ceilings.splash,orders:1}:planFor(state,game,[hero],{slots:['splash']})
+  const single=!painting?planFor(state,game,[hero]):change.trim()?{coins:ceilings.splash,usual:usually.splash,orders:1}:planFor(state,game,[hero],{slots:['splash']})
   const row=planFor(state,game,[hero],{slots:['skills']})
   // Too few coins turn buttons off. One line says so, next to the first of them.
   const short=setup&&!running&&(again?plan.coins>afford:enough<todo.length),most=Math.max(single.coins,row.coins)
@@ -131,7 +131,7 @@ export default function PaintStudio({game,painter,focus,wallet,held,unavailable,
           <label>Title<input value={title} maxLength={castLimits.title} dir="auto" placeholder={painting?'No title':'The AI writes it with the painting'} onFocus={stay} onChange={e=>painter.text(hero.id,{title:only(e.target.value)})}/></label>
           <label>Story<textarea value={story} maxLength={castLimits.story} rows={3} dir="auto" placeholder="Two sentences that players read when they choose this hero" onFocus={stay} onChange={e=>painter.text(hero.id,{story:only(e.target.value)})}/></label>
           {(icons||painting)&&<div className="paint-icons">{icons&&hero.abilities.slice(0,4).map((spell,i)=><span key={i} title={spell.name} translate="no"><img src={artUrl(icons)} alt="" draggable={false} style={{left:-100*i+'%'}}/><b>{keys[i]}</b></span>)}
-            <button type="button" disabled={off||row.coins>afford} onClick={()=>make(()=>painter.again(hero,'skills'))}>{icons?<RotateCcw aria-hidden="true"/>:<Paintbrush aria-hidden="true"/>}{icons?'New icons':'Paint the icons'}</button>{wallet!==undefined&&<small>{'Up to '+amount(row.coins)}</small>}</div>}
+            <button type="button" disabled={off||row.coins>afford} onClick={()=>make(()=>painter.again(hero,'skills'))}>{icons?<RotateCcw aria-hidden="true"/>:<Paintbrush aria-hidden="true"/>}{icons?'New icons':'Paint the icons'}</button>{wallet!==undefined&&<small>{cost(row)}</small>}</div>}
           <form onSubmit={e=>{e.preventDefault();if(!off)make(()=>painting?painter.again(hero,'splash',change):painter.paint([hero]))}}>
             <label>{painting?'Change this painting':'What should this hero look like? (optional)'}<input value={change} maxLength={paintLimits.wish} dir="auto" disabled={running} placeholder={painting?'A red cloak and a longer beard':'An old blind man with a crow on his shoulder'} onChange={e=>painter.wish(only(e.target.value),hero.id)}/></label>
             <button type="submit" disabled={off||single.coins>afford}>{painting&&change.trim()?<PencilLine aria-hidden="true"/>:<Paintbrush aria-hidden="true"/>}{!painting?'Paint only this hero':change.trim()?'Make the change':'Paint a new version'}</button>

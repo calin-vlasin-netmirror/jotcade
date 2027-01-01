@@ -20,9 +20,9 @@ The browser sends a resized WebP to the private library. It discards the source 
 
 ## Paint the heroes of a MOBA
 
-Open a saved MOBA and choose **Paint heroes** above the preview, or type “paint my heroes” or “heroes like in Frostveil” in the chat. **Arena editor → Heroes** and Art Studio lead to the same window. When a longer request mentions painted heroes, the AI makes the other changes and answers that the pictures come from this button.
+Open a saved MOBA and choose **Paint heroes** above the preview, or type “paint my heroes” or “heroes like in Frostveil” in the chat. **Arena editor → Heroes** and Art Studio lead to the same window. When a longer request mentions painted heroes, the AI makes the other changes and shows this button next to the wish.
 
-1. Pick a look. If all heroes share something, say it in one line, for example “Forest spirits with antlers and glowing green stones”. Open a hero to describe that one alone, for example “An old blind man with a crow on his shoulder”. Every hero keeps its own line until it has a painting that was made with it, so you can describe several and press the button once.
+1. Pick a look. The samples are real paintings: the first is the cover of Frostveil, and this window painted the other five. If all heroes share something, say it in one line, for example “Forest spirits with antlers and glowing green stones”. Open a hero to describe that one alone, for example “An old blind man with a crow on his shoulder”. Every hero keeps its own line until it has a painting that was made with it, so you can describe several and press the button once.
 2. **Paint … heroes** writes a title and a short story for every hero, then paints one wide picture and a row of four ability icons for each. The first painting sets the brushwork and the others follow it. The window can be closed while the painter works. The page has to stay open. If it closes too early, or the connection drops, the next visit finds what was finished in the meantime, and only that is paid. The same happens when somebody presses the button again: nothing new is ordered as long as an earlier order can still arrive. Icons that are there already are not ordered again.
 3. Choose a hero to change the words, to describe a change (“A red cloak and a longer beard”), to get new icons or to go back to an earlier painting. A change keeps the look of its picture, whatever is chosen for the others by then. Tap the face in the painting when the small picture shows the wrong part. Earlier paintings and a new cut of the face are free, and an earlier painting brings its icons along when the hero has none.
 4. **Preview changes** opens the game with the paintings. **Apply changes** saves them as a new version.
@@ -34,6 +34,20 @@ A hero without a painting keeps the figure from the battlefield, so a roster can
 | Painting | 2048 × 1152 | `splash-` and the hero |
 | Small picture, cut from the painting | 384 × 384 | `portrait-` and the hero |
 | Four ability icons in a row | 1520 × 512 | `skills-` and the hero |
+
+What it costs, measured with the real service on 1 January 2027. The window shows the usual price and the most that an order can cost, and only what was used is paid.
+
+| What | Usual price | At most |
+| --- | --- | --- |
+| Titles, stories and notes for the painter | 8 coins, and one more for each hero | 16, and 3 more for each hero, 42 for ten |
+| First painting, every next one that follows it | 24, 30 | 35 |
+| Row of four icons | 10 | 20 |
+| Change to a painting, in words | 28 | 35 |
+| New cut of the face | free | free |
+| Three heroes, complete | 123, in 1 minute 40 seconds | 190 |
+| Ten heroes, complete (calculated from the lines above) | about 420 | 592 |
+
+The painter often puts a head close to the upper edge. The selection screen then moves the painting down a little, so that the name of the game does not cover a crown or a hat (`src/arena/paint/painting.ts`).
 
 Titles, stories and the place of the face are `cast` in the arena settings. They change no rule of the battle. The window and its queue are in `src/arena/paint/`, the orders in `server/staging/heroOrders.ts` and the requests to the writer and the painter in `server/staging/heroArt.ts`. The window appears once the AI service answers `painter` on `/api/preview`, so the site can be published first. After that, do not go back to an AI service from before the painter: it refuses changes to an arena that has titles and stories.
 

@@ -10,7 +10,7 @@ import {castOrder,heroColors,heroFacts,worldFacts} from './brief'
 import {faceSquare,PaintError,type Outcome} from './client'
 import {paintingFor,paintingStyle} from './painting'
 import {createPainter,isChanged,pictureOf,planFor,storyOf,unpainted,withPaintings,type PaintedGame,type Tools} from './run'
-import {lookName,type CastCard,type CastOrder,type Face,type FaceCut,type HeroAsset,type PaintOrder} from './orders'
+import {faceIn,lookName,type CastCard,type CastOrder,type Face,type FaceCut,type HeroAsset,type PaintOrder} from './orders'
 
 const roster=['flint','sable','lumen','vireo']
 const game=(arena:Partial<ArenaSpec>={},artwork?:Artwork):PaintedGame=>({id:'game-1',version:1,config:arenaWorld({...defaultArena(),heroes:roster,...arena},'Painted Test'),...(artwork?{artwork}:{})})
@@ -93,8 +93,8 @@ test('a roster gets texts first, then one painting that the others follow, and n
   await painter.load()
   expect(unpainted(painter.get(),start).map(h=>h.id)).toEqual(roster)
   // One order for the texts, a painting and icons for each. Texts for a few heroes cost less.
-  expect(planFor(painter.get(),start,heroesOf(start))).toMatchObject({coins:28+4*(35+20),orders:9})
-  expect(planFor(painter.get(),start,heroesOf(start).slice(0,1))).toMatchObject({coins:19+35+20,orders:3})
+  expect(planFor(painter.get(),start,heroesOf(start))).toMatchObject({coins:28+4*(35+20),usual:12+4*(30+10),orders:9})
+  expect(planFor(painter.get(),start,heroesOf(start).slice(0,1))).toMatchObject({coins:19+35+20,usual:9+30+10,orders:3})
   const seen:string[]=[]
   painter.subscribe(()=>{const {phase}=painter.get();if(seen.at(-1)!==phase)seen.push(phase)})
   await painter.paint(heroesOf(start))
@@ -151,7 +151,7 @@ test('one refused picture does not stop the others, says why, and can be ordered
   expect(pictureOf(state,start,'splash','vireo')).toBeTruthy()
   // Only what is missing is offered again, and only that costs something.
   expect(unpainted(state,start).map(h=>h.id)).toEqual(['flint','sable'])
-  expect(planFor(state,start,unpainted(state,start))).toMatchObject({coins:35+20,orders:2,texts:[]})
+  expect(planFor(state,start,unpainted(state,start))).toMatchObject({coins:35+20,usual:30+10,orders:2,texts:[]})
   refuse.clear()
   orders.length=0
   await painter.paint(unpainted(state,start))
@@ -1162,6 +1162,11 @@ test('the face stays inside the painting wherever it is',()=>{
   }
   // The usual composition: the whole head with a bit of shoulder.
   expect(faceSquare([31,28,36])).toEqual({side:643,left:313,top:27})
+  // A beard down to the belt does not pull the tile to the chest.
+  const painting=(face?:HeroAsset['face'])=>({id:'p',slot:'splash',face}) as HeroAsset
+  expect(faceIn(painting([28,17,28]))).toEqual([28,17,28])
+  expect(faceIn(painting([28,26,46]))).toEqual([28,20,34])
+  expect(faceIn(painting())).toEqual([31,28,36])
 })
 
 test('the hero screen shows the chosen hero or the first painted one, and turns a hero on the right around',()=>{
@@ -1171,7 +1176,12 @@ test('the hero screen shows the chosen hero or the first painted one, and turns 
   expect(paintingFor(spec,{[heroSlot('splash','gone')]:'g'},'gone')).toBeUndefined()
   expect(paintingFor(spec)).toBeUndefined()
   expect(paintingStyle(spec,'sable')).toMatchObject({'--face':.3,transform:'scaleX(-1)'})
-  expect(paintingStyle(spec,'flint')).toMatchObject({'--face':.31})
+  expect(paintingStyle(spec,'flint')).toMatchObject({'--face':.31,'--drop':0,objectPosition:'31% 12%'})
+  // A head that touches the upper edge moves down, but never so far that the painting ends in sight.
+  const at=(y:number)=>paintingStyle({...spec,cast:{sable:{face:[30,y]}}},'sable') as Record<string,unknown>
+  expect(at(20)).toMatchObject({'--drop':.08,objectPosition:'30% 0%'})
+  expect(at(3)).toMatchObject({'--drop':.1,objectPosition:'30% 0%'})
+  expect(at(70)).toMatchObject({'--drop':0,objectPosition:'30% 100%'})
   // The text of a hero that left the roster goes with it.
   expect(pruneSlots({...spec,heroes:['flint']}).cast).toBeUndefined()
 })

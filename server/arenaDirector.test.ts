@@ -109,6 +109,10 @@ describe('Arena director',()=>{
     expect(next.config.arena).toEqual({...config.arena,theme:'forest'})
     expect(compatibilitySource(config)).toEqual(compatibilitySource(next.config))
     expect(compatibilitySource(config)).not.toEqual(compatibilitySource(arenaWorld()))
+    // A painted hero with an own 3D model fights like before, so records and rankings go on.
+    const dressed={...config,arena:{...config.arena,modelSlots:{modelHero:'cove'},cast:{cove:{title:'Keeper of the Tide',story:'He waits for the ebb.'}}}}
+    expect(compatibilitySource(dressed)).toBe(compatibilitySource(config))
+    expect(compatibilitySource({...dressed,arena:{...dressed.arena,towerPower:dressed.arena.towerPower+5}})).not.toBe(compatibilitySource(config))
     expect(()=>buildArena(req,result)).toThrow(/No change/)
   })
   it('gives each lane the requested route and keeps the game playable',()=>{

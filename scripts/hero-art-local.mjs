@@ -107,7 +107,7 @@ try{
   await about.fill('A girl made of glass')
   await tile(0).click()
   assert.equal(await about.inputValue(),'An old blind man with a crow')
-  await win().getByText('Up to 190 coins. You pay only for what it uses.').waitFor()
+  await win().getByText('About 130 coins, at most 190.').waitFor()
   await see('2-window')
 
   step='a run that goes on without the window'

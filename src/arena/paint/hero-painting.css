@@ -1,5 +1,9 @@
 .fv-splash{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-.fv-splash img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease-out}
+.fv-splash img{
+  position:absolute;inset:calc(100%*var(--drop,0)) 0 auto;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease-out;
+  /* A painting that was moved down fades in below the name of the game. */
+  -webkit-mask-image:linear-gradient(#0000,#000 calc(150%*var(--drop,0)));mask-image:linear-gradient(#0000,#000 calc(150%*var(--drop,0)))
+}
 .fv-splash img[data-on]{opacity:1}
 .fv-home.fv-painted .fv-cover{background:radial-gradient(ellipse at 30% 30%,var(--horizon),var(--sky) 58%,#040915);filter:brightness(.6);transform:none;animation:none}
 .fv-painted .fv-cover::before,.fv-painted .fv-cover::after{display:none}

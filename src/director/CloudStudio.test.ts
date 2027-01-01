@@ -6,6 +6,7 @@ import {BuildTurn} from './BuildNotice'
 import type {BuildRecord,Milestone} from './jobs'
 import {previewTarget} from './BuildPreview'
 import type {BalanceReport} from './balance'
+import {undoneReasons} from '../arena/project'
 
 const frame={width:960,height:540,input:'Click to move',ticks:[5,20,45],renderer:'WebGL2'}
 const before={matches:4,blueWins:4,redWins:0,meanSeconds:165,clockDecisions:2,earlyFinishes:0,sweeps:2}
@@ -314,7 +315,7 @@ test('a wish that a change left out is shown with its reason, in the steps and i
   expect(html).toContain(' · 2 not done')
   expect(html).toContain('<b>Not done</b> <q dir="auto" translate="no">Talking animals</q> The battle engine cannot do this yet.')
   expect(html).not.toContain('to check manually')
-  const turn=(job:Partial<BuildRecord>)=>renderToStaticMarkup(createElement(BuildTurn,{saved:true,open:()=>{},
+  const turn=(job:Partial<BuildRecord>,paint?:()=>void)=>renderToStaticMarkup(createElement(BuildTurn,{saved:true,open:()=>{},paint,
     job:{id:'test',mode:'autonomous',status:'complete',phase:'build',prompt:'x',format:'3d',seq:1,version:2,verifiedVersion:2,index:1,
       created:1,updated:2,costMicros:0,calls:1,unknown:0,repairs:0,
       milestones:[{title:'Step',summary:'',frames:1,repaired:false,version:2,ticks:1,runs:1,elapsedMs:1,issues:[],won:false,undone}],...job}}))
@@ -325,6 +326,12 @@ test('a wish that a change left out is shown with its reason, in the steps and i
   expect(chat).toContain('<small>1 more in the build details.</small>')
   // A build that still runs has nothing to report yet.
   expect(turn({status:'running',verifiedVersion:1})).not.toContain('Not done')
+  // A wish for paintings leads to the window that makes them, where there is one.
+  const painted=[{title:'Step',summary:'',frames:1,repaired:false,version:2,ticks:1,runs:1,elapsedMs:1,issues:[],won:false,
+    undone:[{want:'Comic heroes',why:undoneReasons.painted}]}] as unknown as BuildRecord['milestones']
+  expect(turn({milestones:painted},()=>{})).toContain('>Paint heroes</button>')
+  expect(turn({milestones:painted})).not.toContain('>Paint heroes</button>')
+  expect(turn({},()=>{})).not.toContain('>Paint heroes</button>')
 })
 test('the preview follows the version that a decision leaves, tested or not',()=>{
   const job={...unverified,id:'a',projectId:'first-game',milestones:[]} as unknown as BuildRecord

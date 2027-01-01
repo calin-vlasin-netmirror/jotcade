@@ -51,6 +51,12 @@ export const validFace=(v:unknown):v is Face=>Array.isArray(v)&&v.length===3&&v.
 
 /** A picture that was made for one hero. */
 export type HeroAsset=ArtAsset&{hero?:string;game?:string;face?:Face;parent?:string}
+/** Where the face is in a painting. A long beard was measured as part of the head, so only the upper part of a tall one counts. */
+export function faceIn(asset?:HeroAsset):Face{
+  if(!asset?.face)return usualFace
+  const [x,middle,height]=asset.face
+  return height>34?[x,Math.round(middle-height/2)+17,34]:asset.face
+}
 
 /** The face is cut out in the browser and stored next to its painting, with its place, free of charge. */
 export type FaceCut={slot:'portrait';from:string;face:Face;image:string}

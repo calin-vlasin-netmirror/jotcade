@@ -31,7 +31,7 @@ A recipe is 2 to 6 KB. It is stored as an asset of the kind `figure` and built a
 
 - A kind that the game draws (`model('wolf', …)`) gets an own model through the artwork slot `figure-wolf`. It comes before the library and before a model chosen by hand.
 - Heroes and enemies of the seven bases are often drawn from simple shapes. The window then writes `models` into the description of the game (`src/bases/place.ts`), for example `{"@hero":"knight"}`. The hero is drawn as the library knight, and the slot `figure-knight` replaces that knight. Without the asset people see the knight. Taking the model back restores the game exactly.
-- An arena uses its three model slots and `modelSlots`, as Art Studio does. `src/arena/frostveil/figureHero.ts` draws the hero from its recipe with all its joints. The arm goes back while the match prepares a blow and comes down when it lands.
+- An arena uses its three model slots and `modelSlots`, as Art Studio does. `src/arena/frostveil/figureHero.ts` draws the hero from its recipe with all its joints. The arm goes back while the match prepares a blow and comes down when it lands. A new model is no change of the rules, so records and rankings go on.
 
 ## Checks
 

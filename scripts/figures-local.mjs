@@ -90,6 +90,10 @@ try{
     const wide=await dialog.locator('.figure-studio').evaluate(e=>e.scrollWidth-e.clientWidth);assert(wide<=1,'too wide by '+wide)
     step=name+' use';await dialog.getByRole('button',{name:t.use,exact:true}).click();await dialog.waitFor({state:'detached'})
     const review=page.getByRole('button',{name:t.review,exact:true});await page.waitForTimeout(500);if(await review.isVisible())await review.click()
+    if(name==='arena'){
+      // The list of changes says which hero it is, in the words of the creator.
+      const told=await page.locator('.change-summary').evaluate(list=>[...list.querySelectorAll('p')].map(line=>line.textContent));assert.equal(told.length,1,told.join(' | '));assert.match(told[0],/^Model 3D · \S.* Implicit → Propriu$/)
+    }
     step=name+' apply';await page.getByRole('button',{name:t.apply}).first().click()
     let saved
     for(let k=0;k<40&&!saved;k++){await page.waitForTimeout(250);const now=(await (await context.request.get('/api/games/'+game.id)).json()).game;if(now.version===2)saved=now}

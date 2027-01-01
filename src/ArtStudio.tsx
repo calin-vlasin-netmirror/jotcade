@@ -5,14 +5,14 @@ import {
 } from 'lucide-react'
 import {
   artSlots, artStyles, artUrl, generateArtwork, heroOf, isFigureSlot, isHeroSlot, isModelSlot, isPortraitSlot, modelStyles, portraitSlot, shelf,
-  type ArtAsset, type ArtSlot, type Artwork,
+  type ArtAsset, type ArtSlot, type Artwork, type ModelSlot,
 } from './artwork'
 import { ModelPreview, ModelThumbnail, useModelStudio } from './ModelPreview'
 import { modelTargets } from './creative/modelTargets'
 import {artworkBrief,projectDirection} from './graphicsDirector'
 import {ReferencePalette} from './graphics/ReferencePalette'
 import {defaultScene,readScene} from './studio3d/scene'
-import {getHero} from './arena/catalog'
+import {getHero,rosterNames} from './arena/catalog'
 import {modelLabel} from './models3d/labels'
 import type {ArenaSpec} from './arena/types'
 import type { Project } from './projects'
@@ -103,6 +103,22 @@ export function artChanges(before:Artwork={},after:Artwork={},names:Record<strin
   return [...changed.filter(slot=>!isHeroSlot(slot)).map(slot=>
       row(slot,slots[shelf(slot)].name+(isFigureSlot(slot)?' · '+(names[slot]??modelLabel(slot.slice(7))):isModelSlot(slot)?' model':' art'))),
     ...[...heroes].map(([hero,slot])=>row(slot,'Hero pictures · '+(names[hero]??hero)))]
+}
+
+type Look={artwork?:Artwork;arena?:ArenaSpec}
+/** The pictures and models that changed. A lane battle has three places for own 3D models. They mean nothing to
+ * a creator, so a model is told by the hero that fights in it. */
+export function lookChanges(before:Look,after:Look,names:Record<string,string>={}) {
+  const heroes={...rosterNames(before.arena),...rosterNames(after.arena)}
+  const model=({artwork,arena}:Look,id:string)=>Object.entries(arena?.modelSlots??{}).flatMap(([slot,hero])=>hero===id?artwork?.[slot as ModelSlot]??[]:[])[0]
+  const others=({artwork={},arena}:Look):Artwork=>Object.fromEntries(Object.entries(artwork).filter(([slot])=>!arena?.modelSlots?.[slot as ModelSlot]))
+  return [
+    ...Object.keys(heroes).flatMap(id=>{
+      const from=model(before,id),to=model(after,id)
+      return from===to?[]:[{label:slots.figure.name+' · '+heroes[id],from:from?'Custom':'Default',to:!to?'Default':from?'New model':'Custom'}]
+    }),
+    ...artChanges(others(before),others(after),{...names,...heroes}),
+  ]
 }
 
 function Swatch({id,slot}:{id:string;slot:ArtSlot}) {

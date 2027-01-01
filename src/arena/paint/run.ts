@@ -8,7 +8,7 @@ import {castLimits} from '../spec'
 import type {ArenaSpec,Hero,HeroStory} from '../types'
 import {castHero,castOrder,heroColors,heroFacts} from './brief'
 import {hold,keepFace,order,outcome,paintingsOf,PaintError,versionOf,type Answer,type Outcome} from './client'
-import {lookName,paintLimits,paintLooks,short,usualFace,type CastCard,type CastOrder,type Face,type HeroAsset,type PaintLook,type PaintOrder} from './orders'
+import {faceIn,lookName,paintLimits,paintLooks,short,type CastCard,type CastOrder,type Face,type HeroAsset,type PaintLook,type PaintOrder} from './orders'
 
 // Painting a whole roster takes a few minutes. The work belongs to the page, not to
 // the window that shows it, so the window can be closed while the painter goes on.
@@ -98,9 +98,11 @@ export function unpainted(state:PaintState,game:PaintedGame){
   return arena?arenaHeroes(arena).filter(hero=>state.art[heroSlot('splash',hero.id)]!==null&&lacking(state,game,hero.id).length>0):[]
 }
 
+/** What a painting and a row of icons usually cost in coins, measured with the real service on 1 January 2027. */
+export const usually={splash:30,skills:10} as const
 /** `all`: also what they have already. `slots`: a new version of only these pictures. */
 type Wanted={all?:boolean;slots?:Slot[]}
-/** What the painter does for these heroes, and the most that it can cost. What fits is not made again. */
+/** What the painter does for these heroes, what that usually costs and the most that it can cost. What fits is not made again. */
 export function planFor(state:PaintState,game:PaintedGame,heroes:Hero[],{all,slots}:Wanted={}){
   const texts:Hero[]=[]
   const tasks=heroes.flatMap(hero=>{
@@ -111,9 +113,13 @@ export function planFor(state:PaintState,game:PaintedGame,heroes:Hero[],{all,slo
     if(wanted.length&&!fits)texts.push(hero)
     return wanted.map((slot):Task=>({hero,slot,...(wish?{wish}:{})}))
   })
-  let coins=tasks.reduce((sum,{slot})=>sum+ceilings[slot],0)
-  for(let left=texts.length;left>0;left-=paintLimits.heroes)coins+=castCeiling(Math.min(left,paintLimits.heroes))
-  return {tasks,texts,coins,orders:tasks.length+Math.ceil(texts.length/paintLimits.heroes)}
+  const sum=(price:Record<Slot,number>)=>tasks.reduce((all,{slot})=>all+price[slot],0)
+  let coins=sum(ceilings),usual=sum(usually)
+  for(let left=texts.length;left>0;left-=paintLimits.heroes){
+    const group=Math.min(left,paintLimits.heroes)
+    coins+=castCeiling(group);usual+=8+group
+  }
+  return {tasks,texts,coins,usual,orders:tasks.length+Math.ceil(texts.length/paintLimits.heroes)}
 }
 export type Plan=ReturnType<typeof planFor>
 
@@ -414,7 +420,7 @@ export function createPainter(first:PaintedGame,tools:Tools){
     set(()=>({art:{...state.art,[heroSlot(asset.slot as Slot,hero)]:asset.id},...(state.library.some(a=>a.id===asset.id)?{}:{library:[asset,...state.library]})}))
     if(asset.slot!=='splash')return
     // A cut remembers the place that the creator chose for it.
-    const cut=state.library.find(a=>a.slot==='portrait'&&a.parent===asset.id),spot=cut?.face??asset.face??usualFace
+    const cut=state.library.find(a=>a.slot==='portrait'&&a.parent===asset.id),spot=cut?.face??faceIn(asset)
     if(!cut)return face(hero,asset.id,spot)
     story(hero,{face:[spot[0],spot[1]]})
     set(()=>({art:{...state.art,[heroSlot('portrait',hero)]:cut.id}}))
@@ -542,7 +548,7 @@ export function createPainter(first:PaintedGame,tools:Tools){
   /** Tries those once more. They are free. */
   async function mend(){
     for(const hero of faceless()){
-      const painting=pictureOf(state,game,'splash',hero),[x,y,height]=state.library.find(a=>a.id===painting)?.face??usualFace
+      const painting=pictureOf(state,game,'splash',hero),[x,y,height]=faceIn(state.library.find(a=>a.id===painting))
       // The creator can have tapped the face already.
       const tapped=storyOf(state,game,hero).face??[x,y]
       if(painting)note(hero,await face(hero,painting,[tapped[0],tapped[1],height]))
@@ -569,10 +575,10 @@ export function createPainter(first:PaintedGame,tools:Tools){
     if(version>game.version)throw Error(outdated)
   }
   /** One press of a button. Nothing is ordered as long as an earlier order can still arrive, and then the plan is made once more. */
-  async function run(plan:()=>Omit<Plan,'orders'>){
+  async function run(plan:()=>Omit<Plan,'orders'|'usual'>){
     pull()
     if(state.phase)return
-    let next:Omit<Plan,'orders'>
+    let next:Omit<Plan,'orders'|'usual'>
     try{next=plan()}catch(reason){show({problem:said(reason)});return}
     const start=(coins?:number)=>begin([...new Set(next.tasks.map(t=>t.hero.id))],'texts',coins)
     if(!next.tasks.length)return

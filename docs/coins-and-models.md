@@ -22,8 +22,8 @@ A coin sells for about one US cent and pays for USD 0.002 of AI (`coinMicros` in
 | Quick build or one step: small, medium, large | 15, 100, 250 |
 | Chat message or plan in a Creative project | 10 |
 | Image, 3D model | 30, 6 |
-| Hero painting, its four ability icons | 35, 20 |
-| Titles and stories, one hero to ten heroes | 19 to 40 |
+| Hero painting, its four ability icons | 35, 20 (usually 30 and 10) |
+| Titles and stories, one hero to ten heroes | 19 to 42 (usually 9 to 18) |
 
 One chat message, plan, build, image or 3D model runs at a time for each account. Orders for heroes are counted apart, three at a time.
 

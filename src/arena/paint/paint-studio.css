@@ -18,13 +18,13 @@ dialog:has(.paint-studio) .dialog-body { padding:clamp(.9rem,3vw,1.6rem) }
 
 .paint-looks { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.55rem; margin-bottom:.4rem }
 .paint-studio .paint-looks button { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; justify-content:stretch; text-align:center; gap:.35rem; padding:4px 4px .5rem; background:#1b1f30; color:#dde4f7; border:1px solid #393f58; border-radius:.8rem; font:inherit; font-size:.88rem; font-weight:600; line-height:1.2 }
-.paint-looks i { display:block; aspect-ratio:2/1; border-radius:.55rem; background:#39415c center/cover }
-.paint-looks [data-look=painted] { background-image:radial-gradient(circle at 34% 40%,#e8c79a 0 12%,#8c5a3c 26%,#0000 48%),linear-gradient(115deg,#3b2c3f,#6d7f8f 60%,#c7a26a) }
-.paint-looks [data-look=anime] { background-image:radial-gradient(circle at 34% 42%,#ffe3d1 0 17%,#ff7fae 17.5% 30%,#0000 31%),linear-gradient(160deg,#58c4ff,#c9f0ff 55%,#fff) }
-.paint-looks [data-look=storybook] { background-image:radial-gradient(circle at 34% 42%,#f6d2a8 0 18%,#b8693f 30%,#0000 42%),linear-gradient(170deg,#f3d8a0,#a9bf86 60%,#5f7d5b) }
-.paint-looks [data-look=dark] { background-image:radial-gradient(circle at 34% 42%,#c9b7a0 0 8%,#5a2f2b 24%,#0000 46%),linear-gradient(120deg,#0d0d13,#231d2b 55%,#5e1f23) }
-.paint-looks [data-look=comic] { background:radial-gradient(circle at 34% 42%,#ffd7a8 0 17%,#14151d 17.5% 19%,#e63b3b 19.5% 31%,#14151d 31.5% 33%,#0000 33.5%),radial-gradient(#1d5fd1 24%,#0000 26%) 0 0/7px 7px,#ffd23f }
-.paint-looks [data-look=neon] { background-image:radial-gradient(circle at 34% 42%,#d6e4ff 0 8%,#36408f 24%,#0000 42%),linear-gradient(120deg,#0c0a24,#3a1470 50%,#ff2fb9 88%,#29e7ff) }
+/* The six looks side by side. Painted fantasy is the cover of Frostveil, and this window painted the other five. */
+.paint-looks i { display:block; aspect-ratio:2/1; border-radius:.55rem; background:#39415c url('./looks.webp') 0 0/600% 100% }
+.paint-looks [data-look=anime] { background-position:20% 0 }
+.paint-looks [data-look=storybook] { background-position:40% 0 }
+.paint-looks [data-look=dark] { background-position:60% 0 }
+.paint-looks [data-look=comic] { background-position:80% 0 }
+.paint-looks [data-look=neon] { background-position:100% 0 }
 
 .paint-order { display:grid; gap:.5rem }
 .paint-ask { display:flex; gap:.55rem }
